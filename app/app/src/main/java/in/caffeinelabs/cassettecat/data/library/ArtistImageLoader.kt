@@ -13,6 +13,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -91,8 +92,10 @@ class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) 
 
     private fun fileName(artist: String) = artist.canonicalArtistName().ifEmpty { "_" }
 
-    // A photo chosen by hand is for that exact name, so names alike once simplified, such as M.I.A. and MIA, keep their own.
-    private fun chosenName(artist: String) = URLEncoder.encode(artist.trim(), "UTF-8")
+    // A photo chosen by hand is for that exact name, so names alike once simplified, such as M.I.A. and MIA, keep their
+    // own. It's named by a hash of the name, which fits a file name however long the name is or whatever its script.
+    private fun chosenName(artist: String) =
+        MessageDigest.getInstance("SHA-1").digest(artist.trim().toByteArray()).joinToString("") { "%02x".format(it) }
 
     fun clearCache() = cache.clear()
 
@@ -111,14 +114,13 @@ class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) 
         // A picture guessed without the artist's songs is checked against them once they're known, and every picture
         // on screen loads again if that settles on another.
         val guess = File(diskDir, "$name.guess.img")
-        if (songTitles.isNotEmpty() && guess.exists() && !File(diskDir, "$name.v2.img").exists()) {
-            val checked = withContext(Dispatchers.IO) { fetch(artist, deezerEnabled, audioDbEnabled, maxDimensionFor(thumbnail), songTitles) }
-            if (!guess.exists()) {
-                changed()
-                return checked
-            }
-            // It couldn't be checked just now, so the guess stands until next time.
-            return withContext(Dispatchers.IO) { decodeSavedBitmap(guess, maxDimensionFor(thumbnail)) }
+        val unchecked = songTitles.isNotEmpty() && withContext(Dispatchers.IO) { guess.exists() && !File(diskDir, "$name.v2.img").exists() }
+        if (unchecked) {
+            return withContext(Dispatchers.IO) {
+                val checked = fetch(artist, deezerEnabled, audioDbEnabled, maxDimensionFor(thumbnail), songTitles)
+                // It couldn't be checked just now, so the guess stands until next time.
+                if (guess.exists()) decodeSavedBitmap(guess, maxDimensionFor(thumbnail)) else checked
+            }.also { if (!withContext(Dispatchers.IO) { guess.exists() }) changed() }
         }
         // A lookup that began before a photo was chosen by hand doesn't put the old one back afterwards.
         val generation = changes.value
@@ -129,11 +131,13 @@ class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) 
 
     private fun fetch(artist: String, deezerEnabled: Boolean, audioDbEnabled: Boolean, maxDimension: Int, songTitles: List<String>): Bitmap? {
         val name = fileName(artist)
-        // A photo chosen before they were kept under the exact name moves over.
+        // A photo chosen before they were kept under the hash of the exact name moves over.
         for (kind in listOf("img", "none")) {
-            val earlier = File(chosenDir, "$name.$kind")
             val chosen = File(chosenDir, "${chosenName(artist)}.$kind")
-            if (earlier.exists() && !chosen.exists() && earlier != chosen) earlier.renameTo(chosen)
+            for (earlierName in listOf(name, URLEncoder.encode(artist.trim(), "UTF-8"))) {
+                val earlier = File(chosenDir, "$earlierName.$kind")
+                if (earlier.exists() && !chosen.exists()) earlier.renameTo(chosen)
+            }
         }
         decodeSavedBitmap(File(chosenDir, "${chosenName(artist)}.img"), maxDimension)?.let { return it }
         if (File(chosenDir, "${chosenName(artist)}.none").exists()) return null

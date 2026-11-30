@@ -306,10 +306,12 @@ class PlaybackService : MediaLibraryService() {
                 player.play()
             }
 
-            // An offline song can start from what's cached before it fails, so only one that can really play counts as
-            // getting through; otherwise repeat-all would go round the queue for ever.
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying && !fromOfflineServer()) skipped = 0
+            // Only a song that played through to the next shows the queue can still move: an offline song can start from
+            // what's cached before it fails, and with repeat-all, counting that would go round the queue for ever.
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                    skipped = 0
+                }
             }
 
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {

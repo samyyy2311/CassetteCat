@@ -1029,7 +1029,8 @@ fun MainShell(
                         PrivacyScreen(onBack = { navController.popBackStack() })
                     }
                     composable(MainRoute.STATS) {
-                        val openedAsTab = currentTab == MainRoute.STATS
+                        // As the start tab it's the first page; opened from Settings, Settings is behind it.
+                        val openedAsTab = currentTab == MainRoute.STATS && navController.previousBackStackEntry == null
                         StatsScreen(
                             libraryViewModel = libraryViewModel,
                             playlistViewModel = playlistViewModel,

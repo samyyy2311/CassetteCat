@@ -97,7 +97,8 @@ fun ArtistImage(
     val changes by loader.changes.collectAsState()
     var bitmap by remember(artist, thumbnail, changes) { mutableStateOf(loader.peek(artist, thumbnail)) }
     LaunchedEffect(artist, thumbnail, songTitles, changes) {
-        if (bitmap == null) bitmap = loadArtistPicture(context, artist, thumbnail, songTitles)
+        // With the artist's songs at hand, a picture already shown may be a guess still to check against them.
+        if (bitmap == null || songTitles.isNotEmpty()) bitmap = loadArtistPicture(context, artist, thumbnail, songTitles)
     }
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {

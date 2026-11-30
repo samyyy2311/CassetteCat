@@ -726,6 +726,9 @@ class CoreLogicTest {
             """[{"ts":"2024-03-01T10:04:52Z","ms_played":45000,"master_metadata_track_name":"Other","master_metadata_album_artist_name":"Someone"}]"""
         )
         assertEquals(1, HistoryImport.withoutRepeats(year + again, emptyList()).size)
+        // A 40-second interlude played twice in a row is two plays.
+        val interlude = Listen(at = 0L, title = "Interlude", artist = "Someone", ms = 40_000L)
+        assertEquals(2, HistoryImport.withoutRepeats(listOf(interlude, interlude.copy(at = 40_000L)), emptyList()).size)
 
         assertEquals(
             listOf(listOf("a", "b,c", "d\"e"), listOf("f", "", "g")),

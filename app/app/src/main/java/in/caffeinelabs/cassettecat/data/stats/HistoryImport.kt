@@ -269,17 +269,19 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
 
     companion object {
         /**
-         * [imported] without the plays already in [existing] or earlier in [imported]: the same song within a minute
-         * or so, as two downloads of the same plays time them differently.
+         * [imported] without the plays already in [existing] or earlier in [imported]: the same song starting within a
+         * minute or so and before the other is half over, as two downloads of the same plays time them differently.
+         * A short song played twice in a row starts once the first has finished, so it stays two plays.
          */
         fun withoutRepeats(imported: List<Listen>, existing: List<Listen>): List<Listen> {
-            val seen = HashMap<String, java.util.TreeSet<Long>>()
-            existing.forEach { seen.getOrPut(songMatchKey(it.title, it.artist)) { java.util.TreeSet() } += it.at }
+            val seen = HashMap<String, java.util.TreeMap<Long, Long>>()
+            existing.forEach { seen.getOrPut(songMatchKey(it.title, it.artist)) { java.util.TreeMap() }[it.at] = it.ms }
             return imported.sortedBy { it.at }.filter { listen ->
-                val times = seen.getOrPut(songMatchKey(listen.title, listen.artist)) { java.util.TreeSet() }
-                val near = times.ceiling(listen.at - SAME_PLAY_MS)?.let { it <= listen.at + SAME_PLAY_MS } == true
-                if (!near) times += listen.at
-                !near
+                val plays = seen.getOrPut(songMatchKey(listen.title, listen.artist)) { java.util.TreeMap() }
+                val same = plays.subMap(listen.at - SAME_PLAY_MS, true, listen.at + SAME_PLAY_MS, true)
+                    .any { (at, ms) -> kotlin.math.abs(listen.at - at) < maxOf(ms, listen.ms) / 2 }
+                if (!same) plays[listen.at] = listen.ms
+                !same
             }
         }
     }

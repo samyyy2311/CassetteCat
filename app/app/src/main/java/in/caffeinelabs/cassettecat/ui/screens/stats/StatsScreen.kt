@@ -288,7 +288,7 @@ fun StatsScreen(
                     }
                 )
             }
-            if (libraryState is LibraryUiState.Loaded) {
+            if (libraryState !is LibraryUiState.Loading) {
                 PressDepthIconButton(
                     iconRes = R.drawable.lucide_ic_folder_input,
                     contentDescription = stringResource(AppR.string.stats_import),
@@ -326,7 +326,7 @@ fun StatsScreen(
                 title = stringResource(AppR.string.stats_empty_title),
                 message = stringResource(AppR.string.stats_empty_message),
                 modifier = Modifier.weight(1f),
-                actionLabel = stringResource(AppR.string.stats_import).takeIf { libraryState is LibraryUiState.Loaded },
+                actionLabel = stringResource(AppR.string.stats_import).takeIf { libraryState !is LibraryUiState.Loading },
                 onAction = historyImporter.start,
                 actionIconRes = R.drawable.lucide_ic_folder_input,
                 actionLoading = historyImporter.importing
@@ -350,12 +350,24 @@ fun StatsScreen(
             LaunchedEffect(Unit) { appear.animateTo(1f, tween(260)) }
             // Each time the record comes back into view, from another screen, the background or another of its tabs,
             // its counters and charts play again.
-            var entry by remember { mutableIntStateOf(0) }
+            // Each visit gets its number as the page is composed, so arriving doesn't change it a frame later; returning
+            // from the background or settling on another tab moves it on.
+            var lastEntry by rememberSaveable { mutableIntStateOf(0) }
+            var entry by remember { mutableIntStateOf(lastEntry + 1) }
+            SideEffect { lastEntry = entry }
+            var paused by remember { mutableStateOf(false) }
             LifecycleResumeEffect(Unit) {
-                entry++
-                onPauseOrDispose { }
+                if (paused) entry++
+                paused = false
+                onPauseOrDispose { paused = true }
             }
-            LaunchedEffect(pagerState.settledPage) { entry++ }
+            var shownPage by remember { mutableIntStateOf(pagerState.settledPage) }
+            LaunchedEffect(pagerState.settledPage) {
+                if (pagerState.settledPage != shownPage) {
+                    shownPage = pagerState.settledPage
+                    entry++
+                }
+            }
             CompositionLocalProvider(LocalRecordEntry provides entry) {
                 HorizontalPager(
                     state = pagerState,
