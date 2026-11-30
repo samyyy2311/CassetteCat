@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.R as LucideR
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
@@ -36,6 +37,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import `in`.caffeinelabs.cassettecat.data.stats.monthKey
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.ArtistImage
+import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
@@ -123,7 +125,8 @@ internal fun MonthlyListeningChart(
     year: Int,
     monthlyStats: Map<String, MonthlyStats>,
     selected: YearMonth?,
-    onSelect: ((YearMonth) -> Unit)?
+    onSelect: ((YearMonth) -> Unit)?,
+    onShare: () -> Unit
 ) {
     val locale = LocalLocale.current.platformLocale
     val months = Month.entries.map { YearMonth.of(year, it) }
@@ -133,12 +136,20 @@ internal fun MonthlyListeningChart(
     val busiest = if (selected == null && minutes.any { it > 0 }) minutes.indexOf(minutes.max()) else -1
 
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-        Text(
-            stringResource(AppR.string.stats_listening_by_month, year),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(AppR.string.stats_listening_by_month, year),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            PressDepthIconButton(
+                iconRes = LucideR.drawable.lucide_ic_share_2,
+                contentDescription = stringResource(AppR.string.stats_share_months),
+                onClick = onShare
+            )
+        }
+        Spacer(Modifier.height(4.dp))
         Row(
             modifier = Modifier.fillMaxWidth().height(120.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),

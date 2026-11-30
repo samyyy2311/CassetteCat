@@ -1,6 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.components
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +43,17 @@ private object ArtistImageLoaderHolder {
         }
 }
 
+/** An artist's picture, kept on the phone or found by the picture services that are switched on. */
+internal suspend fun loadArtistPicture(context: Context, artist: String, thumbnail: Boolean = true): Bitmap? {
+    val settings = ArtistImageLoaderHolder.settingsRepository(context).settings.first()
+    return ArtistImageLoaderHolder.loader(context).load(
+        artist,
+        settings.isEnabled(ExternalService.DEEZER),
+        settings.isEnabled(ExternalService.AUDIODB),
+        thumbnail
+    )
+}
+
 fun trimArtistImageCaches(level: Int) {
     ArtistImageLoaderHolder.loaded?.trimCaches(level)
 }
@@ -57,15 +69,7 @@ fun ArtistImage(
     val loader = remember { ArtistImageLoaderHolder.loader(context) }
     var bitmap by remember(artist, thumbnail) { mutableStateOf(loader.peek(artist, thumbnail)) }
     LaunchedEffect(artist, thumbnail) {
-        if (bitmap == null) {
-            val settings = ArtistImageLoaderHolder.settingsRepository(context).settings.first()
-            bitmap = loader.load(
-                artist,
-                settings.isEnabled(ExternalService.DEEZER),
-                settings.isEnabled(ExternalService.AUDIODB),
-                thumbnail
-            )
-        }
+        if (bitmap == null) bitmap = loadArtistPicture(context, artist, thumbnail)
     }
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {

@@ -58,6 +58,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.SongRowSkeleton
 import `in`.caffeinelabs.cassettecat.ui.screens.library.UnderlineTabs
 import `in`.caffeinelabs.cassettecat.ui.screens.library.rememberSkeletonColor
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
+import java.time.Month
 import java.time.YearMonth
 import java.time.format.TextStyle
 import kotlinx.coroutines.Dispatchers
@@ -133,6 +134,7 @@ fun StatsScreen(
     var showClearConfirm by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
     var milestoneToShare by remember { mutableStateOf<Milestone?>(null) }
+    var listToShare by remember { mutableStateOf<StatsList?>(null) }
     val playlistTitleTemplate = stringResource(AppR.string.stats_playlist_title)
     val locale = LocalLocale.current.platformLocale
 
@@ -234,7 +236,14 @@ fun StatsScreen(
                 PressDepthIconButton(
                     iconRes = R.drawable.lucide_ic_share_2,
                     contentDescription = stringResource(AppR.string.action_share),
-                    onClick = { showShareSheet = true }
+                    onClick = {
+                        when (currentTab) {
+                            StatsTab.TRACKS -> listToShare = StatsList.SONGS
+                            StatsTab.ARTISTS -> listToShare = StatsList.ARTISTS
+                            StatsTab.ALBUMS -> listToShare = StatsList.ALBUMS
+                            else -> showShareSheet = true
+                        }
+                    }
                 )
             }
             if (monthlyStats.isNotEmpty()) {
@@ -293,7 +302,8 @@ fun StatsScreen(
                                     selectedYear = month.year
                                     selectedMonth = month.toString()
                                     showTab(StatsTab.REWIND)
-                                }
+                                },
+                                onShare = { listToShare = StatsList.MONTHS }
                             )
                             Spacer(Modifier.height(32.dp))
                         }
@@ -310,6 +320,7 @@ fun StatsScreen(
                             onPlayTrack = { playStat(allTime.computed.topSongs, it) },
                             onViewAllMostPlayed = { showTab(StatsTab.TRACKS) },
                             onShareMilestone = { milestoneToShare = it },
+                            onShareList = { listToShare = it },
                             onSavePlaylist = null
                         )
                     }
@@ -354,7 +365,8 @@ fun StatsScreen(
                                 year = year,
                                 monthlyStats = monthlyStats,
                                 selected = rewindMonth,
-                                onSelect = { selectedMonth = if (it == rewindMonth) null else it.toString() }
+                                onSelect = { selectedMonth = if (it == rewindMonth) null else it.toString() },
+                                onShare = { listToShare = StatsList.MONTHS }
                             )
                             Spacer(Modifier.height(32.dp))
                         }
@@ -368,6 +380,7 @@ fun StatsScreen(
                             onPlayTrack = { playStat(rewind.computed.topSongs, it) },
                             onViewAllMostPlayed = null,
                             onShareMilestone = { milestoneToShare = it },
+                            onShareList = { listToShare = it },
                             onSavePlaylist = {
                                 val period = rewindMonth?.month?.getDisplayName(TextStyle.FULL, locale)
                                 val name = if (period != null) {
@@ -429,4 +442,49 @@ fun StatsScreen(
         )
     }
     milestoneToShare?.let { MilestoneShareSheet(it, onDismiss = { milestoneToShare = null }) }
+    val list = listToShare
+    if (list != null && year != null && sharedRecord != null) {
+        val monthName = rewindMonth?.month?.getDisplayName(TextStyle.SHORT_STANDALONE, locale)
+        val period = when {
+            !sharingRewind -> stringResource(AppR.string.stats_all_time)
+            monthName != null -> "$monthName $year"
+            else -> year.toString()
+        }
+        // Overview's chart shows the latest year; Rewind's, the year picked there.
+        val chartYear = if (sharingRewind) year else availableYears.first()
+        val plays = { count: Int -> context.resources.getQuantityString(AppR.plurals.stats_plays, count, count) }
+        val items = when (list) {
+            StatsList.ARTISTS -> sharedRecord.computed.topArtists.take(10).mapIndexed { index, artist ->
+                ListShareItem("${index + 1}", artist.artist, plays(artist.playCount), artist = artist.artist)
+            }
+            StatsList.SONGS -> sharedRecord.computed.topSongs.take(10).mapIndexed { index, stat ->
+                ListShareItem("${index + 1}", stat.song.title, stat.song.artist, song = stat.song)
+            }
+            StatsList.ALBUMS -> sharedRecord.computed.topAlbums.take(10).mapIndexed { index, album ->
+                ListShareItem("${index + 1}", album.album, album.artSong.artist, song = album.artSong)
+            }
+            // The year's months, each with the song played most in it.
+            StatsList.MONTHS -> Month.entries.map { YearMonth.of(chartYear, it) }.mapNotNull { month ->
+                val top = monthlyStats[month.toString()]?.songPlayCounts?.maxByOrNull { it.value }?.key
+                allSongsById[top]?.let { song ->
+                    ListShareItem(month.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale), song.title, song.artist, song = song)
+                }
+            }
+        }
+        ListShareSheet(
+            headerTitle = stringResource(if (sharingRewind) AppR.string.poster_rewind else AppR.string.stats_listening_record),
+            title = stringResource(
+                when (list) {
+                    StatsList.ARTISTS -> AppR.string.poster_top_artists
+                    StatsList.SONGS -> AppR.string.poster_top_songs
+                    StatsList.ALBUMS -> AppR.string.poster_top_albums
+                    StatsList.MONTHS -> AppR.string.poster_top_songs_by_month
+                }
+            ),
+            period = if (list == StatsList.MONTHS) chartYear.toString() else period,
+            items = items,
+            roundPictures = list == StatsList.ARTISTS,
+            onDismiss = { listToShare = null }
+        )
+    }
 }

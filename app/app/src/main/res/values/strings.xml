@@ -1628,6 +1628,8 @@
     <string name="stats_share_milestone">Share Milestone</string>
     <string name="stats_all_time">All time</string>
     <string name="poster_milestone">Milestone</string>
+    <string name="poster_top_songs_by_month">Top Songs by Month</string>
+    <string name="stats_share_months">Share top songs by month</string>
     <string name="milestone_unit_minutes">minutes listened</string>
     <string name="milestone_unit_plays">songs played through</string>
     <string name="milestone_reached_on">Reached %1$s</string>

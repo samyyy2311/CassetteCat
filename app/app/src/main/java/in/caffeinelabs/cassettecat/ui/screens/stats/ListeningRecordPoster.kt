@@ -18,6 +18,7 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.text.TextPaint
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -61,6 +62,8 @@ import androidx.core.graphics.scale
 import androidx.core.graphics.toColorInt
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
+import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.ui.components.loadArtistPicture
 import `in`.caffeinelabs.cassettecat.ui.components.loadSongArtwork
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.ShareImageActions
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.shareImage
@@ -204,6 +207,69 @@ private fun centredText(color: Int, typeface: Typeface, size: Float) = TextPaint
     textAlign = Paint.Align.CENTER
 }
 
+// Artwork with a soft shadow, round or square; the cassette mark stands in when there's none.
+private fun drawPosterArt(canvas: Canvas, tapeDrawable: Drawable?, bitmap: Bitmap?, left: Float, top: Float, size: Float, isCircle: Boolean) {
+    val rect = RectF(left, top, left + size, top + size)
+
+    canvas.drawRoundRect(
+        RectF(left - 12f, top + 12f, left + size + 12f, top + size + 28f),
+        if (isCircle) size / 2f else 32f,
+        if (isCircle) size / 2f else 32f,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(110, 0, 0, 0) }
+    )
+
+    if (bitmap != null) {
+        val shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        val matrix = Matrix()
+        val scale = size / minOf(bitmap.width, bitmap.height)
+        val dx = left - (bitmap.width * scale - size) / 2f
+        val dy = top - (bitmap.height * scale - size) / 2f
+        matrix.setScale(scale, scale)
+        matrix.postTranslate(dx, dy)
+        shader.setLocalMatrix(matrix)
+
+        val artPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            this.shader = shader
+            isFilterBitmap = true
+            isDither = true
+        }
+
+        if (isCircle) {
+            canvas.drawCircle(left + size / 2f, top + size / 2f, size / 2f, artPaint)
+            canvas.drawCircle(left + size / 2f, top + size / 2f, size / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(60, 255, 255, 255)
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
+            })
+        } else {
+            canvas.drawRoundRect(rect, 32f, 32f, artPaint)
+            canvas.drawRoundRect(rect, 32f, 32f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(60, 255, 255, 255)
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
+            })
+        }
+    } else {
+        val pPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = "#1E1828".toColorInt() }
+        if (isCircle) {
+            canvas.drawCircle(left + size / 2f, top + size / 2f, size / 2f, pPaint)
+        } else {
+            canvas.drawRoundRect(rect, 32f, 32f, pPaint)
+        }
+        if (tapeDrawable != null) {
+            tapeDrawable.setTint(android.graphics.Color.argb(160, 255, 255, 255))
+            val iconSize = 160f
+            tapeDrawable.setBounds(
+                (left + (size - iconSize) / 2).toInt(),
+                (top + (size - iconSize) / 2).toInt(),
+                (left + (size + iconSize) / 2).toInt(),
+                (top + (size + iconSize) / 2).toInt()
+            )
+            tapeDrawable.draw(canvas)
+        }
+    }
+}
+
 internal fun buildListeningRecordPoster(
     context: Context,
     headerTitle: String,
@@ -267,77 +333,15 @@ internal fun buildListeningRecordPoster(
     val rightArtSize = 540f
     val rightArtLeft = rightMargin - rightArtSize
 
-    fun drawArtwork(bitmap: Bitmap?, left: Float, top: Float, size: Float, isCircle: Boolean) {
-        val rect = RectF(left, top, left + size, top + size)
-
-        canvas.drawRoundRect(
-            RectF(left - 12f, top + 12f, left + size + 12f, top + size + 28f),
-            if (isCircle) size / 2f else 32f,
-            if (isCircle) size / 2f else 32f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(110, 0, 0, 0) }
-        )
-
-        if (bitmap != null) {
-            val shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            val matrix = Matrix()
-            val scale = size / minOf(bitmap.width, bitmap.height)
-            val dx = left - (bitmap.width * scale - size) / 2f
-            val dy = top - (bitmap.height * scale - size) / 2f
-            matrix.setScale(scale, scale)
-            matrix.postTranslate(dx, dy)
-            shader.setLocalMatrix(matrix)
-
-            val artPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                this.shader = shader
-                isFilterBitmap = true
-                isDither = true
-            }
-
-            if (isCircle) {
-                canvas.drawCircle(left + size / 2f, top + size / 2f, size / 2f, artPaint)
-                canvas.drawCircle(left + size / 2f, top + size / 2f, size / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = android.graphics.Color.argb(60, 255, 255, 255)
-                    style = Paint.Style.STROKE
-                    strokeWidth = 3f
-                })
-            } else {
-                canvas.drawRoundRect(rect, 32f, 32f, artPaint)
-                canvas.drawRoundRect(rect, 32f, 32f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = android.graphics.Color.argb(60, 255, 255, 255)
-                    style = Paint.Style.STROKE
-                    strokeWidth = 3f
-                })
-            }
-        } else {
-            val pPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = "#1E1828".toColorInt() }
-            if (isCircle) {
-                canvas.drawCircle(left + size / 2f, top + size / 2f, size / 2f, pPaint)
-            } else {
-                canvas.drawRoundRect(rect, 32f, 32f, pPaint)
-            }
-            if (tapeDrawable != null) {
-                tapeDrawable.setTint(android.graphics.Color.argb(160, 255, 255, 255))
-                val iconSize = 160f
-                tapeDrawable.setBounds(
-                    (left + (size - iconSize) / 2).toInt(),
-                    (top + (size - iconSize) / 2).toInt(),
-                    (left + (size + iconSize) / 2).toInt(),
-                    (top + (size + iconSize) / 2).toInt()
-                )
-                tapeDrawable.draw(canvas)
-            }
-        }
-    }
-
     val art1Top = 760f
     val art2Top = 1360f
     val art3Top = 1960f
 
-    drawArtwork(topArtistArtwork ?: topSongArtwork, rightArtLeft, art1Top, rightArtSize, isCircle = true)
+    drawPosterArt(canvas, tapeDrawable, topArtistArtwork ?: topSongArtwork, rightArtLeft, art1Top, rightArtSize, isCircle = true)
 
-    drawArtwork(topSongArtwork, rightArtLeft, art2Top, rightArtSize, isCircle = false)
+    drawPosterArt(canvas, tapeDrawable, topSongArtwork, rightArtLeft, art2Top, rightArtSize, isCircle = false)
 
-    drawArtwork(topAlbumArtwork ?: topSongArtwork, rightArtLeft, art3Top, rightArtSize, isCircle = false)
+    drawPosterArt(canvas, tapeDrawable, topAlbumArtwork ?: topSongArtwork, rightArtLeft, art3Top, rightArtSize, isCircle = false)
 
 
     val sec1Top = 790f
@@ -450,6 +454,93 @@ internal fun buildMilestonePoster(
     canvas.drawText(unit, centerX, below + 120f, centredText(android.graphics.Color.argb(210, 255, 255, 255), typefaces.ibmPlexSans, 64f))
     canvas.drawText(reachedOn, centerX, below + 220f, centredText(android.graphics.Color.argb(160, 255, 255, 255), typefaces.ibmPlexMono, 52f))
     return bitmap
+}
+
+/** One line of a list poster: its rank or month, what it is, and the artwork shown with it. */
+internal class PosterEntry(val label: String, val title: String, val detail: String?, val picture: Bitmap? = null)
+
+/** One list on its own, such as a month's top artists or the top song of each month. */
+internal fun buildListPoster(
+    context: Context,
+    headerTitle: String,
+    title: String,
+    period: String,
+    entries: List<PosterEntry>,
+    roundPictures: Boolean,
+    theme: ListeningRecordTheme
+): Bitmap {
+    val bitmap = createBitmap(POSTER_WIDTH, POSTER_HEIGHT)
+    val canvas = Canvas(bitmap)
+    val typefaces = loadCanvasTypefaces(context)
+    val tapeDrawable = ContextCompat.getDrawable(context, R.drawable.lucide_ic_cassette_tape)?.mutate()
+    val (color1, color2, _) = extractAuroraColors(entries.firstNotNullOfOrNull { it.picture })
+    drawPosterBackground(canvas, theme, color1, color2)
+    drawPosterHeader(canvas, context, headerTitle, typefaces)
+
+    val left = 110f
+    canvas.drawText(title, left, 380f, TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        typeface = typefaces.spaceGroteskBold
+        textSize = 112f
+    })
+    canvas.drawText(period, left, 470f, TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = RecordRed.toArgb()
+        typeface = typefaces.ibmPlexMono
+        textSize = 56f
+    })
+    val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = RecordRed.toArgb()
+        typeface = typefaces.ibmPlexMono
+        textSize = 50f
+    }
+    val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        typeface = typefaces.spaceGroteskSemiBold
+        textSize = 56f
+    }
+    val detailPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.argb(170, 255, 255, 255)
+        typeface = typefaces.ibmPlexSans
+        textSize = 42f
+    }
+
+    // A row each: rank or month, the title with its detail under it, and the artwork on the right.
+    val rowHeight = minOf(190f, (POSTER_HEIGHT - 700f) / entries.size)
+    val art = rowHeight - 30f
+    val textLeft = left + 170f
+    val textWidth = POSTER_WIDTH - textLeft - 110f - art - 40f
+    entries.forEachIndexed { index, entry ->
+        val top = 560f + index * rowHeight
+        canvas.drawText(entry.label, left, top + art / 2f + 18f, labelPaint)
+        canvas.drawText(truncateText(titlePaint, entry.title, textWidth), textLeft, top + art / 2f - 6f, titlePaint)
+        entry.detail?.let { canvas.drawText(truncateText(detailPaint, it, textWidth), textLeft, top + art / 2f + 48f, detailPaint) }
+        drawPosterArt(canvas, tapeDrawable, entry.picture, POSTER_WIDTH - 110f - art, top, art, roundPictures)
+    }
+    return bitmap
+}
+
+/** A list to share, with the song or artist whose picture goes with each line. */
+internal data class ListShareItem(val label: String, val title: String, val detail: String?, val song: Song? = null, val artist: String? = null)
+
+@Composable
+internal fun ListShareSheet(
+    headerTitle: String,
+    title: String,
+    period: String,
+    items: List<ListShareItem>,
+    roundPictures: Boolean,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val entries by produceState(items.map { PosterEntry(it.label, it.title, it.detail) }, items) {
+        value = items.map { item ->
+            val picture = item.artist?.let { loadArtistPicture(context, it) } ?: item.song?.let { loadSongArtwork(context, it) }
+            PosterEntry(item.label, item.title, item.detail, picture)
+        }
+    }
+    PosterShareSheet(title = title, shareText = "$title $period", posterKey = entries, onDismiss = onDismiss) { theme ->
+        buildListPoster(context, headerTitle, title, period, entries, roundPictures, theme)
+    }
 }
 
 /** The share sheet every poster uses: the poster itself as the preview, its look, and where to send it. */

@@ -78,14 +78,29 @@ internal fun isSameMonth(epochMs: Long, month: YearMonth): Boolean =
     YearMonth.from(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())) == month
 
 @Composable
-internal fun SectionHeader(title: String) {
-    Text(
-        title,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-    )
+internal fun SectionHeader(title: String, onShare: (() -> Unit)? = null) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp)
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).padding(vertical = 8.dp)
+        )
+        if (onShare != null) {
+            PressDepthIconButton(
+                iconRes = R.drawable.lucide_ic_share_2,
+                contentDescription = stringResource(AppR.string.action_share),
+                onClick = onShare
+            )
+        }
+    }
 }
+
+/** The lists of the record that can be shared one by one. */
+internal enum class StatsList { ARTISTS, SONGS, ALBUMS, MONTHS }
 
 @Composable
 internal fun YearSelector(years: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
@@ -643,11 +658,12 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
     onPlayTrack: (SongStat) -> Unit,
     onViewAllMostPlayed: (() -> Unit)?,
     onSavePlaylist: (() -> Unit)?,
-    onShareMilestone: (Milestone) -> Unit
+    onShareMilestone: (Milestone) -> Unit,
+    onShareList: (StatsList) -> Unit
 ) {
     if (computed.topArtists.isNotEmpty()) {
         item {
-            SectionHeader(stringResource(AppR.string.stats_most_played_artists))
+            SectionHeader(stringResource(AppR.string.stats_most_played_artists)) { onShareList(StatsList.ARTISTS) }
             Spacer(Modifier.height(12.dp))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 24.dp),
@@ -669,7 +685,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
 
     if (computed.topSongs.isNotEmpty()) {
         item {
-            SectionHeader(stringResource(AppR.string.stats_most_played_tracks))
+            SectionHeader(stringResource(AppR.string.stats_most_played_tracks)) { onShareList(StatsList.SONGS) }
         }
         itemsIndexed(computed.topSongs.take(5), key = { _, stat -> stat.song.id }) { index, stat ->
             StatSongRow(
@@ -729,7 +745,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
 
     if (computed.topAlbums.isNotEmpty()) {
         item {
-            SectionHeader(stringResource(AppR.string.stats_most_played_albums))
+            SectionHeader(stringResource(AppR.string.stats_most_played_albums)) { onShareList(StatsList.ALBUMS) }
             Spacer(Modifier.height(12.dp))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 24.dp),
