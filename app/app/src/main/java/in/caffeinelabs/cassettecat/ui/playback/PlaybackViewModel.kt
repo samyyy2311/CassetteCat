@@ -3,6 +3,7 @@
 package `in`.caffeinelabs.cassettecat.ui.playback
 
 import android.app.Application
+import `in`.caffeinelabs.cassettecat.R
 import android.graphics.Bitmap
 import android.media.AudioManager
 import android.util.Base64
@@ -376,7 +377,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                         if (manualLyricsPicks != picksBefore) return true
                         val timed = parseLrc(text)
                         if (timed.isNotEmpty()) _syncedLyrics.value = timed else _fallbackLyrics.value = text
-                        _lyricsProvider.value = if (server.source == MusicSource.Jellyfin) "Jellyfin" else "Your server"
+                        _lyricsProvider.value = if (server.source == MusicSource.Jellyfin) "Jellyfin" else getApplication<Application>().getString(R.string.lyrics_provider_your_server)
                         return true
                     }
                     val found = loadChosen() || if (appPreferences.value.localLrcPriority) {
@@ -1019,7 +1020,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     fun updateSongMetadata(updatedSong: Song) = repository.updateSongMetadata(updatedSong)
 
     /** A queue CassetteCat on another device left on your server, offered on Home to carry on here. */
-    data class QueueElsewhere(val from: String, val songs: List<Song>, val startIndex: Int, val positionMs: Long)
+    data class QueueElsewhere(val from: String, val songs: List<Song>, val startIndex: Int, val positionMs: Long, val key: String)
 
     private val _queueElsewhere = MutableStateFlow<QueueElsewhere?>(null)
     val queueElsewhere: StateFlow<QueueElsewhere?> = _queueElsewhere.asStateFlow()
@@ -1041,13 +1042,17 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                 _queueElsewhere.value = null
                 return@launch
             }
-            if (key in answeredQueues) return@launch
-            _queueElsewhere.value = QueueElsewhere(saved.changedBy.orEmpty(), songs, startIndex, saved.position)
+            if (key in answeredQueues) {
+                _queueElsewhere.value?.takeIf { it.key == key }?.let { shown -> _queueElsewhere.value = shown.copy(positionMs = saved.position) }
+                return@launch
+            }
+            _queueElsewhere.value = QueueElsewhere(saved.changedBy.orEmpty(), songs, startIndex, saved.position, key)
             answeredQueues += key
         }
     }
 
     fun continueQueueElsewhere() {
+        if (isFollowingRoomHost()) return
         val offer = _queueElsewhere.value ?: return
         _queueElsewhere.value = null
         viewModelScope.launch {

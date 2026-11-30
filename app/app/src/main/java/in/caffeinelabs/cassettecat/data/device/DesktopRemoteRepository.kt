@@ -681,6 +681,11 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
     }
 
+    /** Forgets listens still waiting to reach the computer, as when the listening record is deleted. */
+    suspend fun dropPendingListens() {
+        dataStore.edit { it.remove(DESKTOP_PENDING_LISTENS) }
+    }
+
     private fun pendingListens(json: String?): List<Listen> =
         json?.let { runCatching { sharedJson.decodeFromString<List<Listen>>(it) }.getOrNull() }.orEmpty()
 

@@ -292,6 +292,8 @@ internal fun ScrubberControl(
     val latestTarget by rememberUpdatedState(targetSliderValue)
     // The next song can start without a pause, so the loop reads its length afresh rather than keeping the old one.
     val latestDuration by rememberUpdatedState(safeDuration)
+    // While the bar is held or a seek is on its way, it shows that place, and the time held isn't counted as playing.
+    val latestHeld by rememberUpdatedState(isDragging || pendingSeekMs != null)
     LaunchedEffect(isPlaying) {
         if (!isPlaying) {
             snapshotFlow { latestTarget }.collect { shownPositionMs = it }
@@ -302,6 +304,13 @@ internal fun ScrubberControl(
         var lastFrameMs = reportedAtMs
         while (true) {
             withFrameMillis { frameMs ->
+                if (latestHeld) {
+                    reported = latestTarget
+                    reportedAtMs = frameMs
+                    lastFrameMs = frameMs
+                    shownPositionMs = latestTarget
+                    return@withFrameMillis
+                }
                 if (latestTarget != reported) {
                     reported = latestTarget
                     reportedAtMs = frameMs

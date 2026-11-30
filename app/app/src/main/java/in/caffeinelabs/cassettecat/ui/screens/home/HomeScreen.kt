@@ -99,8 +99,9 @@ fun HomeScreen(
 
     val allSongs = (libraryState as? LibraryUiState.Loaded)?.songs.orEmpty()
     val queueElsewhere by playbackViewModel.queueElsewhere.collectAsStateWithLifecycle()
-    // Asked each time Home opens with the library loaded, as the other device may have moved on since.
-    LaunchedEffect(allSongs.isNotEmpty()) {
+    // Asked each time Home opens or the library changes, as the other device may have moved on since, and the
+    // server's songs can arrive after the first list.
+    LaunchedEffect(allSongs) {
         if (allSongs.isNotEmpty()) playbackViewModel.checkQueueElsewhere(allSongs)
     }
     val recentlyPlayed = playbackState.history

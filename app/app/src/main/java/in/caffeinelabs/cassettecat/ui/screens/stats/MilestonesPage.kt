@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyRow
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.border
@@ -49,9 +48,10 @@ import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /** The milestones of a record, all time or a period, as the page that lists them shows them. */
-internal class MilestonesPageData(
+internal data class MilestonesPageData(
     val title: String,
     val period: String,
     val reached: List<Milestone>,
@@ -67,7 +67,7 @@ internal class MilestonesPageData(
 internal fun MilestonesPage(page: MilestonesPageData, onShare: (Milestone) -> Unit, onBack: () -> Unit, listBottomPadding: Dp) {
     val locale = LocalLocale.current.platformLocale
     val numbers = NumberFormat.getIntegerInstance(locale)
-    val dates = DateTimeFormatter.ofPattern("MMM d, yyyy", locale)
+    val dates = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
     fun dateOf(milestone: Milestone) = dates.format(Instant.ofEpochMilli(milestone.reachedAtMs).atZone(ZoneId.systemDefault()))
     val overall = page.reached.filter { it.artist == null }
     val artists = page.reached.filter { it.artist != null }.groupBy { it.artist }.values
@@ -87,7 +87,8 @@ internal fun MilestonesPage(page: MilestonesPageData, onShare: (Milestone) -> Un
             Text(page.title, style = MaterialTheme.typography.titleMedium)
         }
         LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
-            item(key = "readout") { MilestonesReadout(page, numbers) }
+            // Each artist shows once, at their best, so the count and tiers are of what's listed here.
+            item(key = "readout") { MilestonesReadout(page.copy(reached = overall + artists), numbers) }
             for (type in listOf(MilestoneType.MINUTES_PLAYED, MilestoneType.SONGS_PLAYED)) {
                 val reachedOfType = overall.filter { it.type == type }.associateBy { it.thresholdValue }
                 // With the totals known the whole ladder shows; for a month, only what it reached.
@@ -166,7 +167,7 @@ private fun MilestonesReadout(page: MilestonesPageData, numbers: NumberFormat) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .padding(vertical = 14.dp)
         ) {
@@ -198,7 +199,7 @@ private fun MilestonesReadout(page: MilestonesPageData, numbers: NumberFormat) {
 private fun RungTile(threshold: Long, unit: String, reachedOn: String?, progress: Float?, onClick: (() -> Unit)?) {
     val tier = milestoneTier(threshold)
     val reached = reachedOn != null
-    val shape = RoundedCornerShape(12.dp)
+    val shape = MaterialTheme.shapes.medium
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier

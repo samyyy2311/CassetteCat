@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
+import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
 import java.io.File
 import java.time.Instant
 import java.time.YearMonth
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -165,15 +167,26 @@ class ListeningStatsRepository(private val context: Context) {
     }
 
     /** Adds the listens not already in the log, and returns how many that was. */
-    suspend fun addListens(listens: List<Listen>): Int {
+    suspend fun addListens(listens: List<Listen>): Int = add(listens) { new, _ -> new }
+
+    /**
+     * Adds imported listens, leaving out plays the log already has under a slightly different time, checked against
+     * the log as it is when they're written, so a song finishing during the import isn't counted twice.
+     */
+    suspend fun addImported(listens: List<Listen>): Int = add(listens) { new, current -> HistoryImport.withoutRepeats(new, current) }
+
+    private suspend fun add(listens: List<Listen>, keep: (List<Listen>, List<Listen>) -> List<Listen>): Int {
         if (listens.isEmpty()) return 0
         val added = ListeningLog.lock.withLock {
             val current = loaded()
             val known = current.mapTo(HashSet()) { it.identity }
-            val new = listens.distinctBy { it.identity }.filterNot { it.identity in known }
+            val new = withContext(Dispatchers.Default) { keep(listens.distinctBy { it.identity }.filterNot { it.identity in known }, current) }
             if (new.isEmpty()) return 0
-            withContext(Dispatchers.IO) { logFile.appendText(new.joinToString("") { sharedJson.encodeToString(it) + "\n" }) }
-            ListeningLog.listens.value = current + new
+            // Written and published together, so leaving the screen can't leave the file ahead of what's shown.
+            withContext(Dispatchers.IO + NonCancellable) {
+                logFile.appendText(new.joinToString("") { sharedJson.encodeToString(it) + "\n" })
+                ListeningLog.listens.value = current + new
+            }
             new.size
         }
         BackupManager(context).dataChanged()
@@ -182,17 +195,28 @@ class ListeningStatsRepository(private val context: Context) {
 
     suspend fun clearAll() = replaceAll(emptyList(), emptyMap(), emptyList())
 
-    /** Deletes the record outside any screen, so leaving the screen that asked can't stop it halfway. */
-    fun deleteRecord() {
-        ListeningLog.scope.launch { clearAll() }
+    /**
+     * Deletes the record, and the listens still waiting to reach the computer, outside any screen, so leaving the screen
+     * that asked can't stop it halfway. [onFailed] runs on the main thread when it couldn't all be deleted.
+     */
+    fun deleteRecord(onFailed: () -> Unit) {
+        ListeningLog.scope.launch {
+            val deleted = runCatching {
+                clearAll()
+                DesktopRemoteRepository.getInstance(context).dropPendingListens()
+            }.isSuccess
+            if (!deleted) withContext(Dispatchers.Main) { onFailed() }
+        }
     }
 
     suspend fun replaceAll(listens: List<Listen>, earlierMonthly: Map<String, MonthlyStats>, milestones: List<Milestone>) {
         val unique = listens.distinctBy { it.identity }
         ListeningLog.lock.withLock {
-            withContext(Dispatchers.IO) { logFile.writeText(unique.joinToString("") { sharedJson.encodeToString(it) + "\n" }) }
-            ListeningLog.listens.value = unique
-            context.statsDataStore.edit { it[STATS_KEY] = sharedJson.encodeToString(StatsData(earlierMonthly, milestones)) }
+            withContext(Dispatchers.IO + NonCancellable) {
+                logFile.writeText(unique.joinToString("") { sharedJson.encodeToString(it) + "\n" })
+                ListeningLog.listens.value = unique
+                context.statsDataStore.edit { it[STATS_KEY] = sharedJson.encodeToString(StatsData(earlierMonthly, milestones)) }
+            }
         }
         BackupManager(context).dataChanged()
     }

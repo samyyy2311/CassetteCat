@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -76,6 +77,11 @@ import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
+import `in`.caffeinelabs.cassettecat.ui.theme.MilestoneSilver
+import `in`.caffeinelabs.cassettecat.ui.theme.MilestonePlatinum
+import `in`.caffeinelabs.cassettecat.ui.theme.MilestoneGold
+import `in`.caffeinelabs.cassettecat.ui.theme.MilestoneDiamond
+import `in`.caffeinelabs.cassettecat.ui.theme.MilestoneBronze
 import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import java.text.NumberFormat
@@ -261,8 +267,12 @@ internal fun ListeningRecordReadout(
             color = MaterialTheme.colorScheme.tertiary
         )
         Spacer(Modifier.height(10.dp))
-        val spoken = formatListeningTime(listeningMinutes)
         var inMinutes by rememberSaveable { mutableStateOf(false) }
+        val spoken = if (inMinutes) {
+            pluralStringResource(AppR.plurals.stats_minutes_spoken, listeningMinutes.toInt(), listeningMinutes.toInt())
+        } else {
+            formatListeningTime(listeningMinutes)
+        }
         val switchLabel = stringResource(if (inMinutes) AppR.string.stats_show_hours else AppR.string.stats_show_minutes)
         Row(
             verticalAlignment = Alignment.Bottom,
@@ -276,12 +286,12 @@ internal fun ListeningRecordReadout(
         ) {
             if (inMinutes) {
                 TapeCounter(listeningMinutes, lit = false, padTo = 2, large = true)
-                CounterUnit("MIN")
+                CounterUnit(stringResource(AppR.string.stats_unit_minutes))
             } else {
                 TapeCounter(listeningMinutes / 60, lit = false, padTo = 2, large = true)
-                CounterUnit("H")
+                CounterUnit(stringResource(AppR.string.stats_unit_hours_short))
                 TapeCounter(listeningMinutes % 60, lit = false, padTo = 2, large = true)
-                CounterUnit("M")
+                CounterUnit(stringResource(AppR.string.stats_unit_minutes_short))
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -369,7 +379,7 @@ internal fun CounterUnit(unit: String) {
 internal fun RecordTile(tile: RecordTileData, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
@@ -422,7 +432,7 @@ internal fun RankedCard(
     width: Dp = 150.dp
 ) {
     Column(modifier = Modifier.width(width).tapScale(onClick)) {
-        Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))) {
+        Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.medium)) {
             art(Modifier.fillMaxSize())
             Text(
                 "$rank",
@@ -651,7 +661,7 @@ internal fun NextMilestones(next: List<Triple<MilestoneType, Long, Long>>) {
         modifier = Modifier
             .padding(horizontal = 24.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(16.dp)
     ) {
@@ -726,11 +736,11 @@ private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType
 
 /** How a milestone ranks by size, as records are awarded, on its card and on the milestones page. */
 internal enum class MilestoneTier(val nameRes: Int, val color: Color) {
-    BRONZE(AppR.string.milestone_tier_bronze, Color(0xFFB27A4E)),
-    SILVER(AppR.string.milestone_tier_silver, Color(0xFFBFC5CC)),
-    GOLD(AppR.string.milestone_tier_gold, Color(0xFFD9AE45)),
-    PLATINUM(AppR.string.milestone_tier_platinum, Color(0xFF9FC3D9)),
-    DIAMOND(AppR.string.milestone_tier_diamond, Color(0xFF8EE6EE))
+    BRONZE(AppR.string.milestone_tier_bronze, MilestoneBronze),
+    SILVER(AppR.string.milestone_tier_silver, MilestoneSilver),
+    GOLD(AppR.string.milestone_tier_gold, MilestoneGold),
+    PLATINUM(AppR.string.milestone_tier_platinum, MilestonePlatinum),
+    DIAMOND(AppR.string.milestone_tier_diamond, MilestoneDiamond)
 }
 
 internal fun milestoneTier(threshold: Long): MilestoneTier = when {
@@ -747,6 +757,7 @@ internal fun ViewAllRow(text: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
             .tapScale(onClick)
             .padding(horizontal = 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically

@@ -138,6 +138,7 @@ fun StatsScreen(
     val loadedMonthlyStats by repository.monthlyStats.collectAsStateWithLifecycle(initialValue = kept.monthlyStats)
     val loadedMilestones by repository.milestones.collectAsStateWithLifecycle(initialValue = kept.milestones)
     val loadedListens by repository.listens.collectAsStateWithLifecycle(initialValue = kept.listens)
+    val earlierMonthly by repository.earlierMonthlyStats.collectAsStateWithLifecycle(initialValue = emptyMap())
     SideEffect {
         kept.monthlyStats = loadedMonthlyStats
         kept.listens = loadedListens
@@ -150,11 +151,13 @@ fun StatsScreen(
     val allSongsById = remember(libraryState) {
         (libraryState as? LibraryUiState.Loaded)?.songs?.associateBy { it.id }.orEmpty()
     }
-    val historyImporter = rememberHistoryImporter(allSongsById.values, repository)
+    val historyImporter = rememberHistoryImporter(allSongsById.values)
 
     var showShareSheet by remember { mutableStateOf(false) }
     var milestoneToShare by remember { mutableStateOf<Milestone?>(null) }
-    var listToShare by remember { mutableStateOf<StatsList?>(null) }
+    // Whether it came from Rewind is kept with it, as the tab can change during a swipe before the tap is handled.
+    var listToShare by remember { mutableStateOf<Pair<StatsList, Boolean>?>(null) }
+    var recordFromRewind by remember { mutableStateOf(false) }
     var milestonesPage by remember { mutableStateOf<MilestonesPageData?>(null) }
     val playlistTitleTemplate = stringResource(AppR.string.stats_playlist_title)
     val locale = LocalLocale.current.platformLocale
@@ -193,8 +196,10 @@ fun StatsScreen(
     // saved under its name.
     val rewind = rewindRecord?.takeIf { it.first == rewindPrefix }?.second
     // Each year counts again from zero, so Rewind has milestones of its own.
-    val loadedYearMilestones by produceState(kept.yearMilestones, loadedListens, year) {
-        value = withContext(Dispatchers.Default) { year to milestonesReached(listens.filter { it.monthKey.startsWith("$year-") }) }
+    val loadedYearMilestones by produceState(kept.yearMilestones, loadedListens, earlierMonthly, year) {
+        value = withContext(Dispatchers.Default) {
+            year to milestonesReached(listens.filter { it.monthKey.startsWith("$year-") }, earlierMonthly.filterKeys { it.startsWith("$year-") })
+        }
             .also { kept.yearMilestones = it }
     }
     val yearMilestones = loadedYearMilestones?.takeIf { it.first == year }?.second.orEmpty()
@@ -303,10 +308,13 @@ fun StatsScreen(
                     contentDescription = stringResource(AppR.string.action_share),
                     onClick = {
                         when (currentTab) {
-                            StatsTab.TRACKS -> listToShare = StatsList.SONGS
-                            StatsTab.ARTISTS -> listToShare = StatsList.ARTISTS
-                            StatsTab.ALBUMS -> listToShare = StatsList.ALBUMS
-                            else -> showShareSheet = true
+                            StatsTab.TRACKS -> listToShare = StatsList.SONGS to false
+                            StatsTab.ARTISTS -> listToShare = StatsList.ARTISTS to false
+                            StatsTab.ALBUMS -> listToShare = StatsList.ALBUMS to false
+                            else -> {
+                                recordFromRewind = currentTab == StatsTab.REWIND
+                                showShareSheet = true
+                            }
                         }
                     }
                 )
@@ -400,12 +408,12 @@ fun StatsScreen(
                                         selectedMonth = month.toString()
                                         showTab(StatsTab.REWIND)
                                     },
-                                    onShare = { listToShare = StatsList.MONTHS }
+                                    onShare = { listToShare = StatsList.MONTHS to false }
                                 )
                                 Spacer(Modifier.height(32.dp))
                             }
                             if (thisWeek.isNotEmpty()) {
-                                item { SectionHeader(stringResource(AppR.string.stats_this_week)) { listToShare = StatsList.WEEK } }
+                                item { SectionHeader(stringResource(AppR.string.stats_this_week)) { listToShare = StatsList.WEEK to false } }
                                 itemsIndexed(thisWeek, key = { _, stat -> "week:${stat.song.id}" }) { index, stat ->
                                     StatSongRow(rank = index + 1, song = stat.song, count = stat.playCount, onClick = { playStat(thisWeek, stat) })
                                 }
@@ -425,7 +433,7 @@ fun StatsScreen(
                                 onPlayTrack = { playStat(allTime.computed.topSongs, it) },
                                 onViewAllMostPlayed = { showTab(StatsTab.TRACKS) },
                                 onOpenMilestones = { milestonesPage = MilestonesPageData(milestonesTitle, allTimePeriod, allTimeMilestones, allTimeTotals) },
-                                onShareList = { listToShare = it },
+                                onShareList = { listToShare = it to false },
                                 onSavePlaylist = null,
                                 hourlyMs = allTime.insights.hourlyMs
                             )
@@ -478,12 +486,19 @@ fun StatsScreen(
                                         monthlyStats = monthlyStats,
                                         selected = rewindMonth,
                                         onSelect = { selectedMonth = if (it == rewindMonth) null else it.toString() },
-                                        onShare = { listToShare = StatsList.MONTHS }
+                                        onShare = { listToShare = StatsList.MONTHS to true }
                                     )
                                     Spacer(Modifier.height(32.dp))
                                 }
                                 if (rewindMonth == null) {
-                                    if (isYearOver(year)) item { YearCardPrompt(year) { showShareSheet = true } }
+                                    if (isYearOver(year)) {
+                                        item {
+                                            YearCardPrompt(year) {
+                                                recordFromRewind = true
+                                                showShareSheet = true
+                                            }
+                                        }
+                                    }
                                     val extras = yearExtras?.takeIf { it.year == year }
                                     extras?.lastYear?.takeIf { it.stats.listeningMs > 0 }?.let { lastYear ->
                                         item {
@@ -522,7 +537,7 @@ fun StatsScreen(
                                     onOpenMilestones = {
                                         milestonesPage = MilestonesPageData(milestonesTitle, rewindPeriod, rewindMilestones, rewindTotals)
                                     },
-                                    onShareList = { listToShare = it },
+                                    onShareList = { listToShare = it to true },
                                     onSavePlaylist = {
                                         val period = rewindMonth?.month?.getDisplayName(TextStyle.FULL, locale)
                                         val name = if (period != null) {
@@ -546,9 +561,9 @@ fun StatsScreen(
         }
     }
 
-    val sharingRewind = currentTab == StatsTab.REWIND
-    val sharedRecord = if (sharingRewind) rewind else allTime
+    val sharedRecord = if (recordFromRewind) rewind else allTime
     if (showShareSheet && year != null && sharedRecord != null) {
+        val sharingRewind = recordFromRewind
         val monthName = rewindMonth?.month?.getDisplayName(TextStyle.SHORT_STANDALONE, locale)
         ListeningRecordShareSheet(
             sheetTitle = stringResource(if (sharingRewind) AppR.string.stats_share_rewind else AppR.string.stats_share_record),
@@ -580,7 +595,7 @@ fun StatsScreen(
     milestoneToShare?.let { milestone ->
         MilestoneShareSheet(
             milestone,
-            headerTitle = if (sharingRewind && rewindMonth == null && year != null) {
+            headerTitle = if (currentTab == StatsTab.REWIND && rewindMonth == null && year != null) {
                 stringResource(AppR.string.stats_rewind_title, year)
             } else {
                 stringResource(AppR.string.poster_milestone)
@@ -588,8 +603,10 @@ fun StatsScreen(
             onDismiss = { milestoneToShare = null }
         )
     }
-    val list = listToShare
-    if (list != null && year != null && sharedRecord != null) {
+    val (list, listFromRewind) = listToShare ?: (null to false)
+    val listRecord = if (listFromRewind) rewind else allTime
+    if (list != null && year != null && listRecord != null) {
+        val sharingRewind = listFromRewind
         val monthName = rewindMonth?.month?.getDisplayName(TextStyle.SHORT_STANDALONE, locale)
         val period = when {
             !sharingRewind -> stringResource(AppR.string.stats_all_time)
@@ -600,13 +617,13 @@ fun StatsScreen(
         val chartYear = if (sharingRewind) year else availableYears.first()
         val plays = { count: Int -> context.resources.getQuantityString(AppR.plurals.stats_plays, count, count) }
         val items = when (list) {
-            StatsList.ARTISTS -> sharedRecord.computed.topArtists.take(10).mapIndexed { index, artist ->
+            StatsList.ARTISTS -> listRecord.computed.topArtists.take(10).mapIndexed { index, artist ->
                 ListShareItem("${index + 1}", artist.artist, plays(artist.playCount), artist = artist.artist)
             }
-            StatsList.SONGS -> sharedRecord.computed.topSongs.take(10).mapIndexed { index, stat ->
+            StatsList.SONGS -> listRecord.computed.topSongs.take(10).mapIndexed { index, stat ->
                 ListShareItem("${index + 1}", stat.song.title, stat.song.artist, song = stat.song)
             }
-            StatsList.ALBUMS -> sharedRecord.computed.topAlbums.take(10).mapIndexed { index, album ->
+            StatsList.ALBUMS -> listRecord.computed.topAlbums.take(10).mapIndexed { index, album ->
                 ListShareItem("${index + 1}", album.album, album.artSong.artist, song = album.artSong)
             }
             // The year's months, each with the song played most in it.
@@ -617,21 +634,14 @@ fun StatsScreen(
                 val listensByMonth = listens.groupBy { it.monthKey }
                 Month.entries.map { YearMonth.of(chartYear, it) }.mapNotNull { month ->
                     val label = month.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale)
-                    val top = listensByMonth[month.toString()].orEmpty()
-                        .groupBy { it.statsSongId }
-                        .map { (_, plays) -> plays.first() to plays.sumOf { it.plays ?: if (it.counted) 1 else 0 } }
-                        .filter { (_, count) -> count > 0 }
-                        .maxByOrNull { (_, count) -> count }?.first
-                    if (top != null) {
-                        val song = top.songId?.let(allSongsById::get)
-                            ?: allSongsById.values.firstOrNull { it.title == top.title && it.artist == top.artist }
-                        ListShareItem(label, top.title, top.artist, song = song)
-                    } else {
-                        // A month kept only as totals, from before single listens were kept.
-                        monthlyStats[month.toString()]?.songPlayCounts?.filterValues { it > 0 }?.maxByOrNull { it.value }?.key
-                            ?.let(allSongsById::get)
-                            ?.let { song -> ListShareItem(label, song.title, song.artist, song = song) }
-                    }
+                    // Ranked from the month's full counts, kept totals and dated plays together, as the chart is.
+                    val top = monthlyStats[month.toString()]?.songPlayCounts?.filterValues { it > 0 }?.maxByOrNull { it.value }?.key
+                        ?: return@mapNotNull null
+                    val song = allSongsById[top]
+                    val listen = if (song == null) listensByMonth[month.toString()]?.firstOrNull { it.statsSongId == top } else null
+                    val title = song?.title ?: listen?.title ?: return@mapNotNull null
+                    val artist = song?.artist ?: listen?.artist.orEmpty()
+                    ListShareItem(label, title, artist, song = song)
                 }
             }
         }

@@ -49,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -632,6 +633,7 @@ private fun PosterShareSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedTheme by remember { mutableStateOf(ListeningRecordTheme.ATMOSPHERE) }
+    var sharing by remember { mutableStateOf(false) }
     val poster by produceState<Bitmap?>(null, selectedTheme, posterKey) {
         value = null
         value = withContext(Dispatchers.Default) { build(selectedTheme) }
@@ -688,13 +690,25 @@ private fun PosterShareSheet(
             }
         }
         Spacer(Modifier.height(24.dp))
+        // Ready once the card is drawn, and one share at a time, so a second tap can't open a second chooser.
+        val ready = poster != null && !sharing
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().alpha(if (ready) 1f else 0.4f),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
             ShareImageActions { target ->
-                poster?.let { bitmap -> scope.launch { shareImage(context, bitmap, shareText, target) } }
+                val bitmap = poster
+                if (bitmap != null && !sharing) {
+                    sharing = true
+                    scope.launch {
+                        try {
+                            shareImage(context, bitmap, shareText, target)
+                        } finally {
+                            sharing = false
+                        }
+                    }
+                }
             }
         }
     }
@@ -753,7 +767,7 @@ internal fun MilestoneShareSheet(milestone: Milestone, headerTitle: String, onDi
     val minutes = milestone.type == MilestoneType.MINUTES_PLAYED
     val label = milestone.artist ?: stringResource(if (minutes) AppR.string.milestone_listening_time else AppR.string.milestone_tracks_completed)
     val unit = stringResource(if (minutes) AppR.string.milestone_unit_minutes else AppR.string.milestone_unit_plays)
-    val date = java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", locale)
+    val date = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(locale)
         .format(java.time.Instant.ofEpochMilli(milestone.reachedAtMs).atZone(java.time.ZoneId.systemDefault()))
     val reachedOn = stringResource(AppR.string.milestone_reached_on, date)
     val photo by produceState<Bitmap?>(null, milestone.artist) {

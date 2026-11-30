@@ -1026,7 +1026,7 @@ fun MainShell(
                         )
                     }
                     composable(MainRoute.PRIVACY) {
-                        PrivacyScreen(onBack = { navController.popBackStack() })
+                        PrivacyScreen(viewModel = viewModel(), onBack = { navController.popBackStack() })
                     }
                     composable(MainRoute.STATS) {
                         // As the start tab it's the first page; opened from Settings, Settings is behind it.

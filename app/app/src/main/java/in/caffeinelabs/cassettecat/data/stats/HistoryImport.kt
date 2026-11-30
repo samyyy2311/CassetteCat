@@ -62,15 +62,21 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         fun listens(): List<Listen> {
             if (dailyRows.isEmpty()) return listens + eachPlay
             exactStarts.values.forEach { it.sort() }
-            val slots = HashMap<String, Int>()
+            // The next free start for a song in an hour, kept after every start used there, exact or not, so a play
+            // without an exact start never lands on another play or outside its hour's run of plays.
+            val nextFree = HashMap<String, Long>()
             dailyRows.forEach { row ->
                 // Resuming after a pause logs another start of the same play; only starts far enough apart are plays.
                 val starts = row.hours.flatMap { hour -> exactStarts["${row.title.lowercase()}:$hour"].orEmpty() }.sorted()
                     .fold(mutableListOf<Long>()) { kept, start -> kept.apply { if (isEmpty() || start - last() > SAME_PLAY_MS) add(start) } }
-                val key = songMatchKey(row.title, row.artist)
-                fun startOf(index: Int): Long = starts.getOrNull(index)?.also { start ->
-                    row.hours.forEach { hour -> exactStarts["${row.title.lowercase()}:$hour"]?.remove(start) }
-                } ?: (row.hours.first() + slots.getOrDefault(key, 0).also { slots[key] = it + 1 } * SLOT_MS)
+                val slot = "${songMatchKey(row.title, row.artist)}:${row.hours.first()}"
+                fun startOf(index: Int): Long {
+                    val start = starts.getOrNull(index)?.also { exact ->
+                        row.hours.forEach { hour -> exactStarts["${row.title.lowercase()}:$hour"]?.remove(exact) }
+                    } ?: nextFree.getOrDefault(slot, row.hours.first())
+                    nextFree[slot] = maxOf(nextFree.getOrDefault(slot, row.hours.first()), start + SLOT_MS)
+                    return start
+                }
                 if (row.plays > 0) {
                     repeat(row.plays) { index -> counted(startOf(index), row.title, row.artist, null, row.ms / row.plays)?.let(listens::add) }
                 } else {
@@ -84,8 +90,7 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
 
     private class DailyRow(val title: String, val artist: String, val hours: List<Long>, val plays: Int, val ms: Long)
 
-    private fun readZip(input: InputStream, found: Found, depth: Int) {
-        val zip = ZipInputStream(input)
+    private fun readZip(input: InputStream, found: Found, depth: Int): Unit = ZipInputStream(NonClosing(input)).use { zip ->
         while (true) {
             val entry = zip.nextEntry ?: break
             val path = entry.name.lowercase()
@@ -270,8 +275,9 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
     companion object {
         /**
          * [imported] without the plays already in [existing] or earlier in [imported]: the same song starting within a
-         * minute or so and before the other is half over, as two downloads of the same plays time them differently.
-         * A short song played twice in a row starts once the first has finished, so it stays two plays.
+         * minute or so and before the earlier one is half over, as two downloads of the same plays time them
+         * differently. A play after a skip, or a short song played twice in a row, starts once the one before is
+         * done, so it's a play of its own.
          */
         fun withoutRepeats(imported: List<Listen>, existing: List<Listen>): List<Listen> {
             val seen = HashMap<String, java.util.TreeMap<Long, Long>>()
@@ -279,7 +285,7 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             return imported.sortedBy { it.at }.filter { listen ->
                 val plays = seen.getOrPut(songMatchKey(listen.title, listen.artist)) { java.util.TreeMap() }
                 val same = plays.subMap(listen.at - SAME_PLAY_MS, true, listen.at + SAME_PLAY_MS, true)
-                    .any { (at, ms) -> kotlin.math.abs(listen.at - at) < maxOf(ms, listen.ms) / 2 }
+                    .any { (at, ms) -> kotlin.math.abs(listen.at - at) < (if (at <= listen.at) ms else listen.ms) / 2 }
                 if (!same) plays[listen.at] = listen.ms
                 !same
             }
