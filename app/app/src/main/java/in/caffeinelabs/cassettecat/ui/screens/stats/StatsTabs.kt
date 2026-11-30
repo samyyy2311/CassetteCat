@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
@@ -29,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,6 +146,7 @@ internal fun MonthComputed.summary() = copy(
 )
 
 private const val CHART_SEGMENTS = 12
+private const val GROWTH_STAGGER = 0.6f
 private const val TOP_LIST_SIZE = 100
 
 /** Listening time per month of [year], as bars; [selected] is highlighted and tapping a month picks it. */
@@ -215,11 +218,15 @@ internal fun LevelBars(
 ) {
     val most = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
     val colors = values.indices.map { litColor(it) }
-    var grown by rememberSaveable { mutableStateOf(false) }
-    val growth = remember { Animatable(if (grown) 1f else 0f) }
-    LaunchedEffect(Unit) {
-        growth.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
-        grown = true
+    val entry = LocalRecordEntry.current
+    var grownFor by rememberSaveable { mutableIntStateOf(-1) }
+    val growth = remember { Animatable(if (grownFor == entry) 1f else 0f) }
+    LaunchedEffect(entry) {
+        if (grownFor != entry) {
+            growth.snapTo(0f)
+            growth.animateTo(1f, tween(900, easing = LinearEasing))
+            grownFor = entry
+        }
     }
     val unlit = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(spacing), verticalAlignment = Alignment.Bottom) {
@@ -235,7 +242,10 @@ internal fun LevelBars(
                 // Drawn rather than built from a box a segment, as a chart holds hundreds of them, and read from the
                 // growth here so it rises without the chart being composed again.
                 Canvas(Modifier.fillMaxWidth().weight(1f)) {
-                    val litSegments = if (value > 0) (value.toFloat() / most * CHART_SEGMENTS * growth.value).toInt().coerceAtLeast(1) else 0
+                    // The columns rise one after another from the left, each easing to a stop.
+                    val start = index.toFloat() / values.size * GROWTH_STAGGER
+                    val rise = FastOutSlowInEasing.transform(((growth.value * (1 + GROWTH_STAGGER) - start)).coerceIn(0f, 1f))
+                    val litSegments = if (value > 0) (value.toFloat() / most * CHART_SEGMENTS * rise).toInt().coerceAtLeast(1) else 0
                     val gap = 3.dp.toPx()
                     val segment = (size.height - gap * (CHART_SEGMENTS - 1)) / CHART_SEGMENTS
                     val corner = CornerRadius(2.dp.toPx())

@@ -1,14 +1,12 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
 import androidx.compose.animation.core.tween
-import kotlinx.coroutines.delay
-import kotlin.random.Random
+import androidx.compose.animation.core.CubicBezierEasing
 import kotlin.math.sin
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.ui.geometry.Size
@@ -40,6 +38,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -514,12 +515,16 @@ internal fun TapeCounter(value: Long, lit: Boolean, padTo: Int = COUNTER_DIGITS,
         TapeWindows(value.toString().padStart(length, '0'), lit, large = false)
         return
     }
-    // A counter heading a page counts up from zero the first time it shows, and on to each new value after.
-    var counted by rememberSaveable { mutableStateOf(false) }
-    val shown = remember { Animatable(if (counted) value.toFloat() else 0f) }
-    LaunchedEffect(value) {
-        shown.animateTo(value.toFloat(), tween(1100, easing = FastOutSlowInEasing))
-        counted = true
+    // A counter heading a page counts up from zero each time the page comes into view, and on to each new value
+    // after; scrolling it away and back doesn't count it again.
+    val entry = LocalRecordEntry.current
+    var played by rememberSaveable { mutableIntStateOf(-1) }
+    val shown = remember { Animatable(if (played == entry) value.toFloat() else 0f) }
+    LaunchedEffect(value, entry) {
+        if (played != entry) shown.snapTo(0f)
+        // Quick at first and settling slowly onto the value, as a counter does when the tape stops.
+        shown.animateTo(value.toFloat(), tween(1200, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)))
+        played = entry
     }
     TapeWindows(shown.value.toLong().toString().padStart(length, '0'), lit, large = true)
 }
@@ -549,21 +554,25 @@ private fun TapeWindows(digits: String, lit: Boolean, large: Boolean) {
     }
 }
 
+/** Counts each time the record comes into view, so its counters and charts play again, as a game's menus do. */
+internal val LocalRecordEntry = compositionLocalOf { 0 }
+
 /** While the record is worked out: the counter spinning through digits and a row of meters rising and falling. */
 @Composable
 internal fun RecordLoading(modifier: Modifier = Modifier) {
-    var digits by remember { mutableStateOf("00000") }
-    LaunchedEffect(Unit) {
-        // The digits turn over at a counter's pace; it's the look being shown, not a wait for anything.
-        while (true) {
-            digits = (1..5).map { Random.nextInt(10) }.joinToString("")
-            delay(90)
-        }
-    }
-    val phase = rememberInfiniteTransition(label = "recordLoading").animateFloat(
+    val transition = rememberInfiniteTransition(label = "recordLoading")
+    // Winding on like an odometer: the last digit turns fastest and each one before it ten times slower.
+    val wound = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 100_000f,
+        animationSpec = infiniteRepeatable(tween(100_000 * 1000 / 18, easing = LinearEasing)),
+        label = "counter"
+    )
+    val digits by remember { derivedStateOf { wound.value.toLong().toString().padStart(5, '0') } }
+    val phase = transition.animateFloat(
         initialValue = 0f,
         targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing)),
         label = "meters"
     )
     val lit = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
@@ -587,7 +596,8 @@ internal fun RecordLoading(modifier: Modifier = Modifier) {
             val segment = (size.height - segmentGap * (CHART_SEGMENTS_LOADING - 1)) / CHART_SEGMENTS_LOADING
             val corner = CornerRadius(2.dp.toPx())
             repeat(columns) { column ->
-                val level = 0.5f + 0.42f * sin(phase.value + column * 0.55f)
+                // Two waves at different speeds, so the meters don't move in lockstep.
+                val level = 0.48f + 0.3f * sin(phase.value + column * 0.55f) + 0.12f * sin(2 * phase.value - column * 0.9f)
                 val litSegments = (level * CHART_SEGMENTS_LOADING).toInt()
                 repeat(CHART_SEGMENTS_LOADING) { row ->
                     val on = CHART_SEGMENTS_LOADING - row <= litSegments
