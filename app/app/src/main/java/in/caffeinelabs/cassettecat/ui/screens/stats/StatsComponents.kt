@@ -21,11 +21,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -467,6 +472,7 @@ internal fun StatTextRow(title: String, detail: String?, trailing: String?, onCl
 
 private const val COUNTER_DIGITS = 5
 private const val METER_SEGMENTS = 20
+private const val RECENT_MILESTONES = 4
 
 // A number as a cassette deck's tape counter: a window per digit, with the leading zeros dimmed.
 @Composable
@@ -552,7 +558,7 @@ private fun NextMilestoneCard(type: MilestoneType, current: Long, threshold: Lon
 }
 
 @Composable
-private fun LevelMeter(progress: Float, segments: Int) {
+internal fun LevelMeter(progress: Float, segments: Int, color: Color = MaterialTheme.colorScheme.tertiary) {
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         val lit = (progress.coerceIn(0f, 1f) * segments).toInt()
         repeat(segments) { segment ->
@@ -561,7 +567,7 @@ private fun LevelMeter(progress: Float, segments: Int) {
                     .weight(1f)
                     .height(8.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(if (segment < lit) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .background(if (segment < lit) color else MaterialTheme.colorScheme.surfaceContainerHighest)
             )
         }
     }
@@ -579,7 +585,9 @@ private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType
         MILESTONE_THRESHOLDS.firstOrNull { it !in passed && it > total }?.let { NextMilestoneCard(type, total, it) }
     }
     val dates = DateTimeFormatter.ofPattern("MMM d, yyyy", locale)
-    reached.sortedByDescending { it.reachedAtMs }.chunked(2).forEach { row ->
+    val overall = reached.filter { it.artist == null }.sortedByDescending { it.reachedAtMs }
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    (if (showAll) overall else overall.take(RECENT_MILESTONES)).chunked(2).forEach { row ->
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 12.dp)
@@ -593,18 +601,19 @@ private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType
                         .tapScale { onShare(milestone) }
                         .padding(14.dp)
                 ) {
-                    TapeCounter(milestone.thresholdValue, lit = true)
+                    // Listening time reads in the accent colour and plays in white, so the two tell apart at a glance.
+                    TapeCounter(milestone.thresholdValue, lit = milestone.type == MilestoneType.MINUTES_PLAYED)
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            painter = painterResource(if (milestone.artist != null) R.drawable.lucide_ic_mic_vocal else milestoneIcon(milestone.type)),
+                            painter = painterResource(milestoneIcon(milestone.type)),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            milestone.artist ?: milestoneLabel(milestone.type),
+                            milestoneLabel(milestone.type),
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -627,7 +636,70 @@ private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType
             if (row.size == 1) Spacer(Modifier.weight(1f))
         }
     }
+    if (overall.size > RECENT_MILESTONES) {
+        Spacer(Modifier.height(4.dp))
+        ViewAllRow(
+            if (showAll) stringResource(AppR.string.stats_milestones_fewer)
+            else stringResource(AppR.string.stats_milestones_all, overall.size)
+        ) { showAll = !showAll }
+    }
+
+    // Each artist once, at the most they've reached, newest first, on a shelf of their own.
+    val artists = reached.filter { it.artist != null }.groupBy { it.artist }.values
+        .map { it.maxBy { milestone -> milestone.thresholdValue } }
+        .sortedByDescending { it.reachedAtMs }
+    if (artists.isNotEmpty()) {
+        Spacer(Modifier.height(20.dp))
+        Text(
+            stringResource(AppR.string.stats_milestones_artists),
+            style = MaterialTheme.typography.labelMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 24.dp)
+        )
+        Spacer(Modifier.height(12.dp))
+        val numbers = NumberFormat.getIntegerInstance(locale)
+        LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            items(artists, key = { "artist-milestone:${it.artist}" }) { milestone ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(96.dp).tapScale { onShare(milestone) }
+                ) {
+                    `in`.caffeinelabs.cassettecat.ui.components.ArtistImage(
+                        artist = milestone.artist.orEmpty(),
+                        modifier = Modifier.size(88.dp).clip(CircleShape)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        milestone.artist.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        stringResource(AppR.string.milestone_artist_plays, numbers.format(milestone.thresholdValue)),
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+            }
+        }
+    }
     Spacer(Modifier.height(24.dp))
+}
+
+/** A row in the accent colour that leads on, such as to every milestone or to a whole list. */
+@Composable
+internal fun ViewAllRow(text: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .tapScale(onClick)
+            .padding(horizontal = 24.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.weight(1f))
+        Icon(painter = painterResource(R.drawable.lucide_ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+    }
 }
 
 // A genre with a bar for its share of every play in the period.
@@ -704,25 +776,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
         }
         item {
             if (computed.topSongs.size > 5 && onViewAllMostPlayed != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .tapScale(onViewAllMostPlayed)
-                        .padding(horizontal = 24.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        stringResource(AppR.string.stats_view_all_most_played),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(
-                        painter = painterResource(R.drawable.lucide_ic_chevron_right),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary
-                    )
-                }
+                ViewAllRow(stringResource(AppR.string.stats_view_all_most_played), onViewAllMostPlayed)
             }
             Spacer(Modifier.height(8.dp))
             if (onSavePlaylist != null) {

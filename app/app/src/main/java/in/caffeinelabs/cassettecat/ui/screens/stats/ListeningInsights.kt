@@ -1,6 +1,11 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -204,65 +209,100 @@ internal fun YearCardPrompt(year: Int, onShare: () -> Unit) {
 
 internal fun isYearOver(year: Int, today: LocalDate = LocalDate.now()) = year < today.year || today.month == Month.DECEMBER
 
-/** This year next to the one before: time, plays, top artist and longest run of days. */
+/** This year beside the one before, as meters for time, plays and the longest run of days, and each year's top artist. */
 @Composable
-internal fun YearComparison(year: Int, thisYear: PeriodRecord, lastYear: PeriodRecord) {
+internal fun YearComparison(year: Int, thisYear: PeriodRecord, lastYear: PeriodRecord, onOpenLastYear: () -> Unit) {
     val numbers = NumberFormat.getIntegerInstance(LocalLocale.current.platformLocale)
-    fun change(now: Long, before: Long) = if (before <= 0) null else ((now - before) * 100 / before).let { if (it >= 0) "+$it%" else "−${-it}%" }
     val minutes = thisYear.stats.listeningMs / 60_000 to lastYear.stats.listeningMs / 60_000
     val plays = thisYear.stats.songPlayCounts.values.sum().toLong() to lastYear.stats.songPlayCounts.values.sum().toLong()
-    val days = (thisYear.insights.longestRun?.days ?: 0) to (lastYear.insights.longestRun?.days ?: 0)
+    val days = (thisYear.insights.longestRun?.days ?: 0).toLong() to (lastYear.insights.longestRun?.days ?: 0).toLong()
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-        CompareRow("", "$year", "${year - 1}", heading = true)
-        CompareRow(
-            stringResource(AppR.string.milestone_listening_time),
-            formatListeningTime(minutes.first), formatListeningTime(minutes.second), change(minutes.first, minutes.second)
+        CompareMeters(stringResource(AppR.string.milestone_listening_time), year, minutes, formatListeningTime(minutes.first), formatListeningTime(minutes.second))
+        CompareMeters(stringResource(AppR.string.stats_plays_label), year, plays, numbers.format(plays.first), numbers.format(plays.second))
+        CompareMeters(
+            stringResource(AppR.string.stats_streak_longest), year, days,
+            pluralStringResource(AppR.plurals.stats_days, days.first.toInt(), days.first.toInt()),
+            pluralStringResource(AppR.plurals.stats_days, days.second.toInt(), days.second.toInt())
         )
-        CompareRow(stringResource(AppR.string.stats_plays_label), numbers.format(plays.first), numbers.format(plays.second), change(plays.first, plays.second))
-        CompareRow(
-            stringResource(AppR.string.stats_top_artist),
-            thisYear.computed.topArtists.firstOrNull()?.artist ?: "–",
-            lastYear.computed.topArtists.firstOrNull()?.artist ?: "–"
-        )
-        CompareRow(
-            stringResource(AppR.string.stats_streak_longest),
-            pluralStringResource(AppR.plurals.stats_days, days.first, days.first),
-            pluralStringResource(AppR.plurals.stats_days, days.second, days.second)
-        )
+        Spacer(Modifier.height(12.dp))
+        Text(stringResource(AppR.string.stats_top_artist), style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TopArtistOf(year, thisYear.computed.topArtists.firstOrNull()?.artist, current = true, modifier = Modifier.weight(1f))
+            TopArtistOf(year - 1, lastYear.computed.topArtists.firstOrNull()?.artist, current = false, modifier = Modifier.weight(1f))
+        }
     }
-    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.height(8.dp))
+    ViewAllRow(stringResource(AppR.string.stats_view_year, year - 1), onOpenLastYear)
+    Spacer(Modifier.height(16.dp))
 }
 
 @Composable
-private fun CompareRow(label: String, current: String, previous: String, change: String? = null, heading: Boolean = false) {
-    val valueStyle = if (heading) MaterialTheme.typography.labelMedium.copy(fontFamily = IbmPlexMonoFontFamily) else MaterialTheme.typography.bodyLarge
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1.1f).padding(end = 8.dp)
-        )
-        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(
-                current,
-                style = valueStyle,
-                color = if (heading) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+private fun CompareMeters(label: String, year: Int, values: Pair<Long, Long>, current: String, previous: String) {
+    val (now, before) = values
+    val most = maxOf(now, before, 1L).toFloat()
+    val change = if (before > 0) ((now - before) * 100 / before) else null
+    Column(modifier = Modifier.padding(vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             change?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily), color = MaterialTheme.colorScheme.tertiary)
+                Text(
+                    if (it >= 0) "+$it%" else "\u2212${-it}%",
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = IbmPlexMonoFontFamily),
+                    color = if (it >= 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
+        Spacer(Modifier.height(8.dp))
+        MeterLine("$year", now / most, current, current = true)
+        Spacer(Modifier.height(6.dp))
+        MeterLine("${year - 1}", before / most, previous, current = false)
+    }
+}
+
+@Composable
+private fun MeterLine(year: String, progress: Float, value: String, current: Boolean) {
+    val color = if (current) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            previous,
-            style = valueStyle,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
+            year,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+            color = color,
+            modifier = Modifier.width(40.dp)
         )
+        Box(modifier = Modifier.weight(1f)) {
+            LevelMeter(progress, segments = 16, color = if (current) color else color.copy(alpha = 0.6f))
+        }
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+            color = if (current) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(96.dp)
+        )
+    }
+}
+
+@Composable
+private fun TopArtistOf(year: Int, artist: String?, current: Boolean, modifier: Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(10.dp)
+    ) {
+        if (artist != null) ArtistImage(artist = artist, modifier = Modifier.size(40.dp).clip(CircleShape))
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(
+                "$year",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+                color = if (current) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(artist ?: "\u2013", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

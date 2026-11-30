@@ -427,7 +427,10 @@ fun StatsScreen(
                             extras?.lastYear?.takeIf { it.stats.listeningMs > 0 }?.let { lastYear ->
                                 item {
                                     SectionHeader(stringResource(AppR.string.stats_compared_with, year - 1))
-                                    YearComparison(year, rewind, lastYear)
+                                    YearComparison(year, rewind, lastYear) {
+                                        selectedYear = year - 1
+                                        selectedMonth = null
+                                    }
                                 }
                             }
                             if (!extras?.newArtists.isNullOrEmpty()) {
