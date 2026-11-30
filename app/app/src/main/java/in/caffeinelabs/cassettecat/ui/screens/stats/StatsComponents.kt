@@ -206,7 +206,8 @@ internal fun ListeningRecordReadout(
     exploredSongs: Int,
     librarySize: Int,
     busiestMonth: YearMonth?,
-    firstListenAt: Long?
+    firstListenAt: Long?,
+    streak: RecordTileData?
 ) {
     val locale = LocalLocale.current.platformLocale
     // No year is the whole record, as on the computer's Overview.
@@ -247,28 +248,33 @@ internal fun ListeningRecordReadout(
             CounterUnit("M")
         }
         Spacer(Modifier.height(6.dp))
-        Text(
-            description,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(18.dp))
+        val dates = DateTimeFormatter.ofPattern("MMM d", locale)
+        val marker = busiestMonth?.let {
+            stringResource(AppR.string.stats_busiest_in, it.month.getDisplayName(TextStyle.SHORT, locale).uppercase(locale))
+        } ?: firstListenAt?.let {
+            stringResource(AppR.string.stats_since_date, dates.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())).uppercase(locale))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                description,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            marker?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         val numbers = NumberFormat.getIntegerInstance(locale)
         // Only songs in the library count as explored, so it never passes the whole library.
         val explored = if (librarySize > 0) exploredSongs * 100 / librarySize else 0
         val replayDepth = if (uniqueSongs > 0) totalPlays.toFloat() / uniqueSongs else 0f
-        val lastTile = busiestMonth?.let {
-            RecordTileData(
-                stringResource(AppR.string.stats_busiest), it.month.getDisplayName(TextStyle.SHORT, locale).uppercase(locale),
-                null, R.drawable.lucide_ic_trending_up
-            )
-        } ?: firstListenAt?.let {
-            RecordTileData(
-                stringResource(AppR.string.stats_since),
-                DateTimeFormatter.ofPattern("MMM d", locale).format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())).uppercase(locale),
-                null, R.drawable.lucide_ic_calendar
-            )
-        }
         val tiles = listOfNotNull(
             RecordTileData(
                 stringResource(AppR.string.poster_plays), numbers.format(totalPlays),
@@ -288,7 +294,7 @@ internal fun ListeningRecordReadout(
                 stringResource(AppR.string.stats_replay_depth_detail),
                 R.drawable.lucide_ic_repeat
             ),
-            lastTile
+            streak
         )
         tiles.chunked(2).forEach { row ->
             Row(

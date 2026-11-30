@@ -1592,8 +1592,6 @@
     <string name="stats_most_played_tracks">MOST PLAYED TRACKS</string>
     <string name="stats_most_played_albums">MOST PLAYED ALBUMS</string>
     <string name="stats_top_genres">TOP GENRES</string>
-    <string name="stats_busiest">BUSIEST</string>
-    <string name="stats_since">SINCE</string>
     <plurals name="stats_plays">
         <item quantity="one">%1$d play</item>
         <item quantity="other">%1$d plays</item>
@@ -1614,11 +1612,16 @@
     <string name="stats_week_of">Week of %1$s</string>
     <string name="stats_streak_current">Current streak</string>
     <string name="stats_streak_longest">Longest streak</string>
-    <string name="stats_streak_since">Since %1$s</string>
-    <string name="stats_streak_start">Listen today to start one</string>
-    <string name="stats_date_range">%1$s – %2$s</string>
-    <string name="stats_days_listened">Days listened</string>
-    <string name="stats_days_out_of">Out of %1$d</string>
+    <plurals name="stats_streak_longest_detail">
+        <item quantity="one">Longest %1$d day</item>
+        <item quantity="other">Longest %1$d days</item>
+    </plurals>
+    <plurals name="stats_days_listened_detail">
+        <item quantity="one">%1$d day with music</item>
+        <item quantity="other">%1$d days with music</item>
+    </plurals>
+    <string name="stats_since_date">SINCE %1$s</string>
+    <string name="stats_busiest_in">BUSIEST IN %1$s</string>
     <plurals name="stats_days">
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>

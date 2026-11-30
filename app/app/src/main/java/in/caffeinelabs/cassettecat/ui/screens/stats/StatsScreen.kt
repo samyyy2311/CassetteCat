@@ -321,9 +321,9 @@ fun StatsScreen(
                                 exploredSongs = allTime.computed.topSongs.size,
                                 librarySize = allSongsById.size,
                                 busiestMonth = null,
-                                firstListenAt = listens.minOfOrNull { it.at }
+                                firstListenAt = listens.minOfOrNull { it.at },
+                                streak = streakTile(allTime.insights, year = null)
                             )
-                            StreakTiles(allTime.insights, year = null)
                             Spacer(Modifier.height(16.dp))
                             MonthlyListeningChart(
                                 year = availableYears.first(),
@@ -397,9 +397,9 @@ fun StatsScreen(
                                 exploredSongs = rewind.computed.topSongs.size,
                                 librarySize = allSongsById.size,
                                 busiestMonth = busiestMonth,
-                                firstListenAt = rewind.computed.recentListens.minOfOrNull { it.at }
+                                firstListenAt = rewind.computed.recentListens.minOfOrNull { it.at },
+                                streak = if (rewindMonth == null) streakTile(rewind.insights, year) else null
                             )
-                            if (rewindMonth == null) StreakTiles(rewind.insights, year)
                             Spacer(Modifier.height(16.dp))
                             MonthlyListeningChart(
                                 year = year,

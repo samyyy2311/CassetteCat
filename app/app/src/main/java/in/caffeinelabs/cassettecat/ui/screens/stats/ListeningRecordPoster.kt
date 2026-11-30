@@ -434,6 +434,17 @@ internal fun buildListeningRecordPoster(
 }
 
 /** A milestone on its own: its total on the tape counter, what it counts and when it was reached. */
+// Each a deep tone with a darker one from the same family, so the two never clash, in the spirit of the record's red.
+private val MILESTONE_PALETTES = listOf(
+    "#B8432F" to "#5A1B22",
+    "#B87430" to "#4D2414",
+    "#2E7468" to "#123840",
+    "#3E5D96" to "#1A2448",
+    "#7C4275" to "#2C1838",
+    "#A9506A" to "#43182C",
+    "#5F7A3A" to "#1F3320"
+)
+
 internal fun buildMilestonePoster(
     context: Context,
     headerTitle: String,
@@ -447,12 +458,8 @@ internal fun buildMilestonePoster(
     val bitmap = createBitmap(POSTER_WIDTH, POSTER_HEIGHT)
     val canvas = Canvas(bitmap)
     val typefaces = loadCanvasTypefaces(context)
-    val random = Random(colorSeed)
-    val hue = random.nextFloat() * 360f
-    // The second colour sits well round the wheel from the first, so the two always read apart.
-    val color1 = android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.75f, 0.9f))
-    val color2 = android.graphics.Color.HSVToColor(floatArrayOf((hue + 120f + random.nextFloat() * 120f) % 360f, 0.75f, 0.9f))
-    drawPosterBackground(canvas, theme, color1, color2)
+    val (color1, color2) = MILESTONE_PALETTES[Random(colorSeed).nextInt(MILESTONE_PALETTES.size)]
+    drawPosterBackground(canvas, theme, color1.toColorInt(), color2.toColorInt())
     drawPosterHeader(canvas, context, headerTitle, typefaces)
     val centerX = POSTER_WIDTH / 2f
     canvas.drawText(label, centerX, 1120f, centredText(android.graphics.Color.WHITE, typefaces.spaceGroteskBold, 104f))
