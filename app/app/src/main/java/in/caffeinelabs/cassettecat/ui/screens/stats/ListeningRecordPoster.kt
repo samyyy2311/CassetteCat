@@ -435,6 +435,7 @@ internal fun buildListeningRecordPoster(
 /** A milestone on its own: its total on the tape counter, what it counts and when it was reached. */
 internal fun buildMilestonePoster(
     context: Context,
+    headerTitle: String,
     label: String,
     unit: String,
     reachedOn: String,
@@ -446,7 +447,7 @@ internal fun buildMilestonePoster(
     val typefaces = loadCanvasTypefaces(context)
     val (color1, color2, _) = extractAuroraColors(null)
     drawPosterBackground(canvas, theme, color1, color2)
-    drawPosterHeader(canvas, context, context.getString(AppR.string.poster_milestone), typefaces)
+    drawPosterHeader(canvas, context, headerTitle, typefaces)
     val centerX = POSTER_WIDTH / 2f
     canvas.drawText(label, centerX, 1120f, centredText(android.graphics.Color.WHITE, typefaces.spaceGroteskBold, 104f))
     val counterHeight = drawTapeCounter(canvas, threshold, centerX, 1220f, 280f, typefaces.ibmPlexMono, lit = true)
@@ -671,7 +672,7 @@ internal fun ListeningRecordShareSheet(
 }
 
 @Composable
-internal fun MilestoneShareSheet(milestone: Milestone, onDismiss: () -> Unit) {
+internal fun MilestoneShareSheet(milestone: Milestone, headerTitle: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val locale = LocalLocale.current.platformLocale
     val minutes = milestone.type == MilestoneType.MINUTES_PLAYED
@@ -685,7 +686,7 @@ internal fun MilestoneShareSheet(milestone: Milestone, onDismiss: () -> Unit) {
         shareText = label,
         posterKey = milestone,
         onDismiss = onDismiss
-    ) { theme -> buildMilestonePoster(context, label, unit, reachedOn, milestone.thresholdValue, theme) }
+    ) { theme -> buildMilestonePoster(context, headerTitle, label, unit, reachedOn, milestone.thresholdValue, theme) }
 }
 
 private fun extractAuroraColors(bitmap: Bitmap?): Triple<Int, Int, Int> {

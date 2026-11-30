@@ -59,7 +59,10 @@ import `in`.caffeinelabs.cassettecat.data.device.findAllInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.matchInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.planLikesSync
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
+import `in`.caffeinelabs.cassettecat.data.stats.Milestone
+import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
+import `in`.caffeinelabs.cassettecat.data.stats.milestonesReached
 import `in`.caffeinelabs.cassettecat.data.stats.monthKey
 import `in`.caffeinelabs.cassettecat.data.stats.monthlyStatsOf
 import `in`.caffeinelabs.cassettecat.data.device.parseDesktopAddress
@@ -629,6 +632,18 @@ class CoreLogicTest {
         assertEquals(listOf("c"), lyricMatches(songs, "stopp").map { it.song.id })
         assertTrue(lyricMatches(songs, "me").isEmpty())
         assertEquals("cafe", foldedForSearch("Café!"))
+    }
+
+    @Test
+    fun milestonesAreDatedByTheListenThatReachedThem() {
+        val minute = 60_000L
+        val listens = (1..120).map { Listen(at = it * 1000L, title = "Song $it", artist = "Artist", ms = minute, counted = it % 2 == 0) }
+        val reached = milestonesReached(listens.shuffled())
+        assertEquals(listOf(Milestone(MilestoneType.MINUTES_PLAYED, 100L, 100_000L)), reached.filter { it.type == MilestoneType.MINUTES_PLAYED })
+        assertEquals(emptyList<Milestone>(), reached.filter { it.type == MilestoneType.SONGS_PLAYED })
+        // Time heard before the log carries on, so the first milestone falls on the 50th listen here.
+        val carried = milestonesReached(listens, mapOf(MilestoneType.MINUTES_PLAYED to 50 * minute))
+        assertEquals(50_000L, carried.first { it.type == MilestoneType.MINUTES_PLAYED }.reachedAtMs)
     }
 
     private fun testSong(

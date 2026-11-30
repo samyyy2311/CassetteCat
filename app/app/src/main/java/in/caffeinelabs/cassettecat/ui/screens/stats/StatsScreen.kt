@@ -47,6 +47,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
+import `in`.caffeinelabs.cassettecat.data.stats.milestonesReached
 import `in`.caffeinelabs.cassettecat.data.stats.monthKey
 import `in`.caffeinelabs.cassettecat.data.stats.statsSongId
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
@@ -170,6 +171,10 @@ fun StatsScreen(
     }
     val allTime = allTimeRecord
     val rewind = rewindRecord
+    // Each year counts again from zero, so Rewind has milestones of its own.
+    val yearMilestones by produceState(emptyList<Milestone>(), loadedListens, year) {
+        value = withContext(Dispatchers.Default) { milestonesReached(listens.filter { it.monthKey.startsWith("$year-") }) }
+    }
     val monthMilestones = remember(milestones, rewindMonth) {
         rewindMonth?.let { month -> milestones.filter { isSameMonth(it.reachedAtMs, month) } }.orEmpty()
     }
@@ -374,8 +379,15 @@ fun StatsScreen(
                         statsSections(
                             computed = rewind.computed.summary(),
                             totalPlays = rewind.stats.songPlayCounts.values.sum(),
-                            milestones = monthMilestones,
-                            milestoneTotals = null,
+                            milestones = if (rewindMonth == null) yearMilestones else monthMilestones,
+                            milestoneTotals = if (rewindMonth == null) {
+                                mapOf(
+                                    MilestoneType.MINUTES_PLAYED to rewind.stats.listeningMs / 60_000,
+                                    MilestoneType.SONGS_PLAYED to rewind.stats.songPlayCounts.values.sum().toLong()
+                                )
+                            } else {
+                                null
+                            },
                             onNavigateToArtist = onNavigateToArtist,
                             onNavigateToAlbum = onNavigateToAlbum,
                             onPlayTrack = { playStat(rewind.computed.topSongs, it) },
@@ -442,7 +454,17 @@ fun StatsScreen(
             onDismiss = { showShareSheet = false }
         )
     }
-    milestoneToShare?.let { MilestoneShareSheet(it, onDismiss = { milestoneToShare = null }) }
+    milestoneToShare?.let { milestone ->
+        MilestoneShareSheet(
+            milestone,
+            headerTitle = if (sharingRewind && rewindMonth == null && year != null) {
+                stringResource(AppR.string.stats_rewind_title, year)
+            } else {
+                stringResource(AppR.string.poster_milestone)
+            },
+            onDismiss = { milestoneToShare = null }
+        )
+    }
     val list = listToShare
     if (list != null && year != null && sharedRecord != null) {
         val monthName = rewindMonth?.month?.getDisplayName(TextStyle.SHORT_STANDALONE, locale)

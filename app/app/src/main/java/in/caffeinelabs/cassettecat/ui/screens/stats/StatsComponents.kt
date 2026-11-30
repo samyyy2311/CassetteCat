@@ -43,7 +43,7 @@ import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
-import `in`.caffeinelabs.cassettecat.data.stats.milestoneThresholds
+import `in`.caffeinelabs.cassettecat.data.stats.MILESTONE_THRESHOLDS
 import java.text.NumberFormat
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
@@ -570,7 +570,7 @@ private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType
     val locale = LocalLocale.current.platformLocale
     totals?.forEach { (type, total) ->
         val passed = reached.filter { it.type == type }.map { it.thresholdValue }.toSet()
-        milestoneThresholds(type).firstOrNull { it !in passed && it > total }?.let { NextMilestoneCard(type, total, it) }
+        MILESTONE_THRESHOLDS.firstOrNull { it !in passed && it > total }?.let { NextMilestoneCard(type, total, it) }
     }
     val dates = DateTimeFormatter.ofPattern("MMM d, yyyy", locale)
     reached.sortedByDescending { it.reachedAtMs }.chunked(2).forEach { row ->

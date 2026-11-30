@@ -31,13 +31,36 @@ import kotlinx.serialization.Serializable
 private val Context.statsDataStore by preferencesDataStore(name = "listening_stats")
 private val STATS_KEY = stringPreferencesKey("stats_json")
 
-private val MINUTE_MILESTONES = listOf(60L, 300L, 1000L, 5000L, 10000L, 50000L)
-private val PLAY_MILESTONES = listOf(50L, 250L, 1000L, 5000L, 10000L)
+/** The totals a milestone is reached at, smallest first, in minutes or plays. */
+val MILESTONE_THRESHOLDS = listOf(100L, 500L, 1_000L, 2_500L, 5_000L, 10_000L, 25_000L, 50_000L, 100_000L)
 
-/** The totals a milestone of [type] is reached at, smallest first. */
-fun milestoneThresholds(type: MilestoneType): List<Long> = when (type) {
-    MilestoneType.MINUTES_PLAYED -> MINUTE_MILESTONES
-    MilestoneType.SONGS_PLAYED -> PLAY_MILESTONES
+private fun Listen.amount(type: MilestoneType): Long = when (type) {
+    MilestoneType.MINUTES_PLAYED -> ms
+    MilestoneType.SONGS_PLAYED -> if (counted) 1L else 0L
+}
+
+private fun MilestoneType.units(amount: Long): Long = if (this == MilestoneType.MINUTES_PLAYED) amount / 60_000 else amount
+
+/**
+ * Every milestone [listens] reach, each dated by the listen that reached it. [before] is what was heard earlier, in
+ * milliseconds or plays, so those listens carry on from it.
+ */
+fun milestonesReached(listens: List<Listen>, before: Map<MilestoneType, Long> = emptyMap()): List<Milestone> {
+    val ordered = listens.sortedBy { it.at }
+    return MilestoneType.entries.flatMap { type ->
+        var heard = before[type] ?: 0L
+        val thresholds = MILESTONE_THRESHOLDS.filter { it > type.units(heard) }
+        var next = 0
+        buildList {
+            for (listen in ordered) {
+                if (next == thresholds.size) break
+                heard += listen.amount(type)
+                while (next < thresholds.size && thresholds[next] <= type.units(heard)) {
+                    add(Milestone(type, thresholds[next++], listen.at))
+                }
+            }
+        }
+    }
 }
 
 @Serializable
@@ -112,7 +135,15 @@ class ListeningStatsRepository(private val context: Context) {
     val earlierMonthlyStats: Flow<Map<String, MonthlyStats>> = stored.map { it.monthly }
     val monthlyStats: Flow<Map<String, MonthlyStats>> =
         combine(listens, earlierMonthlyStats, ::monthlyStatsOf).flowOn(Dispatchers.Default)
-    val milestones: Flow<List<Milestone>> = stored.map { it.milestones }
+    val milestones: Flow<List<Milestone>> = combine(listens, stored) { all, data ->
+        val before = mapOf(
+            MilestoneType.MINUTES_PLAYED to data.monthly.values.sumOf { it.listeningMs },
+            MilestoneType.SONGS_PLAYED to data.monthly.values.sumOf { it.songPlayCounts.values.sum() }.toLong()
+        )
+        // Milestones from before the log are only known from the ones saved at the time.
+        val earlier = data.milestones.filter { it.thresholdValue in MILESTONE_THRESHOLDS }
+        (milestonesReached(all, before) + earlier).distinctBy { it.type to it.thresholdValue }
+    }.flowOn(Dispatchers.Default)
 
     fun record(listen: Listen) {
         ListeningLog.scope.launch { addListens(listOf(listen)) }
@@ -128,16 +159,6 @@ class ListeningStatsRepository(private val context: Context) {
             val all = current + added
             withContext(Dispatchers.IO) { logFile.appendText(added.joinToString("") { sharedJson.encodeToString(it) + "\n" }) }
             ListeningLog.listens.value = all
-            context.statsDataStore.edit { prefs ->
-                val data = prefs.decode()
-                val monthly = monthlyStatsOf(all, data.monthly).values
-                val plays = monthly.sumOf { it.songPlayCounts.values.sum() }.toLong()
-                val minutes = monthly.sumOf { it.listeningMs } / 60_000
-                val milestones = withNewMilestones(data.milestones, MilestoneType.SONGS_PLAYED, plays, PLAY_MILESTONES)
-                prefs[STATS_KEY] = sharedJson.encodeToString(
-                    data.copy(milestones = withNewMilestones(milestones, MilestoneType.MINUTES_PLAYED, minutes, MINUTE_MILESTONES))
-                )
-            }
         }
         BackupManager(context).dataChanged()
     }
@@ -164,12 +185,6 @@ class ListeningStatsRepository(private val context: Context) {
             if (unique.size != all.size) logFile.writeText(unique.joinToString("") { sharedJson.encodeToString(it) + "\n" })
         }
     }.also { ListeningLog.listens.value = it }
-
-    private fun withNewMilestones(current: List<Milestone>, type: MilestoneType, newTotal: Long, thresholds: List<Long>): List<Milestone> {
-        val alreadyReached = current.filter { it.type == type }.map { it.thresholdValue }.toSet()
-        val newlyReached = thresholds.filter { it <= newTotal && it !in alreadyReached }
-        return current + newlyReached.map { Milestone(type, it, System.currentTimeMillis()) }
-    }
 
     private fun Preferences.decode(): StatsData =
         this[STATS_KEY]?.let { runCatching { sharedJson.decodeFromString<StatsData>(it) }.getOrNull() } ?: StatsData()
