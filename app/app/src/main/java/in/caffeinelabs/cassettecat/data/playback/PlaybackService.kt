@@ -577,8 +577,23 @@ class PlaybackService : MediaLibraryService() {
                 .build()
             val currentMediaId = session.player.currentMediaItem?.mediaId
             val isFav = currentMediaId != null && currentMediaId in currentFavoriteIds
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+            val result = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(availableSessionCommands)
+            // Apps Android hides from this one, such as floating players working through notification access, count
+            // as untrusted and may only read by default. They still need to play, pause, skip and seek.
+            if (!controller.isTrusted) {
+                result.setAvailablePlayerCommands(
+                    MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_PLAYER_COMMANDS.buildUpon().addAll(
+                        Player.COMMAND_PLAY_PAUSE,
+                        Player.COMMAND_SEEK_TO_NEXT,
+                        Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                        Player.COMMAND_SEEK_TO_PREVIOUS,
+                        Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                        Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM
+                    ).build()
+                )
+            }
+            return result
                 .setCustomLayout(buildCustomLayout(session.player, isFav, session.player.shuffleModeEnabled))
                 .build()
         }
@@ -1036,11 +1051,12 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
             builder.remove(Player.COMMAND_SEEK_TO_NEXT)
             builder.remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
         }
+        // Previous restarts the song when nothing comes before it, so it's offered whenever a song is loaded. Swipe
+        // controls in other apps only turn on when both directions are.
+        if (currentMediaItem != null) builder.add(Player.COMMAND_SEEK_TO_PREVIOUS) else builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS)
         if (hasPreviousMediaItem()) {
-            builder.add(Player.COMMAND_SEEK_TO_PREVIOUS)
             builder.add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
         } else {
-            builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS)
             builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
         }
         return builder.build()
@@ -1049,7 +1065,7 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
     override fun seekToNext() = seekToNextMediaItem()
 
     override fun seekToPrevious() {
-        if (currentPosition > 3000L) seekTo(0L) else seekToPreviousMediaItem()
+        if (currentPosition > 3000L || !hasPreviousMediaItem()) seekTo(0L) else seekToPreviousMediaItem()
     }
 
     override fun seekToNextMediaItem() {

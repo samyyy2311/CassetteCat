@@ -18,6 +18,8 @@ data class BackupBundle(
     val serviceSettings: ServiceSettings,
     val equalizer: EqualizerLevels,
     val favoriteIds: Set<String>,
+    // Null in backups made before artists could be liked.
+    val likedArtists: Set<String>? = null,
     val folderFilter: FolderFilterConfig,
     val playlists: List<BackupPlaylist>,
     // keyed by YearMonth.toString(), e.g. "2026-06"

@@ -1,14 +1,27 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.CubicBezierEasing
+import kotlin.math.sin
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,17 +32,37 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -37,21 +70,18 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.stats.MILESTONE_THRESHOLDS
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
-import `in`.caffeinelabs.cassettecat.ui.util.tapScale
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.text.font.FontWeight
 import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
-import androidx.compose.ui.platform.LocalLocale
+import `in`.caffeinelabs.cassettecat.ui.util.tapScale
+import java.text.NumberFormat
 import java.time.Instant
-import java.time.ZoneId
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
@@ -72,14 +102,29 @@ internal fun isSameMonth(epochMs: Long, month: YearMonth): Boolean =
     YearMonth.from(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())) == month
 
 @Composable
-internal fun SectionHeader(title: String) {
-    Text(
-        title,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-    )
+internal fun SectionHeader(title: String, onShare: (() -> Unit)? = null) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp)
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).padding(vertical = 8.dp)
+        )
+        if (onShare != null) {
+            PressDepthIconButton(
+                iconRes = R.drawable.lucide_ic_share_2,
+                contentDescription = stringResource(AppR.string.action_share),
+                onClick = onShare
+            )
+        }
+    }
 }
+
+/** The lists of the record that can be shared one by one. */
+internal enum class StatsList { ARTISTS, SONGS, ALBUMS, MONTHS, WEEK }
 
 @Composable
 internal fun YearSelector(years: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
@@ -182,8 +227,11 @@ internal fun ListeningRecordReadout(
     listeningMinutes: Long,
     totalPlays: Int,
     uniqueSongs: Int,
+    exploredSongs: Int,
+    librarySize: Int,
     busiestMonth: YearMonth?,
-    firstListenAt: Long?
+    firstListenAt: Long?,
+    streak: RecordTileData?
 ) {
     val locale = LocalLocale.current.platformLocale
     // No year is the whole record, as on the computer's Overview.
@@ -213,58 +261,154 @@ internal fun ListeningRecordReadout(
             color = MaterialTheme.colorScheme.tertiary
         )
         Spacer(Modifier.height(10.dp))
-        Text(
-            formatListeningTime(listeningMinutes),
-            style = MaterialTheme.typography.displayMedium.copy(fontFamily = IbmPlexMonoFontFamily)
-        )
-        Text(
-            description,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(14.dp))
+        val spoken = formatListeningTime(listeningMinutes)
+        var inMinutes by rememberSaveable { mutableStateOf(false) }
+        val switchLabel = stringResource(if (inMinutes) AppR.string.stats_show_hours else AppR.string.stats_show_minutes)
         Row(
+            verticalAlignment = Alignment.Bottom,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(32.dp)
+                .padding(vertical = 4.dp)
+                .tapScale { inMinutes = !inMinutes }
+                .clearAndSetSemantics {
+                    contentDescription = spoken
+                    onClick(switchLabel) { inMinutes = !inMinutes; true }
+                }
         ) {
-            RecordMetric(
-                label = stringResource(AppR.string.poster_plays),
-                value = totalPlays.toString().padStart(2, '0')
+            if (inMinutes) {
+                TapeCounter(listeningMinutes, lit = false, padTo = 2, large = true)
+                CounterUnit("MIN")
+            } else {
+                TapeCounter(listeningMinutes / 60, lit = false, padTo = 2, large = true)
+                CounterUnit("H")
+                TapeCounter(listeningMinutes % 60, lit = false, padTo = 2, large = true)
+                CounterUnit("M")
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        val marker = busiestMonth?.let {
+            stringResource(AppR.string.stats_busiest_in, it.month.getDisplayName(TextStyle.SHORT, locale).uppercase(locale))
+        } ?: firstListenAt?.let {
+            val start = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())
+            val pattern = if (start.year == java.time.Year.now().value) "MMM d" else "MMM d, yyyy"
+            stringResource(AppR.string.stats_since_date, DateTimeFormatter.ofPattern(pattern, locale).format(start).uppercase(locale))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                description,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
             )
-            RecordMetric(
-                label = stringResource(AppR.string.poster_tracks),
-                value = uniqueSongs.toString().padStart(2, '0')
-            )
-            busiestMonth?.let {
-                RecordMetric(
-                    label = stringResource(AppR.string.stats_busiest),
-                    value = it.month.getDisplayName(TextStyle.SHORT, locale).uppercase(locale)
+            marker?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
             }
-            firstListenAt?.let {
-                RecordMetric(
-                    label = stringResource(AppR.string.stats_since),
-                    value = DateTimeFormatter.ofPattern("MMM d", locale).format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())).uppercase(locale)
-                )
+        }
+        Spacer(Modifier.height(16.dp))
+        val numbers = NumberFormat.getIntegerInstance(locale)
+        // Only songs in the library count as explored, so it never passes the whole library.
+        val explored = if (librarySize > 0) exploredSongs * 100 / librarySize else 0
+        val replayDepth = if (uniqueSongs > 0) totalPlays.toFloat() / uniqueSongs else 0f
+        val tiles = listOfNotNull(
+            RecordTileData(
+                stringResource(AppR.string.poster_plays), numbers.format(totalPlays),
+                pluralStringResource(AppR.plurals.library_songs, uniqueSongs, uniqueSongs), R.drawable.lucide_ic_play,
+                counter = totalPlays.toLong()
+            ),
+            RecordTileData(
+                stringResource(AppR.string.stats_library_explored),
+                "$explored%",
+                pluralStringResource(AppR.plurals.stats_library_explored_detail, librarySize, numbers.format(exploredSongs), numbers.format(librarySize)),
+                R.drawable.lucide_ic_compass,
+                progress = explored / 100f
+            ),
+            RecordTileData(
+                stringResource(AppR.string.stats_replay_depth),
+                String.format(locale, "%.1f", replayDepth),
+                stringResource(AppR.string.stats_replay_depth_detail),
+                R.drawable.lucide_ic_repeat
+            ),
+            streak
+        )
+        tiles.chunked(2).forEach { row ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(bottom = 12.dp)
+            ) {
+                row.forEach { RecordTile(it, Modifier.weight(1f).fillMaxHeight()) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
 }
 
+internal class RecordTileData(
+    val label: String,
+    val value: String,
+    val detail: String?,
+    val iconRes: Int,
+    val progress: Float? = null,
+    val counter: Long? = null
+)
+
 @Composable
-internal fun RecordMetric(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            value,
-            style = MaterialTheme.typography.titleLarge.copy(fontFamily = IbmPlexMonoFontFamily)
-        )
+internal fun CounterUnit(unit: String) {
+    Text(
+        unit,
+        style = MaterialTheme.typography.titleMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+        color = MaterialTheme.colorScheme.tertiary,
+        modifier = Modifier.padding(start = 6.dp, end = 10.dp, bottom = 4.dp)
+    )
+}
+
+@Composable
+internal fun RecordTile(tile: RecordTileData, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                tile.label,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                painter = painterResource(tile.iconRes),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        if (tile.counter != null) {
+            TapeCounter(tile.counter, lit = false, padTo = 4)
+        } else {
+            Text(tile.value, style = MaterialTheme.typography.titleLarge.copy(fontFamily = IbmPlexMonoFontFamily))
+        }
+        tile.progress?.let { progress ->
+            Spacer(Modifier.height(8.dp))
+            LevelMeter(progress, segments = 10)
+        }
+        Spacer(Modifier.height(6.dp))
+        tile.detail?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -309,11 +453,17 @@ internal fun RankedCard(
 }
 
 @Composable
-internal fun StatSongRow(song: Song, count: Int, onClick: () -> Unit) {
+internal fun StatSongRow(rank: Int, song: Song, count: Int, onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().tapScale(onClick).padding(horizontal = 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Text(
+            "$rank",
+            style = MaterialTheme.typography.titleMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(28.dp)
+        )
         Box(modifier = Modifier.size(48.dp).clip(RoundedCornerShape(6.dp))) {
             AlbumArt(song = song, modifier = Modifier.fillMaxSize())
         }
@@ -322,13 +472,12 @@ internal fun StatSongRow(song: Song, count: Int, onClick: () -> Unit) {
             Text(song.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(song.artist, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (count > 1) {
-            Text(
-                "$count plays",
-                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            pluralStringResource(AppR.plurals.stats_plays, count, count),
+            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -354,53 +503,300 @@ internal fun StatTextRow(title: String, detail: String?, trailing: String?, onCl
     }
 }
 
+private const val COUNTER_DIGITS = 5
+private const val METER_SEGMENTS = 20
+
+// A number as a cassette deck's tape counter: a window per digit, with the leading zeros dimmed.
 @Composable
-internal fun MilestoneRow(milestone: Milestone) {
+internal fun TapeCounter(value: Long, lit: Boolean, padTo: Int = COUNTER_DIGITS, large: Boolean = false) {
+    val length = maxOf(padTo, value.toString().length)
+    if (!large) {
+        // Small counters sit in lists, where counting again each time they scroll into view would cost frames.
+        TapeWindows(value.toString().padStart(length, '0'), lit, large = false)
+        return
+    }
+    // A counter heading a page counts up from zero each time the page comes into view, and on to each new value
+    // after; scrolling it away and back doesn't count it again.
+    val entry = LocalRecordEntry.current
+    var played by rememberSaveable { mutableIntStateOf(-1) }
+    val shown = remember { Animatable(if (played == entry) value.toFloat() else 0f) }
+    LaunchedEffect(value, entry) {
+        if (played != entry) shown.snapTo(0f)
+        // Quick at first and settling slowly onto the value, as a counter does when the tape stops.
+        shown.animateTo(value.toFloat(), tween(1200, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)))
+        played = entry
+    }
+    TapeWindows(shown.value.toLong().toString().padStart(length, '0'), lit, large = true)
+}
+
+// The counter's windows with the same raised face as the app's round buttons, a seam across each behind its digit,
+// and leading zeros dimmed.
+@Composable
+private fun TapeWindows(digits: String, lit: Boolean, large: Boolean) {
+    val firstSignificant = digits.indexOfFirst { it != '0' }.takeIf { it >= 0 } ?: (digits.length - 1)
+    val shape = RoundedCornerShape(if (large) 8.dp else 5.dp)
+    val face = Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainerLowest))
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        digits.forEachIndexed { index, digit ->
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(width = if (large) 38.dp else 20.dp, height = if (large) 54.dp else 28.dp)
+                    .shadow(if (large) 3.dp else 1.dp, shape)
+                    .clip(shape)
+                    .background(face)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            ) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.Black.copy(alpha = 0.45f)))
+                DigitText(digit, index < firstSignificant, lit, large)
+            }
+        }
+    }
+}
+
+/** Counts each time the record comes into view, so its counters and charts play again, as a game's menus do. */
+internal val LocalRecordEntry = compositionLocalOf { 0 }
+
+/** While the record is worked out: the counter spinning through digits and a row of meters rising and falling. */
+@Composable
+internal fun RecordLoading(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "recordLoading")
+    // Winding on like an odometer: the last digit turns fastest and each one before it ten times slower.
+    val wound = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 100_000f,
+        animationSpec = infiniteRepeatable(tween(100_000 * 1000 / 18, easing = LinearEasing)),
+        label = "counter"
+    )
+    val digits by remember { derivedStateOf { wound.value.toLong().toString().padStart(5, '0') } }
+    val phase = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing)),
+        label = "meters"
+    )
+    val lit = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    val peak = MaterialTheme.colorScheme.tertiary
+    val unlit = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
+    Column(modifier = modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
+        Text(
+            stringResource(AppR.string.stats_working_out),
+            style = MaterialTheme.typography.labelLarge.copy(fontFamily = IbmPlexMonoFontFamily),
+            color = MaterialTheme.colorScheme.tertiary
+        )
+        Spacer(Modifier.height(14.dp))
+        TapeWindows(digits, lit = false, large = true)
+        Spacer(Modifier.height(36.dp))
+        // Drawn from the phase alone, so the meters move without the page being composed again.
+        Canvas(Modifier.fillMaxWidth().height(120.dp)) {
+            val columns = 12
+            val gap = 6.dp.toPx()
+            val segmentGap = 3.dp.toPx()
+            val width = (size.width - gap * (columns - 1)) / columns
+            val segment = (size.height - segmentGap * (CHART_SEGMENTS_LOADING - 1)) / CHART_SEGMENTS_LOADING
+            val corner = CornerRadius(2.dp.toPx())
+            repeat(columns) { column ->
+                // Two waves at different speeds, so the meters don't move in lockstep.
+                val level = 0.48f + 0.3f * sin(phase.value + column * 0.55f) + 0.12f * sin(2 * phase.value - column * 0.9f)
+                val litSegments = (level * CHART_SEGMENTS_LOADING).toInt()
+                repeat(CHART_SEGMENTS_LOADING) { row ->
+                    val on = CHART_SEGMENTS_LOADING - row <= litSegments
+                    drawRoundRect(
+                        color = when {
+                            !on -> unlit
+                            row == CHART_SEGMENTS_LOADING - litSegments && litSegments > CHART_SEGMENTS_LOADING * 0.8f -> peak
+                            else -> lit
+                        },
+                        topLeft = Offset(column * (width + gap), row * (segment + segmentGap)),
+                        size = Size(width, segment),
+                        cornerRadius = corner
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val CHART_SEGMENTS_LOADING = 12
+
+@Composable
+private fun DigitText(digit: Char, leadingZero: Boolean, lit: Boolean, large: Boolean) {
+    Text(
+        "$digit",
+        style = (if (large) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium)
+            .copy(fontFamily = IbmPlexMonoFontFamily, fontWeight = FontWeight.SemiBold),
+        color = when {
+            leadingZero -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+            lit -> MaterialTheme.colorScheme.tertiary
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+    )
+}
+
+@Composable
+internal fun milestoneLabel(type: MilestoneType) = stringResource(
+    if (type == MilestoneType.MINUTES_PLAYED) AppR.string.milestone_listening_time else AppR.string.milestone_tracks_completed
+)
+
+private fun milestoneIcon(type: MilestoneType) =
+    if (type == MilestoneType.MINUTES_PLAYED) R.drawable.lucide_ic_clock_3 else R.drawable.lucide_ic_disc_3
+
+// How far along the next milestone of each kind is, a row each in one card.
+@Composable
+internal fun NextMilestones(next: List<Triple<MilestoneType, Long, Long>>) {
+    if (next.isEmpty()) return
+    val numbers = NumberFormat.getIntegerInstance(LocalLocale.current.platformLocale)
+    Column(
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(16.dp)
+    ) {
+        next.forEach { (type, current, threshold) ->
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(milestoneIcon(type)),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(milestoneLabel(type), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(
+                        stringResource(AppR.string.milestone_progress_of, numbers.format(current), numbers.format(threshold)),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                LevelMeter(current.toFloat() / threshold, segments = METER_SEGMENTS, color = milestoneColor(type))
+            }
+        }
+    }
+}
+
+// Listening time reads in the accent colour and plays in white, everywhere milestones show.
+@Composable
+private fun milestoneColor(type: MilestoneType) =
+    if (type == MilestoneType.MINUTES_PLAYED) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
+
+@Composable
+internal fun LevelMeter(progress: Float, segments: Int, color: Color = MaterialTheme.colorScheme.tertiary) {
+    val unlit = MaterialTheme.colorScheme.surfaceContainerHighest
+    val lit = (progress.coerceIn(0f, 1f) * segments).toInt()
+    Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+        val gap = 3.dp.toPx()
+        val width = (size.width - gap * (segments - 1)) / segments
+        val corner = CornerRadius(2.dp.toPx())
+        repeat(segments) { segment ->
+            drawRoundRect(
+                color = if (segment < lit) color else unlit,
+                topLeft = Offset(segment * (width + gap), 0f),
+                size = Size(width, size.height),
+                cornerRadius = corner
+            )
+        }
+    }
+}
+
+/** The next milestone of each kind, with the total so far, for the kinds whose [totals] are known. */
+internal fun nextMilestones(reached: List<Milestone>, totals: Map<MilestoneType, Long>): List<Triple<MilestoneType, Long, Long>> =
+    totals.mapNotNull { (type, total) ->
+        val passed = reached.filter { it.type == type && it.artist == null }.map { it.thresholdValue }.toSet()
+        MILESTONE_THRESHOLDS.firstOrNull { it !in passed && it > total }?.let { Triple(type, total, it) }
+    }
+
+/**
+ * How close the next milestones are, when [totals] are known, and a way into the page that lists every one. For a
+ * single month there are no totals, so only the way in shows.
+ */
+@Composable
+private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType, Long>?, onOpen: () -> Unit) {
+    totals?.let { NextMilestones(nextMilestones(reached, it)) }
+    if (reached.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        ViewAllRow(pluralStringResource(AppR.plurals.stats_milestones_view_all, reached.size, reached.size), onOpen)
+    }
+    Spacer(Modifier.height(24.dp))
+}
+
+/** How a milestone ranks by size, as records are awarded, on its card and on the milestones page. */
+internal enum class MilestoneTier(val nameRes: Int, val color: Color) {
+    BRONZE(AppR.string.milestone_tier_bronze, Color(0xFFB27A4E)),
+    SILVER(AppR.string.milestone_tier_silver, Color(0xFFBFC5CC)),
+    GOLD(AppR.string.milestone_tier_gold, Color(0xFFD9AE45)),
+    PLATINUM(AppR.string.milestone_tier_platinum, Color(0xFF9FC3D9)),
+    DIAMOND(AppR.string.milestone_tier_diamond, Color(0xFF8EE6EE))
+}
+
+internal fun milestoneTier(threshold: Long): MilestoneTier = when {
+    threshold <= 250 -> MilestoneTier.BRONZE
+    threshold <= 1_000 -> MilestoneTier.SILVER
+    threshold <= 5_000 -> MilestoneTier.GOLD
+    threshold <= 25_000 -> MilestoneTier.PLATINUM
+    else -> MilestoneTier.DIAMOND
+}
+
+/** A row in the accent colour that leads on, such as to every milestone or to a whole list. */
+@Composable
+internal fun ViewAllRow(text: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .tapScale(onClick)
+            .padding(horizontal = 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            painter = painterResource(R.drawable.lucide_ic_award),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.tertiary,
-            modifier = Modifier.size(28.dp)
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            val label = when (milestone.type) {
-                MilestoneType.MINUTES_PLAYED -> stringResource(AppR.string.milestone_listening_time)
-                MilestoneType.SONGS_PLAYED -> stringResource(AppR.string.milestone_tracks_completed)
-            }
-            Text(label, style = MaterialTheme.typography.bodyLarge)
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.weight(1f))
+        Icon(painter = painterResource(R.drawable.lucide_ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+    }
+}
+
+// A genre with a bar for its share of every play in the period.
+@Composable
+private fun GenreShareRow(genre: String, plays: Int, totalPlays: Int) {
+    val share = if (totalPlays > 0) plays.toFloat() / totalPlays else 0f
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(genre, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(12.dp))
             Text(
-                stringResource(AppR.string.milestone_unlocked_this_month),
-                style = MaterialTheme.typography.bodyMedium,
+                "${(share * 100).toInt()}%",
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Text(
-            milestone.thresholdValue.toString(),
-            style = MaterialTheme.typography.titleLarge.copy(fontFamily = IbmPlexMonoFontFamily),
-            color = MaterialTheme.colorScheme.tertiary
-        )
+        Spacer(Modifier.height(6.dp))
+        Box(
+            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        ) {
+            Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(6.dp).background(MaterialTheme.colorScheme.tertiary))
+        }
     }
 }
 
 internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
     computed: MonthComputed,
-    monthMilestones: List<Milestone>,
+    totalPlays: Int,
+    milestones: List<Milestone>,
+    milestoneTotals: Map<MilestoneType, Long>?,
     onNavigateToArtist: (String) -> Unit,
     onNavigateToAlbum: (String) -> Unit,
     onPlayTrack: (SongStat) -> Unit,
     onViewAllMostPlayed: (() -> Unit)?,
-    onSavePlaylist: (() -> Unit)?
+    onSavePlaylist: (() -> Unit)?,
+    onOpenMilestones: () -> Unit,
+    onShareList: (StatsList) -> Unit,
+    hourlyMs: List<Long>
 ) {
     if (computed.topArtists.isNotEmpty()) {
         item {
-            SectionHeader(stringResource(AppR.string.stats_most_played_artists))
+            SectionHeader(stringResource(AppR.string.stats_most_played_artists)) { onShareList(StatsList.ARTISTS) }
             Spacer(Modifier.height(12.dp))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 24.dp),
@@ -422,10 +818,11 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
 
     if (computed.topSongs.isNotEmpty()) {
         item {
-            SectionHeader(stringResource(AppR.string.stats_most_played_tracks))
+            SectionHeader(stringResource(AppR.string.stats_most_played_tracks)) { onShareList(StatsList.SONGS) }
         }
-        items(computed.topSongs.take(5), key = { it.song.id }) { stat ->
+        itemsIndexed(computed.topSongs.take(5), key = { _, stat -> stat.song.id }) { index, stat ->
             StatSongRow(
+                rank = index + 1,
                 song = stat.song,
                 count = stat.playCount,
                 onClick = { onPlayTrack(stat) }
@@ -433,25 +830,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
         }
         item {
             if (computed.topSongs.size > 5 && onViewAllMostPlayed != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .tapScale(onViewAllMostPlayed)
-                        .padding(horizontal = 24.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        stringResource(AppR.string.stats_view_all_most_played),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(
-                        painter = painterResource(R.drawable.lucide_ic_chevron_right),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary
-                    )
-                }
+                ViewAllRow(stringResource(AppR.string.stats_view_all_most_played), onViewAllMostPlayed)
             }
             Spacer(Modifier.height(8.dp))
             if (onSavePlaylist != null) {
@@ -481,7 +860,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
 
     if (computed.topAlbums.isNotEmpty()) {
         item {
-            SectionHeader(stringResource(AppR.string.stats_most_played_albums))
+            SectionHeader(stringResource(AppR.string.stats_most_played_albums)) { onShareList(StatsList.ALBUMS) }
             Spacer(Modifier.height(12.dp))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 24.dp),
@@ -504,17 +883,25 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
     if (computed.topGenres.isNotEmpty()) {
         item { SectionHeader(stringResource(AppR.string.stats_top_genres)) }
         items(computed.topGenres, key = { "genre:${it.genre}" }) { genre ->
-            StatTextRow(
-                title = genre.genre,
-                detail = null,
-                trailing = pluralStringResource(AppR.plurals.stats_plays, genre.playCount, genre.playCount)
-            )
+            GenreShareRow(genre.genre, genre.playCount, totalPlays)
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
 
-    if (monthMilestones.isNotEmpty()) {
-        item { SectionHeader(stringResource(AppR.string.stats_milestones)) }
-        items(monthMilestones) { milestone -> MilestoneRow(milestone) }
+    if (hourlyMs.any { it > 0 }) {
+        item {
+            SectionHeader(stringResource(AppR.string.stats_listening_clock))
+            Spacer(Modifier.height(8.dp))
+            ListeningClock(hourlyMs)
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+
+    if (milestoneTotals != null || milestones.isNotEmpty()) {
+        item {
+            SectionHeader(stringResource(AppR.string.stats_milestones))
+            Spacer(Modifier.height(12.dp))
+            MilestoneSection(milestones, milestoneTotals, onOpenMilestones)
+        }
     }
 }
