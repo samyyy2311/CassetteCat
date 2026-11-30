@@ -5,24 +5,44 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.R as LucideR
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.stats.HistoryImport
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
+import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.ShareSheet
+import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import java.text.NumberFormat
 import kotlinx.coroutines.Dispatchers
@@ -82,20 +102,82 @@ internal fun rememberHistoryImporter(songs: Collection<Song>, repository: Listen
         }
     }
     if (explaining) {
-        AlertDialog(
-            onDismissRequest = { explaining = false },
-            title = { Text(stringResource(AppR.string.stats_import)) },
-            text = { Text(stringResource(AppR.string.stats_import_message)) },
-            confirmButton = {
-                TextButton(onClick = hapticClick {
-                    explaining = false
-                    launcher.launch(arrayOf("*/*"))
-                }) { Text(stringResource(AppR.string.stats_import_choose)) }
+        ImportSheet(
+            onChoose = {
+                explaining = false
+                launcher.launch(arrayOf("*/*"))
             },
-            dismissButton = {
-                TextButton(onClick = hapticClick { explaining = false }) { Text(stringResource(AppR.string.action_cancel)) }
-            }
+            onDismiss = { explaining = false }
         )
     }
     return HistoryImporter(importing) { explaining = true }
+}
+
+private class ImportSource(val name: Int, val where: Int)
+
+private val importSources = listOf(
+    ImportSource(AppR.string.import_spotify, AppR.string.import_spotify_where),
+    ImportSource(AppR.string.import_apple_music, AppR.string.import_apple_music_where),
+    ImportSource(AppR.string.import_youtube_music, AppR.string.import_youtube_music_where),
+    ImportSource(AppR.string.import_listenbrainz, AppR.string.import_listenbrainz_where)
+)
+
+@Composable
+private fun ImportSheet(onChoose: () -> Unit, onDismiss: () -> Unit) {
+    ShareSheet(title = stringResource(AppR.string.stats_import), onDismiss = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(AppR.string.stats_import_message),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(20.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                importSources.forEachIndexed { index, source ->
+                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceContainerHighest)
+                    Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.Top) {
+                        Text(
+                            "${index + 1}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontFamily = IbmPlexMonoFontFamily),
+                            color = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.width(24.dp)
+                        )
+                        Column {
+                            Text(stringResource(source.name), style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                stringResource(source.where),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painter = painterResource(LucideR.drawable.lucide_ic_shield_check),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(AppR.string.stats_import_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+            Button(onClick = hapticClick(onChoose), modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(AppR.string.stats_import_choose))
+            }
+        }
+    }
 }

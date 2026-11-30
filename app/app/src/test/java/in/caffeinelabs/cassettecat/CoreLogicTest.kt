@@ -61,6 +61,7 @@ import `in`.caffeinelabs.cassettecat.data.device.planLikesSync
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.HistoryImport
 import `in`.caffeinelabs.cassettecat.data.stats.csvRows
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.genreKey
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
@@ -725,6 +726,14 @@ class CoreLogicTest {
             listOf(listOf("a", "b,c", "d\"e"), listOf("f", "", "g")),
             csvRows(java.io.StringReader("a,\"b,c\",\"d\"\"e\"\r\nf,,g")).toList()
         )
+    }
+
+    @Test
+    fun genresSpeltDifferentlyCountAsOne() {
+        assertEquals(1, listOf("Hip-Hop/Rap", "Hip Hop", "Rap", "hip-hop").map(::genreKey).toSet().size)
+        assertEquals(genreKey("R&B/Soul"), genreKey("RnB"))
+        assertNotEquals(genreKey("Soul"), genreKey("R&B"))
+        assertNotEquals(genreKey("Pop"), genreKey("Rap"))
     }
 
     private fun testSong(

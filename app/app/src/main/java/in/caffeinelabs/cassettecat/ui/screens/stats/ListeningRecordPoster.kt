@@ -435,15 +435,9 @@ internal fun buildListeningRecordPoster(
 
 /** A milestone on its own: its total on the tape counter, what it counts and when it was reached. */
 // Each a deep tone with a darker one from the same family, so the two never clash, in the spirit of the record's red.
-private val MILESTONE_PALETTES = listOf(
-    "#B8432F" to "#5A1B22",
-    "#B87430" to "#4D2414",
-    "#2E7468" to "#123840",
-    "#3E5D96" to "#1A2448",
-    "#7C4275" to "#2C1838",
-    "#A9506A" to "#43182C",
-    "#5F7A3A" to "#1F3320"
-)
+// Listening time takes the warm ones and plays the cool ones, so the two kinds of card tell apart.
+private val WARM_PALETTES = listOf("#B8432F" to "#5A1B22", "#B87430" to "#4D2414", "#A9506A" to "#43182C", "#7C4275" to "#2C1838")
+private val COOL_PALETTES = listOf("#2E7468" to "#123840", "#3E5D96" to "#1A2448", "#5F7A3A" to "#1F3320")
 
 internal fun buildMilestonePoster(
     context: Context,
@@ -452,19 +446,35 @@ internal fun buildMilestonePoster(
     unit: String,
     reachedOn: String,
     threshold: Long,
+    type: MilestoneType,
+    artistPhoto: Bitmap?,
     colorSeed: Int,
     theme: ListeningRecordTheme
 ): Bitmap {
     val bitmap = createBitmap(POSTER_WIDTH, POSTER_HEIGHT)
     val canvas = Canvas(bitmap)
     val typefaces = loadCanvasTypefaces(context)
-    val (color1, color2) = MILESTONE_PALETTES[Random(colorSeed).nextInt(MILESTONE_PALETTES.size)]
-    drawPosterBackground(canvas, theme, color1.toColorInt(), color2.toColorInt())
-    drawPosterHeader(canvas, context, headerTitle, typefaces)
     val centerX = POSTER_WIDTH / 2f
-    canvas.drawText(label, centerX, 1120f, centredText(android.graphics.Color.WHITE, typefaces.spaceGroteskBold, 104f))
-    val counterHeight = drawTapeCounter(canvas, threshold, centerX, 1220f, 280f, typefaces.ibmPlexMono, lit = true)
-    val below = 1220f + counterHeight
+    // An artist's card is built round their photo and takes its colours; the others take a matched pair.
+    val top = if (artistPhoto != null) {
+        val (color1, color2, _) = extractAuroraColors(artistPhoto)
+        drawPosterBackground(canvas, theme, color1, color2)
+        val size = 860f
+        drawPosterArt(canvas, null, artistPhoto, centerX - size / 2f, 380f, size, isCircle = true)
+        380f + size + 200f
+    } else {
+        val palettes = if (type == MilestoneType.MINUTES_PLAYED) WARM_PALETTES else COOL_PALETTES
+        val (color1, color2) = palettes[Random(colorSeed).nextInt(palettes.size)]
+        drawPosterBackground(canvas, theme, color1.toColorInt(), color2.toColorInt())
+        1120f
+    }
+    drawPosterHeader(canvas, context, headerTitle, typefaces)
+    canvas.drawText(
+        truncateText(centredText(android.graphics.Color.WHITE, typefaces.spaceGroteskBold, 104f), label, POSTER_WIDTH - 240f),
+        centerX, top, centredText(android.graphics.Color.WHITE, typefaces.spaceGroteskBold, 104f)
+    )
+    val counterHeight = drawTapeCounter(canvas, threshold, centerX, top + 100f, 280f, typefaces.ibmPlexMono, lit = true)
+    val below = top + 100f + counterHeight
     canvas.drawText(unit, centerX, below + 120f, centredText(android.graphics.Color.argb(210, 255, 255, 255), typefaces.ibmPlexSans, 64f))
     canvas.drawText(reachedOn, centerX, below + 220f, centredText(android.graphics.Color.argb(160, 255, 255, 255), typefaces.ibmPlexMono, 52f))
     return bitmap
@@ -695,12 +705,17 @@ internal fun MilestoneShareSheet(milestone: Milestone, headerTitle: String, onDi
         .format(java.time.Instant.ofEpochMilli(milestone.reachedAtMs).atZone(java.time.ZoneId.systemDefault()))
     val reachedOn = stringResource(AppR.string.milestone_reached_on, date)
     val colorSeed = remember(milestone) { Random.nextInt() }
+    val photo by produceState<Bitmap?>(null, milestone.artist) {
+        value = milestone.artist?.let { loadArtistPicture(context, it, thumbnail = false) }
+    }
     PosterShareSheet(
-        title = stringResource(AppR.string.stats_share_milestone),
+        title = stringResource(if (milestone.artist != null) AppR.string.stats_share_artist_milestone else AppR.string.stats_share_milestone),
         shareText = label,
-        posterKey = milestone,
+        posterKey = milestone to photo,
         onDismiss = onDismiss
-    ) { theme -> buildMilestonePoster(context, headerTitle, label, unit, reachedOn, milestone.thresholdValue, colorSeed, theme) }
+    ) { theme ->
+        buildMilestonePoster(context, headerTitle, label, unit, reachedOn, milestone.thresholdValue, milestone.type, photo, colorSeed, theme)
+    }
 }
 
 private fun extractAuroraColors(bitmap: Bitmap?): Triple<Int, Int, Int> {

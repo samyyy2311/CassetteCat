@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -243,14 +244,27 @@ internal fun ListeningRecordReadout(
         )
         Spacer(Modifier.height(10.dp))
         val spoken = formatListeningTime(listeningMinutes)
+        var inMinutes by rememberSaveable { mutableStateOf(false) }
+        val switchLabel = stringResource(if (inMinutes) AppR.string.stats_show_hours else AppR.string.stats_show_minutes)
         Row(
             verticalAlignment = Alignment.Bottom,
-            modifier = Modifier.padding(vertical = 4.dp).clearAndSetSemantics { contentDescription = spoken }
+            modifier = Modifier
+                .padding(vertical = 4.dp)
+                .tapScale { inMinutes = !inMinutes }
+                .clearAndSetSemantics {
+                    contentDescription = spoken
+                    onClick(switchLabel) { inMinutes = !inMinutes; true }
+                }
         ) {
-            TapeCounter(listeningMinutes / 60, lit = false, padTo = 2, large = true)
-            CounterUnit("H")
-            TapeCounter(listeningMinutes % 60, lit = false, padTo = 2, large = true)
-            CounterUnit("M")
+            if (inMinutes) {
+                TapeCounter(listeningMinutes, lit = false, padTo = 2, large = true)
+                CounterUnit("MIN")
+            } else {
+                TapeCounter(listeningMinutes / 60, lit = false, padTo = 2, large = true)
+                CounterUnit("H")
+                TapeCounter(listeningMinutes % 60, lit = false, padTo = 2, large = true)
+                CounterUnit("M")
+            }
         }
         Spacer(Modifier.height(6.dp))
         val dates = DateTimeFormatter.ofPattern("MMM d", locale)
@@ -472,7 +486,6 @@ internal fun StatTextRow(title: String, detail: String?, trailing: String?, onCl
 
 private const val COUNTER_DIGITS = 5
 private const val METER_SEGMENTS = 20
-private const val RECENT_MILESTONES = 4
 
 // A number as a cassette deck's tape counter: a window per digit, with the leading zeros dimmed.
 @Composable
@@ -513,12 +526,13 @@ private fun milestoneLabel(type: MilestoneType) = stringResource(
 private fun milestoneIcon(type: MilestoneType) =
     if (type == MilestoneType.MINUTES_PLAYED) R.drawable.lucide_ic_clock_3 else R.drawable.lucide_ic_disc_3
 
-// How far along the next milestone of a kind is, with the total so far on the counter and a level meter.
+// How far along the next milestone of each kind is, a row each in one card.
 @Composable
-private fun NextMilestoneCard(type: MilestoneType, current: Long, threshold: Long) {
+private fun NextMilestones(next: List<Triple<MilestoneType, Long, Long>>) {
+    if (next.isEmpty()) return
     val numbers = NumberFormat.getIntegerInstance(LocalLocale.current.platformLocale)
-    val progress = (current.toFloat() / threshold).coerceIn(0f, 1f)
     Column(
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier
             .padding(horizontal = 24.dp)
             .fillMaxWidth()
@@ -526,36 +540,34 @@ private fun NextMilestoneCard(type: MilestoneType, current: Long, threshold: Lon
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(16.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                painter = painterResource(milestoneIcon(type)),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(milestoneLabel(type), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Text(
-                "${(progress * 100).toInt()}%",
-                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        next.forEach { (type, current, threshold) ->
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(milestoneIcon(type)),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(milestoneLabel(type), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(
+                        stringResource(AppR.string.milestone_progress_of, numbers.format(current), numbers.format(threshold)),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                LevelMeter(current.toFloat() / threshold, segments = METER_SEGMENTS, color = milestoneColor(type))
+            }
         }
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TapeCounter(current, lit = false)
-            Spacer(Modifier.width(10.dp))
-            Text(
-                stringResource(AppR.string.milestone_of, numbers.format(threshold)),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        LevelMeter(progress, segments = METER_SEGMENTS)
     }
-    Spacer(Modifier.height(12.dp))
 }
+
+// Listening time reads in the accent colour and plays in white, everywhere milestones show.
+@Composable
+private fun milestoneColor(type: MilestoneType) =
+    if (type == MilestoneType.MINUTES_PLAYED) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
 
 @Composable
 internal fun LevelMeter(progress: Float, segments: Int, color: Color = MaterialTheme.colorScheme.tertiary) {
@@ -574,58 +586,56 @@ internal fun LevelMeter(progress: Float, segments: Int, color: Color = MaterialT
 }
 
 /**
- * The next milestone of each kind and how close it is, when [totals] are known, then every milestone reached, newest
- * first. For a single month there are no totals, so only the ones reached that month show.
+ * The next milestone of each kind and how close it is, when [totals] are known, then the ones reached and each artist's
+ * best, newest first. For a single month there are no totals, so only the ones reached that month show.
  */
 @Composable
 private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType, Long>?, onShare: (Milestone) -> Unit) {
     val locale = LocalLocale.current.platformLocale
-    totals?.forEach { (type, total) ->
+    totals?.map { (type, total) ->
         val passed = reached.filter { it.type == type && it.artist == null }.map { it.thresholdValue }.toSet()
-        MILESTONE_THRESHOLDS.firstOrNull { it !in passed && it > total }?.let { NextMilestoneCard(type, total, it) }
-    }
+        MILESTONE_THRESHOLDS.firstOrNull { it !in passed && it > total }?.let { Triple(type, total, it) }
+    }?.filterNotNull()?.let { NextMilestones(it) }
+
     val dates = DateTimeFormatter.ofPattern("MMM d, yyyy", locale)
+    val numbers = NumberFormat.getIntegerInstance(locale)
     val overall = reached.filter { it.artist == null }.sortedByDescending { it.reachedAtMs }
-    var showAll by rememberSaveable { mutableStateOf(false) }
-    (if (showAll) overall else overall.take(RECENT_MILESTONES)).chunked(2).forEach { row ->
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 12.dp)
-        ) {
-            row.forEach { milestone ->
+    if (overall.isNotEmpty()) {
+        MilestoneShelfLabel(stringResource(AppR.string.stats_milestones_reached))
+        LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(overall, key = { "milestone:${it.type}:${it.thresholdValue}" }) { milestone ->
+                val minutes = milestone.type == MilestoneType.MINUTES_PLAYED
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        .width(156.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .tapScale { onShare(milestone) }
                         .padding(14.dp)
                 ) {
-                    // Listening time reads in the accent colour and plays in white, so the two tell apart at a glance.
-                    TapeCounter(milestone.thresholdValue, lit = milestone.type == MilestoneType.MINUTES_PLAYED)
-                    Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             painter = painterResource(milestoneIcon(milestone.type)),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
+                            tint = milestoneColor(milestone.type),
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
                             milestoneLabel(milestone.type),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            painter = painterResource(R.drawable.lucide_ic_share_2),
-                            contentDescription = stringResource(AppR.string.stats_share_milestone),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp)
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+                    Spacer(Modifier.height(10.dp))
+                    TapeCounter(milestone.thresholdValue, lit = minutes)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        stringResource(if (minutes) AppR.string.milestone_unit_minutes else AppR.string.milestone_unit_plays),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                     Text(
                         dates.format(Instant.ofEpochMilli(milestone.reachedAtMs).atZone(ZoneId.systemDefault())),
                         style = MaterialTheme.typography.bodySmall,
@@ -633,31 +643,15 @@ private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType
                     )
                 }
             }
-            if (row.size == 1) Spacer(Modifier.weight(1f))
         }
     }
-    if (overall.size > RECENT_MILESTONES) {
-        Spacer(Modifier.height(4.dp))
-        ViewAllRow(
-            if (showAll) stringResource(AppR.string.stats_milestones_fewer)
-            else stringResource(AppR.string.stats_milestones_all, overall.size)
-        ) { showAll = !showAll }
-    }
 
-    // Each artist once, at the most they've reached, newest first, on a shelf of their own.
+    // Each artist once, at the most they've reached, newest first.
     val artists = reached.filter { it.artist != null }.groupBy { it.artist }.values
         .map { it.maxBy { milestone -> milestone.thresholdValue } }
         .sortedByDescending { it.reachedAtMs }
     if (artists.isNotEmpty()) {
-        Spacer(Modifier.height(20.dp))
-        Text(
-            stringResource(AppR.string.stats_milestones_artists),
-            style = MaterialTheme.typography.labelMedium.copy(fontFamily = IbmPlexMonoFontFamily),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 24.dp)
-        )
-        Spacer(Modifier.height(12.dp))
-        val numbers = NumberFormat.getIntegerInstance(locale)
+        MilestoneShelfLabel(stringResource(AppR.string.stats_milestones_artists))
         LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             items(artists, key = { "artist-milestone:${it.artist}" }) { milestone ->
                 Column(
@@ -669,12 +663,7 @@ private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType
                         modifier = Modifier.size(88.dp).clip(CircleShape)
                     )
                     Spacer(Modifier.height(8.dp))
-                    Text(
-                        milestone.artist.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Text(milestone.artist.orEmpty(), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         stringResource(AppR.string.milestone_artist_plays, numbers.format(milestone.thresholdValue)),
                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = IbmPlexMonoFontFamily),
@@ -685,6 +674,16 @@ private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType
         }
     }
     Spacer(Modifier.height(24.dp))
+}
+
+@Composable
+private fun MilestoneShelfLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 12.dp)
+    )
 }
 
 /** A row in the accent colour that leads on, such as to every milestone or to a whole list. */

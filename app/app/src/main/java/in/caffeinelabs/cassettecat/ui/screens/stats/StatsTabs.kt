@@ -102,14 +102,26 @@ internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen
 
     val topGenres = (playedSongs.mapNotNull { stat -> stat.song.genres.firstOrNull()?.let { GenreStat(it, stat.playCount, stat.listeningMs) } } +
         listensOutsideLibrary.filter { it.genre.isNotBlank() }.map { GenreStat(it.genre, if (it.counted) 1 else 0, it.ms) })
-        .groupBy { it.genre.trim().lowercase() }
-        .map { (_, entries) -> GenreStat(entries.first().genre.trim(), entries.sumOf { it.playCount }, entries.sumOf { it.listeningMs }) }
+        .groupBy { genreKey(it.genre) }
+        .map { (_, entries) ->
+            val name = entries.groupBy { it.genre.trim() }.maxBy { (_, same) -> same.sumOf { it.playCount } }.key
+            GenreStat(name, entries.sumOf { it.playCount }, entries.sumOf { it.listeningMs })
+        }
         .filter { it.playCount > 0 }
         .sortedWith(compareByDescending<GenreStat> { it.playCount }.thenByDescending { it.listeningMs })
 
     val history = listens.filter { it.counted }.sortedByDescending { it.at }
     return PeriodRecord(stats, MonthComputed(topArtists, topAlbums, topSongs, topGenres, history), periodInsights(listens))
 }
+
+// Services name the same genre differently, as "Hip-Hop/Rap", "Hip Hop" or "Rap", so those count as one.
+private val GENRE_FAMILIES = mapOf(
+    "hiphop" to "hiphoprap", "rap" to "hiphoprap", "raphiphop" to "hiphoprap",
+    "rb" to "rbsoul", "rnb" to "rbsoul", "randb" to "rbsoul", "rnbsoul" to "rbsoul"
+)
+
+internal fun genreKey(genre: String): String =
+    genre.lowercase().filter { it.isLetterOrDigit() }.let { GENRE_FAMILIES[it] ?: it }
 
 /** The short lists the Overview and Rewind show, before "View all". */
 internal fun MonthComputed.summary() = copy(

@@ -263,7 +263,7 @@ fun StatsScreen(
                 )
             }
             PressDepthIconButton(
-                iconRes = R.drawable.lucide_ic_import,
+                iconRes = R.drawable.lucide_ic_folder_input,
                 contentDescription = stringResource(AppR.string.stats_import),
                 onClick = historyImporter.start
             )
@@ -305,7 +305,7 @@ fun StatsScreen(
                 modifier = Modifier.weight(1f),
                 actionLabel = stringResource(AppR.string.stats_import),
                 onAction = historyImporter.start,
-                actionIconRes = R.drawable.lucide_ic_import,
+                actionIconRes = R.drawable.lucide_ic_folder_input,
                 actionLoading = historyImporter.importing
             )
         } else {
