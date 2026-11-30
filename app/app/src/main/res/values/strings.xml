@@ -10,22 +10,7 @@
     <string name="shortcut_shuffle_all">Shuffle all</string>
     <string name="shortcut_play_favorites">Play favorites</string>
     <string name="shortcut_radio_favorites">Radio favorites</string>
-    <string name="poster_period_annual">ANNUAL / %1$s</string>
-    <string name="poster_period_month">%1$s / %2$s</string>
-    <string name="poster_year_in_music">YOUR YEAR IN MUSIC</string>
-    <string name="poster_month_in_music">YOUR MONTH IN MUSIC</string>
-    <string name="poster_total_listening_time">TOTAL LISTENING TIME</string>
     <string name="poster_plays">PLAYS</string>
-    <string name="poster_tracks">TRACKS</string>
-    <string name="poster_play_frequency">PLAY FREQUENCY</string>
-    <string name="poster_on_repeat">ON REPEAT</string>
-    <string name="poster_no_repeats">No repeats yet</string>
-    <string name="poster_top_track">TOP TRACK</string>
-    <plurals name="poster_play_count">
-        <item quantity="one">%d PLAY</item>
-        <item quantity="other">%d PLAYS</item>
-    </plurals>
-    <string name="share_listening_record">Share your record</string>
     <string name="close">Close</string>
     <string name="share_whatsapp" translatable="false">WhatsApp</string>
     <string name="share_stories">Stories</string>
@@ -1465,8 +1450,6 @@
     <string name="lrclib_applied_locally">Lyrics applied locally</string>
     <string name="lrclib_publishing">Publishing…</string>
     <string name="lrclib_save_apply">Save &amp; Apply Lyrics</string>
-    <string name="lrclib_search_online">Search Online Lyrics</string>
-    <string name="lrclib_powered_by">Powered by LRCLIB</string>
     <string name="lrclib_add_custom">Add Custom</string>
     <string name="lrclib_track_title_hint">Track title…</string>
     <string name="lrclib_no_results">No lyrics found for this query</string>
@@ -1605,7 +1588,6 @@
     <string name="stats_clear_confirm_message">This can’t be undone.</string>
     <string name="stats_empty_title">No plays yet</string>
     <string name="stats_empty_message">Play a song nearly to the end and it’ll show up here.</string>
-    <string name="stats_most_played">Most played</string>
     <string name="stats_most_played_artists">MOST PLAYED ARTISTS</string>
     <string name="stats_most_played_tracks">MOST PLAYED TRACKS</string>
     <string name="stats_most_played_albums">MOST PLAYED ALBUMS</string>
@@ -1621,8 +1603,6 @@
     <string name="stats_save_as_playlist">Save these tracks as a playlist</string>
     <string name="stats_playlist_title">Listening Record: %1$s %2$d</string>
     <string name="stats_rewind_title">Cassette Rewind %1$d</string>
-    <string name="stats_period_title">%1$s %2$d</string>
-    <string name="stats_year_title">Year %1$d</string>
     <string name="stats_share_rewind">Share Rewind</string>
     <string name="stats_share_record">Share Listening Record</string>
     <string name="stats_share_milestone">Share Milestone</string>
