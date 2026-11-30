@@ -100,7 +100,7 @@ internal fun SectionHeader(title: String, onShare: (() -> Unit)? = null) {
 }
 
 /** The lists of the record that can be shared one by one. */
-internal enum class StatsList { ARTISTS, SONGS, ALBUMS, MONTHS }
+internal enum class StatsList { ARTISTS, SONGS, ALBUMS, MONTHS, WEEK }
 
 @Composable
 internal fun YearSelector(years: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
@@ -569,7 +569,7 @@ private fun LevelMeter(progress: Float, segments: Int) {
 private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType, Long>?, onShare: (Milestone) -> Unit) {
     val locale = LocalLocale.current.platformLocale
     totals?.forEach { (type, total) ->
-        val passed = reached.filter { it.type == type }.map { it.thresholdValue }.toSet()
+        val passed = reached.filter { it.type == type && it.artist == null }.map { it.thresholdValue }.toSet()
         MILESTONE_THRESHOLDS.firstOrNull { it !in passed && it > total }?.let { NextMilestoneCard(type, total, it) }
     }
     val dates = DateTimeFormatter.ofPattern("MMM d, yyyy", locale)
@@ -591,14 +591,14 @@ private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            painter = painterResource(milestoneIcon(milestone.type)),
+                            painter = painterResource(if (milestone.artist != null) R.drawable.lucide_ic_mic_vocal else milestoneIcon(milestone.type)),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            milestoneLabel(milestone.type),
+                            milestone.artist ?: milestoneLabel(milestone.type),
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -659,7 +659,8 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
     onViewAllMostPlayed: (() -> Unit)?,
     onSavePlaylist: (() -> Unit)?,
     onShareMilestone: (Milestone) -> Unit,
-    onShareList: (StatsList) -> Unit
+    onShareList: (StatsList) -> Unit,
+    hourlyMs: List<Long>
 ) {
     if (computed.topArtists.isNotEmpty()) {
         item {
@@ -771,6 +772,15 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
             GenreShareRow(genre.genre, genre.playCount, totalPlays)
         }
         item { Spacer(Modifier.height(24.dp)) }
+    }
+
+    if (hourlyMs.any { it > 0 }) {
+        item {
+            SectionHeader(stringResource(AppR.string.stats_listening_clock))
+            Spacer(Modifier.height(8.dp))
+            ListeningClock(hourlyMs)
+            Spacer(Modifier.height(32.dp))
+        }
     }
 
     if (milestoneTotals != null || milestones.isNotEmpty()) {

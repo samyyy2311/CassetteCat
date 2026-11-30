@@ -1609,6 +1609,33 @@
     <string name="stats_all_time">All time</string>
     <string name="poster_milestone">Milestone</string>
     <string name="poster_top_songs_by_month">Top Songs by Month</string>
+    <string name="poster_this_week">This Week</string>
+    <string name="stats_this_week">THIS WEEK</string>
+    <string name="stats_week_of">Week of %1$s</string>
+    <string name="stats_streak_current">Current streak</string>
+    <string name="stats_streak_longest">Longest streak</string>
+    <string name="stats_streak_since">Since %1$s</string>
+    <string name="stats_streak_start">Listen today to start one</string>
+    <string name="stats_date_range">%1$s – %2$s</string>
+    <string name="stats_days_listened">Days listened</string>
+    <string name="stats_days_out_of">Out of %1$d</string>
+    <plurals name="stats_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="stats_listening_clock">WHEN YOU LISTEN</string>
+    <string name="stats_listening_peak">Mostly around %1$s</string>
+    <string name="stats_year_card_title">Your %1$d on one card</string>
+    <string name="stats_year_card_detail">Minutes, top artists, songs and albums</string>
+    <string name="stats_compared_with">COMPARED WITH %1$d</string>
+    <string name="stats_plays_label">Plays</string>
+    <string name="stats_top_artist">Top artist</string>
+    <string name="stats_new_this_year">NEW THIS YEAR</string>
+    <plurals name="stats_new_artists_count">
+        <item quantity="one">%1$d artist you hadn\'t played before</item>
+        <item quantity="other">%1$d artists you hadn\'t played before</item>
+    </plurals>
+    <string name="stats_first_played">First played %1$s</string>
     <string name="stats_share_months">Share top songs by month</string>
     <string name="milestone_unit_minutes">minutes listened</string>
     <string name="milestone_unit_plays">songs played through</string>

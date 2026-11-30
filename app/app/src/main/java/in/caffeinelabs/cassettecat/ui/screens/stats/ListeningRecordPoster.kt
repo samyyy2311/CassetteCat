@@ -676,7 +676,7 @@ internal fun MilestoneShareSheet(milestone: Milestone, headerTitle: String, onDi
     val context = LocalContext.current
     val locale = LocalLocale.current.platformLocale
     val minutes = milestone.type == MilestoneType.MINUTES_PLAYED
-    val label = stringResource(if (minutes) AppR.string.milestone_listening_time else AppR.string.milestone_tracks_completed)
+    val label = milestone.artist ?: stringResource(if (minutes) AppR.string.milestone_listening_time else AppR.string.milestone_tracks_completed)
     val unit = stringResource(if (minutes) AppR.string.milestone_unit_minutes else AppR.string.milestone_unit_plays)
     val date = java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", locale)
         .format(java.time.Instant.ofEpochMilli(milestone.reachedAtMs).atZone(java.time.ZoneId.systemDefault()))

@@ -73,7 +73,13 @@ data class MonthlyStats(
 enum class MilestoneType { MINUTES_PLAYED, SONGS_PLAYED }
 
 @Serializable
-data class Milestone(val type: MilestoneType, val thresholdValue: Long, val reachedAtMs: Long)
+data class Milestone(
+    val type: MilestoneType,
+    val thresholdValue: Long,
+    val reachedAtMs: Long,
+    /** Set on an artist's own milestone, counted from plays of their songs. */
+    val artist: String? = null
+)
 
 @Serializable
 data class Listen(

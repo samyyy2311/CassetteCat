@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R as LucideR
@@ -59,7 +60,7 @@ internal enum class StatsTab(val labelRes: Int) {
     REWIND(AppR.string.stats_tab_rewind)
 }
 
-internal data class PeriodRecord(val stats: MonthlyStats, val computed: MonthComputed)
+internal data class PeriodRecord(val stats: MonthlyStats, val computed: MonthComputed, val insights: PeriodInsights)
 
 /**
  * Totals and full rankings for the months in [months], with [listens] from the same months. Plays count songs in the
@@ -107,7 +108,7 @@ internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen
         .sortedWith(compareByDescending<GenreStat> { it.playCount }.thenByDescending { it.listeningMs })
 
     val history = listens.filter { it.counted }.sortedByDescending { it.at }
-    return PeriodRecord(stats, MonthComputed(topArtists, topAlbums, topSongs, topGenres, history))
+    return PeriodRecord(stats, MonthComputed(topArtists, topAlbums, topSongs, topGenres, history), periodInsights(listens))
 }
 
 /** The short lists the Overview and Rewind show, before "View all". */
@@ -131,7 +132,6 @@ internal fun MonthlyListeningChart(
     val locale = LocalLocale.current.platformLocale
     val months = Month.entries.map { YearMonth.of(year, it) }
     val minutes = months.map { (monthlyStats[it.toString()]?.listeningMs ?: 0L) / 60_000 }
-    val most = minutes.maxOrNull()?.coerceAtLeast(1L) ?: 1L
     // With no month picked, the busiest one stands out.
     val busiest = if (selected == null && minutes.any { it > 0 }) minutes.indexOf(minutes.max()) else -1
 
@@ -150,53 +150,73 @@ internal fun MonthlyListeningChart(
             )
         }
         Spacer(Modifier.height(4.dp))
-        Row(
+        LevelBars(
+            values = minutes,
             modifier = Modifier.fillMaxWidth().height(120.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.Bottom
-        ) {
-            months.forEachIndexed { index, month ->
-                val hasListening = minutes[index] > 0
-                val isSelected = month == selected
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .then(if (onSelect != null && hasListening) Modifier.tapScale { onSelect(month) } else Modifier),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Bottom
-                ) {
-                    // Each month is a level meter: segments light up from the bottom, the unlit ones faintly drawn.
-                    val litSegments = if (hasListening) (minutes[index].toFloat() / most * CHART_SEGMENTS).toInt().coerceAtLeast(1) else 0
-                    val litColor = when {
-                        isSelected -> MaterialTheme.colorScheme.tertiary
-                        index == busiest -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.75f)
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+            spacing = 6.dp,
+            litColor = { index ->
+                when {
+                    months[index] == selected -> MaterialTheme.colorScheme.tertiary
+                    index == busiest -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.75f)
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                }
+            },
+            onTap = onSelect?.let { select -> { index: Int -> select(months[index]) } },
+            label = { index ->
+                Text(
+                    months[index].month.getDisplayName(TextStyle.SHORT, locale),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (months[index] == selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        )
+    }
+}
+
+/**
+ * [values] side by side as level meters, segments lit from the bottom and the unlit ones faintly drawn. A column with
+ * nothing in it can't be tapped.
+ */
+@Composable
+internal fun LevelBars(
+    values: List<Long>,
+    modifier: Modifier,
+    spacing: Dp,
+    litColor: @Composable (Int) -> Color,
+    onTap: ((Int) -> Unit)? = null,
+    label: (@Composable (Int) -> Unit)? = null
+) {
+    val most = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(spacing), verticalAlignment = Alignment.Bottom) {
+        values.forEachIndexed { index, value ->
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .then(if (onTap != null && value > 0) Modifier.tapScale { onTap(index) } else Modifier),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Bottom
+            ) {
+                val litSegments = if (value > 0) (value.toFloat() / most * CHART_SEGMENTS).toInt().coerceAtLeast(1) else 0
+                val lit = litColor(index)
+                Column(modifier = Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    repeat(CHART_SEGMENTS) { row ->
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(
+                                    if (CHART_SEGMENTS - row <= litSegments) lit
+                                    else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
+                                )
+                        )
                     }
-                    Column(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        repeat(CHART_SEGMENTS) { row ->
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(
-                                        if (CHART_SEGMENTS - row <= litSegments) litColor
-                                        else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
-                                    )
-                            )
-                        }
-                    }
+                }
+                label?.let {
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        month.month.getDisplayName(TextStyle.SHORT, locale),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
+                    it(index)
                 }
             }
         }
