@@ -1,13 +1,16 @@
 package `in`.caffeinelabs.cassettecat.data.streaming.subsonic
 
+import android.content.Context
 import `in`.caffeinelabs.cassettecat.data.streaming.await
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedHttpClient
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
+import `in`.caffeinelabs.cassettecat.data.playback.lyricsText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
+import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -55,6 +58,27 @@ class SubsonicApiClient(
         get("unstar.view") { addQueryParameter("id", songId) }
     }
 
+    /** The song's lyrics from an OpenSubsonic server such as Navidrome, timed ones first; null when it has none. */
+    suspend fun getLyrics(songId: String): String? {
+        val all = get("getLyricsBySongId.view") { addQueryParameter("id", songId) }.lyricsList?.structuredLyrics.orEmpty()
+        val readable = all.filter { lyrics -> lyrics.line.any { it.value.isNotBlank() } }
+        val lyrics = readable.firstOrNull { it.synced } ?: readable.firstOrNull()
+            ?: return null
+        // A positive offset shows the lyrics sooner than their times say.
+        return lyricsText(lyrics.line.map { line -> line.start?.let { maxOf(0L, it - lyrics.offset) } to line.value }, lyrics.synced)
+    }
+
+    /** Keeps the queue on the server, so CassetteCat on another device can carry on from it. */
+    suspend fun savePlayQueue(songIds: List<String>, currentId: String, positionMs: Long) {
+        get("savePlayQueue.view") {
+            songIds.forEach { addQueryParameter("id", it) }
+            addQueryParameter("current", currentId)
+            addQueryParameter("position", positionMs.toString())
+        }
+    }
+
+    suspend fun getPlayQueue(): SubsonicPlayQueue? = get("getPlayQueue.view").playQueue
+
     fun streamUrl(songId: String): String =
         urlBuilder("stream.view").addQueryParameter("id", songId).build().toString()
 
@@ -67,7 +91,7 @@ class SubsonicApiClient(
             .addQueryParameter("t", token)
             .addQueryParameter("s", salt)
             .addQueryParameter("v", API_VERSION)
-            .addQueryParameter("c", CLIENT_NAME)
+            .addQueryParameter("c", clientName)
             .addQueryParameter("f", "json")
 
     private suspend fun get(path: String, configure: HttpUrl.Builder.() -> Unit = {}): SubsonicResponse = withContext(Dispatchers.IO) {
@@ -85,9 +109,26 @@ class SubsonicApiClient(
         MessageDigest.getInstance("MD5").digest(input.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
-    private companion object {
-        const val API_VERSION = "1.16.1"
-        const val CLIENT_NAME = "CassetteCat"
-        const val PAGE_SIZE = 500
+    companion object {
+        private const val API_VERSION = "1.16.1"
+        private val modelName = "CassetteCat Android (${android.os.Build.MODEL})"
+
+        // The server records this as who saved a queue, so it names the phone, with a mark of its own so two phones of
+        // the same model aren't taken for each other.
+        @Volatile
+        var clientName = modelName
+            private set
+
+        /** Gives this install its mark, made once and kept, before anything is sent. */
+        fun nameThisInstall(context: Context) {
+            val file = File(context.filesDir, "install_mark")
+            val mark = file.takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+                ?: UUID.randomUUID().toString().take(4).also { file.writeText(it) }
+            clientName = "CassetteCat Android (${android.os.Build.MODEL} \u00B7 $mark)"
+        }
+
+        /** Whether [name] saved a queue from this install, including before installs had their own mark. */
+        fun isThisInstall(name: String?) = name == clientName || name == modelName
+        private const val PAGE_SIZE = 500
     }
 }

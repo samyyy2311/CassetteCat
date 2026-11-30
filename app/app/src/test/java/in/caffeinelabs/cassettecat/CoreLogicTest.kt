@@ -1,6 +1,16 @@
 package `in`.caffeinelabs.cassettecat
 
+import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
+import `in`.caffeinelabs.cassettecat.data.playback.lyricsText
+import `in`.caffeinelabs.cassettecat.data.scrobble.AudioscrobblerClient
+import `in`.caffeinelabs.cassettecat.data.scrobble.ListenBrainzClient
+import `in`.caffeinelabs.cassettecat.data.streaming.RemoteAlbumArtLoader
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerAddresses
+import `in`.caffeinelabs.cassettecat.ui.screens.search.nameMatchRank
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamQuality
 import `in`.caffeinelabs.cassettecat.data.streaming.completeServerUrl
+import `in`.caffeinelabs.cassettecat.data.update.ReleaseSection
+import `in`.caffeinelabs.cassettecat.data.update.releaseNotesFrom
 import `in`.caffeinelabs.cassettecat.data.streaming.shouldClearArtworkThumbnails
 
 import `in`.caffeinelabs.cassettecat.data.library.MusicBrainzTags
@@ -38,7 +48,7 @@ import `in`.caffeinelabs.cassettecat.data.playback.SessionSkipTracker
 import `in`.caffeinelabs.cassettecat.data.playback.SmartShuffle
 import `in`.caffeinelabs.cassettecat.ui.theme.artworkAccentFromPixels
 import `in`.caffeinelabs.cassettecat.ui.theme.normalizeArtworkAccent
-import `in`.caffeinelabs.cassettecat.ui.playback.countsAsPlay
+import `in`.caffeinelabs.cassettecat.data.stats.countsAsPlay
 import `in`.caffeinelabs.cassettecat.ui.playback.countsAsScrobble
 import `in`.caffeinelabs.cassettecat.ui.playback.instantMixAffinity
 import `in`.caffeinelabs.cassettecat.ui.screens.library.isExtendedCut
@@ -49,7 +59,14 @@ import `in`.caffeinelabs.cassettecat.data.device.findAllInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.matchInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.planLikesSync
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
+import `in`.caffeinelabs.cassettecat.data.stats.HistoryImport
+import `in`.caffeinelabs.cassettecat.data.stats.csvRows
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.genreKey
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.librarySongFinder
+import `in`.caffeinelabs.cassettecat.data.stats.Milestone
+import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
+import `in`.caffeinelabs.cassettecat.data.stats.milestonesReached
 import `in`.caffeinelabs.cassettecat.data.stats.monthKey
 import `in`.caffeinelabs.cassettecat.data.stats.monthlyStatsOf
 import `in`.caffeinelabs.cassettecat.data.device.parseDesktopAddress
@@ -63,14 +80,45 @@ import java.io.IOException
 import java.io.StringReader
 import kotlin.random.Random
 import `in`.caffeinelabs.cassettecat.data.stats.identity
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CoreLogicTest {
+    @Test
+    fun audioscrobblerRefusalsSettleButOutagesRetry() {
+        assertEquals(6, AudioscrobblerClient.errorCode("""{"error":6,"message":"Track not found"}"""))
+        assertEquals(29, AudioscrobblerClient.errorCode("""{"error": 29, "message":"Rate limit"}"""))
+        assertNull(AudioscrobblerClient.errorCode("""{"lovetrack":{}}"""))
+        assertFalse(AudioscrobblerClient.isTemporaryError(6))
+
+        // A loved-tracks page lists its songs, except that a page of one gives the song on its own.
+        val (two, pages) = AudioscrobblerClient.lovedPage(
+            """{"lovedtracks":{"track":[{"name":"One","artist":{"name":"A"}},{"name":"Two","artist":{"name":"B"}}],"@attr":{"totalPages":"3"}}}"""
+        )!!
+        assertEquals(setOf(songMatchKey("One", "A"), songMatchKey("Two", "B")), two)
+        assertEquals(3, pages)
+        assertEquals(
+            setOf(songMatchKey("Solo", "C")),
+            AudioscrobblerClient.lovedPage("""{"lovedtracks":{"track":{"name":"Solo","artist":{"name":"C"}},"@attr":{"totalPages":"1"}}}""")!!.first
+        )
+        assertNull(AudioscrobblerClient.lovedPage("""{"error":6,"message":"User not found"}"""))
+
+        // ListenBrainz feedback names the song when it has the recording's details, and skips it when it doesn't.
+        val (loved, total) = ListenBrainzClient.feedbackPage(
+            """{"feedback":[{"track_metadata":{"artist_name":"A","track_name":"One"}},{"track_metadata":null}],"total_count":1500}"""
+        )
+        assertEquals(setOf(songMatchKey("One", "A")), loved)
+        assertEquals(1500, total)
+        assertTrue(AudioscrobblerClient.isTemporaryError(29))
+        assertTrue(AudioscrobblerClient.isTemporaryError(9))
+    }
+
     @Test
     fun serverAddressGetsHttpOnlyOnTheHomeNetwork() {
         assertEquals("http://192.168.1.10:8096", completeServerUrl(" 192.168.1.10:8096 "))
@@ -225,11 +273,83 @@ class CoreLogicTest {
     }
 
     @Test
+    fun savedServerCoversIgnoreSignIn() {
+        // The same cover signed in with a fresh salt is one file; another cover, or one from another server, isn't.
+        val first = RemoteAlbumArtLoader.savedName("http://192.168.1.5:4533/rest/getCoverArt.view?id=al-1&u=me&t=aa&s=11")
+        assertEquals(first, RemoteAlbumArtLoader.savedName("http://192.168.1.5:4533/rest/getCoverArt.view?id=al-1&u=me&t=bb&s=22"))
+        assertNotEquals(first, RemoteAlbumArtLoader.savedName("http://192.168.1.5:4533/rest/getCoverArt.view?id=al-2&u=me"))
+        assertNotEquals(first, RemoteAlbumArtLoader.savedName("https://music.example.com/rest/getCoverArt.view?id=al-1&u=me"))
+    }
+
+    @Test
+    fun searchRanksAnArtistsOwnNameFirst() {
+        assertEquals(0, nameMatchRank("Reble", "reble"))
+        assertEquals(1, nameMatchRank("Travis Scott", "travis"))
+        assertEquals(2, nameMatchRank("King Chip", "chip"))
+        assertEquals(3, nameMatchRank("Skrillex", "rill"))
+        // A collaborator is matched by their own name only, never by a song they share.
+        assertNull(nameMatchRank("Amit Kumar", "reble"))
+    }
+
+    @Test
+    fun streamQualityAsksTheServerForLess() {
+        val subsonic = "http://nas:4533/rest/stream.view?id=7&u=me"
+        assertEquals(subsonic, StreamQuality.limit(subsonic, 0))
+        assertEquals("http://nas:4533/rest/stream.view?id=7&u=me&maxBitRate=192&format=mp3", StreamQuality.limit(subsonic, 192))
+        val jellyfin = "https://jf.example.com/Audio/abc/universal?audioBitRate=320000&maxStreamingBitrate=140000000"
+        assertEquals(
+            "https://jf.example.com/Audio/abc/universal?maxStreamingBitrate=128000&audioBitRate=128000",
+            StreamQuality.limit(jellyfin, 128)
+        )
+        // Anything that isn't a server stream, such as a radio station, is left alone.
+        assertEquals("https://radio.example.com/live.mp3", StreamQuality.limit("https://radio.example.com/live.mp3", 128))
+    }
+
+    @Test
+    fun serverAddressesAreMatchedWholeAndTriedHomeFirst() {
+        // A server's address only matches up to a path or the end, so :4533 isn't taken for :45330.
+        assertTrue(ServerAddresses.startsWithBase("http://192.168.1.5:4533/rest/stream.view?id=1", "http://192.168.1.5:4533"))
+        assertTrue(ServerAddresses.startsWithBase("http://192.168.1.5:4533", "http://192.168.1.5:4533"))
+        assertFalse(ServerAddresses.startsWithBase("http://192.168.1.5:45330/rest", "http://192.168.1.5:4533"))
+        // The home network address is tried first, whichever order they were typed in.
+        assertEquals(
+            listOf("http://192.168.1.5:4533", "https://music.example.com"),
+            ServerAddresses.byHomeNetworkFirst(listOf("https://music.example.com", "http://192.168.1.5:4533"))
+        )
+    }
+
+    @Test
+    fun serverLyricsBecomeLrcWhenTimed() {
+        // Timed lines get LRC times; plain ones, and blank lines, are kept as text or dropped.
+        assertEquals(
+            "[01:02.50]Hello\n[00:00.00]World",
+            lyricsText(listOf(62_500L to "Hello", 0L to "World", 3_000L to " "), timed = true)
+        )
+        assertEquals("Hello\nWorld", lyricsText(listOf(null to "Hello", 5L to "World"), timed = false))
+        // One line without a time would be dropped from LRC, so then every line stays plain.
+        assertEquals("Hello\nWorld", lyricsText(listOf(1_000L to "Hello", null to "World"), timed = true))
+        assertEquals(null, lyricsText(emptyList(), timed = true))
+    }
+
+    @Test
     fun releaseNotesComeFromTheVersionsSection() {
         val changelog = "# Changelog\n\n## [1.1.0]\n\n* **Lyrics** sync.\n* Faster.\n\n## [1.0.0]\n\n* Old.\n"
 
-        assertEquals(listOf("Lyrics sync.", "Faster."), releaseNotesFrom(changelog, "1.1.0"))
+        assertEquals(listOf(ReleaseSection(null, listOf("Lyrics sync.", "Faster."))), releaseNotesFrom(changelog, "1.1.0"))
         assertEquals(emptyList<String>(), releaseNotesFrom(changelog, "2.0.0"))
+
+        // Release notes keep their parts, and notes before any part go in an untitled one.
+        val notes = releaseNotesFrom(
+            "## [2.0]\n* Faster\n### Lyrics\n* Words light up\n* **Bold** `code`\n### Empty\n## [1.0]\n* Old",
+            "2.0"
+        )
+        assertEquals(
+            listOf(
+                ReleaseSection(null, listOf("Faster")),
+                ReleaseSection("Lyrics", listOf("Words light up", "Bold code"))
+            ),
+            notes
+        )
     }
 
     @Test
@@ -517,6 +637,142 @@ class CoreLogicTest {
         assertEquals(listOf("c"), lyricMatches(songs, "stopp").map { it.song.id })
         assertTrue(lyricMatches(songs, "me").isEmpty())
         assertEquals("cafe", foldedForSearch("Café!"))
+    }
+
+    @Test
+    fun milestonesAreDatedByTheListenThatReachedThem() {
+        val minute = 60_000L
+        val listens = (1..120).map { Listen(at = it * 1000L, title = "Song $it", artist = "Artist", ms = minute, counted = it % 2 == 0) }
+        val reached = milestonesReached(listens.shuffled())
+        assertEquals(listOf(Milestone(MilestoneType.MINUTES_PLAYED, 100L, 100_000L)), reached.filter { it.type == MilestoneType.MINUTES_PLAYED })
+        assertEquals(emptyList<Milestone>(), reached.filter { it.type == MilestoneType.SONGS_PLAYED })
+        // A month kept only as totals counts at its start, in order with the listens, however they were added.
+        val month = MonthlyStats(listeningMs = 50 * minute)
+        val carried = milestonesReached(listens.map { it.copy(at = it.at + 2_000_000_000_000L) }, mapOf("1970-01" to month))
+        assertEquals(2_000_000_050_000L, carried.first { it.type == MilestoneType.MINUTES_PLAYED }.reachedAtMs)
+        // Older listens added later come first, and the month carries on from them.
+        val older = milestonesReached(listens, mapOf("2040-01" to month)).filter { it.type == MilestoneType.MINUTES_PLAYED }
+        assertEquals(listOf(100L), older.map { it.thresholdValue })
+        assertEquals(100_000L, older.single().reachedAtMs)
+        // A year known only from a month's kept total still reaches its milestones, as Rewind shows.
+        val keptOnly = milestonesReached(emptyList(), mapOf("2025-03" to MonthlyStats(listeningMs = 100 * minute)))
+        assertEquals(listOf(100L), keptOnly.filter { it.type == MilestoneType.MINUTES_PLAYED }.map { it.thresholdValue })
+    }
+
+    @Test
+    fun historyImportReadsEachServicesDownload() {
+        val library = testSong("s1", artist = "Daft Punk & Pharrell", title = "Get Lucky", durationMs = 200_000)
+        fun read(vararg files: Pair<String, String>) = HistoryImport(librarySongFinder(listOf(library)))
+            .apply { files.forEach { (name, text) -> add(name, text.byteInputStream()) } }.listens()
+        fun read(name: String, text: String) = read(name to text)
+
+        // Full streaming history: timed at the end, a play once most of the song is heard, podcasts skipped.
+        val streams = read("Streaming_History_Audio_2024.json", """[
+            {"ts":"2024-03-01T10:03:20Z","ms_played":200000,"master_metadata_track_name":"Get Lucky","master_metadata_album_artist_name":"Daft Punk","master_metadata_album_album_name":"RAM"},
+            {"ts":"2024-03-01T10:05:00Z","ms_played":20000,"master_metadata_track_name":"Other","master_metadata_album_artist_name":"Someone"},
+            {"ts":"2024-03-01T11:00:00Z","ms_played":900000,"master_metadata_track_name":null,"episode_name":"A podcast"}
+        ]""")
+        assertEquals(2, streams.size)
+        assertEquals(Instant.parse("2024-03-01T10:00:00Z").toEpochMilli(), streams[0].at)
+        assertEquals("s1", streams[0].songId)
+        assertTrue(streams[0].counted)
+        assertFalse(streams[1].counted)
+
+        // The past year's history, timed to the minute.
+        val year = read("StreamingHistory_music_0.json", """[{"endTime":"2024-03-01 10:05","artistName":"Someone","trackName":"Other","msPlayed":45000}]""")
+        assertEquals(Instant.parse("2024-03-01T10:04:15Z").toEpochMilli(), year.single().at)
+        assertTrue(year.single().counted)
+
+        // Scrobbles were plays already, one a line in some exports.
+        val scrobbles = read("listens.jsonl", """{"listened_at":1709287200,"track_metadata":{"artist_name":"Someone","track_name":"Other","additional_info":{"duration_ms":180000}}}""")
+        assertEquals(1_709_287_200_000L, scrobbles.single().at)
+        assertEquals(180_000L, scrobbles.single().ms)
+        // A file cut off partway stops the import, rather than keep the lines before it.
+        val scrobble = """{"listened_at":1709287200,"track_metadata":{"artist_name":"Someone","track_name":"Other"}}"""
+        assertEquals(2, read("listens.jsonl", "$scrobble\n$scrobble").size)
+        assertThrows(Exception::class.java) { read("listens.jsonl", "$scrobble\n{\"listened_at\":17092") }
+
+        // Watch history counts only what was played on the music app, by the artist's channel.
+        val watched = read("watch-history.json", """[
+            {"header":"YouTube Music","title":"Watched Get Lucky","titleUrl":"https://music.youtube.com/watch?v=x","subtitles":[{"name":"Daft Punk - Topic"}],"time":"2024-03-01T12:00:00.000Z"},
+            {"header":"YouTube","title":"Watched a video","titleUrl":"https://www.youtube.com/watch?v=y","subtitles":[{"name":"Channel"}],"time":"2024-03-01T12:10:00Z"}
+        ]""")
+        assertEquals("Daft Punk", watched.single().artist)
+        assertEquals(200_000L, watched.single().ms)
+
+        // A play-by-play CSV, with a quoted title and an artist left for the library to fill in.
+        val plays = read("Play Activity.csv", "Song Name,Event Start Timestamp,Play Duration Milliseconds,Media Duration In Milliseconds\n" +
+            "Get Lucky,2024-03-01T09:00:00Z,190000,200000\n" +
+            "\"Hello, World\",2024-03-01T09:10:00Z,1000,200000\n")
+        assertEquals("Daft Punk & Pharrell", plays.single().artist)
+        assertTrue(plays.single().counted)
+
+        // A day's plays, with its hours in UTC: each play a listen of its own, a skip only its time.
+        val dailyCsv = "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n" +
+            "Someone - Other,20240301,9,360000,2\n" +
+            "Someone - Other,20240301,9,20000,0\n"
+        val daily = read("Play History Daily Tracks.csv", dailyCsv)
+        assertEquals(listOf(true, true, false), daily.map { it.counted })
+        assertEquals(180_000L, daily[0].ms)
+        assertEquals(Instant.parse("2024-03-01T09:00:00Z").toEpochMilli(), daily[0].at)
+        assertEquals(3, daily.map { it.at }.toSet().size)
+        // Two downloads with the same day in both count it once.
+        assertEquals(3, read("Play History Daily Tracks.csv" to dailyCsv, "Play History Daily Tracks.csv" to dailyCsv).size)
+
+        // With the play-by-play file too, the day's plays take its exact times and its own rows aren't counted again.
+        val both = read(
+            "Play Activity.csv" to "Song Name,Event Start Timestamp,Play Duration Milliseconds\n" +
+                "Other,2024-03-01T09:12:30Z,180000\nOther,2024-03-01T09:40:00Z,180000\n",
+            "Play History Daily Tracks.csv" to dailyCsv
+        )
+        assertEquals(3, both.size)
+        assertEquals(Instant.parse("2024-03-01T09:12:30Z").toEpochMilli(), both[0].at)
+        assertEquals(Instant.parse("2024-03-01T09:40:00Z").toEpochMilli(), both[1].at)
+
+        // The same plays from two downloads, timed a little differently, are kept once.
+        val again = read(
+            "Streaming_History_Audio_2024.json",
+            """[{"ts":"2024-03-01T10:04:52Z","ms_played":45000,"master_metadata_track_name":"Other","master_metadata_album_artist_name":"Someone"}]"""
+        )
+        assertEquals(1, HistoryImport.withoutRepeats(year + again, emptyList()).size)
+        // A 40-second interlude played twice in a row is two plays.
+        val interlude = Listen(at = 0L, title = "Interlude", artist = "Someone", ms = 40_000L)
+        assertEquals(2, HistoryImport.withoutRepeats(listOf(interlude, interlude.copy(at = 40_000L)), emptyList()).size)
+        // A skip after ten seconds, then the whole song: both are kept.
+        val skip = Listen(at = 0L, title = "Other", artist = "Someone", ms = 10_000L, counted = false)
+        val full = skip.copy(at = 10_000L, ms = 200_000L, counted = true)
+        assertEquals(listOf(false, true), HistoryImport.withoutRepeats(listOf(skip, full), emptyList()).map { it.counted })
+
+        // Two plays in an hour with one exact start at the hour itself: the other doesn't land on it.
+        val oneExact = read(
+            "Play Activity.csv" to "Song Name,Event Start Timestamp,Play Duration Milliseconds\nOther,2024-03-01T09:00:00Z,180000\n",
+            "Play History Daily Tracks.csv" to
+                "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240301,9,360000,2\n"
+        )
+        assertEquals(2, oneExact.map { it.at }.toSet().size)
+        assertEquals(2, HistoryImport.withoutRepeats(oneExact, emptyList()).size)
+
+        // Two artists' songs of the same title in the same hour: the exact start could be either's, so neither takes it.
+        val sameTitle = read(
+            "Play Activity.csv" to "Song Name,Event Start Timestamp,Play Duration Milliseconds\nOther,2024-03-01T09:30:00Z,180000\n",
+            "Play History Daily Tracks.csv" to "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n" +
+                "Someone - Other,20240301,9,180000,1\nSomeone Else - Other,20240301,9,180000,1\n"
+        )
+        assertEquals(2, sameTitle.size)
+        assertTrue(sameTitle.none { it.at == Instant.parse("2024-03-01T09:30:00Z").toEpochMilli() })
+
+        assertEquals(
+            listOf(listOf("a", "b,c", "d\"e"), listOf("f", "", "g")),
+            csvRows(java.io.StringReader("a,\"b,c\",\"d\"\"e\"\r\nf,,g")).toList()
+        )
+    }
+
+    @Test
+    fun genresSpeltDifferentlyCountAsOne() {
+        assertEquals(1, listOf("Hip-Hop/Rap", "Hip Hop", "Rap", "hip-hop").map(::genreKey).toSet().size)
+        assertEquals(genreKey("R&B/Soul"), genreKey("RnB"))
+        assertNotEquals(genreKey("Soul"), genreKey("R&B"))
+        assertNotEquals(genreKey("Pop"), genreKey("Rap"))
     }
 
     private fun testSong(

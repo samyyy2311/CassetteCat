@@ -139,15 +139,23 @@ internal object ScrobbleOutbox {
             }
         }
         // A newly connected account picks up what's waiting. Signing out forgets what that account loved, as
-        // the next sign-in may be someone else.
+        // the next sign-in may be someone else, and a love waiting for other services is sent to that one again.
         scope.launch {
+            var previous: Map<String, String>? = null
             ScrobbleSettingsRepository(app).settings.distinctUntilChanged().collect { settings ->
                 loaded.await()
-                val signedIn = accountRecords(settings).values
+                val records = accountRecords(settings)
+                val signedIn = records.values
+                val changed = previous?.keys.orEmpty().filter { records[it] != previous?.get(it) }.toSet()
+                previous = records
                 mutex.withLock {
                     if (!signedIn.containsAll(lovedOn.keys)) {
                         lovedOn = lovedOn.filterKeys { it in signedIn }
                         saveLoved()
+                    }
+                    if (items.value.any { item -> item.delivered.any(changed::contains) }) {
+                        items.value = items.value.map { it.copy(delivered = it.delivered - changed) }
+                        save()
                     }
                 }
                 wake.trySend(Unit)
@@ -157,8 +165,16 @@ internal object ScrobbleOutbox {
 
     // Queued in the outbox's own scope, so it outlives the screen or service that asked. A love replaces one
     // still waiting for the same song, so only the latest choice is sent, and a love skips the services that
-    // already have it.
-    fun add(context: Context, kind: OutboxItem.Kind, songs: List<Song>, loved: Boolean = false, listenedAtSec: Long = 0L) {
+    // already have it: by what the account itself says when [onAccounts] has read it, else by the app's record.
+    // [onAccounts] is keyed by account record, so a list read before someone else signed in isn't used for them.
+    fun add(
+        context: Context,
+        kind: OutboxItem.Kind,
+        songs: List<Song>,
+        loved: Boolean = false,
+        listenedAtSec: Long = 0L,
+        onAccounts: Map<String, Set<String>> = emptyMap()
+    ) {
         start(context)
         scope.launch {
             loaded.await()
@@ -186,7 +202,9 @@ internal object ScrobbleOutbox {
                         earlier != null && earlier.loved == loved -> earlier.delivered
                         // The opposite choice may be mid-send and about to change the record, so it isn't trusted.
                         earlier != null || !loved -> emptySet()
-                        else -> services.filterTo(mutableSetOf()) { lovedOn[records[it]]?.containsKey(key) == true }
+                        else -> services.filterTo(mutableSetOf()) {
+                            onAccounts[records[it]]?.contains(key) ?: (lovedOn[records[it]]?.containsKey(key) == true)
+                        }
                     }
                     // Every connected service has it already; a service connected later still gets it from Sync Likes.
                     if (services.isNotEmpty() && alreadyLoved.containsAll(services)) return@mapNotNull null
@@ -207,7 +225,7 @@ internal object ScrobbleOutbox {
             loaded.await()
             val (liked, notLiked) = library.partition { it.id in likedIds }
             val lovedKeys = mutex.withLock { lovedOn.values.flatMapTo(mutableSetOf()) { it.keys } }
-            add(context, OutboxItem.Kind.LOVE, liked, loved = true)
+            add(context, OutboxItem.Kind.LOVE, liked, loved = true, onAccounts = lovedOnAccounts(context))
             add(context, OutboxItem.Kind.LOVE, notLiked.filter { songMatchKey(it.title, it.artist) in lovedKeys }, loved = false)
         }
     }
@@ -302,6 +320,25 @@ internal object ScrobbleOutbox {
             OutboxItem.Kind.SCROBBLE -> client.scrobble(config.sessionKey, song, item.listenedAtSec)
             OutboxItem.Kind.LOVE -> client.love(config.sessionKey, song, item.loved)
         }
+    }
+
+    // What each connected account already has loved, whether from this app, another device or the website, so
+    // Sync Likes sends only what's missing. An account whose list can't be read is left to the app's own record,
+    // and nothing is asked in blackout mode.
+    private suspend fun lovedOnAccounts(context: Context): Map<String, Set<String>> {
+        if (ServiceSettingsRepository(context).settings.first().offlineBlackoutMode) return emptyMap()
+        val settings = ScrobbleSettingsRepository(context).settings.first()
+        val records = accountRecords(settings)
+        return connectedServices(settings).mapNotNull { service ->
+            val songs = if (service == LISTENBRAINZ) {
+                ListenBrainzClient().lovedSongs(settings.listenBrainz.userName)
+            } else {
+                val account = ScrobbleAccount.entries.first { it.id == service }
+                account.client?.lovedSongs(settings.account(account).username)
+            }
+            val record = records[service]
+            if (songs != null && record != null) record to songs else null
+        }.toMap()
     }
 
     // Each signed-in account's record name: its service and username. Switching an account off keeps its loves.

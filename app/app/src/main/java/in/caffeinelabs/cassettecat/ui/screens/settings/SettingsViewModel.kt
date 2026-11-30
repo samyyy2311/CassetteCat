@@ -34,6 +34,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.update.GitHubUpdateChecker
 import `in`.caffeinelabs.cassettecat.data.update.UpdateCheckResult
+import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -52,6 +53,9 @@ data class SettingsUiState(
 )
 
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
+    /** Deletes the listening record, and what's waiting to reach the computer; [onFailed] runs if it couldn't. */
+    fun deleteListeningRecord(onFailed: () -> Unit) = ListeningStatsRepository(getApplication()).deleteRecord(onFailed)
+
     private val serverRepository = StreamingServerRepository(app)
     private val credentialStore = CredentialStore(app)
     private val serviceSettingsRepository = ServiceSettingsRepository(app)
@@ -243,6 +247,14 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setCrossfadeSeconds(seconds: Int) {
         viewModelScope.launch { appPreferencesRepository.setCrossfadeSeconds(seconds) }
+    }
+
+    fun setStreamQualityWifiKbps(kbps: Int) {
+        viewModelScope.launch { appPreferencesRepository.setStreamQualityWifiKbps(kbps) }
+    }
+
+    fun setStreamQualityMobileKbps(kbps: Int) {
+        viewModelScope.launch { appPreferencesRepository.setStreamQualityMobileKbps(kbps) }
     }
 
     fun setSkipSilence(enabled: Boolean) {

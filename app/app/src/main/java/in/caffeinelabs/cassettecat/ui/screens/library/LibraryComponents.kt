@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -89,6 +90,8 @@ import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import `in`.caffeinelabs.cassettecat.ui.util.tapScaleSelectable
+import androidx.compose.ui.draw.alpha
+import `in`.caffeinelabs.cassettecat.ui.components.isSongUnavailable
 
 /** Removes the custom cover on [song]'s album and its file, then redraws artwork showing it. */
 internal suspend fun resetAlbumCover(context: Context, song: Song) {
@@ -214,7 +217,9 @@ internal fun GridCardSkeleton(color: Color = rememberSkeletonColor()) {
 @Composable
 internal fun RowScope.SongListRowContent(
     song: Song,
-    onMoreClick: (() -> Unit)? = null
+    onMoreClick: (() -> Unit)? = null,
+    trackNumber: Int? = null,
+    albumArtist: String? = null
 ) {
     val preferences = LocalAppPreferences.current
     val playing = LocalPlayingSong.current
@@ -243,7 +248,24 @@ internal fun RowScope.SongListRowContent(
         } else ""
     }
 
-    Box(
+    if (trackNumber != null) {
+        Box(modifier = Modifier.width(32.dp), contentAlignment = Alignment.CenterStart) {
+            if (isCurrentSong) {
+                Icon(
+                    painter = painterResource(if (isPlaying) R.drawable.lucide_ic_audio_lines else R.drawable.lucide_ic_play),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.size(18.dp)
+                )
+            } else {
+                Text(
+                    "$trackNumber",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    } else Box(
         modifier = Modifier
             .size(artSize)
             .clip(RoundedCornerShape(8.dp))
@@ -279,14 +301,21 @@ internal fun RowScope.SongListRowContent(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = if (song.album.isNotEmpty() && song.album != song.title) "${song.artist} • ${song.album}" else song.artist,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        val subtitle = when {
+            trackNumber != null -> song.artist.takeIf { it != albumArtist }
+            song.album.isNotEmpty() && song.album != song.title -> "${song.artist} • ${song.album}"
+            else -> song.artist
+        }
+        subtitle?.let {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         if (song.source != MusicSource.Local) {
             SourceTag(song.source, Modifier.padding(top = 2.dp))
         }
@@ -341,19 +370,25 @@ internal fun RowScope.SongListRowContent(
 fun LibrarySongRow(
     song: Song,
     onMoreClick: (() -> Unit)? = null,
+    trackNumber: Int? = null,
+    albumArtist: String? = null,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            // A song that can't play while its server is offline stays listed, dimmed.
+            .alpha(if (isSongUnavailable(song)) UNAVAILABLE_ALPHA else 1f)
             .tapScale(onClick)
-            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .defaultMinSize(minHeight = 48.dp)
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        contentAlignment = Alignment.CenterStart
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SongListRowContent(song = song, onMoreClick = onMoreClick)
+            SongListRowContent(song = song, onMoreClick = onMoreClick, trackNumber = trackNumber, albumArtist = albumArtist)
         }
     }
 }
@@ -362,10 +397,14 @@ fun LibrarySongRow(
 fun SongRow(
     song: Song,
     onMoreClick: (() -> Unit)? = null,
+    trackNumber: Int? = null,
+    albumArtist: String? = null,
     onClick: () -> Unit
 ) = LibrarySongRow(
     song = song,
     onMoreClick = onMoreClick,
+    trackNumber = trackNumber,
+    albumArtist = albumArtist,
     onClick = onClick
 )
 
@@ -406,6 +445,7 @@ internal fun SelectableSongRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (isSongUnavailable(song)) UNAVAILABLE_ALPHA else 1f)
             .tapScaleSelectable(onClick = onClick, onLongClick = onLongClick)
             .padding(start = 24.dp, end = 20.dp, top = 4.dp, bottom = 4.dp)
     ) {
@@ -1242,3 +1282,5 @@ fun SourceFilterRow(
         }
     }
 }
+
+private const val UNAVAILABLE_ALPHA = 0.4f

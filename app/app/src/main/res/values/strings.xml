@@ -10,22 +10,7 @@
     <string name="shortcut_shuffle_all">Shuffle all</string>
     <string name="shortcut_play_favorites">Play favorites</string>
     <string name="shortcut_radio_favorites">Radio favorites</string>
-    <string name="poster_period_annual">ANNUAL / %1$s</string>
-    <string name="poster_period_month">%1$s / %2$s</string>
-    <string name="poster_year_in_music">YOUR YEAR IN MUSIC</string>
-    <string name="poster_month_in_music">YOUR MONTH IN MUSIC</string>
-    <string name="poster_total_listening_time">TOTAL LISTENING TIME</string>
     <string name="poster_plays">PLAYS</string>
-    <string name="poster_tracks">TRACKS</string>
-    <string name="poster_play_frequency">PLAY FREQUENCY</string>
-    <string name="poster_on_repeat">ON REPEAT</string>
-    <string name="poster_no_repeats">No repeats yet</string>
-    <string name="poster_top_track">TOP TRACK</string>
-    <plurals name="poster_play_count">
-        <item quantity="one">%d PLAY</item>
-        <item quantity="other">%d PLAYS</item>
-    </plurals>
-    <string name="share_listening_record">Share your record</string>
     <string name="close">Close</string>
     <string name="share_whatsapp" translatable="false">WhatsApp</string>
     <string name="share_stories">Stories</string>
@@ -92,6 +77,8 @@
     <string name="action_clear">Clear</string>
     <string name="action_restore">Restore</string>
     <string name="action_dismiss">Dismiss</string>
+    <string name="home_continue_from">Continue from %1$s</string>
+    <string name="home_continue_play_here">Play here</string>
     <string name="action_later">Later</string>
     <string name="action_download">Download</string>
 
@@ -195,6 +182,9 @@
     <string name="privacy_listening_record">Listening Record</string>
     <string name="privacy_collect_listening_activity">Collect listening activity</string>
     <string name="privacy_collect_listening_activity_description">Store playback time and play counts on this device.</string>
+    <string name="privacy_delete_listening_record">Delete listening record</string>
+    <string name="open_link_no_app">No app on this phone can open the link.</string>
+    <string name="privacy_delete_listening_record_failed">Couldn\'t delete all of your listening record. Try again.</string>
     <string name="privacy_server_credentials">Server credentials</string>
     <string name="privacy_server_credentials_description">Server passwords and access tokens are encrypted with Android Keystore.</string>
     <string name="privacy_remove_credentials">Disconnect all servers and remove credentials</string>
@@ -245,6 +235,9 @@
     <string name="server_connected_as">Connected as %1$s</string>
     <string name="server_connected_description">Your library is synchronized and ready for streaming.</string>
     <string name="server_url">Server URL</string>
+    <string name="server_away_url">Away address (optional)</string>
+    <string name="server_away_url_placeholder">https://music.example.com</string>
+    <string name="server_away_url_description">Used when the address above doesn’t answer, such as when you’re away from home. CassetteCat switches between them by itself.</string>
     <string name="server_username">Username</string>
     <string name="server_username_placeholder">Your username</string>
     <string name="server_password">Password</string>
@@ -409,6 +402,7 @@
         <item>Hi friend! 🐾</item>
     </string-array>
     <string name="nav_home">Home</string>
+    <string name="nav_listening_record">Record</string>
     <string name="fast_scroll_none">none</string>
 
     <!-- Settings home -->
@@ -417,7 +411,9 @@
 
     <string name="settings_audio_playback_section">Audio &amp; Playback</string>
     <string name="settings_customisation">Customisation</string>
-    <string name="settings_customisation_description">Startup tab, home feed, audio, and display</string>
+    <string name="settings_customisation_description">Theme, bottom bar, home feed, sound and lyrics</string>
+    <string name="settings_search_placeholder">Search settings</string>
+    <string name="settings_search_empty">No settings match “%1$s”</string>
     <string name="settings_sleep_timer">Sleep timer</string>
     <string name="settings_sleep_timer_description">Stop playback after a set time</string>
     <string name="settings_equalizer">Equalizer</string>
@@ -530,7 +526,7 @@
     <string name="customization_title">Customisation</string>
     <string name="customization_theme">Look &amp; Feel</string>
     <string name="customization_theme_summary">%1$s · AMOLED %2$s</string>
-    <string name="customization_startup_library">Navigation</string>
+    <string name="customization_startup_library">Navigation &amp; Bottom Bar</string>
     <string name="customization_startup_summary">%1$s · %2$s tab</string>
     <string name="customization_now_playing">Now Playing &amp; Mini-Player</string>
     <string name="customization_audio_engine">Sound</string>
@@ -642,6 +638,12 @@
     <string name="customization_crossfade_duration">Crossfade Duration</string>
     <string name="customization_crossfade_duration_description">Fade between track transitions</string>
     <string name="customization_seconds_short">%1$ds</string>
+    <string name="customization_stream_quality_wifi">Stream Quality on Wi-Fi</string>
+    <string name="customization_stream_quality_wifi_description">How good songs from your server sound on Wi-Fi</string>
+    <string name="customization_stream_quality_mobile">Stream Quality on Mobile Data</string>
+    <string name="customization_stream_quality_mobile_description">A lower quality uses less data. Downloads keep the original</string>
+    <string name="customization_stream_quality_original">Original</string>
+    <string name="customization_stream_quality_kbps">%1$d kbps</string>
     <string name="customization_skip_silence">Skip Silence</string>
     <string name="customization_skip_silence_description">Skip quiet stretches, such as long pauses in live recordings and podcasts</string>
     <string name="customization_replaygain">Volume Normalisation (ReplayGain)</string>
@@ -1075,6 +1077,17 @@
     <string name="library_sort_z_a">Z → A</string>
     <string name="library_sort_low_high">1 → 9</string>
     <string name="library_sort_high_low">9 → 1</string>
+    <string name="artist_section_most_played">Your Most Played</string>
+    <string name="artist_like">Like artist</string>
+    <string name="album_more_by">More by %1$s</string>
+    <string name="artist_photo">Artist photo</string>
+    <string name="artist_photo_choose">Choose a photo</string>
+    <string name="artist_photo_choose_desc">Use one from your phone</string>
+    <string name="artist_photo_find_again">Find the photo again</string>
+    <string name="artist_photo_find_again_desc">Look the artist up online once more</string>
+    <string name="artist_photo_none">Show no photo</string>
+    <string name="artist_photo_none_desc">For when the one found is of someone else</string>
+    <string name="artist_unlike">Unlike artist</string>
     <string name="artist_section_recently_added">Recently Added</string>
     <string name="artist_section_all_songs">All Songs</string>
     <string name="artist_section_albums">Albums</string>
@@ -1447,8 +1460,6 @@
     <string name="lrclib_applied_locally">Lyrics applied locally</string>
     <string name="lrclib_publishing">Publishing…</string>
     <string name="lrclib_save_apply">Save &amp; Apply Lyrics</string>
-    <string name="lrclib_search_online">Search Online Lyrics</string>
-    <string name="lrclib_powered_by">Powered by LRCLIB</string>
     <string name="lrclib_add_custom">Add Custom</string>
     <string name="lrclib_track_title_hint">Track title…</string>
     <string name="lrclib_no_results">No lyrics found for this query</string>
@@ -1531,9 +1542,11 @@
     <string name="scrobbling_lastfm_section" translatable="false">LAST.FM</string>
     <string name="queue_removed">Removed %1$s</string>
     <string name="queue_undo">Undo</string>
+    <string name="scrobbling_lastfm_unavailable">Last.fm isn’t included in this version of the app. ListenBrainz and Libre.fm work as usual.</string>
     <string name="scrobbling_loves_section">Loves</string>
     <string name="scrobbling_sync_likes">Sync Likes</string>
     <string name="scrobbling_sync_likes_description">Songs you like are marked as loved on your accounts. Sync adds the ones you liked before</string>
+    <string name="scrobbling_sync_likes_done">All likes are synced</string>
     <plurals name="scrobbling_loves_left">
         <item quantity="one">%d love left to send</item>
         <item quantity="other">%d loves left to send</item>
@@ -1577,7 +1590,6 @@
     <string name="stats_listening_by_month">Listening in %1$d</string>
     <string name="stats_today">Today</string>
     <string name="stats_yesterday">Yesterday</string>
-    <string name="stats_clear_stats_desc">Clear stats</string>
     <string name="stats_sync_desc">Sync with %1$s</string>
     <string name="stats_synced">Listening Record synced with %1$s</string>
     <string name="stats_sync_failed">Couldn\u2019t reach %1$s. Check it\u2019s on the same Wi-Fi.</string>
@@ -1585,13 +1597,10 @@
     <string name="stats_clear_confirm_message">This can’t be undone.</string>
     <string name="stats_empty_title">No plays yet</string>
     <string name="stats_empty_message">Play a song nearly to the end and it’ll show up here.</string>
-    <string name="stats_most_played">Most played</string>
     <string name="stats_most_played_artists">MOST PLAYED ARTISTS</string>
     <string name="stats_most_played_tracks">MOST PLAYED TRACKS</string>
     <string name="stats_most_played_albums">MOST PLAYED ALBUMS</string>
     <string name="stats_top_genres">TOP GENRES</string>
-    <string name="stats_busiest">BUSIEST</string>
-    <string name="stats_since">SINCE</string>
     <plurals name="stats_plays">
         <item quantity="one">%1$d play</item>
         <item quantity="other">%1$d plays</item>
@@ -1601,14 +1610,112 @@
     <string name="stats_save_as_playlist">Save these tracks as a playlist</string>
     <string name="stats_playlist_title">Listening Record: %1$s %2$d</string>
     <string name="stats_rewind_title">Cassette Rewind %1$d</string>
-    <string name="stats_period_title">%1$s %2$d</string>
-    <string name="stats_year_title">Year %1$d</string>
     <string name="stats_share_rewind">Share Rewind</string>
+    <string name="stats_share_record">Share Listening Record</string>
+    <string name="stats_share_milestone">Share Milestone</string>
+    <string name="stats_all_time">All time</string>
+    <string name="poster_milestone">Milestone</string>
+    <string name="poster_top_songs_by_month">Top Songs by Month</string>
+    <string name="poster_this_week">This Week</string>
+    <string name="stats_this_week">THIS WEEK</string>
+    <string name="stats_week_of">Week of %1$s</string>
+    <string name="stats_streak_current">Current streak</string>
+    <string name="stats_streak_longest">Longest streak</string>
+    <plurals name="stats_streak_longest_detail">
+        <item quantity="one">Longest %1$d day</item>
+        <item quantity="other">Longest %1$d days</item>
+    </plurals>
+    <plurals name="stats_days_listened_detail">
+        <item quantity="one">%1$d day with music</item>
+        <item quantity="other">%1$d days with music</item>
+    </plurals>
+    <string name="stats_since_date">SINCE %1$s</string>
+    <string name="stats_busiest_in">BUSIEST IN %1$s</string>
+    <plurals name="stats_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="stats_listening_clock">WHEN YOU LISTEN</string>
+    <string name="stats_listening_peak">Mostly around %1$s</string>
+    <string name="stats_year_card_title">Your %1$d on one card</string>
+    <string name="stats_year_card_detail">Minutes, top artists, songs and albums</string>
+    <string name="stats_compared_with">COMPARED WITH %1$d</string>
+    <string name="stats_plays_label">Plays</string>
+    <string name="stats_top_artist">Top artist</string>
+    <string name="stats_new_this_year">NEW THIS YEAR</string>
+    <plurals name="stats_new_artists_count">
+        <item quantity="one">%1$d artist you hadn\'t played before</item>
+        <item quantity="other">%1$d artists you hadn\'t played before</item>
+    </plurals>
+    <string name="stats_first_played">First played %1$s</string>
+    <string name="stats_milestones_title">Milestones</string>
+    <string name="stats_milestones_recorded">MILESTONES // %1$s</string>
+    <string name="stats_working_out">WINDING THROUGH YOUR RECORD</string>
+    <string name="milestones_reached_unit">REACHED</string>
+    <string name="milestones_none_yet">The first one comes at 100 minutes or plays</string>
+    <string name="milestone_not_yet">Still to come</string>
+    <plurals name="stats_milestones_view_all">
+        <item quantity="one">See your %1$d milestone</item>
+        <item quantity="other">See all %1$d milestones</item>
+    </plurals>
+    <string name="milestone_tier_bronze">Bronze</string>
+    <string name="milestone_tier_silver">Silver</string>
+    <string name="milestone_tier_gold">Gold</string>
+    <string name="milestone_tier_platinum">Platinum</string>
+    <string name="milestone_tier_diamond">Diamond</string>
+    <string name="milestones_highest">Highest: %1$s, %2$s</string>
+    <string name="milestone_tier_on">%1$s · %2$s</string>
+    <string name="milestone_next_at">Next · %1$d%% there</string>
+    <string name="milestone_progress_of">%1$s / %2$s</string>
+    <string name="stats_show_minutes">Show in minutes</string>
+    <string name="stats_unit_minutes">MIN</string>
+    <string name="lyrics_provider_your_server">Your server</string>
+    <string name="stats_unit_hours_short">H</string>
+    <string name="stats_unit_minutes_short">M</string>
+    <plurals name="stats_minutes_spoken">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <string name="stats_show_hours">Show in hours and minutes</string>
+    <string name="stats_share_artist_milestone">Share Artist Milestone</string>
+    <string name="stats_milestones_artists">ARTISTS</string>
+    <string name="milestone_artist_plays">%1$s plays</string>
+    <string name="stats_view_year">Open %1$d in Rewind</string>
+    <string name="stats_import">Import listening history</string>
+    <string name="stats_import_message">Bring in the plays you made elsewhere. Ask your music service for a copy of your data, then choose the zip or files it sends.</string>
+    <string name="stats_import_note">Read on this phone and never sent anywhere. Plays already in your record are skipped, so importing again is safe.</string>
+    <string name="import_spotify">Spotify</string>
+    <string name="import_spotify_where">Account, Privacy settings, Extended streaming history</string>
+    <string name="import_apple_music">Apple Music</string>
+    <string name="import_apple_music_where">privacy.apple.com, Get a copy of your data, Apple Media Services</string>
+    <string name="import_youtube_music">YouTube Music</string>
+    <string name="import_youtube_music_where">Google Takeout, YouTube and YouTube Music, history</string>
+    <string name="import_listenbrainz">ListenBrainz</string>
+    <string name="import_listenbrainz_where">Settings, Export, including a history brought in from Last.fm</string>
+    <string name="stats_import_choose">Choose files</string>
+    <plurals name="stats_import_added">
+        <item quantity="one">Added %1$s listen to your record</item>
+        <item quantity="other">Added %1$s listens to your record</item>
+    </plurals>
+    <string name="stats_import_nothing_new">Everything in these files is already in your record</string>
+    <string name="stats_import_unreadable">No listening history found in these files</string>
+    <string name="stats_import_failed">Couldn\'t add these listens. Try again.</string>
+    <string name="stats_share_months">Share top songs by month</string>
+    <string name="milestone_unit_minutes">minutes listened</string>
+    <string name="milestone_unit_plays">songs played through</string>
+    <string name="milestone_reached_on">Reached %1$s</string>
     <string name="stats_theme_atmosphere">Atmosphere</string>
     <string name="stats_theme_obsidian">Obsidian</string>
     <string name="milestone_listening_time">Listening time</string>
     <string name="milestone_tracks_completed">Tracks completed</string>
-    <string name="milestone_unlocked_this_month">Unlocked this month</string>
+    <string name="milestone_of">of %1$s</string>
+    <string name="stats_library_explored">EXPLORED</string>
+    <plurals name="stats_library_explored_detail">
+        <item quantity="one">%1$s of %2$s song</item>
+        <item quantity="other">%1$s of %2$s songs</item>
+    </plurals>
+    <string name="stats_replay_depth">REPLAY DEPTH</string>
+    <string name="stats_replay_depth_detail">plays per song</string>
     <string name="poster_top_artists">Top Artists</string>
     <string name="poster_top_songs">Top Songs</string>
     <string name="poster_top_albums">Top Albums</string>

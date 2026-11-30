@@ -2,7 +2,6 @@
 
 package `in`.caffeinelabs.cassettecat.ui.navigation
 
-import android.content.Intent
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.core.net.toUri
@@ -12,7 +11,9 @@ import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.update.UpdateCheckResult
 import `in`.caffeinelabs.cassettecat.data.update.markUpdatePrompted
 import `in`.caffeinelabs.cassettecat.data.update.markReleaseNotesSeen
+import `in`.caffeinelabs.cassettecat.data.update.ReleaseSection
 import `in`.caffeinelabs.cassettecat.data.update.unseenReleaseNotes
+import `in`.caffeinelabs.cassettecat.ui.components.UpdateSheet
 import `in`.caffeinelabs.cassettecat.ui.components.WhatsNewSheet
 import `in`.caffeinelabs.cassettecat.ui.components.LoadingBar
 import `in`.caffeinelabs.cassettecat.data.update.updateToPrompt
@@ -142,6 +143,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.DefaultStartScreen
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
+import `in`.caffeinelabs.cassettecat.data.settings.NavTab
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationAudioEngineScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationHomeFeedScreen
 import `in`.caffeinelabs.cassettecat.ui.util.isCarAudioDevice
@@ -163,6 +165,7 @@ import `in`.caffeinelabs.cassettecat.ui.util.LocalPlayingSong
 import `in`.caffeinelabs.cassettecat.ui.util.PlayingSong
 import `in`.caffeinelabs.cassettecat.ui.theme.CassetteCatTheme
 import `in`.caffeinelabs.cassettecat.ui.theme.dominantArtworkAccent
+import `in`.caffeinelabs.cassettecat.ui.util.openLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -185,7 +188,7 @@ object MainRoute {
     fun albumDetail(albumId: String) = "main/library/album/${Uri.encode(albumId)}"
     const val GENRE_DETAIL = "main/library/genre/{genre}"
     fun genreDetail(genre: String) = "main/library/genre/${Uri.encode(genre)}"
-    val BOTTOM_TABS = listOf(HOME, LIBRARY, RADIO, SEARCH, SETTINGS)
+    val BOTTOM_TABS = listOf(HOME, LIBRARY, RADIO, SEARCH, STATS, SETTINGS)
     const val FOLDER_DETAIL = "main/library/folder/{folderPath}"
     fun folderDetail(folderPath: String) = "main/library/folder/${Uri.encode(folderPath)}"
     const val PLAYLIST_DETAIL = "main/library/playlist/{playlistId}"
@@ -324,8 +327,11 @@ fun MainShell(
     // A page's own route can't say which tab it's under, as pages opened from Home are library pages, so the tab is
     // kept here. It follows any tab's own page too, since back to the start tab is the NavHost's, not navigateToTab.
     var currentTab by rememberSaveable { mutableStateOf(MainRoute.LIBRARY) }
+    // Listening Record is also a page of Settings, so it's only the tab when opened as one.
     LaunchedEffect(currentRoute) {
-        if (currentRoute in MainRoute.BOTTOM_TABS) currentTab = currentRoute ?: return@LaunchedEffect
+        if (currentRoute in MainRoute.BOTTOM_TABS && (currentRoute != MainRoute.STATS || currentRoute == startTab)) {
+            currentTab = currentRoute ?: return@LaunchedEffect
+        }
     }
 
     fun navigateToTab(route: String) {
@@ -406,7 +412,7 @@ fun MainShell(
     }
     // Offered once per version; Settings keeps showing the update after "Later".
     var updatePrompt by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
-    var whatsNew by remember { mutableStateOf(emptyList<String>()) }
+    var whatsNew by remember { mutableStateOf(emptyList<ReleaseSection>()) }
     LaunchedEffect(Unit) {
         whatsNew = unseenReleaseNotes(context, BuildConfig.VERSION_NAME)
         if (ServiceSettingsRepository(context).settings.first().isEnabled(ExternalService.GITHUB_UPDATES)) {
@@ -685,6 +691,7 @@ fun MainShell(
                             playlistViewModel = playlistViewModel,
                             onBack = { navController.popBackStack() },
                             onNavigateToNowPlaying = { scope.launch { scaffoldState.bottomSheetState.expand() } },
+                            onNavigateToAlbum = { navController.navigate(MainRoute.albumDetail(it)) },
                             listBottomPadding = contentPadding.calculateBottomPadding()
                         )
                     }
@@ -802,6 +809,7 @@ fun MainShell(
                             onNavigateToAboutLegal = { navController.navigate(MainRoute.ABOUT_LEGAL) },
                             onNavigateToCredits = { navController.navigate(MainRoute.CREDITS) },
                             onNavigateToScrobbling = { navController.navigate(MainRoute.SCROBBLING) },
+                            onOpenSetting = { route -> navController.navigate(route) },
                             listBottomPadding = contentPadding.calculateBottomPadding()
                         )
                     }
@@ -1018,14 +1026,16 @@ fun MainShell(
                         )
                     }
                     composable(MainRoute.PRIVACY) {
-                        PrivacyScreen(onBack = { navController.popBackStack() })
+                        PrivacyScreen(viewModel = viewModel(), onBack = { navController.popBackStack() })
                     }
                     composable(MainRoute.STATS) {
+                        // As the start tab it's the first page; opened from Settings, Settings is behind it.
+                        val openedAsTab = currentTab == MainRoute.STATS && navController.previousBackStackEntry == null
                         StatsScreen(
                             libraryViewModel = libraryViewModel,
                             playlistViewModel = playlistViewModel,
                             playbackViewModel = playbackViewModel,
-                            onBack = { navController.popBackStack() },
+                            onBack = if (openedAsTab) null else { { navController.popBackStack() } },
                             onNavigateToNowPlaying = { scope.launch { scaffoldState.bottomSheetState.expand() } },
                             onNavigateToArtist = { artist -> navController.navigate(MainRoute.artistDetail(artist)) },
                             onNavigateToAlbum = { albumId -> navController.navigate(MainRoute.albumDetail(albumId)) },
@@ -1089,7 +1099,7 @@ fun MainShell(
             ) {
                 BottomNavBar(
                     tabs = visibleNavTabs,
-                    currentRoute = currentRoute.takeIf { it in MainRoute.BOTTOM_TABS } ?: currentTab,
+                    currentRoute = currentRoute.takeIf { it in MainRoute.BOTTOM_TABS && it != MainRoute.STATS } ?: currentTab,
                     contentAlpha = 1f - fraction,
                     onNavigate = ::navigateToTab,
                     onSearchLongPress = {
@@ -1112,17 +1122,14 @@ fun MainShell(
                 updatePrompt = null
                 scope.launch { markUpdatePrompted(context, update.version) }
             }
-            AlertDialog(
-                onDismissRequest = ::close,
-                title = { Text(stringResource(AppR.string.update_prompt_title)) },
-                text = { Text(stringResource(AppR.string.update_prompt_message, update.version)) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, update.url.toUri()))
-                        close()
-                    }) { Text(stringResource(AppR.string.action_download)) }
+            UpdateSheet(
+                version = update.version,
+                notes = update.notes,
+                onDownload = {
+                    openLink(context, update.url)
+                    close()
                 },
-                dismissButton = { TextButton(onClick = ::close) { Text(stringResource(AppR.string.action_later)) } }
+                onDismiss = ::close
             )
         }
 

@@ -1,8 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
-import android.content.Intent
 import android.text.format.DateFormat
-import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +45,7 @@ import `in`.caffeinelabs.cassettecat.data.listeningroom.ListeningRoomState
 import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
+import `in`.caffeinelabs.cassettecat.data.update.ReleaseSection
 import `in`.caffeinelabs.cassettecat.data.update.UpdateCheckResult
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryUiState
@@ -54,6 +54,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.ListeningRoomSheet
 import `in`.caffeinelabs.cassettecat.ui.theme.RecordRed
 import `in`.caffeinelabs.cassettecat.ui.util.hapticToggle
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
+import `in`.caffeinelabs.cassettecat.ui.util.openLink
 import java.util.Date
 
 val externalServices = ExternalService.entries.filter { it != ExternalService.GITHUB_UPDATES }
@@ -79,20 +80,22 @@ fun SettingsScreen(
     onNavigateToAboutLegal: () -> Unit = {},
     onNavigateToCredits: () -> Unit = {},
     onNavigateToScrobbling: () -> Unit = {},
+    onOpenSetting: (String) -> Unit = {},
     listBottomPadding: Dp = 0.dp,
     viewModel: SettingsViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val openUrl: (String) -> Unit = { url ->
-        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+        openLink(context, url)
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var whatsNew by remember { mutableStateOf(emptyList<String>()) }
+    var whatsNew by remember { mutableStateOf(emptyList<ReleaseSection>()) }
     val updateCheckResult by viewModel.updateCheckResult.collectAsStateWithLifecycle()
     val listeningRoom by playbackViewModel.listeningRoom.collectAsStateWithLifecycle()
     val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
     val lastRefreshAtMs by libraryViewModel.lastRefreshAtMs.collectAsStateWithLifecycle()
     var showListeningRoom by remember { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
     Column(
         modifier = modifier
@@ -104,7 +107,19 @@ fun SettingsScreen(
 
         SettingsHeader()
         Spacer(Modifier.height(12.dp))
+        // Every setting can be found by name, wherever it sits.
+        SettingsSearchField(searchQuery) { searchQuery = it }
+        Spacer(Modifier.height(16.dp))
 
+        if (searchQuery.isNotBlank()) {
+            SettingsSearchResults(searchQuery) { route ->
+                when (route) {
+                    LISTENING_ROOM_SHEET -> showListeningRoom = true
+                    WHATS_NEW_SHEET -> whatsNew = releaseNotes(context, BuildConfig.VERSION_NAME)
+                    else -> onOpenSetting(route)
+                }
+            }
+        } else {
         SettingsSection(title = stringResource(AppR.string.settings_audio_playback_section)) {
             NavigationRow(
                 title = stringResource(AppR.string.settings_customisation),
@@ -365,6 +380,7 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
             )
+        }
         }
 
         Spacer(Modifier.height(listBottomPadding + 24.dp))

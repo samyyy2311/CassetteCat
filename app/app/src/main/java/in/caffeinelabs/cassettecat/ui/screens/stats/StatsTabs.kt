@@ -1,6 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,15 +21,31 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.R as LucideR
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
@@ -36,6 +53,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import `in`.caffeinelabs.cassettecat.data.stats.monthKey
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.ArtistImage
+import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
@@ -57,7 +75,7 @@ internal enum class StatsTab(val labelRes: Int) {
     REWIND(AppR.string.stats_tab_rewind)
 }
 
-internal data class PeriodRecord(val stats: MonthlyStats, val computed: MonthComputed)
+internal data class PeriodRecord(val stats: MonthlyStats, val computed: MonthComputed, val insights: PeriodInsights)
 
 /**
  * Totals and full rankings for the months in [months], with [listens] from the same months. Plays count songs in the
@@ -99,14 +117,26 @@ internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen
 
     val topGenres = (playedSongs.mapNotNull { stat -> stat.song.genres.firstOrNull()?.let { GenreStat(it, stat.playCount, stat.listeningMs) } } +
         listensOutsideLibrary.filter { it.genre.isNotBlank() }.map { GenreStat(it.genre, if (it.counted) 1 else 0, it.ms) })
-        .groupBy { it.genre.trim().lowercase() }
-        .map { (_, entries) -> GenreStat(entries.first().genre.trim(), entries.sumOf { it.playCount }, entries.sumOf { it.listeningMs }) }
+        .groupBy { genreKey(it.genre) }
+        .map { (_, entries) ->
+            val name = entries.groupBy { it.genre.trim() }.maxBy { (_, same) -> same.sumOf { it.playCount } }.key
+            GenreStat(name, entries.sumOf { it.playCount }, entries.sumOf { it.listeningMs })
+        }
         .filter { it.playCount > 0 }
         .sortedWith(compareByDescending<GenreStat> { it.playCount }.thenByDescending { it.listeningMs })
 
     val history = listens.filter { it.counted }.sortedByDescending { it.at }
-    return PeriodRecord(stats, MonthComputed(topArtists, topAlbums, topSongs, topGenres, history))
+    return PeriodRecord(stats, MonthComputed(topArtists, topAlbums, topSongs, topGenres, history), periodInsights(listens))
 }
+
+// Services name the same genre differently, as "Hip-Hop/Rap", "Hip Hop" or "Rap", so those count as one.
+private val GENRE_FAMILIES = mapOf(
+    "hiphop" to "hiphoprap", "rap" to "hiphoprap", "raphiphop" to "hiphoprap",
+    "rb" to "rbsoul", "rnb" to "rbsoul", "randb" to "rbsoul", "rnbsoul" to "rbsoul"
+)
+
+internal fun genreKey(genre: String): String =
+    genre.lowercase().filter { it.isLetterOrDigit() }.let { GENRE_FAMILIES[it] ?: it }
 
 /** The short lists the Overview and Rewind show, before "View all". */
 internal fun MonthComputed.summary() = copy(
@@ -115,63 +145,122 @@ internal fun MonthComputed.summary() = copy(
     topGenres = topGenres.take(5)
 )
 
+private const val CHART_SEGMENTS = 12
+private const val GROWTH_STAGGER = 0.6f
+private const val TOP_LIST_SIZE = 100
+
 /** Listening time per month of [year], as bars; [selected] is highlighted and tapping a month picks it. */
 @Composable
 internal fun MonthlyListeningChart(
     year: Int,
     monthlyStats: Map<String, MonthlyStats>,
     selected: YearMonth?,
-    onSelect: ((YearMonth) -> Unit)?
+    onSelect: ((YearMonth) -> Unit)?,
+    onShare: () -> Unit
 ) {
     val locale = LocalLocale.current.platformLocale
     val months = Month.entries.map { YearMonth.of(year, it) }
-    val minutes = months.map { (monthlyStats[it.toString()]?.listeningMs ?: 0L) / 60_000 }
-    val most = minutes.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+    val listening = months.map { monthlyStats[it.toString()]?.listeningMs ?: 0L }
+    // With no month picked, the busiest one stands out.
+    val busiest = if (selected == null && listening.any { it > 0 }) listening.indexOf(listening.max()) else -1
 
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-        Text(
-            stringResource(AppR.string.stats_listening_by_month, year),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(AppR.string.stats_listening_by_month, year),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            PressDepthIconButton(
+                iconRes = LucideR.drawable.lucide_ic_share_2,
+                contentDescription = stringResource(AppR.string.stats_share_months),
+                onClick = onShare
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        LevelBars(
+            values = listening,
             modifier = Modifier.fillMaxWidth().height(120.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.Bottom
-        ) {
-            months.forEachIndexed { index, month ->
-                val hasListening = minutes[index] > 0
-                val isSelected = month == selected
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .then(if (onSelect != null && hasListening) Modifier.tapScale { onSelect(month) } else Modifier),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Bottom
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .fillMaxHeight(if (hasListening) (minutes[index].toFloat() / most).coerceAtLeast(0.04f) else 0.02f)
-                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                            .background(
-                                when {
-                                    isSelected -> MaterialTheme.colorScheme.tertiary
-                                    hasListening -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                                    else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                }
-                            )
-                    )
+            spacing = 6.dp,
+            litColor = { index ->
+                when {
+                    months[index] == selected -> MaterialTheme.colorScheme.tertiary
+                    index == busiest -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.75f)
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                }
+            },
+            onTap = onSelect?.let { select -> { index: Int -> select(months[index]) } },
+            label = { index ->
+                Text(
+                    months[index].month.getDisplayName(TextStyle.SHORT, locale),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (months[index] == selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        )
+    }
+}
+
+/**
+ * [values] side by side as level meters, segments lit from the bottom and the unlit ones faintly drawn. A column with
+ * nothing in it can't be tapped.
+ */
+@Composable
+internal fun LevelBars(
+    values: List<Long>,
+    modifier: Modifier,
+    spacing: Dp,
+    litColor: @Composable (Int) -> Color,
+    onTap: ((Int) -> Unit)? = null,
+    label: (@Composable (Int) -> Unit)? = null
+) {
+    val most = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+    val colors = values.indices.map { litColor(it) }
+    val entry = LocalRecordEntry.current
+    var grownFor by rememberSaveable { mutableIntStateOf(-1) }
+    val growth = remember { Animatable(if (grownFor == entry) 1f else 0f) }
+    LaunchedEffect(entry) {
+        if (grownFor != entry) {
+            growth.snapTo(0f)
+            growth.animateTo(1f, tween(900, easing = LinearEasing))
+            grownFor = entry
+        }
+    }
+    val unlit = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(spacing), verticalAlignment = Alignment.Bottom) {
+        values.forEachIndexed { index, value ->
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .then(if (onTap != null && value > 0) Modifier.tapScale { onTap(index) } else Modifier),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Bottom
+            ) {
+                // Drawn rather than built from a box a segment, as a chart holds hundreds of them, and read from the
+                // growth here so it rises without the chart being composed again.
+                Canvas(Modifier.fillMaxWidth().weight(1f)) {
+                    // The columns rise one after another from the left, each easing to a stop.
+                    val start = index.toFloat() / values.size * GROWTH_STAGGER
+                    val rise = FastOutSlowInEasing.transform(((growth.value * (1 + GROWTH_STAGGER) - start)).coerceIn(0f, 1f))
+                    val litSegments = if (value > 0) (value.toFloat() / most * CHART_SEGMENTS * rise).toInt().coerceAtLeast(1) else 0
+                    val gap = 3.dp.toPx()
+                    val segment = (size.height - gap * (CHART_SEGMENTS - 1)) / CHART_SEGMENTS
+                    val corner = CornerRadius(2.dp.toPx())
+                    repeat(CHART_SEGMENTS) { row ->
+                        drawRoundRect(
+                            color = if (CHART_SEGMENTS - row <= litSegments) colors[index] else unlit,
+                            topLeft = Offset(0f, row * (segment + gap)),
+                            size = Size(size.width, segment),
+                            cornerRadius = corner
+                        )
+                    }
+                }
+                label?.let {
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        month.month.getDisplayName(TextStyle.SHORT, locale),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
+                    it(index)
                 }
             }
         }
@@ -219,7 +308,7 @@ internal fun StatRankRow(
 @Composable
 internal fun TopTracksTab(songs: List<SongStat>, onPlay: (SongStat) -> Unit, listBottomPadding: Dp) {
     LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
-        itemsIndexed(songs, key = { _, stat -> stat.song.id }) { index, stat ->
+        itemsIndexed(songs.take(TOP_LIST_SIZE), key = { _, stat -> stat.song.id }) { index, stat ->
             StatRankRow(
                 rank = index + 1,
                 title = stat.song.title,
@@ -235,7 +324,7 @@ internal fun TopTracksTab(songs: List<SongStat>, onPlay: (SongStat) -> Unit, lis
 @Composable
 internal fun TopArtistsTab(artists: List<ArtistStat>, onOpen: (String) -> Unit, listBottomPadding: Dp) {
     LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
-        itemsIndexed(artists, key = { _, stat -> "artist:${stat.artist}" }) { index, stat ->
+        itemsIndexed(artists.take(TOP_LIST_SIZE), key = { _, stat -> "artist:${stat.artist}" }) { index, stat ->
             StatRankRow(
                 rank = index + 1,
                 title = stat.artist,
@@ -252,7 +341,7 @@ internal fun TopArtistsTab(artists: List<ArtistStat>, onOpen: (String) -> Unit, 
 @Composable
 internal fun TopAlbumsTab(albums: List<AlbumStat>, onOpen: (String) -> Unit, listBottomPadding: Dp) {
     LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
-        itemsIndexed(albums, key = { _, stat -> "album:${stat.albumId}" }) { index, stat ->
+        itemsIndexed(albums.take(TOP_LIST_SIZE), key = { _, stat -> "album:${stat.albumId}" }) { index, stat ->
             StatRankRow(
                 rank = index + 1,
                 title = stat.album,

@@ -1,7 +1,5 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
-import android.content.Intent
-import androidx.core.net.toUri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -40,6 +38,7 @@ import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
+import `in`.caffeinelabs.cassettecat.ui.util.openLink
 
 @Composable
 fun AboutLegalScreen(
@@ -49,7 +48,7 @@ fun AboutLegalScreen(
 ) {
     val context = LocalContext.current
     val openUrl: (String) -> Unit = { url ->
-        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+        openLink(context, url)
     }
 
     val appVersion = BuildConfig.VERSION_NAME

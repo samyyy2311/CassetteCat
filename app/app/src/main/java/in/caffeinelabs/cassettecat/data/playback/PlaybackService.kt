@@ -39,6 +39,7 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
@@ -47,6 +48,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -84,6 +86,8 @@ import `in`.caffeinelabs.cassettecat.ui.widget.CassetteWidgetProvider
 import `in`.caffeinelabs.cassettecat.ui.widget.PlaybackTileService
 import `in`.caffeinelabs.cassettecat.data.streaming.blackoutActive
 import `in`.caffeinelabs.cassettecat.data.streaming.decodeSampledBitmap
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerAddresses
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamQuality
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -101,6 +105,8 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArraySet
+import androidx.media3.common.PlaybackException
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 
 @UnstableApi
 class PlaybackService : MediaLibraryService() {
@@ -163,20 +169,39 @@ class PlaybackService : MediaLibraryService() {
         // Blackout pauses every song that isn't on the phone, so the player takes nothing from the network then,
         // whatever started the playback; the player follows redirects itself, so no host is trusted.
         val directFactory = ResolvingDataSource.Factory(DefaultDataSource.Factory(this)) { spec ->
-            if (blackoutActive && (spec.uri.scheme == "http" || spec.uri.scheme == "https")) {
-                throw IOException("Blackout mode is on")
-            }
-            spec
+            if (spec.uri.scheme != "http" && spec.uri.scheme != "https") return@Factory spec
+            if (blackoutActive) throw IOException("Blackout mode is on")
+            // A song from your server streams from whichever of its addresses answers where you are now, at the
+            // quality chosen for the connection in use.
+            val url = spec.uri.toString()
+            val rewritten = StreamQuality.limit(ServerAddresses.rewrite(url), StreamQuality.currentKbps(this))
+            if (rewritten == url) spec else spec.withUri(Uri.parse(rewritten))
+        }
+        // What the cache holds is the original, so a read that runs past what's cached carries on from the original
+        // too, whatever the connection has changed to meanwhile, rather than from a lower quality.
+        val originalFactory = ResolvingDataSource.Factory(DefaultDataSource.Factory(this)) { spec ->
+            if (spec.uri.scheme != "http" && spec.uri.scheme != "https") return@Factory spec
+            if (blackoutActive) throw IOException("Blackout mode is on")
+            val url = spec.uri.toString()
+            val rewritten = ServerAddresses.rewrite(url)
+            if (rewritten == url) spec else spec.withUri(Uri.parse(rewritten))
         }
         // Read-only: DownloadManager is the only intended writer to this cache; a concurrent
         // write from playback stalls the download instead of erroring.
         val cacheDataSourceFactory = CacheDataSource.Factory()
             .setCache(DownloadCache.get(this))
             .setCacheKeyFactory(StreamCacheKeyFactory)
-            .setUpstreamDataSourceFactory(directFactory)
+            .setUpstreamDataSourceFactory(originalFactory)
             .setCacheWriteDataSinkFactory(null)
+        val downloads = DownloadCache.get(this)
         val routedFactory = DataSource.Factory {
-            StreamOnlyCacheDataSource(cacheDataSourceFactory.createDataSource(), directFactory.createDataSource())
+            // A lower quality is a different file, so only a whole download of the original can stand in for it.
+            StreamOnlyCacheDataSource(cacheDataSourceFactory.createDataSource(), directFactory.createDataSource()) { spec ->
+                StreamQuality.currentKbps(this) == 0 || StreamCacheKeyFactory.buildCacheKey(spec).let { key ->
+                    val length = ContentMetadata.getContentLength(downloads.getContentMetadata(key))
+                    length > 0 && downloads.isCached(key, 0, length)
+                }
+            }
         }
 
         val player = ExoPlayer.Builder(this, audioOnlyRenderersFactory(this))
@@ -270,6 +295,42 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         )
+
+        // A song from a server that's offline, and not downloaded, can't load, so the next song plays instead. It stops
+        // once every song in the queue has been tried, rather than going round for ever.
+        player.addListener(object : Player.Listener {
+            private var skipped = 0
+            // Where the app last skipped to itself. The player tells listeners of that move only after this one
+            // returns, so it's told apart by where it went rather than by a flag set around the call.
+            private var skippedTo = C.INDEX_UNSET
+
+            private fun fromOfflineServer(): Boolean {
+                val id = player.currentMediaItem?.mediaId.orEmpty()
+                val offline = ServerAddresses.offline.value
+                return (id.startsWith("subsonic:") && StreamingProtocol.SUBSONIC in offline) ||
+                    (id.startsWith("jellyfin:") && StreamingProtocol.JELLYFIN in offline)
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (!fromOfflineServer() || !player.hasNextMediaItem() || ++skipped >= player.mediaItemCount) return
+                player.seekToNextMediaItem()
+                skippedTo = player.currentMediaItemIndex
+                player.prepare()
+                player.play()
+            }
+
+            // A song that played through, or one picked by hand, starts the count again; the app's own skips don't, or
+            // with repeat-all it would go round the queue for ever.
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val skippedHere = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && player.currentMediaItemIndex == skippedTo
+                skippedTo = C.INDEX_UNSET
+                if (!skippedHere) skipped = 0
+            }
+
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) skipped = 0
+            }
+        })
 
         navigationPlayer.addListener(object : Player.Listener {
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -536,8 +597,23 @@ class PlaybackService : MediaLibraryService() {
                 .build()
             val currentMediaId = session.player.currentMediaItem?.mediaId
             val isFav = currentMediaId != null && currentMediaId in currentFavoriteIds
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+            val result = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(availableSessionCommands)
+            // Apps Android hides from this one, such as floating players working through notification access, count
+            // as untrusted and may only read by default. They still need to play, pause, skip and seek.
+            if (!controller.isTrusted) {
+                result.setAvailablePlayerCommands(
+                    MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_PLAYER_COMMANDS.buildUpon().addAll(
+                        Player.COMMAND_PLAY_PAUSE,
+                        Player.COMMAND_SEEK_TO_NEXT,
+                        Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                        Player.COMMAND_SEEK_TO_PREVIOUS,
+                        Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                        Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM
+                    ).build()
+                )
+            }
+            return result
                 .setCustomLayout(buildCustomLayout(session.player, isFav, session.player.shuffleModeEnabled))
                 .build()
         }
@@ -824,12 +900,14 @@ class PlaybackService : MediaLibraryService() {
 
 private class StreamOnlyCacheDataSource(
     private val cached: DataSource,
-    private val direct: DataSource
+    private val direct: DataSource,
+    private val canUseCache: (DataSpec) -> Boolean
 ) : DataSource {
     private var active: DataSource = direct
 
     override fun open(dataSpec: DataSpec): Long {
-        active = if (dataSpec.uri.scheme == "http" || dataSpec.uri.scheme == "https") cached else direct
+        val remote = dataSpec.uri.scheme == "http" || dataSpec.uri.scheme == "https"
+        active = if (remote && canUseCache(dataSpec)) cached else direct
         return active.open(dataSpec)
     }
 
@@ -995,11 +1073,12 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
             builder.remove(Player.COMMAND_SEEK_TO_NEXT)
             builder.remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
         }
+        // Previous restarts the song when nothing comes before it, so it's offered whenever a song is loaded. Swipe
+        // controls in other apps only turn on when both directions are.
+        if (currentMediaItem != null) builder.add(Player.COMMAND_SEEK_TO_PREVIOUS) else builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS)
         if (hasPreviousMediaItem()) {
-            builder.add(Player.COMMAND_SEEK_TO_PREVIOUS)
             builder.add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
         } else {
-            builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS)
             builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
         }
         return builder.build()
@@ -1008,7 +1087,7 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
     override fun seekToNext() = seekToNextMediaItem()
 
     override fun seekToPrevious() {
-        if (currentPosition > 3000L) seekTo(0L) else seekToPreviousMediaItem()
+        if (currentPosition > 3000L || !hasPreviousMediaItem()) seekTo(0L) else seekToPreviousMediaItem()
     }
 
     override fun seekToNextMediaItem() {

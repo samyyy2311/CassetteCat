@@ -1,0 +1,335 @@
+package `in`.caffeinelabs.cassettecat.ui.screens.stats
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.R
+import `in`.caffeinelabs.cassettecat.R as AppR
+import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.stats.Listen
+import `in`.caffeinelabs.cassettecat.data.stats.Milestone
+import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
+import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
+import `in`.caffeinelabs.cassettecat.ui.components.ArtistImage
+import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
+import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
+import `in`.caffeinelabs.cassettecat.ui.util.tapScale
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.Month
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
+import java.time.temporal.WeekFields
+import java.util.Locale
+
+/** Days in a row with some listening, from [first] to [last]. */
+internal data class StreakRun(val first: LocalDate, val last: LocalDate) {
+    val days: Int get() = ChronoUnit.DAYS.between(first, last).toInt() + 1
+}
+
+/** What a period's single listens show beyond its rankings: the hours they fall in, runs of days, artist milestones. */
+internal class PeriodInsights(val hourlyMs: List<Long>, val runs: List<StreakRun>, val artistMilestones: List<Milestone>) {
+    val longestRun: StreakRun? get() = runs.maxByOrNull { it.days }
+    val daysListened: Int get() = runs.sumOf { it.days }
+
+    /** The run still going: one reaching today, or yesterday while today has no listening yet. */
+    fun currentRun(today: LocalDate = LocalDate.now()): StreakRun? = runs.lastOrNull()?.takeIf { it.last >= today.minusDays(1) }
+}
+
+private val ARTIST_MILESTONES = setOf(100L, 250L, 500L, 1_000L, 2_500L, 5_000L)
+
+internal fun periodInsights(listens: List<Listen>): PeriodInsights {
+    // A month's total sent on from the computer has no time of its own, so it's left out.
+    val single = listens.filter { it.plays == null }.sortedBy { it.at }
+    val hourly = LongArray(24)
+    val days = sortedSetOf<LocalDate>()
+    single.forEach { listen ->
+        val time = Instant.ofEpochMilli(listen.at).atZone(ZoneId.systemDefault())
+        hourly[time.hour] += listen.ms
+        days += time.toLocalDate()
+    }
+    val runs = mutableListOf<StreakRun>()
+    for (day in days) {
+        val last = runs.lastOrNull()
+        if (last != null && last.last.plusDays(1) == day) runs[runs.lastIndex] = last.copy(last = day) else runs += StreakRun(day, day)
+    }
+    val artistPlays = HashMap<String, Long>()
+    val artistMilestones = buildList {
+        single.filter { it.counted }.forEach { listen ->
+            listen.artist.splitArtists().forEach { artist ->
+                val plays = (artistPlays[artist] ?: 0L) + 1
+                artistPlays[artist] = plays
+                if (plays in ARTIST_MILESTONES) add(Milestone(MilestoneType.SONGS_PLAYED, plays, listen.at, artist))
+            }
+        }
+    }
+    return PeriodInsights(hourly.toList(), runs, artistMilestones)
+}
+
+internal fun weekStart(locale: Locale, today: LocalDate = LocalDate.now()): LocalDate =
+    today.with(TemporalAdjusters.previousOrSame(WeekFields.of(locale).firstDayOfWeek))
+
+internal class NewArtist(val artist: String, val firstListenAt: Long, val plays: Int)
+
+/** What a year adds next to its own record: the artists first heard in it and the year before, to compare with. */
+internal class YearExtras(val year: Int, val newArtists: List<NewArtist>, val lastYear: PeriodRecord?)
+
+/**
+ * Artists first played in [year], most played first. Artists of songs in months kept only as totals, from before the
+ * listening log, count as heard before.
+ */
+internal fun newArtistsIn(year: Int, listens: List<Listen>, monthlyStats: Map<String, MonthlyStats>, songsById: Map<String, Song>): List<NewArtist> {
+    val zone = ZoneId.systemDefault()
+    val start = LocalDate.of(year, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val end = LocalDate.of(year + 1, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val heardBefore = HashSet<String>()
+    monthlyStats.filterKeys { it < "$year" }.values.forEach { month ->
+        month.songPlayCounts.keys.forEach { id -> songsById[id]?.let { heardBefore += it.artist.splitArtists() } }
+    }
+    // A skip isn't hearing an artist; a month's kept total is, as it only counts plays.
+    listens.filter { it.counted && it.at < start }.forEach { heardBefore += it.artist.splitArtists() }
+    return listens.filter { it.counted && it.plays == null && it.at in start until end }
+        .flatMap { listen -> listen.artist.splitArtists().map { it to listen.at } }
+        .filter { (artist, _) -> artist !in heardBefore }
+        .groupBy({ it.first }, { it.second })
+        .map { (artist, times) -> NewArtist(artist, times.min(), times.size) }
+        .sortedByDescending { it.plays }
+}
+
+/**
+ * The record's streak tile: the run of days going now with the longest beside it, or for a [year], its longest run and
+ * how many of its days had music. None until there is a listen.
+ */
+@Composable
+internal fun streakTile(insights: PeriodInsights, year: Int?): RecordTileData? {
+    val longest = insights.longestRun ?: return null
+    val locale = LocalLocale.current.platformLocale
+    return if (year == null) {
+        val current = insights.currentRun()?.days ?: 0
+        RecordTileData(
+            stringResource(AppR.string.stats_streak_current).uppercase(locale), "",
+            pluralStringResource(AppR.plurals.stats_streak_longest_detail, longest.days, longest.days),
+            R.drawable.lucide_ic_flame,
+            counter = current.toLong()
+        )
+    } else {
+        RecordTileData(
+            stringResource(AppR.string.stats_streak_longest).uppercase(locale), "",
+            pluralStringResource(AppR.plurals.stats_days_listened_detail, insights.daysListened, insights.daysListened),
+            R.drawable.lucide_ic_flame,
+            counter = longest.days.toLong()
+        )
+    }
+}
+
+/** Listening time by hour of the day, with the busiest hour named and lit. */
+@Composable
+internal fun ListeningClock(hourlyMs: List<Long>) {
+    val locale = LocalLocale.current.platformLocale
+    val hours = DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "j"), locale)
+    val peak = hourlyMs.indexOf(hourlyMs.max())
+    Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+        Text(
+            stringResource(AppR.string.stats_listening_peak, hours.format(LocalTime.of(peak, 0))),
+            style = MaterialTheme.typography.bodyLarge
+        )
+        Spacer(Modifier.height(12.dp))
+        LevelBars(
+            values = hourlyMs,
+            modifier = Modifier.fillMaxWidth().height(96.dp),
+            spacing = 3.dp,
+            litColor = { if (it == peak) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) }
+        )
+        Spacer(Modifier.height(6.dp))
+        Row {
+            listOf(0, 6, 12, 18).forEach { hour ->
+                Text(
+                    hours.format(LocalTime.of(hour, 0)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+/** Offered once a year is over, or in its December: the whole year on one card. */
+@Composable
+internal fun YearCardPrompt(year: Int, onShare: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .tapScale(onShare)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(stringResource(AppR.string.stats_year_card_title, year), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(AppR.string.stats_year_card_detail),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Icon(painter = painterResource(R.drawable.lucide_ic_share_2), contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+    }
+    Spacer(Modifier.height(24.dp))
+}
+
+internal fun isYearOver(year: Int, today: LocalDate = LocalDate.now()) = year < today.year || today.month == Month.DECEMBER
+
+/** This year beside the one before, as meters for time, plays and the longest run of days, and each year's top artist. */
+@Composable
+internal fun YearComparison(year: Int, thisYear: PeriodRecord, lastYear: PeriodRecord, onOpenLastYear: () -> Unit) {
+    val numbers = NumberFormat.getIntegerInstance(LocalLocale.current.platformLocale)
+    val minutes = thisYear.stats.listeningMs / 60_000 to lastYear.stats.listeningMs / 60_000
+    val plays = thisYear.stats.songPlayCounts.values.sum().toLong() to lastYear.stats.songPlayCounts.values.sum().toLong()
+    val days = (thisYear.insights.longestRun?.days ?: 0).toLong() to (lastYear.insights.longestRun?.days ?: 0).toLong()
+    Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+        CompareMeters(stringResource(AppR.string.milestone_listening_time), year, minutes, formatListeningTime(minutes.first), formatListeningTime(minutes.second))
+        CompareMeters(stringResource(AppR.string.stats_plays_label), year, plays, numbers.format(plays.first), numbers.format(plays.second))
+        CompareMeters(
+            stringResource(AppR.string.stats_streak_longest), year, days,
+            pluralStringResource(AppR.plurals.stats_days, days.first.toInt(), days.first.toInt()),
+            pluralStringResource(AppR.plurals.stats_days, days.second.toInt(), days.second.toInt())
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(stringResource(AppR.string.stats_top_artist), style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TopArtistOf(year, thisYear.computed.topArtists.firstOrNull()?.artist, current = true, modifier = Modifier.weight(1f))
+            TopArtistOf(year - 1, lastYear.computed.topArtists.firstOrNull()?.artist, current = false, modifier = Modifier.weight(1f))
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    ViewAllRow(stringResource(AppR.string.stats_view_year, year - 1), onOpenLastYear)
+    Spacer(Modifier.height(16.dp))
+}
+
+@Composable
+private fun CompareMeters(label: String, year: Int, values: Pair<Long, Long>, current: String, previous: String) {
+    val (now, before) = values
+    val most = maxOf(now, before, 1L).toFloat()
+    val change = if (before > 0) ((now - before) * 100 / before) else null
+    Column(modifier = Modifier.padding(vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            change?.let {
+                Text(
+                    if (it >= 0) "+$it%" else "\u2212${-it}%",
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = IbmPlexMonoFontFamily),
+                    color = if (it >= 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        MeterLine("$year", now / most, current, current = true)
+        Spacer(Modifier.height(6.dp))
+        MeterLine("${year - 1}", before / most, previous, current = false)
+    }
+}
+
+@Composable
+private fun MeterLine(year: String, progress: Float, value: String, current: Boolean) {
+    val color = if (current) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            year,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+            color = color,
+            modifier = Modifier.width(40.dp)
+        )
+        Box(modifier = Modifier.weight(1f)) {
+            LevelMeter(progress, segments = 16, color = if (current) color else color.copy(alpha = 0.6f))
+        }
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+            color = if (current) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(96.dp)
+        )
+    }
+}
+
+@Composable
+private fun TopArtistOf(year: Int, artist: String?, current: Boolean, modifier: Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(10.dp)
+    ) {
+        if (artist != null) ArtistImage(artist = artist, modifier = Modifier.size(40.dp).clip(CircleShape))
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(
+                "$year",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+                color = if (current) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(artist ?: "\u2013", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** The artists first heard this year, most played first, with the day each was first played. */
+@Composable
+internal fun NewThisYear(artists: List<NewArtist>, onOpen: (String) -> Unit) {
+    val dates = DateTimeFormatter.ofPattern("MMM d", LocalLocale.current.platformLocale)
+    Text(
+        pluralStringResource(AppR.plurals.stats_new_artists_count, artists.size, artists.size),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 24.dp)
+    )
+    Spacer(Modifier.height(4.dp))
+    artists.take(5).forEachIndexed { index, artist ->
+        StatRankRow(
+            rank = index + 1,
+            title = artist.artist,
+            detail = stringResource(
+                AppR.string.stats_first_played,
+                dates.format(Instant.ofEpochMilli(artist.firstListenAt).atZone(ZoneId.systemDefault()))
+            ),
+            playCount = artist.plays,
+            onClick = { onOpen(artist.artist) },
+            art = { ArtistImage(artist = artist.artist, modifier = it) },
+            artShape = CircleShape
+        )
+    }
+    Spacer(Modifier.height(24.dp))
+}
