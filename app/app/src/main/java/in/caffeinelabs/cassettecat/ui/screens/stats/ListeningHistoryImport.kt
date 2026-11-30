@@ -26,6 +26,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import java.text.NumberFormat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -58,17 +59,19 @@ internal fun rememberHistoryImporter(songs: Collection<Song>, repository: Listen
         importing = true
         scope.launch {
             val resolver = context.contentResolver
+            val existing = repository.listens.first()
             val listens = withContext(Dispatchers.IO) {
                 val import = HistoryImport(librarySongFinder(songs))
-                uris.flatMap { uri ->
+                uris.forEach { uri ->
                     val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                         if (cursor.moveToFirst()) cursor.getString(0) else null
                     }.orEmpty()
                     // A file that can't be read adds nothing, and the message below says no history was found.
-                    runCatching { resolver.openInputStream(uri)?.use { import.read(name, it) } }.getOrNull().orEmpty()
+                    runCatching { resolver.openInputStream(uri)?.use { import.add(name, it) } }
                 }
+                import.listens()
             }
-            val added = repository.addListens(listens)
+            val added = repository.addListens(withContext(Dispatchers.Default) { HistoryImport.withoutRepeats(listens, existing) })
             importing = false
             val message = when {
                 listens.isEmpty() -> resources.getString(AppR.string.stats_import_unreadable)

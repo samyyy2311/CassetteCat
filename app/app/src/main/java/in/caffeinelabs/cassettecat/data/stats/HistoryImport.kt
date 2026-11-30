@@ -19,34 +19,81 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.zip.ZipInputStream
 
+private const val HOUR_MS = 3_600_000L
+
+// Plays without a time of their own are spaced like songs, so they don't read as the same play twice.
+private const val SLOT_MS = 180_000L
+
+/** Plays of the same song this close together are one play, however each file timed it. */
+private const val SAME_PLAY_MS = 75_000L
+
 /**
- * Listening history downloaded from other music services, read into listens. A file picked on its own is read
- * whatever it's called, recognised by what's in it. In a zip, including zips inside zips, only the history files are
- * read, as the downloads hold much else, some of it hundreds of megabytes, and some the same plays twice.
+ * Listening history downloaded from Spotify, Apple Music, YouTube Music and ListenBrainz, read into listens. A file
+ * picked directly is read whatever it's called, recognised by what's in it. In a zip, including zips inside zips,
+ * only the history files are read, as the downloads hold much else, some of it hundreds of megabytes.
  * [findSong] finds the library song a play was of, so it counts towards that song.
  */
 class HistoryImport(private val findSong: (title: String, artist: String) -> Song?) {
 
-    fun read(name: String, input: InputStream): List<Listen> =
-        if (name.endsWith(".zip", ignoreCase = true)) readZip(input, depth = 0) else readFile(input)
+    private val found = Found()
 
-    private fun readZip(input: InputStream, depth: Int): List<Listen> {
-        val zip = ZipInputStream(input)
-        return buildList {
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                val path = entry.name.lowercase()
-                when {
-                    entry.isDirectory -> Unit
-                    // Some downloads wrap their files in further zips; two levels is as deep as they go.
-                    path.endsWith(".zip") && depth < 2 -> addAll(readZip(NonClosing(zip), depth + 1))
-                    isHistoryFile(path) -> addAll(readFile(NonClosing(zip)))
+    /** Reads one of the chosen files; files chosen together are read into one import, as their plays may overlap. */
+    fun add(name: String, input: InputStream) {
+        if (name.endsWith(".zip", ignoreCase = true)) readZip(input, found, depth = 0) else readFile(input, found)
+    }
+
+    fun listens(): List<Listen> = found.listens()
+
+    /**
+     * What a download holds. Apple Music keeps its plays twice: a day's plays of each song with the artist, timed to
+     * the hour, and every play on its own, timed exactly but without the artist. The day's plays are counted, each
+     * timed by a play of the same song in the same hour from the other file when it has one.
+     */
+    private inner class Found {
+        val listens = mutableListOf<Listen>()
+        val dailyRows = mutableListOf<DailyRow>()
+        val exactStarts = HashMap<String, ArrayDeque<Long>>()
+        val eachPlay = mutableListOf<Listen>()
+
+        fun listens(): List<Listen> {
+            if (dailyRows.isEmpty()) return listens + eachPlay
+            exactStarts.values.forEach { it.sort() }
+            val slots = HashMap<String, Int>()
+            dailyRows.forEach { row ->
+                // Resuming after a pause logs another start of the same play; only starts far enough apart are plays.
+                val starts = row.hours.flatMap { hour -> exactStarts["${row.title.lowercase()}:$hour"].orEmpty() }.sorted()
+                    .fold(mutableListOf<Long>()) { kept, start -> kept.apply { if (isEmpty() || start - last() > SAME_PLAY_MS) add(start) } }
+                val key = songMatchKey(row.title, row.artist)
+                fun startOf(index: Int): Long = starts.getOrNull(index)?.also { start ->
+                    row.hours.forEach { hour -> exactStarts["${row.title.lowercase()}:$hour"]?.remove(start) }
+                } ?: (row.hours.first() + slots.getOrDefault(key, 0).also { slots[key] = it + 1 } * SLOT_MS)
+                if (row.plays > 0) {
+                    repeat(row.plays) { index -> counted(startOf(index), row.title, row.artist, null, row.ms / row.plays)?.let(listens::add) }
+                } else {
+                    // Time spent on a song skipped before it counted, without a play.
+                    listens += play(startOf(0), row.title, row.artist, null, row.ms, mediaMs = null).copy(counted = false)
                 }
+            }
+            return listens
+        }
+    }
+
+    private class DailyRow(val title: String, val artist: String, val hours: List<Long>, val plays: Int, val ms: Long)
+
+    private fun readZip(input: InputStream, found: Found, depth: Int) {
+        val zip = ZipInputStream(input)
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            val path = entry.name.lowercase()
+            when {
+                entry.isDirectory -> Unit
+                // Some downloads wrap their files in further zips; two levels is as deep as they go.
+                path.endsWith(".zip") && depth < 2 -> readZip(NonClosing(zip), found, depth + 1)
+                isHistoryFile(path) -> readFile(NonClosing(zip), found)
             }
         }
     }
@@ -55,8 +102,7 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         val name = path.substringAfterLast('/')
         return name.startsWith("streaming_history_audio") || name.startsWith("endsong") ||
             (name.startsWith("streaminghistory") && "podcast" !in name && "video" !in name) ||
-            // The same plays are kept a second time, one row a play without the artist; the daily file has them.
-            name == "apple music - play history daily tracks.csv" ||
+            name == "apple music - play history daily tracks.csv" || name == "apple music play activity.csv" ||
             name == "watch-history.json" ||
             (name.endsWith(".jsonl") && "listens/" in path)
     }
@@ -66,19 +112,19 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         override fun close() = Unit
     }
 
-    private fun readFile(input: InputStream): List<Listen> {
+    private fun readFile(input: InputStream, found: Found) {
         val reader = input.bufferedReader()
         reader.mark(1)
         if (reader.read() != 0xFEFF) reader.reset()
         val first = reader.peekNonBlank()
-        if (first != '[' && first != '{') return readCsv(csvRows(reader))
+        if (first != '[' && first != '{') return readCsv(csvRows(reader), found)
         val text = reader.readText()
         val records = runCatching { sharedJson.parseToJsonElement(text) }.map(::recordsOf).getOrElse {
             // One record a line, as in some exports.
             text.lineSequence().filter { it.isNotBlank() }
                 .mapNotNull { line -> runCatching { sharedJson.parseToJsonElement(line).jsonObject }.getOrNull() }.toList()
         }
-        return records.mapNotNull(::listenOf)
+        records.mapNotNullTo(found.listens, ::listenOf)
     }
 
     private fun BufferedReader.peekNonBlank(): Char? {
@@ -100,7 +146,7 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
     }
 
     private fun listenOf(record: JsonObject): Listen? = when {
-        // Full history: one record a stream, timed at its end; podcasts have no track name.
+        // Spotify's full history: one record a stream, timed at its end; podcasts have no track name.
         "ms_played" in record -> {
             val title = record.text("master_metadata_track_name")
             val artist = record.text("master_metadata_album_artist_name")
@@ -109,7 +155,7 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             if (title == null || artist == null || end == null) null
             else play(end - ms, title, artist, record.text("master_metadata_album_album_name"), ms, mediaMs = null)
         }
-        // The past year's history, timed to the minute at its end.
+        // Spotify's past year, timed to the minute at its end.
         "msPlayed" in record -> {
             val title = record.text("trackName")
             val artist = record.text("artistName")
@@ -134,7 +180,7 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         return counted(at, title, artist, metadata.text("release_name"), ms)
     }
 
-    // Watch history lists what was played on the music app, with the artist's channel under it, but not for how long.
+    // YouTube's watch history lists what was played on YouTube Music, by the artist's channel, but not for how long.
     private fun watched(record: JsonObject): Listen? {
         val isMusic = record.text("header")?.contains("Music") == true || record.text("titleUrl")?.contains("music.") == true
         if (!isMusic) return null
@@ -144,64 +190,50 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         return counted(at, title, channel.removeSuffix(" - Topic").trim(), null, null)
     }
 
-    private fun readCsv(rows: Sequence<List<String>>): List<Listen> {
+    private fun readCsv(rows: Sequence<List<String>>, found: Found) {
         val iterator = rows.iterator()
-        if (!iterator.hasNext()) return emptyList()
+        if (!iterator.hasNext()) return
         val header = iterator.next().map { it.trim() }
         fun column(vararg names: String) = names.firstNotNullOfOrNull { name -> header.indexOf(name).takeIf { it >= 0 } }
         fun List<String>.cell(index: Int?): String? = index?.let(::getOrNull)?.trim()?.takeIf { it.isNotEmpty() }
         val played = column("Play Duration Milliseconds")
-        val description = column("Track Description")
-        val listens = mutableListOf<Listen>()
 
-        // A song's plays in an hour of a day, described as "Artist - Song".
+        // A song's plays in a day, described as "Artist - Song", with the hours they fell in, in UTC.
+        val description = column("Track Description")
         if (description != null) {
-            val date = column("Date Played") ?: return emptyList()
+            val date = column("Date Played") ?: return
             val count = column("Play Count")
-            val hour = column("Hours")
-            // Plays of the same song in the same hour each take a minute of their own, so none is mistaken for another.
-            val taken = HashMap<String, Int>()
+            val hours = column("Hours")
             iterator.forEach { row ->
                 val parts = row.cell(description)?.split(" - ", limit = 2)?.takeIf { it.size == 2 } ?: return@forEach
-                val artist = parts[0].trim()
-                val title = parts[1].trim()
                 val day = row.cell(date)?.let { runCatching { LocalDate.parse(it, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() }
                     ?: return@forEach
-                val start = day.atTime(row.cell(hour)?.substringBefore(',')?.trim()?.toIntOrNull()?.coerceIn(0, 23) ?: 12, 0)
-                    .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
                 val plays = row.cell(count)?.toIntOrNull() ?: 0
                 val ms = row.cell(played)?.toLongOrNull() ?: 0L
                 if (plays <= 0 && ms <= 0) return@forEach
-                val key = "$start:${songMatchKey(title, artist)}"
-                // Time spent on songs skipped before they counted, without a play.
-                repeat(maxOf(plays, 1)) {
-                    val minute = taken.getOrDefault(key, 0).also { taken[key] = it + 1 }
-                    val at = start + minute * 60_000L
-                    listens += if (plays > 0) {
-                        counted(at, title, artist, null, ms / plays) ?: return@forEach
-                    } else {
-                        play(at, title, artist, null, ms, mediaMs = null).copy(counted = false)
-                    }
-                }
+                val starts = (row.cell(hours)?.split(',')?.mapNotNull { it.trim().toIntOrNull()?.takeIf { hour -> hour in 0..23 } })
+                    .orEmpty().ifEmpty { listOf(12) }
+                    .map { hour -> day.atTime(hour, 0).toInstant(ZoneOffset.UTC).toEpochMilli() }
+                found.dailyRows += DailyRow(parts[1].trim(), parts[0].trim(), starts, plays, ms)
             }
-            return listens
+            return
         }
 
-        // One row a play, with its start time.
-        val title = column("Song Name", "Content Name", "Title") ?: return emptyList()
+        // One row a play, timed exactly.
+        val title = column("Song Name", "Content Name", "Title") ?: return
         val artist = column("Artist Name", "Artist")
         val album = column("Album Name", "Container Album Name")
-        val start = column("Event Start Timestamp", "Event Timestamp", "Event Received Timestamp") ?: return emptyList()
+        val start = column("Event Start Timestamp", "Event Timestamp", "Event Received Timestamp") ?: return
         val length = column("Media Duration In Milliseconds")
         iterator.forEach { row ->
             val name = row.cell(title) ?: return@forEach
             val ms = row.cell(played)?.toLongOrNull()?.takeIf { it > 0 } ?: return@forEach
             val at = row.cell(start)?.let(::parseTime) ?: return@forEach
-            // Without an artist, the library can still say who it was.
+            found.exactStarts.getOrPut("${name.lowercase()}:${at - at % HOUR_MS}") { ArrayDeque() } += at
+            // On its own, without an artist, the library can still say who it was.
             val by = row.cell(artist) ?: findSong(name, "")?.artist ?: return@forEach
-            listens += play(at, name, by, row.cell(album), ms, row.cell(length)?.toLongOrNull())
+            found.eachPlay += play(at, name, by, row.cell(album), ms, row.cell(length)?.toLongOrNull())
         }
-        return listens
     }
 
     // A stream of [ms], counted as a play by the same rule as playing here.
@@ -233,6 +265,23 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             songId = song?.id,
             counted = true
         )
+    }
+
+    companion object {
+        /**
+         * [imported] without the plays already in [existing] or earlier in [imported]: the same song within a minute
+         * or so, as two downloads of the same plays time them differently.
+         */
+        fun withoutRepeats(imported: List<Listen>, existing: List<Listen>): List<Listen> {
+            val seen = HashMap<String, java.util.TreeSet<Long>>()
+            existing.forEach { seen.getOrPut(songMatchKey(it.title, it.artist)) { java.util.TreeSet() } += it.at }
+            return imported.sortedBy { it.at }.filter { listen ->
+                val times = seen.getOrPut(songMatchKey(listen.title, listen.artist)) { java.util.TreeSet() }
+                val near = times.ceiling(listen.at - SAME_PLAY_MS)?.let { it <= listen.at + SAME_PLAY_MS } == true
+                if (!near) times += listen.at
+                !near
+            }
+        }
     }
 }
 

@@ -1640,7 +1640,7 @@
     </plurals>
     <string name="stats_first_played">First played %1$s</string>
     <string name="stats_import">Import listening history</string>
-    <string name="stats_import_message">Choose the files, or the zip, your music service sends when you ask it for a copy of your data. Plays already in your record are skipped, so importing again is safe.</string>
+    <string name="stats_import_message">Choose the zip or files your music service sends when you ask it for a copy of your data:\n\nSpotify: Account, Privacy, Extended streaming history\nApple Music: privacy.apple.com, Get a copy of your data\nYouTube Music: Google Takeout, YouTube history\nListenBrainz: Settings, Export\n\nPlays already in your record are skipped, so importing again is safe.</string>
     <string name="stats_import_choose">Choose files</string>
     <plurals name="stats_import_added">
         <item quantity="one">Added %1$s listen to your record</item>

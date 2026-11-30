@@ -652,10 +652,10 @@ class CoreLogicTest {
     @Test
     fun historyImportReadsEachServicesDownload() {
         val library = testSong("s1", artist = "Daft Punk & Pharrell", title = "Get Lucky", durationMs = 200_000)
-        val import = HistoryImport { title, artist ->
+        fun read(vararg files: Pair<String, String>) = HistoryImport { title, artist ->
             library.takeIf { title == "Get Lucky" && (artist.isEmpty() || library.artist.startsWith(artist)) }
-        }
-        fun read(name: String, text: String) = import.read(name, text.byteInputStream())
+        }.apply { files.forEach { (name, text) -> add(name, text.byteInputStream()) } }.listens()
+        fun read(name: String, text: String) = read(name to text)
 
         // Full streaming history: timed at the end, a play once most of the song is heard, podcasts skipped.
         val streams = read("Streaming_History_Audio_2024.json", """[
@@ -694,15 +694,32 @@ class CoreLogicTest {
         assertEquals("Daft Punk & Pharrell", plays.single().artist)
         assertTrue(plays.single().counted)
 
-        // Daily totals: each play of the day its own listen.
-        val daily = read("Play History Daily Tracks.csv", "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n" +
+        // A day's plays, with its hours in UTC: each play a listen of its own, a skip only its time.
+        val dailyCsv = "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n" +
             "Someone - Other,20240301,9,360000,2\n" +
-            "Someone - Other,20240301,9,20000,0\n")
-        assertEquals(3, daily.size)
-        assertEquals(180_000L, daily[0].ms)
-        // A skip adds its time, not a play, and takes a minute of its own.
+            "Someone - Other,20240301,9,20000,0\n"
+        val daily = read("Play History Daily Tracks.csv", dailyCsv)
         assertEquals(listOf(true, true, false), daily.map { it.counted })
+        assertEquals(180_000L, daily[0].ms)
+        assertEquals(Instant.parse("2024-03-01T09:00:00Z").toEpochMilli(), daily[0].at)
         assertEquals(3, daily.map { it.at }.toSet().size)
+
+        // With the play-by-play file too, the day's plays take its exact times and its own rows aren't counted again.
+        val both = read(
+            "Play Activity.csv" to "Song Name,Event Start Timestamp,Play Duration Milliseconds\n" +
+                "Other,2024-03-01T09:12:30Z,180000\nOther,2024-03-01T09:40:00Z,180000\n",
+            "Play History Daily Tracks.csv" to dailyCsv
+        )
+        assertEquals(3, both.size)
+        assertEquals(Instant.parse("2024-03-01T09:12:30Z").toEpochMilli(), both[0].at)
+        assertEquals(Instant.parse("2024-03-01T09:40:00Z").toEpochMilli(), both[1].at)
+
+        // The same plays from two downloads, timed a little differently, are kept once.
+        val again = read(
+            "Streaming_History_Audio_2024.json",
+            """[{"ts":"2024-03-01T10:04:52Z","ms_played":45000,"master_metadata_track_name":"Other","master_metadata_album_artist_name":"Someone"}]"""
+        )
+        assertEquals(1, HistoryImport.withoutRepeats(year + again, emptyList()).size)
 
         assertEquals(
             listOf(listOf("a", "b,c", "d\"e"), listOf("f", "", "g")),
