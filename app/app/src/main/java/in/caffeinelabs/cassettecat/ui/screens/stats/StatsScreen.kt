@@ -99,6 +99,9 @@ internal class KeptRecords : ViewModel() {
     var listens: List<Listen>? = null
     var allTime: PeriodRecord? = null
     var rewind: PeriodRecord? = null
+    var milestones: List<Milestone>? = null
+    var yearMilestones: List<Milestone>? = null
+    var thisWeek: List<SongStat>? = null
 }
 
 @Composable
@@ -125,12 +128,14 @@ fun StatsScreen(
     // in the back stack, so coming back to it shows it at once, where it was left.
     val kept: KeptRecords = viewModel()
     val loadedMonthlyStats by repository.monthlyStats.collectAsStateWithLifecycle(initialValue = kept.monthlyStats)
-    val milestones by repository.milestones.collectAsStateWithLifecycle(initialValue = emptyList<Milestone>())
+    val loadedMilestones by repository.milestones.collectAsStateWithLifecycle(initialValue = kept.milestones)
     val loadedListens by repository.listens.collectAsStateWithLifecycle(initialValue = kept.listens)
     SideEffect {
         kept.monthlyStats = loadedMonthlyStats
         kept.listens = loadedListens
+        kept.milestones = loadedMilestones
     }
+    val milestones = loadedMilestones.orEmpty()
     val monthlyStats = loadedMonthlyStats.orEmpty()
     val listens = loadedListens.orEmpty()
     val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
@@ -178,21 +183,24 @@ fun StatsScreen(
     val allTime = allTimeRecord
     val rewind = rewindRecord
     // Each year counts again from zero, so Rewind has milestones of its own.
-    val yearMilestones by produceState(emptyList<Milestone>(), loadedListens, year) {
+    val loadedYearMilestones by produceState(kept.yearMilestones, loadedListens, year) {
         value = withContext(Dispatchers.Default) { milestonesReached(listens.filter { it.monthKey.startsWith("$year-") }) }
+            .also { kept.yearMilestones = it }
     }
+    val yearMilestones = loadedYearMilestones.orEmpty()
     val allTimeMilestones = milestones + allTime?.insights?.artistMilestones.orEmpty()
     val monthMilestones = remember(allTimeMilestones, rewindMonth) {
         rewindMonth?.let { month -> allTimeMilestones.filter { isSameMonth(it.reachedAtMs, month) } }.orEmpty()
     }
     val firstListenAt = remember(loadedListens) { listens.minOfOrNull { it.at } }
-    val thisWeek by produceState(emptyList<SongStat>(), loadedListens, allSongsById) {
+    val loadedThisWeek by produceState(kept.thisWeek, loadedListens, allSongsById) {
         val start = weekStart(locale).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         value = withContext(Dispatchers.Default) {
             val week = listens.filter { it.at >= start }
             periodRecord(monthlyStatsOf(week, emptyMap()).values, week, allSongsById).computed.topSongs.take(5)
-        }
+        }.also { kept.thisWeek = it }
     }
+    val thisWeek = loadedThisWeek.orEmpty()
     val yearExtras by produceState<YearExtras?>(null, loadedMonthlyStats, loadedListens, allSongsById, year) {
         if (loadedMonthlyStats == null || loadedListens == null || year == null) return@produceState
         value = withContext(Dispatchers.Default) {
@@ -291,7 +299,9 @@ fun StatsScreen(
         }
 
         if (historyImporter.importing) LoadingBar()
-        if (libraryState is LibraryUiState.Loading || allTime == null || rewind == null) {
+        if (libraryState is LibraryUiState.Loading || allTime == null || rewind == null ||
+            loadedMilestones == null || loadedYearMilestones == null || loadedThisWeek == null
+        ) {
             // While the library loads, the app's own bar is already showing.
             if (libraryState !is LibraryUiState.Loading && !historyImporter.importing) LoadingBar()
             Spacer(Modifier.weight(1f))

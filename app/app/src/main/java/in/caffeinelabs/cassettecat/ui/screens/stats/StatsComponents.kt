@@ -506,8 +506,9 @@ private const val METER_SEGMENTS = 20
 // A number as a cassette deck's tape counter: a window per digit, with the leading zeros dimmed.
 @Composable
 internal fun TapeCounter(value: Long, lit: Boolean, padTo: Int = COUNTER_DIGITS, large: Boolean = false) {
-    // Winds on from zero when it first shows and from the last value after, a digit at a time.
-    var shown by remember { mutableLongStateOf(0L) }
+    // The large counters that head a page wind on from zero when it opens, a digit at a time. Small ones sit in lists,
+    // where rolling again each time they scroll into view would cost frames, so they just show their value.
+    var shown by remember { mutableLongStateOf(if (large) 0L else value) }
     LaunchedEffect(value) { shown = value }
     val digits = shown.toString().padStart(maxOf(padTo, value.toString().length), '0')
     val firstSignificant = digits.indexOfFirst { it != '0' }.takeIf { it >= 0 } ?: (digits.length - 1)
@@ -526,6 +527,10 @@ internal fun TapeCounter(value: Long, lit: Boolean, padTo: Int = COUNTER_DIGITS,
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             ) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color.Black.copy(alpha = 0.45f)))
+                if (!large) {
+                    DigitText(digit, index < firstSignificant, lit, large)
+                    return@Box
+                }
                 AnimatedContent(
                     targetState = digit,
                     transitionSpec = {
@@ -534,21 +539,24 @@ internal fun TapeCounter(value: Long, lit: Boolean, padTo: Int = COUNTER_DIGITS,
                             (slideOutVertically(tween(320, delay)) { it } + fadeOut(tween(200, delay)))
                     },
                     label = "tapeDigit"
-                ) { shownDigit ->
-                    Text(
-                        "$shownDigit",
-                        style = (if (large) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium)
-                            .copy(fontFamily = IbmPlexMonoFontFamily, fontWeight = FontWeight.SemiBold),
-                        color = when {
-                            index < firstSignificant -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                            lit -> MaterialTheme.colorScheme.tertiary
-                            else -> MaterialTheme.colorScheme.onSurface
-                        }
-                    )
-                }
+                ) { shownDigit -> DigitText(shownDigit, index < firstSignificant, lit, large) }
             }
         }
     }
+}
+
+@Composable
+private fun DigitText(digit: Char, leadingZero: Boolean, lit: Boolean, large: Boolean) {
+    Text(
+        "$digit",
+        style = (if (large) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium)
+            .copy(fontFamily = IbmPlexMonoFontFamily, fontWeight = FontWeight.SemiBold),
+        color = when {
+            leadingZero -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+            lit -> MaterialTheme.colorScheme.tertiary
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+    )
 }
 
 @Composable
