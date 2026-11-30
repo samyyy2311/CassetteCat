@@ -34,6 +34,12 @@ private val STATS_KEY = stringPreferencesKey("stats_json")
 private val MINUTE_MILESTONES = listOf(60L, 300L, 1000L, 5000L, 10000L, 50000L)
 private val PLAY_MILESTONES = listOf(50L, 250L, 1000L, 5000L, 10000L)
 
+/** The totals a milestone of [type] is reached at, smallest first. */
+fun milestoneThresholds(type: MilestoneType): List<Long> = when (type) {
+    MilestoneType.MINUTES_PLAYED -> MINUTE_MILESTONES
+    MilestoneType.SONGS_PLAYED -> PLAY_MILESTONES
+}
+
 @Serializable
 data class MonthlyStats(
     val songPlayCounts: Map<String, Int> = emptyMap(),

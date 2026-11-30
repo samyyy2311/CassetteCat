@@ -127,6 +127,8 @@ internal fun MonthlyListeningChart(
     val months = Month.entries.map { YearMonth.of(year, it) }
     val minutes = months.map { (monthlyStats[it.toString()]?.listeningMs ?: 0L) / 60_000 }
     val most = minutes.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+    // With no month picked, the busiest one stands out.
+    val busiest = if (selected == null && minutes.any { it > 0 }) minutes.indexOf(minutes.max()) else -1
 
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
         Text(
@@ -160,6 +162,7 @@ internal fun MonthlyListeningChart(
                             .background(
                                 when {
                                     isSelected -> MaterialTheme.colorScheme.tertiary
+                                    index == busiest -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f)
                                     hasListening -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                                     else -> MaterialTheme.colorScheme.surfaceContainerHighest
                                 }

@@ -20,7 +20,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.produceState
+import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,6 +45,7 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
+import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.data.stats.monthKey
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
@@ -80,6 +85,13 @@ internal data class MonthComputed(
     val recentListens: List<Listen> = emptyList()
 )
 
+internal class KeptRecords : ViewModel() {
+    var monthlyStats: Map<String, MonthlyStats>? = null
+    var listens: List<Listen>? = null
+    var allTime: PeriodRecord? = null
+    var rewind: PeriodRecord? = null
+}
+
 @Composable
 fun StatsScreen(
     libraryViewModel: LibraryViewModel,
@@ -100,10 +112,16 @@ fun StatsScreen(
     val desktop = remember { DesktopRemoteRepository.getInstance(context) }
     val desktopState by desktop.state.collectAsStateWithLifecycle()
     var syncing by remember { mutableStateOf(false) }
-    // Null until read, so the page isn't shown as empty while it loads.
-    val loadedMonthlyStats by repository.monthlyStats.collectAsStateWithLifecycle(initialValue = null)
+    // Null until read, so the page isn't shown as empty while it loads. What was read last is kept while the page is
+    // in the back stack, so coming back to it shows it at once, where it was left.
+    val kept: KeptRecords = viewModel()
+    val loadedMonthlyStats by repository.monthlyStats.collectAsStateWithLifecycle(initialValue = kept.monthlyStats)
     val milestones by repository.milestones.collectAsStateWithLifecycle(initialValue = emptyList<Milestone>())
-    val loadedListens by repository.listens.collectAsStateWithLifecycle(initialValue = null)
+    val loadedListens by repository.listens.collectAsStateWithLifecycle(initialValue = kept.listens)
+    SideEffect {
+        kept.monthlyStats = loadedMonthlyStats
+        kept.listens = loadedListens
+    }
     val monthlyStats = loadedMonthlyStats.orEmpty()
     val listens = loadedListens.orEmpty()
     val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
@@ -129,11 +147,12 @@ fun StatsScreen(
     val rewindMonth = selectedMonth?.let { key -> monthsInYear.find { it.toString() == key } }
 
     // Ranking every listen takes a while on a long record, so it's worked out off the main thread.
-    val allTimeRecord by produceState<PeriodRecord?>(null, loadedMonthlyStats, loadedListens, allSongsById) {
+    val allTimeRecord by produceState(kept.allTime, loadedMonthlyStats, loadedListens, allSongsById) {
         if (loadedMonthlyStats == null || loadedListens == null) return@produceState
         value = withContext(Dispatchers.Default) { periodRecord(monthlyStats.values, listens, allSongsById) }
+            .also { kept.allTime = it }
     }
-    val rewindRecord by produceState<PeriodRecord?>(null, loadedMonthlyStats, loadedListens, allSongsById, year, rewindMonth) {
+    val rewindRecord by produceState(kept.rewind, loadedMonthlyStats, loadedListens, allSongsById, year, rewindMonth) {
         if (loadedMonthlyStats == null || loadedListens == null) return@produceState
         val prefix = rewindMonth?.toString() ?: "$year-"
         value = withContext(Dispatchers.Default) {
@@ -142,7 +161,7 @@ fun StatsScreen(
                 listens.filter { it.monthKey.startsWith(prefix) },
                 allSongsById
             )
-        }
+        }.also { kept.rewind = it }
     }
     val allTime = allTimeRecord
     val rewind = rewindRecord
@@ -252,6 +271,8 @@ fun StatsScreen(
                                 listeningMinutes = allTime.stats.listeningMs / 60_000,
                                 totalPlays = allTime.stats.songPlayCounts.values.sum(),
                                 uniqueSongs = allTime.stats.songPlayCounts.size,
+                                exploredSongs = allTime.computed.topSongs.size,
+                                librarySize = allSongsById.size,
                                 busiestMonth = null,
                                 firstListenAt = listens.minOfOrNull { it.at }
                             )
@@ -270,7 +291,12 @@ fun StatsScreen(
                         }
                         statsSections(
                             computed = allTime.computed.summary(),
-                            monthMilestones = emptyList(),
+                            totalPlays = allTime.stats.songPlayCounts.values.sum(),
+                            milestones = milestones,
+                            milestoneTotals = mapOf(
+                                MilestoneType.MINUTES_PLAYED to allTime.stats.listeningMs / 60_000,
+                                MilestoneType.SONGS_PLAYED to allTime.stats.songPlayCounts.values.sum().toLong()
+                            ),
                             onNavigateToArtist = onNavigateToArtist,
                             onNavigateToAlbum = onNavigateToAlbum,
                             onPlayTrack = { playStat(allTime.computed.topSongs, it) },
@@ -309,6 +335,8 @@ fun StatsScreen(
                                 listeningMinutes = rewind.stats.listeningMs / 60_000,
                                 totalPlays = rewind.stats.songPlayCounts.values.sum(),
                                 uniqueSongs = rewind.stats.songPlayCounts.size,
+                                exploredSongs = rewind.computed.topSongs.size,
+                                librarySize = allSongsById.size,
                                 busiestMonth = busiestMonth,
                                 firstListenAt = rewind.computed.recentListens.minOfOrNull { it.at }
                             )
@@ -323,7 +351,9 @@ fun StatsScreen(
                         }
                         statsSections(
                             computed = rewind.computed.summary(),
-                            monthMilestones = monthMilestones,
+                            totalPlays = rewind.stats.songPlayCounts.values.sum(),
+                            milestones = monthMilestones,
+                            milestoneTotals = null,
                             onNavigateToArtist = onNavigateToArtist,
                             onNavigateToAlbum = onNavigateToAlbum,
                             onPlayTrack = { playStat(rewind.computed.topSongs, it) },

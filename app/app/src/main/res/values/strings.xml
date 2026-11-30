@@ -1089,6 +1089,7 @@
     <string name="library_sort_z_a">Z → A</string>
     <string name="library_sort_low_high">1 → 9</string>
     <string name="library_sort_high_low">9 → 1</string>
+    <string name="artist_section_most_played">Your Most Played</string>
     <string name="artist_section_recently_added">Recently Added</string>
     <string name="artist_section_all_songs">All Songs</string>
     <string name="artist_section_albums">Albums</string>
@@ -1624,7 +1625,15 @@
     <string name="stats_theme_obsidian">Obsidian</string>
     <string name="milestone_listening_time">Listening time</string>
     <string name="milestone_tracks_completed">Tracks completed</string>
-    <string name="milestone_unlocked_this_month">Unlocked this month</string>
+    <string name="milestone_progress">%1$d%% of the way</string>
+    <string name="milestone_locked">Still to come</string>
+    <string name="stats_library_explored">EXPLORED</string>
+    <plurals name="stats_library_explored_detail">
+        <item quantity="one">%1$s of %2$s song</item>
+        <item quantity="other">%1$s of %2$s songs</item>
+    </plurals>
+    <string name="stats_replay_depth">REPLAY DEPTH</string>
+    <string name="stats_replay_depth_detail">plays per song</string>
     <string name="poster_top_artists">Top Artists</string>
     <string name="poster_top_songs">Top Songs</string>
     <string name="poster_top_albums">Top Albums</string>

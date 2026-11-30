@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -99,6 +100,7 @@ import `in`.caffeinelabs.cassettecat.ui.components.loadSongArtwork
 import `in`.caffeinelabs.cassettecat.ui.theme.ArtworkAtmospherePalette
 import `in`.caffeinelabs.cassettecat.ui.theme.extractArtworkAtmospherePalette
 import kotlinx.coroutines.Dispatchers
+import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -187,6 +189,17 @@ private fun ArtistCatalogScreen(
         artistReleases.filterNot { it.cover.albumId in singleIds }
     }
     val recentTracks = remember(songs) { songs.sortedByDescending { it.dateAddedMs }.take(5) }
+    val statsRepository = remember { ListeningStatsRepository(context) }
+    val monthlyStats by statsRepository.monthlyStats.collectAsStateWithLifecycle(initialValue = emptyMap())
+    val mostPlayed by produceState(emptyList<Pair<Song, Int>>(), songs, monthlyStats) {
+        value = withContext(Dispatchers.Default) {
+            val plays = mutableMapOf<String, Int>()
+            monthlyStats.values.forEach { month -> month.songPlayCounts.forEach { (id, count) -> plays[id] = (plays[id] ?: 0) + count } }
+            songs.mapNotNull { song -> plays[song.id]?.takeIf { it > 0 }?.let { song to it } }
+                .sortedByDescending { it.second }
+                .take(5)
+        }
+    }
     val allSongsSorted = remember(songs) { songs.sortedBy { it.title.lowercase() } }
     val listState = rememberLazyListState()
     val density = LocalDensity.current
@@ -231,6 +244,14 @@ private fun ArtistCatalogScreen(
                     onPlay = ::playAll,
                     onShuffle = ::shuffleAll
                 )
+            }
+            if (mostPlayed.isNotEmpty()) {
+                item(key = "most-played-title", contentType = "section_title") {
+                    ArtistSectionTitle(stringResource(AppR.string.artist_section_most_played))
+                }
+                itemsIndexed(mostPlayed, key = { _, it -> "played:${it.first.id}" }, contentType = { _, _ -> "song" }) { index, (song, plays) ->
+                    ArtistSongRow(song = song, trackIndex = index + 1, plays = plays, onClick = { play(song) })
+                }
             }
             if (recentTracks.isNotEmpty()) {
                 item(key = "recent-title", contentType = "section_title") { ArtistSectionTitle(stringResource(AppR.string.artist_section_recently_added)) }
@@ -873,13 +894,15 @@ private fun LibraryGroupDetailScreen(
                     )
                 }
             }
-            items(songs, key = { it.id }, contentType = { "song" }) { song ->
+            itemsIndexed(songs, key = { _, song -> song.id }, contentType = { _, _ -> "song" }) { index, song ->
                 val onSongClick = {
                     playbackViewModel.play(songs, songs.indexOfFirst { it.id == song.id }, onFirstPlay = onNavigateToNowPlaying)
                 }
                 SongRow(
                     song = song,
                     onMoreClick = { songForOptions = song },
+                    trackNumber = if (albumHeroSong != null) index + 1 else null,
+                    albumArtist = albumHeroSong?.artist,
                     onClick = onSongClick
                 )
             }
@@ -1109,6 +1132,7 @@ private fun ArtistDetailHeader(
 private fun ArtistSongRow(
     song: Song,
     trackIndex: Int,
+    plays: Int? = null,
     onClick: () -> Unit
 ) {
     val durationText = remember(song.durationMs) {
@@ -1158,9 +1182,10 @@ private fun ArtistSongRow(
                     SourceTag(song.source, Modifier.padding(top = 2.dp))
                 }
             }
-            if (durationText.isNotEmpty()) {
+            val trailing = plays?.let { pluralStringResource(AppR.plurals.stats_plays, it, it) } ?: durationText
+            if (trailing.isNotEmpty()) {
                 Text(
-                    text = durationText,
+                    text = trailing,
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 8.dp)

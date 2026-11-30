@@ -216,7 +216,9 @@ internal fun GridCardSkeleton(color: Color = rememberSkeletonColor()) {
 @Composable
 internal fun RowScope.SongListRowContent(
     song: Song,
-    onMoreClick: (() -> Unit)? = null
+    onMoreClick: (() -> Unit)? = null,
+    trackNumber: Int? = null,
+    albumArtist: String? = null
 ) {
     val preferences = LocalAppPreferences.current
     val playing = LocalPlayingSong.current
@@ -245,7 +247,24 @@ internal fun RowScope.SongListRowContent(
         } else ""
     }
 
-    Box(
+    if (trackNumber != null) {
+        Box(modifier = Modifier.width(32.dp), contentAlignment = Alignment.CenterStart) {
+            if (isCurrentSong) {
+                Icon(
+                    painter = painterResource(if (isPlaying) R.drawable.lucide_ic_audio_lines else R.drawable.lucide_ic_play),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.size(18.dp)
+                )
+            } else {
+                Text(
+                    "$trackNumber",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    } else Box(
         modifier = Modifier
             .size(artSize)
             .clip(RoundedCornerShape(8.dp))
@@ -281,14 +300,21 @@ internal fun RowScope.SongListRowContent(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = if (song.album.isNotEmpty() && song.album != song.title) "${song.artist} • ${song.album}" else song.artist,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        val subtitle = when {
+            trackNumber != null -> song.artist.takeIf { it != albumArtist }
+            song.album.isNotEmpty() && song.album != song.title -> "${song.artist} • ${song.album}"
+            else -> song.artist
+        }
+        subtitle?.let {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         if (song.source != MusicSource.Local) {
             SourceTag(song.source, Modifier.padding(top = 2.dp))
         }
@@ -343,6 +369,8 @@ internal fun RowScope.SongListRowContent(
 fun LibrarySongRow(
     song: Song,
     onMoreClick: (() -> Unit)? = null,
+    trackNumber: Int? = null,
+    albumArtist: String? = null,
     onClick: () -> Unit
 ) {
     Box(
@@ -357,7 +385,7 @@ fun LibrarySongRow(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SongListRowContent(song = song, onMoreClick = onMoreClick)
+            SongListRowContent(song = song, onMoreClick = onMoreClick, trackNumber = trackNumber, albumArtist = albumArtist)
         }
     }
 }
@@ -366,10 +394,14 @@ fun LibrarySongRow(
 fun SongRow(
     song: Song,
     onMoreClick: (() -> Unit)? = null,
+    trackNumber: Int? = null,
+    albumArtist: String? = null,
     onClick: () -> Unit
 ) = LibrarySongRow(
     song = song,
     onMoreClick = onMoreClick,
+    trackNumber = trackNumber,
+    albumArtist = albumArtist,
     onClick = onClick
 )
 

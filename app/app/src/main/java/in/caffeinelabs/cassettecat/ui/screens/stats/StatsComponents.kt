@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +41,9 @@ import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
+import `in`.caffeinelabs.cassettecat.data.stats.milestoneThresholds
+import androidx.compose.ui.draw.alpha
+import java.text.NumberFormat
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
@@ -182,6 +187,8 @@ internal fun ListeningRecordReadout(
     listeningMinutes: Long,
     totalPlays: Int,
     uniqueSongs: Int,
+    exploredSongs: Int,
+    librarySize: Int,
     busiestMonth: YearMonth?,
     firstListenAt: Long?
 ) {
@@ -222,49 +229,105 @@ internal fun ListeningRecordReadout(
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(14.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(32.dp)
-        ) {
-            RecordMetric(
-                label = stringResource(AppR.string.poster_plays),
-                value = totalPlays.toString().padStart(2, '0')
+        Spacer(Modifier.height(18.dp))
+        val numbers = NumberFormat.getIntegerInstance(locale)
+        // Only songs in the library count as explored, so it never passes the whole library.
+        val explored = if (librarySize > 0) exploredSongs * 100 / librarySize else 0
+        val replayDepth = if (uniqueSongs > 0) totalPlays.toFloat() / uniqueSongs else 0f
+        val lastTile = busiestMonth?.let {
+            RecordTileData(
+                stringResource(AppR.string.stats_busiest), it.month.getDisplayName(TextStyle.SHORT, locale).uppercase(locale),
+                null, R.drawable.lucide_ic_trending_up
             )
-            RecordMetric(
-                label = stringResource(AppR.string.poster_tracks),
-                value = uniqueSongs.toString().padStart(2, '0')
+        } ?: firstListenAt?.let {
+            RecordTileData(
+                stringResource(AppR.string.stats_since),
+                DateTimeFormatter.ofPattern("MMM d", locale).format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())).uppercase(locale),
+                null, R.drawable.lucide_ic_calendar
             )
-            busiestMonth?.let {
-                RecordMetric(
-                    label = stringResource(AppR.string.stats_busiest),
-                    value = it.month.getDisplayName(TextStyle.SHORT, locale).uppercase(locale)
-                )
-            }
-            firstListenAt?.let {
-                RecordMetric(
-                    label = stringResource(AppR.string.stats_since),
-                    value = DateTimeFormatter.ofPattern("MMM d", locale).format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())).uppercase(locale)
-                )
+        }
+        val tiles = listOfNotNull(
+            RecordTileData(stringResource(AppR.string.poster_plays), numbers.format(totalPlays), null, R.drawable.lucide_ic_play),
+            RecordTileData(
+                stringResource(AppR.string.stats_library_explored),
+                "$explored%",
+                pluralStringResource(AppR.plurals.stats_library_explored_detail, librarySize, numbers.format(exploredSongs), numbers.format(librarySize)),
+                R.drawable.lucide_ic_compass,
+                progress = explored / 100f
+            ),
+            RecordTileData(
+                stringResource(AppR.string.stats_replay_depth),
+                String.format(locale, "%.1f", replayDepth),
+                stringResource(AppR.string.stats_replay_depth_detail),
+                R.drawable.lucide_ic_repeat
+            ),
+            lastTile
+        )
+        tiles.chunked(2).forEach { row ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(bottom = 12.dp)
+            ) {
+                row.forEach { RecordTile(it, Modifier.weight(1f).fillMaxHeight()) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
 }
 
+internal class RecordTileData(
+    val label: String,
+    val value: String,
+    val detail: String?,
+    val iconRes: Int,
+    val progress: Float? = null
+)
+
 @Composable
-internal fun RecordMetric(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            value,
-            style = MaterialTheme.typography.titleLarge.copy(fontFamily = IbmPlexMonoFontFamily)
-        )
+internal fun RecordTile(tile: RecordTileData, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                tile.label,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                painter = painterResource(tile.iconRes),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(tile.value, style = MaterialTheme.typography.titleLarge.copy(fontFamily = IbmPlexMonoFontFamily))
+        tile.progress?.let { progress ->
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            ) {
+                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp).background(MaterialTheme.colorScheme.tertiary))
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+        tile.detail?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -309,11 +372,17 @@ internal fun RankedCard(
 }
 
 @Composable
-internal fun StatSongRow(song: Song, count: Int, onClick: () -> Unit) {
+internal fun StatSongRow(rank: Int, song: Song, count: Int, onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().tapScale(onClick).padding(horizontal = 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Text(
+            "$rank",
+            style = MaterialTheme.typography.titleMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(28.dp)
+        )
         Box(modifier = Modifier.size(48.dp).clip(RoundedCornerShape(6.dp))) {
             AlbumArt(song = song, modifier = Modifier.fillMaxSize())
         }
@@ -322,13 +391,12 @@ internal fun StatSongRow(song: Song, count: Int, onClick: () -> Unit) {
             Text(song.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(song.artist, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (count > 1) {
-            Text(
-                "$count plays",
-                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            pluralStringResource(AppR.plurals.stats_plays, count, count),
+            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -354,44 +422,153 @@ internal fun StatTextRow(title: String, detail: String?, trailing: String?, onCl
     }
 }
 
+private const val DIAL_TICKS = 30
+
+private class MilestoneBadge(val type: MilestoneType, val threshold: Long, val reachedAt: Long?, val progress: Float)
+
+/**
+ * Milestones as a grid of rings: reached ones, newest first, with their date; then the next of each kind, its ring
+ * filling as you get closer; then the rest, dimmed. Without [totals], as for a single month, only the ones reached show.
+ */
 @Composable
-internal fun MilestoneRow(milestone: Milestone) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.lucide_ic_award),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.tertiary,
-            modifier = Modifier.size(28.dp)
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            val label = when (milestone.type) {
-                MilestoneType.MINUTES_PLAYED -> stringResource(AppR.string.milestone_listening_time)
-                MilestoneType.SONGS_PLAYED -> stringResource(AppR.string.milestone_tracks_completed)
+private fun MilestoneGrid(reached: List<Milestone>, totals: Map<MilestoneType, Long>?) {
+    val locale = LocalLocale.current.platformLocale
+    val badges = MilestoneType.entries.flatMap { type ->
+        val reachedAt = reached.filter { it.type == type }.associate { it.thresholdValue to it.reachedAtMs }
+        val total = totals?.get(type)
+        milestoneThresholds(type).mapNotNull { threshold ->
+            val at = reachedAt[threshold]
+            when {
+                at != null -> MilestoneBadge(type, threshold, at, 1f)
+                total == null -> null
+                else -> MilestoneBadge(type, threshold, null, (total.toFloat() / threshold).coerceIn(0f, 1f))
             }
-            Text(label, style = MaterialTheme.typography.bodyLarge)
+        }
+    }.sortedWith(
+        compareByDescending<MilestoneBadge> { it.reachedAt != null || it.progress >= 1f }
+            .thenByDescending { it.reachedAt ?: 0L }
+            .thenByDescending { it.progress }
+    )
+    if (badges.isEmpty()) return
+    val numbers = NumberFormat.getIntegerInstance(locale)
+    val dates = DateTimeFormatter.ofPattern("MMM d", locale)
+    val ring = MaterialTheme.colorScheme.tertiary
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+        badges.chunked(3).forEach { row ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+                row.forEach { badge ->
+                    val passed = badge.progress >= 1f
+                    // Only the closest milestone not yet reached shows how far along it is.
+                    val isNext = !passed && badges.none { it.type == badge.type && it.progress < 1f && it.threshold < badge.threshold }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.weight(1f).alpha(if (passed || isNext) 1f else 0.4f).padding(bottom = 20.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(92.dp)) {
+                            val fill = if (passed) 1f else if (isNext) badge.progress else 0f
+                            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                                val ringWidth = 5.dp.toPx()
+                                val radius = size.minDimension / 2 - ringWidth / 2
+                                drawCircle(track, radius = radius, style = androidx.compose.ui.graphics.drawscope.Stroke(ringWidth))
+                                if (fill > 0f) {
+                                    drawArc(
+                                        ring, startAngle = -90f, sweepAngle = 360f * fill, useCenter = false,
+                                        topLeft = androidx.compose.ui.geometry.Offset(ringWidth / 2, ringWidth / 2),
+                                        size = androidx.compose.ui.geometry.Size(size.width - ringWidth, size.height - ringWidth),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(ringWidth, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                                    )
+                                }
+                                // Counter ticks inside the ring, lit as far as it's filled.
+                                val outer = radius - ringWidth - 3.dp.toPx()
+                                val inner = outer - 5.dp.toPx()
+                                repeat(DIAL_TICKS) { tick ->
+                                    val angle = Math.toRadians(tick * 360.0 / DIAL_TICKS - 90)
+                                    val dx = kotlin.math.cos(angle).toFloat()
+                                    val dy = kotlin.math.sin(angle).toFloat()
+                                    drawLine(
+                                        if (tick < DIAL_TICKS * fill) ring else track,
+                                        start = center + androidx.compose.ui.geometry.Offset(dx * inner, dy * inner),
+                                        end = center + androidx.compose.ui.geometry.Offset(dx * outer, dy * outer),
+                                        strokeWidth = 2.dp.toPx(),
+                                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                                    )
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    numbers.format(badge.threshold),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+                                    color = if (passed) ring else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                                Icon(
+                                    painter = painterResource(
+                                        if (badge.type == MilestoneType.MINUTES_PLAYED) R.drawable.lucide_ic_clock_3 else R.drawable.lucide_ic_disc_3
+                                    ),
+                                    contentDescription = null,
+                                    tint = if (passed) ring else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 2.dp).size(12.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            when {
+                                badge.reachedAt != null -> dates.format(Instant.ofEpochMilli(badge.reachedAt).atZone(ZoneId.systemDefault()))
+                                isNext -> stringResource(AppR.string.milestone_progress, (badge.progress * 100).toInt())
+                                passed -> ""
+                                else -> stringResource(AppR.string.milestone_locked)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                        Text(
+                            stringResource(
+                                if (badge.type == MilestoneType.MINUTES_PLAYED) AppR.string.milestone_listening_time else AppR.string.milestone_tracks_completed
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            maxLines = 2
+                        )
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+// A genre with a bar for its share of every play in the period.
+@Composable
+private fun GenreShareRow(genre: String, plays: Int, totalPlays: Int) {
+    val share = if (totalPlays > 0) plays.toFloat() / totalPlays else 0f
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(genre, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(12.dp))
             Text(
-                stringResource(AppR.string.milestone_unlocked_this_month),
-                style = MaterialTheme.typography.bodyMedium,
+                "${(share * 100).toInt()}%",
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Text(
-            milestone.thresholdValue.toString(),
-            style = MaterialTheme.typography.titleLarge.copy(fontFamily = IbmPlexMonoFontFamily),
-            color = MaterialTheme.colorScheme.tertiary
-        )
+        Spacer(Modifier.height(6.dp))
+        Box(
+            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        ) {
+            Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(6.dp).background(MaterialTheme.colorScheme.tertiary))
+        }
     }
 }
 
 internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
     computed: MonthComputed,
-    monthMilestones: List<Milestone>,
+    totalPlays: Int,
+    milestones: List<Milestone>,
+    milestoneTotals: Map<MilestoneType, Long>?,
     onNavigateToArtist: (String) -> Unit,
     onNavigateToAlbum: (String) -> Unit,
     onPlayTrack: (SongStat) -> Unit,
@@ -424,8 +601,9 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
         item {
             SectionHeader(stringResource(AppR.string.stats_most_played_tracks))
         }
-        items(computed.topSongs.take(5), key = { it.song.id }) { stat ->
+        itemsIndexed(computed.topSongs.take(5), key = { _, stat -> stat.song.id }) { index, stat ->
             StatSongRow(
+                rank = index + 1,
                 song = stat.song,
                 count = stat.playCount,
                 onClick = { onPlayTrack(stat) }
@@ -504,17 +682,16 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
     if (computed.topGenres.isNotEmpty()) {
         item { SectionHeader(stringResource(AppR.string.stats_top_genres)) }
         items(computed.topGenres, key = { "genre:${it.genre}" }) { genre ->
-            StatTextRow(
-                title = genre.genre,
-                detail = null,
-                trailing = pluralStringResource(AppR.plurals.stats_plays, genre.playCount, genre.playCount)
-            )
+            GenreShareRow(genre.genre, genre.playCount, totalPlays)
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
 
-    if (monthMilestones.isNotEmpty()) {
-        item { SectionHeader(stringResource(AppR.string.stats_milestones)) }
-        items(monthMilestones) { milestone -> MilestoneRow(milestone) }
+    if (milestoneTotals != null || milestones.isNotEmpty()) {
+        item {
+            SectionHeader(stringResource(AppR.string.stats_milestones))
+            Spacer(Modifier.height(12.dp))
+            MilestoneGrid(milestones, milestoneTotals)
+        }
     }
 }
