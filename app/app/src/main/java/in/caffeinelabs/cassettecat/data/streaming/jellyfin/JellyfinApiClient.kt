@@ -147,7 +147,9 @@ class JellyfinApiClient(serverUrl: String, private val deviceId: String) {
         }
         val lyrics = sharedJson.decodeFromString(JellyfinLyrics.serializer(), body)
         // Start times are in ticks of 100 nanoseconds.
-        lyricsText(lyrics.Lyrics.map { (it.Start?.div(10_000)) to it.Text }, lyrics.Metadata.IsSynced)
+        // Some versions leave out whether they're timed, so then their start times say.
+        val timed = lyrics.Metadata.IsSynced ?: lyrics.Lyrics.any { it.Start != null }
+        lyricsText(lyrics.Lyrics.map { (it.Start?.div(10_000)) to it.Text }, timed)
     }
 
     // The universal stream sends a song as it is when the player reads its format, and otherwise has the server

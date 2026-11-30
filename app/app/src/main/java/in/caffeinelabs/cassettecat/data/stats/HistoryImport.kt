@@ -92,7 +92,7 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         }
     }
 
-    private class DailyRow(val title: String, val artist: String, val hours: List<Long>, val plays: Int, val ms: Long)
+    private data class DailyRow(val title: String, val artist: String, val hours: List<Long>, val plays: Int, val ms: Long)
 
     private fun readZip(input: InputStream, found: Found, depth: Int): Unit = ZipInputStream(NonClosing(input)).use { zip ->
         while (true) {
@@ -129,9 +129,8 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         if (first != '[' && first != '{') return readCsv(csvRows(reader), found)
         val text = reader.readText()
         val records = runCatching { sharedJson.parseToJsonElement(text) }.map(::recordsOf).getOrElse {
-            // One record a line, as in some exports.
-            text.lineSequence().filter { it.isNotBlank() }
-                .mapNotNull { line -> runCatching { sharedJson.parseToJsonElement(line).jsonObject }.getOrNull() }.toList()
+            // One record a line, as in some exports; a line that isn't one stops the import rather than leave a gap.
+            text.lineSequence().filter { it.isNotBlank() }.map { line -> sharedJson.parseToJsonElement(line).jsonObject }.toList()
         }
         records.mapNotNullTo(found.listens, ::listenOf)
     }
@@ -213,6 +212,9 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             val date = column("Date Played") ?: return
             val count = column("Play Count")
             val hours = column("Hours")
+            // Two downloads chosen together repeat the days they share; a row the same as one from an earlier file is
+            // that file's, so it's counted once.
+            val earlier = found.dailyRows.toHashSet()
             iterator.forEach { row ->
                 val parts = row.cell(description)?.split(" - ", limit = 2)?.takeIf { it.size == 2 } ?: return@forEach
                 val day = row.cell(date)?.let { runCatching { LocalDate.parse(it, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() }
@@ -223,7 +225,7 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
                 val starts = (row.cell(hours)?.split(',')?.mapNotNull { it.trim().toIntOrNull()?.takeIf { hour -> hour in 0..23 } })
                     .orEmpty().ifEmpty { listOf(12) }
                     .map { hour -> day.atTime(hour, 0).toInstant(ZoneOffset.UTC).toEpochMilli() }
-                found.dailyRows += DailyRow(parts[1].trim(), parts[0].trim(), starts, plays, ms)
+                DailyRow(parts[1].trim(), parts[0].trim(), starts, plays, ms).takeIf { it !in earlier }?.let(found.dailyRows::add)
             }
             return
         }

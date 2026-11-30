@@ -61,7 +61,8 @@ class SubsonicApiClient(
     /** The song's lyrics from an OpenSubsonic server such as Navidrome, timed ones first; null when it has none. */
     suspend fun getLyrics(songId: String): String? {
         val all = get("getLyricsBySongId.view") { addQueryParameter("id", songId) }.lyricsList?.structuredLyrics.orEmpty()
-        val lyrics = all.firstOrNull { it.synced && it.line.isNotEmpty() } ?: all.firstOrNull { it.line.isNotEmpty() }
+        val readable = all.filter { lyrics -> lyrics.line.any { it.value.isNotBlank() } }
+        val lyrics = readable.firstOrNull { it.synced } ?: readable.firstOrNull()
             ?: return null
         // A positive offset shows the lyrics sooner than their times say.
         return lyricsText(lyrics.line.map { line -> line.start?.let { maxOf(0L, it - lyrics.offset) } to line.value }, lyrics.synced)

@@ -687,6 +687,10 @@ class CoreLogicTest {
         val scrobbles = read("listens.jsonl", """{"listened_at":1709287200,"track_metadata":{"artist_name":"Someone","track_name":"Other","additional_info":{"duration_ms":180000}}}""")
         assertEquals(1_709_287_200_000L, scrobbles.single().at)
         assertEquals(180_000L, scrobbles.single().ms)
+        // A file cut off partway stops the import, rather than keep the lines before it.
+        val scrobble = """{"listened_at":1709287200,"track_metadata":{"artist_name":"Someone","track_name":"Other"}}"""
+        assertEquals(2, read("listens.jsonl", "$scrobble\n$scrobble").size)
+        assertThrows(Exception::class.java) { read("listens.jsonl", "$scrobble\n{\"listened_at\":17092") }
 
         // Watch history counts only what was played on the music app, by the artist's channel.
         val watched = read("watch-history.json", """[
@@ -712,6 +716,8 @@ class CoreLogicTest {
         assertEquals(180_000L, daily[0].ms)
         assertEquals(Instant.parse("2024-03-01T09:00:00Z").toEpochMilli(), daily[0].at)
         assertEquals(3, daily.map { it.at }.toSet().size)
+        // Two downloads with the same day in both count it once.
+        assertEquals(3, read("Play History Daily Tracks.csv" to dailyCsv, "Play History Daily Tracks.csv" to dailyCsv).size)
 
         // With the play-by-play file too, the day's plays take its exact times and its own rows aren't counted again.
         val both = read(

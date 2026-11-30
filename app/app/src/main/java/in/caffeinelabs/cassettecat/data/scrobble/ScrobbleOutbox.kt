@@ -139,15 +139,23 @@ internal object ScrobbleOutbox {
             }
         }
         // A newly connected account picks up what's waiting. Signing out forgets what that account loved, as
-        // the next sign-in may be someone else.
+        // the next sign-in may be someone else, and a love waiting for other services is sent to that one again.
         scope.launch {
+            var previous: Map<String, String>? = null
             ScrobbleSettingsRepository(app).settings.distinctUntilChanged().collect { settings ->
                 loaded.await()
-                val signedIn = accountRecords(settings).values
+                val records = accountRecords(settings)
+                val signedIn = records.values
+                val changed = previous?.keys.orEmpty().filter { records[it] != previous?.get(it) }.toSet()
+                previous = records
                 mutex.withLock {
                     if (!signedIn.containsAll(lovedOn.keys)) {
                         lovedOn = lovedOn.filterKeys { it in signedIn }
                         saveLoved()
+                    }
+                    if (items.value.any { item -> item.delivered.any(changed::contains) }) {
+                        items.value = items.value.map { it.copy(delivered = it.delivered - changed) }
+                        save()
                     }
                 }
                 wake.trySend(Unit)

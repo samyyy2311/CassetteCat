@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -36,6 +37,7 @@ object ServerAddresses {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val recheck = Channel<Unit>(Channel.CONFLATED)
     private var started = false
+    private var nextCheck: Job? = null
     private val misses = mutableMapOf<StreamingProtocol, Int>()
     private val _offline = MutableStateFlow<Set<StreamingProtocol>>(emptySet())
 
@@ -46,12 +48,11 @@ object ServerAddresses {
     fun rewrite(url: String): String {
         // The away address is outside the home network, so blackout keeps each server on its home one.
         if (blackoutActive) return url
-        for (server in servers) {
-            for (base in listOf(server.home, server.away)) {
-                if (base != server.active && startsWithBase(url, base)) return server.active + url.substring(base.length)
-            }
-        }
-        return url
+        // The longest address it starts with, as two servers can share a host with one under a path of the other.
+        val (server, base) = servers.flatMap { server -> listOf(server.home, server.away).filter { it.isNotEmpty() }.map { server to it } }
+            .filter { (_, base) -> startsWithBase(url, base) }
+            .maxByOrNull { (_, base) -> base.length } ?: return url
+        return if (base == server.active) url else server.active + url.substring(base.length)
     }
 
     /** Checks the addresses again, as when blackout ends. */
@@ -106,7 +107,6 @@ object ServerAddresses {
             if (!config.connected || home.isBlank()) return@mapNotNull null
             val found = byHomeNetworkFirst(listOfNotNull(home, away.ifBlank { null })).firstOrNull { answers(protocol, it) }
             answered[protocol] = found
-            if (away.isBlank()) return@mapNotNull null
             // Nothing answering, as on a train between networks, keeps the address already in use.
             val previous = servers.firstOrNull { it.protocol == protocol && it.home == home && it.away == away }
             Server(protocol, home, away, found ?: previous?.active ?: home)
@@ -114,13 +114,17 @@ object ServerAddresses {
         misses.keys.retainAll(answered.keys)
         answered.forEach { (protocol, found) -> misses[protocol] = if (found != null) 0 else (misses[protocol] ?: 0) + 1 }
         _offline.value = misses.filterValues { it >= OFFLINE_AFTER_MISSES }.keys
-        // A first miss is checked again soon, and an offline server every half minute, until it answers.
+        // A first miss is checked again soon, and an offline server every half minute, until it answers. While all
+        // answer, a server going down without the network changing is noticed within a few minutes.
         val retryMs = when {
             _offline.value.isNotEmpty() -> OFFLINE_RETRY_MS
             misses.values.any { it > 0 } -> CONFIRM_MS
+            answered.isNotEmpty() -> HEALTHY_RECHECK_MS
             else -> return
         }
-        scope.launch {
+        // Checks run one at a time, so only the latest schedules the next.
+        nextCheck?.cancel()
+        nextCheck = scope.launch {
             delay(retryMs)
             recheck.trySend(Unit)
         }
@@ -166,5 +170,6 @@ object ServerAddresses {
     private const val OFFLINE_AFTER_MISSES = 2
     private const val CONFIRM_MS = 10_000L
     private const val OFFLINE_RETRY_MS = 30_000L
+    private const val HEALTHY_RECHECK_MS = 5 * 60_000L
     private const val PROBE_TIMEOUT_S = 4L
 }
