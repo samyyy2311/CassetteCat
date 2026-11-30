@@ -1639,7 +1639,21 @@
         <item quantity="other">%1$d artists you hadn\'t played before</item>
     </plurals>
     <string name="stats_first_played">First played %1$s</string>
-    <string name="stats_milestones_reached">REACHED</string>
+    <string name="stats_milestones_title">Milestones</string>
+    <string name="stats_milestones_of">Milestones, %1$s</string>
+    <plurals name="stats_milestones_view_all">
+        <item quantity="one">See your %1$d milestone</item>
+        <item quantity="other">See all %1$d milestones</item>
+    </plurals>
+    <string name="milestone_tier_bronze">Bronze</string>
+    <string name="milestone_tier_silver">Silver</string>
+    <string name="milestone_tier_gold">Gold</string>
+    <string name="milestone_tier_platinum">Platinum</string>
+    <string name="milestone_tier_diamond">Diamond</string>
+    <string name="milestone_amount_minutes">%1$s minutes</string>
+    <string name="milestone_tier_on">%1$s · %2$s</string>
+    <string name="milestone_next_at">Next · %1$d%% there</string>
+    <string name="milestone_artist_detail">%1$s plays · %2$s · %3$s</string>
     <string name="milestone_progress_of">%1$s / %2$s</string>
     <string name="stats_show_minutes">Show in minutes</string>
     <string name="stats_show_hours">Show in hours and minutes</string>

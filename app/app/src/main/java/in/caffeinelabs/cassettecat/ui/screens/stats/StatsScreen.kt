@@ -1,6 +1,11 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -141,6 +146,7 @@ fun StatsScreen(
     var showShareSheet by remember { mutableStateOf(false) }
     var milestoneToShare by remember { mutableStateOf<Milestone?>(null) }
     var listToShare by remember { mutableStateOf<StatsList?>(null) }
+    var milestonesPage by remember { mutableStateOf<MilestonesPageData?>(null) }
     val playlistTitleTemplate = stringResource(AppR.string.stats_playlist_title)
     val locale = LocalLocale.current.platformLocale
 
@@ -219,6 +225,8 @@ fun StatsScreen(
     AppBackHandler(enabled = selectedMonth != null || currentTab != StatsTab.OVERVIEW) {
         if (selectedMonth != null && currentTab == StatsTab.REWIND) selectedMonth = null else showTab(StatsTab.OVERVIEW)
     }
+    // Added after the page's own, so it closes the milestones first.
+    AppBackHandler(enabled = milestonesPage != null) { milestonesPage = null }
 
     fun playSongs(songs: List<Song>, index: Int) {
         playbackViewModel.play(songs, index, onFirstPlay = onNavigateToNowPlaying)
@@ -318,6 +326,11 @@ fun StatsScreen(
             Spacer(Modifier.height(8.dp))
 
             val rewindTitle = stringResource(AppR.string.stats_rewind_title, year)
+            val milestonesTitle = stringResource(AppR.string.stats_milestones_title)
+            val rewindMilestonesTitle = stringResource(
+                AppR.string.stats_milestones_of,
+                rewindMonth?.let { "${it.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale)} $year" } ?: year.toString()
+            )
             HorizontalPager(state = pagerState, modifier = Modifier.weight(1f), beyondViewportPageCount = 1) { page ->
                 when (StatsTab.entries[page]) {
                     StatsTab.OVERVIEW -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
@@ -356,19 +369,20 @@ fun StatsScreen(
                             }
                             item { Spacer(Modifier.height(24.dp)) }
                         }
+                        val allTimeTotals = mapOf(
+                            MilestoneType.MINUTES_PLAYED to allTime.stats.listeningMs / 60_000,
+                            MilestoneType.SONGS_PLAYED to allTime.stats.songPlayCounts.values.sum().toLong()
+                        )
                         statsSections(
                             computed = allTime.computed.summary(),
                             totalPlays = allTime.stats.songPlayCounts.values.sum(),
                             milestones = allTimeMilestones,
-                            milestoneTotals = mapOf(
-                                MilestoneType.MINUTES_PLAYED to allTime.stats.listeningMs / 60_000,
-                                MilestoneType.SONGS_PLAYED to allTime.stats.songPlayCounts.values.sum().toLong()
-                            ),
+                            milestoneTotals = allTimeTotals,
                             onNavigateToArtist = onNavigateToArtist,
                             onNavigateToAlbum = onNavigateToAlbum,
                             onPlayTrack = { playStat(allTime.computed.topSongs, it) },
                             onViewAllMostPlayed = { showTab(StatsTab.TRACKS) },
-                            onShareMilestone = { milestoneToShare = it },
+                            onOpenMilestones = { milestonesPage = MilestonesPageData(milestonesTitle, allTimeMilestones, allTimeTotals) },
                             onShareList = { listToShare = it },
                             onSavePlaylist = null,
                             hourlyMs = allTime.insights.hourlyMs
@@ -440,23 +454,27 @@ fun StatsScreen(
                                 }
                             }
                         }
+                        val rewindMilestones = if (rewindMonth == null) yearMilestones + rewind.insights.artistMilestones else monthMilestones
+                        val rewindTotals = if (rewindMonth == null) {
+                            mapOf(
+                                MilestoneType.MINUTES_PLAYED to rewind.stats.listeningMs / 60_000,
+                                MilestoneType.SONGS_PLAYED to rewind.stats.songPlayCounts.values.sum().toLong()
+                            )
+                        } else {
+                            null
+                        }
                         statsSections(
                             computed = rewind.computed.summary(),
                             totalPlays = rewind.stats.songPlayCounts.values.sum(),
-                            milestones = if (rewindMonth == null) yearMilestones + rewind.insights.artistMilestones else monthMilestones,
-                            milestoneTotals = if (rewindMonth == null) {
-                                mapOf(
-                                    MilestoneType.MINUTES_PLAYED to rewind.stats.listeningMs / 60_000,
-                                    MilestoneType.SONGS_PLAYED to rewind.stats.songPlayCounts.values.sum().toLong()
-                                )
-                            } else {
-                                null
-                            },
+                            milestones = rewindMilestones,
+                            milestoneTotals = rewindTotals,
                             onNavigateToArtist = onNavigateToArtist,
                             onNavigateToAlbum = onNavigateToAlbum,
                             onPlayTrack = { playStat(rewind.computed.topSongs, it) },
                             onViewAllMostPlayed = null,
-                            onShareMilestone = { milestoneToShare = it },
+                            onOpenMilestones = {
+                                milestonesPage = MilestonesPageData(rewindMilestonesTitle, rewindMilestones, rewindTotals)
+                            },
                             onShareList = { listToShare = it },
                             onSavePlaylist = {
                                 val period = rewindMonth?.month?.getDisplayName(TextStyle.FULL, locale)
@@ -518,6 +536,16 @@ fun StatsScreen(
             topAlbums = sharedRecord.computed.topAlbums.take(10),
             onDismiss = { showShareSheet = false }
         )
+    }
+    AnimatedVisibility(
+        visible = milestonesPage != null,
+        enter = slideInHorizontally { it / 3 } + fadeIn(),
+        exit = slideOutHorizontally { it / 3 } + fadeOut(),
+        modifier = modifier.fillMaxSize()
+    ) {
+        // Kept while it slides away, after the page has been closed.
+        val page = remember { milestonesPage }
+        (milestonesPage ?: page)?.let { MilestonesPage(it, onShare = { milestone -> milestoneToShare = milestone }, onBack = { milestonesPage = null }, listBottomPadding = listBottomPadding) }
     }
     milestoneToShare?.let { milestone ->
         MilestoneShareSheet(

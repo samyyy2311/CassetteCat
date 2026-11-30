@@ -18,6 +18,7 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
 import android.graphics.drawable.Drawable
 import android.text.TextPaint
 import androidx.compose.foundation.Image
@@ -72,7 +73,6 @@ import java.text.NumberFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.random.Random
 
 enum class ListeningRecordTheme { ATMOSPHERE, OBSIDIAN }
 
@@ -435,10 +435,6 @@ internal fun buildListeningRecordPoster(
 
 /** A milestone on its own: its total on the tape counter, what it counts and when it was reached. */
 // Each a deep tone with a darker one from the same family, so the two never clash, in the spirit of the record's red.
-// Listening time takes the warm ones and plays the cool ones, so the two kinds of card tell apart.
-private val WARM_PALETTES = listOf("#B8432F" to "#5A1B22", "#B87430" to "#4D2414", "#A9506A" to "#43182C", "#7C4275" to "#2C1838")
-private val COOL_PALETTES = listOf("#2E7468" to "#123840", "#3E5D96" to "#1A2448", "#5F7A3A" to "#1F3320")
-
 internal fun buildMilestonePoster(
     context: Context,
     headerTitle: String,
@@ -446,37 +442,90 @@ internal fun buildMilestonePoster(
     unit: String,
     reachedOn: String,
     threshold: Long,
-    type: MilestoneType,
     artistPhoto: Bitmap?,
-    colorSeed: Int,
     theme: ListeningRecordTheme
 ): Bitmap {
     val bitmap = createBitmap(POSTER_WIDTH, POSTER_HEIGHT)
     val canvas = Canvas(bitmap)
     val typefaces = loadCanvasTypefaces(context)
+    val tier = milestoneTier(threshold)
+    val tierColor = tier.color.toArgb()
+    fun tierAlpha(alpha: Int) = android.graphics.Color.argb(
+        alpha, android.graphics.Color.red(tierColor), android.graphics.Color.green(tierColor), android.graphics.Color.blue(tierColor)
+    )
     val centerX = POSTER_WIDTH / 2f
-    // An artist's card is built round their photo and takes its colours; the others take a matched pair.
-    val top = if (artistPhoto != null) {
-        val (color1, color2, _) = extractAuroraColors(artistPhoto)
-        drawPosterBackground(canvas, theme, color1, color2)
-        val size = 860f
-        drawPosterArt(canvas, null, artistPhoto, centerX - size / 2f, 380f, size, isCircle = true)
-        380f + size + 200f
+    val centerY = 1130f
+    val radius = 700f
+
+    if (theme == ListeningRecordTheme.OBSIDIAN) {
+        drawPosterBackground(canvas, theme, tierColor, tierColor)
     } else {
-        val palettes = if (type == MilestoneType.MINUTES_PLAYED) WARM_PALETTES else COOL_PALETTES
-        val (color1, color2) = palettes[Random(colorSeed).nextInt(palettes.size)]
-        drawPosterBackground(canvas, theme, color1.toColorInt(), color2.toColorInt())
-        1120f
+        canvas.drawColor("#0B0A0D".toColorInt())
+        canvas.drawCircle(centerX, centerY, 1350f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(centerX, centerY, 1350f, intArrayOf(tierAlpha(120), android.graphics.Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+        })
     }
     drawPosterHeader(canvas, context, headerTitle, typefaces)
+
+    canvas.drawCircle(centerX, centerY, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = "#141216".toColorInt() })
+    val groove = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+        color = android.graphics.Color.argb(20, 255, 255, 255)
+    }
+    var grooveRadius = 320f
+    while (grooveRadius < radius - 24f) {
+        canvas.drawCircle(centerX, centerY, grooveRadius, groove)
+        grooveRadius += 14f
+    }
+    // Light catching the grooves on two sides.
+    canvas.drawCircle(centerX, centerY, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = SweepGradient(
+            centerX, centerY,
+            intArrayOf(
+                android.graphics.Color.TRANSPARENT, android.graphics.Color.argb(34, 255, 255, 255), android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT, android.graphics.Color.argb(34, 255, 255, 255), android.graphics.Color.TRANSPARENT
+            ),
+            floatArrayOf(0.05f, 0.12f, 0.2f, 0.55f, 0.62f, 0.7f)
+        )
+    })
+    canvas.drawCircle(centerX, centerY, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 6f
+        color = tierAlpha(150)
+    })
+    val labelRadius = 280f
+    if (artistPhoto != null) {
+        drawPosterArt(canvas, null, artistPhoto, centerX - labelRadius, centerY - labelRadius, labelRadius * 2, isCircle = true)
+        canvas.drawCircle(centerX, centerY, labelRadius + 8f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 16f
+            color = tierColor
+        })
+    } else {
+        canvas.drawCircle(centerX, centerY, labelRadius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tierColor })
+        canvas.drawCircle(centerX, centerY, labelRadius - 40f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+            color = android.graphics.Color.argb(60, 0, 0, 0)
+        })
+        canvas.drawText(
+            context.getString(tier.nameRes).uppercase(),
+            centerX, centerY - 90f,
+            centredText(android.graphics.Color.argb(170, 0, 0, 0), typefaces.ibmPlexMono, 48f)
+        )
+    }
+    canvas.drawCircle(centerX, centerY, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = "#0B0A0D".toColorInt() })
+
+    val numbers = NumberFormat.getIntegerInstance()
+    val labelPaint = centredText(android.graphics.Color.WHITE, typefaces.spaceGroteskBold, 88f)
+    canvas.drawText(truncateText(labelPaint, label, POSTER_WIDTH - 240f), centerX, 2000f, labelPaint)
+    canvas.drawText(numbers.format(threshold), centerX, 2210f, centredText(android.graphics.Color.WHITE, typefaces.spaceGroteskBold, 200f))
+    canvas.drawText(unit, centerX, 2310f, centredText(android.graphics.Color.argb(210, 255, 255, 255), typefaces.ibmPlexSans, 60f))
     canvas.drawText(
-        truncateText(centredText(android.graphics.Color.WHITE, typefaces.spaceGroteskBold, 104f), label, POSTER_WIDTH - 240f),
-        centerX, top, centredText(android.graphics.Color.WHITE, typefaces.spaceGroteskBold, 104f)
+        "${context.getString(tier.nameRes).uppercase()}  \u00B7  $reachedOn",
+        centerX, 2420f, centredText(tierColor, typefaces.ibmPlexMono, 48f)
     )
-    val counterHeight = drawTapeCounter(canvas, threshold, centerX, top + 100f, 280f, typefaces.ibmPlexMono, lit = true)
-    val below = top + 100f + counterHeight
-    canvas.drawText(unit, centerX, below + 120f, centredText(android.graphics.Color.argb(210, 255, 255, 255), typefaces.ibmPlexSans, 64f))
-    canvas.drawText(reachedOn, centerX, below + 220f, centredText(android.graphics.Color.argb(160, 255, 255, 255), typefaces.ibmPlexMono, 52f))
     return bitmap
 }
 
@@ -704,7 +753,6 @@ internal fun MilestoneShareSheet(milestone: Milestone, headerTitle: String, onDi
     val date = java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", locale)
         .format(java.time.Instant.ofEpochMilli(milestone.reachedAtMs).atZone(java.time.ZoneId.systemDefault()))
     val reachedOn = stringResource(AppR.string.milestone_reached_on, date)
-    val colorSeed = remember(milestone) { Random.nextInt() }
     val photo by produceState<Bitmap?>(null, milestone.artist) {
         value = milestone.artist?.let { loadArtistPicture(context, it, thumbnail = false) }
     }
@@ -714,7 +762,7 @@ internal fun MilestoneShareSheet(milestone: Milestone, headerTitle: String, onDi
         posterKey = milestone to photo,
         onDismiss = onDismiss
     ) { theme ->
-        buildMilestonePoster(context, headerTitle, label, unit, reachedOn, milestone.thresholdValue, milestone.type, photo, colorSeed, theme)
+        buildMilestonePoster(context, headerTitle, label, unit, reachedOn, milestone.thresholdValue, photo, theme)
     }
 }
 
