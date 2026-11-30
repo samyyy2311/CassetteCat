@@ -2,7 +2,6 @@ package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
 import android.content.Intent
 import android.widget.Toast
-import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +46,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.FullOpenBottomSheet
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import `in`.caffeinelabs.cassettecat.ui.util.hapticToggle
+import `in`.caffeinelabs.cassettecat.ui.util.openLink
 import kotlinx.coroutines.launch
 
 @Composable
@@ -129,14 +129,7 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
                 subtitle = stringResource(AppR.string.privacy_web_policy_description),
                 iconRes = R.drawable.lucide_ic_globe,
                 iconTint = Color(0xFF10B981),
-                onClick = {
-                    context.startActivity(
-                        Intent(
-                            Intent.ACTION_VIEW,
-                            "https://cassettecat.caffeinelabs.in/privacy.html".toUri()
-                        )
-                    )
-                }
+                onClick = { openLink(context, "https://cassettecat.caffeinelabs.in/privacy.html") }
             )
         }
     }

@@ -1,8 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
-import android.content.Intent
 import android.text.format.DateFormat
-import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,6 +54,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.ListeningRoomSheet
 import `in`.caffeinelabs.cassettecat.ui.theme.RecordRed
 import `in`.caffeinelabs.cassettecat.ui.util.hapticToggle
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
+import `in`.caffeinelabs.cassettecat.ui.util.openLink
 import java.util.Date
 
 val externalServices = ExternalService.entries.filter { it != ExternalService.GITHUB_UPDATES }
@@ -87,7 +86,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val openUrl: (String) -> Unit = { url ->
-        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+        openLink(context, url)
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var whatsNew by remember { mutableStateOf(emptyList<ReleaseSection>()) }

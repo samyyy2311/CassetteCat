@@ -40,6 +40,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.composables.icons.lucide.R as LucideR
 import `in`.caffeinelabs.cassettecat.R as AppR
+import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.stats.HistoryImport
@@ -93,7 +94,14 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _outcome.value = try {
                 val listens = withContext(Dispatchers.IO) { read(uris, songs) }
-                if (listens.isEmpty()) ImportOutcome.NothingFound else ImportOutcome.Added(repository.addImported(listens))
+                if (listens.isEmpty()) {
+                    ImportOutcome.NothingFound
+                } else {
+                    val added = repository.addImported(listens)
+                    // The computer skips the listens it has, so it takes only the imported ones.
+                    if (added > 0) DesktopRemoteRepository.getInstance(getApplication()).resendHistory()
+                    ImportOutcome.Added(added)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -213,12 +213,19 @@ class ListeningStatsRepository(private val context: Context) {
         val unique = listens.distinctBy { it.identity }
         ListeningLog.lock.withLock {
             withContext(Dispatchers.IO + NonCancellable) {
-                logFile.writeText(unique.joinToString("") { sharedJson.encodeToString(it) + "\n" })
+                writeLog(unique)
                 ListeningLog.listens.value = unique
                 context.statsDataStore.edit { it[STATS_KEY] = sharedJson.encodeToString(StatsData(earlierMonthly, milestones)) }
             }
         }
         BackupManager(context).dataChanged()
+    }
+
+    // Written whole to another file and swapped in, so the app closing partway keeps the earlier log.
+    private fun writeLog(listens: List<Listen>) {
+        val next = File(logFile.path + ".new")
+        next.writeText(listens.joinToString("") { sharedJson.encodeToString(it) + "\n" })
+        if (!next.renameTo(logFile)) throw java.io.IOException("Couldn't replace the listening log")
     }
 
     private suspend fun load() = ListeningLog.lock.withLock { loaded() }
@@ -228,7 +235,7 @@ class ListeningStatsRepository(private val context: Context) {
         val all = logFile.readLines().mapNotNull { line -> runCatching { sharedJson.decodeFromString<Listen>(line) }.getOrNull() }
         // Earlier versions could save a computer's listen twice, so a log holding repeats is written back without them.
         all.distinctBy { it.identity }.also { unique ->
-            if (unique.size != all.size) logFile.writeText(unique.joinToString("") { sharedJson.encodeToString(it) + "\n" })
+            if (unique.size != all.size) writeLog(unique)
         }
     }.also { ListeningLog.listens.value = it }
 

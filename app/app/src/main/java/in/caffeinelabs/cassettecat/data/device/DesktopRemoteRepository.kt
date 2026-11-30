@@ -586,6 +586,15 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
     }
 
+    /** Sends the whole record to the computer again, as after an import adds listens that were never queued for it. */
+    fun resendHistory() {
+        if (state.value.address == null) return
+        scope.launch {
+            dataStore.edit { it.remove(DESKTOP_HISTORY_SENT_TO) }
+            syncListens()
+        }
+    }
+
     /** Syncs likes and the listening record with the computer; returns whether the computer was reached. */
     suspend fun syncWithDesktop(): Boolean {
         val reached = syncListens()
