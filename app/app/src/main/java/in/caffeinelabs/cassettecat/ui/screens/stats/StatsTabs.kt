@@ -21,6 +21,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -206,6 +215,12 @@ internal fun LevelBars(
 ) {
     val most = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
     val colors = values.indices.map { litColor(it) }
+    var grown by rememberSaveable { mutableStateOf(false) }
+    val growth = remember { Animatable(if (grown) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        growth.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
+        grown = true
+    }
     val unlit = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(spacing), verticalAlignment = Alignment.Bottom) {
         values.forEachIndexed { index, value ->
@@ -217,9 +232,10 @@ internal fun LevelBars(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Bottom
             ) {
-                val litSegments = if (value > 0) (value.toFloat() / most * CHART_SEGMENTS).toInt().coerceAtLeast(1) else 0
-                // Drawn rather than built from a box a segment, as a chart holds hundreds of them.
+                // Drawn rather than built from a box a segment, as a chart holds hundreds of them, and read from the
+                // growth here so it rises without the chart being composed again.
                 Canvas(Modifier.fillMaxWidth().weight(1f)) {
+                    val litSegments = if (value > 0) (value.toFloat() / most * CHART_SEGMENTS * growth.value).toInt().coerceAtLeast(1) else 0
                     val gap = 3.dp.toPx()
                     val segment = (size.height - gap * (CHART_SEGMENTS - 1)) / CHART_SEGMENTS
                     val corner = CornerRadius(2.dp.toPx())

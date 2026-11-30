@@ -1,12 +1,15 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import kotlinx.coroutines.delay
+import kotlin.random.Random
+import kotlin.math.sin
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
@@ -39,7 +42,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -506,14 +508,28 @@ private const val METER_SEGMENTS = 20
 // A number as a cassette deck's tape counter: a window per digit, with the leading zeros dimmed.
 @Composable
 internal fun TapeCounter(value: Long, lit: Boolean, padTo: Int = COUNTER_DIGITS, large: Boolean = false) {
-    // The large counters that head a page wind on from zero when it opens, a digit at a time. Small ones sit in lists,
-    // where rolling again each time they scroll into view would cost frames, so they just show their value.
-    var shown by remember { mutableLongStateOf(if (large) 0L else value) }
-    LaunchedEffect(value) { shown = value }
-    val digits = shown.toString().padStart(maxOf(padTo, value.toString().length), '0')
+    val length = maxOf(padTo, value.toString().length)
+    if (!large) {
+        // Small counters sit in lists, where counting again each time they scroll into view would cost frames.
+        TapeWindows(value.toString().padStart(length, '0'), lit, large = false)
+        return
+    }
+    // A counter heading a page counts up from zero the first time it shows, and on to each new value after.
+    var counted by rememberSaveable { mutableStateOf(false) }
+    val shown = remember { Animatable(if (counted) value.toFloat() else 0f) }
+    LaunchedEffect(value) {
+        shown.animateTo(value.toFloat(), tween(1100, easing = FastOutSlowInEasing))
+        counted = true
+    }
+    TapeWindows(shown.value.toLong().toString().padStart(length, '0'), lit, large = true)
+}
+
+// The counter's windows with the same raised face as the app's round buttons, a seam across each behind its digit,
+// and leading zeros dimmed.
+@Composable
+private fun TapeWindows(digits: String, lit: Boolean, large: Boolean) {
     val firstSignificant = digits.indexOfFirst { it != '0' }.takeIf { it >= 0 } ?: (digits.length - 1)
     val shape = RoundedCornerShape(if (large) 8.dp else 5.dp)
-    // The same raised face as the app's round buttons.
     val face = Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainerLowest))
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         digits.forEachIndexed { index, digit ->
@@ -527,23 +543,71 @@ internal fun TapeCounter(value: Long, lit: Boolean, padTo: Int = COUNTER_DIGITS,
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             ) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color.Black.copy(alpha = 0.45f)))
-                if (!large) {
-                    DigitText(digit, index < firstSignificant, lit, large)
-                    return@Box
-                }
-                AnimatedContent(
-                    targetState = digit,
-                    transitionSpec = {
-                        val delay = index * 40
-                        (slideInVertically(tween(320, delay)) { -it } + fadeIn(tween(320, delay))) togetherWith
-                            (slideOutVertically(tween(320, delay)) { it } + fadeOut(tween(200, delay)))
-                    },
-                    label = "tapeDigit"
-                ) { shownDigit -> DigitText(shownDigit, index < firstSignificant, lit, large) }
+                DigitText(digit, index < firstSignificant, lit, large)
             }
         }
     }
 }
+
+/** While the record is worked out: the counter spinning through digits and a row of meters rising and falling. */
+@Composable
+internal fun RecordLoading(modifier: Modifier = Modifier) {
+    var digits by remember { mutableStateOf("00000") }
+    LaunchedEffect(Unit) {
+        // The digits turn over at a counter's pace; it's the look being shown, not a wait for anything.
+        while (true) {
+            digits = (1..5).map { Random.nextInt(10) }.joinToString("")
+            delay(90)
+        }
+    }
+    val phase = rememberInfiniteTransition(label = "recordLoading").animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
+        label = "meters"
+    )
+    val lit = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    val peak = MaterialTheme.colorScheme.tertiary
+    val unlit = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
+    Column(modifier = modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
+        Text(
+            stringResource(AppR.string.stats_working_out),
+            style = MaterialTheme.typography.labelLarge.copy(fontFamily = IbmPlexMonoFontFamily),
+            color = MaterialTheme.colorScheme.tertiary
+        )
+        Spacer(Modifier.height(14.dp))
+        TapeWindows(digits, lit = false, large = true)
+        Spacer(Modifier.height(36.dp))
+        // Drawn from the phase alone, so the meters move without the page being composed again.
+        Canvas(Modifier.fillMaxWidth().height(120.dp)) {
+            val columns = 12
+            val gap = 6.dp.toPx()
+            val segmentGap = 3.dp.toPx()
+            val width = (size.width - gap * (columns - 1)) / columns
+            val segment = (size.height - segmentGap * (CHART_SEGMENTS_LOADING - 1)) / CHART_SEGMENTS_LOADING
+            val corner = CornerRadius(2.dp.toPx())
+            repeat(columns) { column ->
+                val level = 0.5f + 0.42f * sin(phase.value + column * 0.55f)
+                val litSegments = (level * CHART_SEGMENTS_LOADING).toInt()
+                repeat(CHART_SEGMENTS_LOADING) { row ->
+                    val on = CHART_SEGMENTS_LOADING - row <= litSegments
+                    drawRoundRect(
+                        color = when {
+                            !on -> unlit
+                            row == CHART_SEGMENTS_LOADING - litSegments && litSegments > CHART_SEGMENTS_LOADING * 0.8f -> peak
+                            else -> lit
+                        },
+                        topLeft = Offset(column * (width + gap), row * (segment + segmentGap)),
+                        size = Size(width, segment),
+                        cornerRadius = corner
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val CHART_SEGMENTS_LOADING = 12
 
 @Composable
 private fun DigitText(digit: Char, leadingZero: Boolean, lit: Boolean, large: Boolean) {

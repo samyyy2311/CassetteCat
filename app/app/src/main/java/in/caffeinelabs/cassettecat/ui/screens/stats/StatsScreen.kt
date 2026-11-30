@@ -304,7 +304,7 @@ fun StatsScreen(
         ) {
             // While the library loads, the app's own bar is already showing.
             if (libraryState !is LibraryUiState.Loading && !historyImporter.importing) LoadingBar()
-            Spacer(Modifier.weight(1f))
+            RecordLoading(Modifier.weight(1f))
         } else if (year == null) {
             EmptyState(
                 catRes = AppR.drawable.cat_orange_headphones,

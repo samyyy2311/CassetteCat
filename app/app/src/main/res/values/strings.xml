@@ -1648,6 +1648,7 @@
     <string name="stats_first_played">First played %1$s</string>
     <string name="stats_milestones_title">Milestones</string>
     <string name="stats_milestones_recorded">MILESTONES // %1$s</string>
+    <string name="stats_working_out">WINDING THROUGH YOUR RECORD</string>
     <string name="milestones_reached_unit">REACHED</string>
     <string name="milestones_none_yet">The first one comes at 100 minutes or plays</string>
     <string name="milestone_not_yet">Still to come</string>
