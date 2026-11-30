@@ -353,7 +353,7 @@ internal class RecordTileData(
 )
 
 @Composable
-private fun CounterUnit(unit: String) {
+internal fun CounterUnit(unit: String) {
     Text(
         unit,
         style = MaterialTheme.typography.titleMedium.copy(fontFamily = IbmPlexMonoFontFamily),

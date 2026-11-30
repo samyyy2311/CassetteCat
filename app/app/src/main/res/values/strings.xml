@@ -1647,7 +1647,10 @@
     </plurals>
     <string name="stats_first_played">First played %1$s</string>
     <string name="stats_milestones_title">Milestones</string>
-    <string name="stats_milestones_of">Milestones, %1$s</string>
+    <string name="stats_milestones_recorded">MILESTONES // %1$s</string>
+    <string name="milestones_reached_unit">REACHED</string>
+    <string name="milestones_none_yet">The first one comes at 100 minutes or plays</string>
+    <string name="milestone_not_yet">Still to come</string>
     <plurals name="stats_milestones_view_all">
         <item quantity="one">See your %1$d milestone</item>
         <item quantity="other">See all %1$d milestones</item>
@@ -1657,16 +1660,9 @@
     <string name="milestone_tier_gold">Gold</string>
     <string name="milestone_tier_platinum">Platinum</string>
     <string name="milestone_tier_diamond">Diamond</string>
-    <string name="milestone_amount_minutes">%1$s minutes</string>
-    <plurals name="milestones_count">
-        <item quantity="one">%1$d milestone</item>
-        <item quantity="other">%1$d milestones</item>
-    </plurals>
     <string name="milestones_highest">Highest: %1$s, %2$s</string>
-    <string name="milestones_tier_count">%1$d %2$s</string>
     <string name="milestone_tier_on">%1$s · %2$s</string>
     <string name="milestone_next_at">Next · %1$d%% there</string>
-    <string name="milestone_artist_detail">%1$s plays · %2$s · %3$s</string>
     <string name="milestone_progress_of">%1$s / %2$s</string>
     <string name="stats_show_minutes">Show in minutes</string>
     <string name="stats_show_hours">Show in hours and minutes</string>

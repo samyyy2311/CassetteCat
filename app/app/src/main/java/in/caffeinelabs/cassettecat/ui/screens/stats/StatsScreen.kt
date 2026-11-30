@@ -317,10 +317,9 @@ fun StatsScreen(
 
             val rewindTitle = stringResource(AppR.string.stats_rewind_title, year)
             val milestonesTitle = stringResource(AppR.string.stats_milestones_title)
-            val rewindMilestonesTitle = stringResource(
-                AppR.string.stats_milestones_of,
-                rewindMonth?.let { "${it.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale)} $year" } ?: year.toString()
-            )
+            val allTimePeriod = stringResource(AppR.string.stats_all_time).uppercase(locale)
+            val rewindPeriod = rewindMonth?.let { "${it.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale).uppercase(locale)} $year" }
+                ?: year.toString()
             HorizontalPager(state = pagerState, modifier = Modifier.weight(1f), beyondViewportPageCount = 1) { page ->
                 when (StatsTab.entries[page]) {
                     StatsTab.OVERVIEW -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
@@ -372,7 +371,7 @@ fun StatsScreen(
                             onNavigateToAlbum = onNavigateToAlbum,
                             onPlayTrack = { playStat(allTime.computed.topSongs, it) },
                             onViewAllMostPlayed = { showTab(StatsTab.TRACKS) },
-                            onOpenMilestones = { milestonesPage = MilestonesPageData(milestonesTitle, allTimeMilestones, allTimeTotals) },
+                            onOpenMilestones = { milestonesPage = MilestonesPageData(milestonesTitle, allTimePeriod, allTimeMilestones, allTimeTotals) },
                             onShareList = { listToShare = it },
                             onSavePlaylist = null,
                             hourlyMs = allTime.insights.hourlyMs
@@ -463,7 +462,7 @@ fun StatsScreen(
                             onPlayTrack = { playStat(rewind.computed.topSongs, it) },
                             onViewAllMostPlayed = null,
                             onOpenMilestones = {
-                                milestonesPage = MilestonesPageData(rewindMilestonesTitle, rewindMilestones, rewindTotals)
+                                milestonesPage = MilestonesPageData(milestonesTitle, rewindPeriod, rewindMilestones, rewindTotals)
                             },
                             onShareList = { listToShare = it },
                             onSavePlaylist = {
