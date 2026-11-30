@@ -67,6 +67,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
@@ -223,6 +225,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     // Media3 doesn't push continuous position updates, so poll while playing.
     private var tickerJob: Job? = null
+    // Queue saves reach the server in the order they're made, so the last place is the one kept.
+    private val queueSaves = Mutex()
 
     init {
         repository.onQueueExhausted = { viewModelScope.launch { maybeAutoplay() } }
@@ -406,7 +410,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                     playedSinceLaunch = playedSinceLaunch || playing
                     if (!playedSinceLaunch || current?.source != MusicSource.Subsonic) return@collectLatest
                     do {
-                        subsonicLibrary.saveQueue(current, upNext, _positionMs.value)
+                        queueSaves.withLock { subsonicLibrary.saveQueue(current, upNext, repository.currentPositionMs()) }
                         if (playing) delay(QUEUE_SAVE_INTERVAL_MS)
                     } while (playing)
                 }
@@ -757,7 +761,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val state = localState.value
         val current = state.currentSong
         if (playedSinceLaunch && !state.isPlaying && current?.source == MusicSource.Subsonic) {
-            viewModelScope.launch { subsonicLibrary.saveQueue(current, state.upNext, positionMs) }
+            viewModelScope.launch { queueSaves.withLock { subsonicLibrary.saveQueue(current, state.upNext, positionMs) } }
         }
     }
 
@@ -1017,7 +1021,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             val byId = library.associateBy { it.id }
             val songs = saved.entry.mapNotNull { byId["subsonic:${it.id}"] }
             val startIndex = songs.indexOfFirst { it.id == "subsonic:${saved.current}" }
-            if (startIndex < 0 || songs[startIndex].id == localState.value.currentSong?.id) {
+            val playingHere = localState.value.isPlaying && songs.getOrNull(startIndex)?.id == localState.value.currentSong?.id
+            if (startIndex < 0 || playingHere) {
                 _queueElsewhere.value = null
                 return@launch
             }

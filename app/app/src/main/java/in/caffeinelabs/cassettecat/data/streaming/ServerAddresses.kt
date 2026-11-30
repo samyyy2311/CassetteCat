@@ -42,6 +42,8 @@ object ServerAddresses {
     val offline: StateFlow<Set<StreamingProtocol>> = _offline.asStateFlow()
 
     fun rewrite(url: String): String {
+        // The away address is outside the home network, so blackout keeps each server on its home one.
+        if (blackoutActive) return url
         for (server in servers) {
             for (base in listOf(server.home, server.away)) {
                 if (base != server.active && startsWithBase(url, base)) return server.active + url.substring(base.length)
