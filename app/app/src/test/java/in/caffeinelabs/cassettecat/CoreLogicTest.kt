@@ -746,6 +746,15 @@ class CoreLogicTest {
         assertEquals(2, oneExact.map { it.at }.toSet().size)
         assertEquals(2, HistoryImport.withoutRepeats(oneExact, emptyList()).size)
 
+        // Two artists' songs of the same title in the same hour: the exact start could be either's, so neither takes it.
+        val sameTitle = read(
+            "Play Activity.csv" to "Song Name,Event Start Timestamp,Play Duration Milliseconds\nOther,2024-03-01T09:30:00Z,180000\n",
+            "Play History Daily Tracks.csv" to "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n" +
+                "Someone - Other,20240301,9,180000,1\nSomeone Else - Other,20240301,9,180000,1\n"
+        )
+        assertEquals(2, sameTitle.size)
+        assertTrue(sameTitle.none { it.at == Instant.parse("2024-03-01T09:30:00Z").toEpochMilli() })
+
         assertEquals(
             listOf(listOf("a", "b,c", "d\"e"), listOf("f", "", "g")),
             csvRows(java.io.StringReader("a,\"b,c\",\"d\"\"e\"\r\nf,,g")).toList()

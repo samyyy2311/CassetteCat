@@ -65,9 +65,13 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             // The next free start for a song in an hour, kept after every start used there, exact or not, so a play
             // without an exact start never lands on another play or outside its hour's run of plays.
             val nextFree = HashMap<String, Long>()
+            // The exact starts have no artist, so where two artists' songs share a title in an hour, neither takes them.
+            val shared = dailyRows.flatMap { row -> row.hours.map { hour -> "${row.title.lowercase()}:$hour" to row.artist.lowercase() } }
+                .groupBy({ it.first }, { it.second }).filterValues { it.toSet().size > 1 }.keys
             dailyRows.forEach { row ->
                 // Resuming after a pause logs another start of the same play; only starts far enough apart are plays.
-                val starts = row.hours.flatMap { hour -> exactStarts["${row.title.lowercase()}:$hour"].orEmpty() }.sorted()
+                val starts = row.hours.map { hour -> "${row.title.lowercase()}:$hour" }.filter { it !in shared }
+                    .flatMap { exactStarts[it].orEmpty() }.sorted()
                     .fold(mutableListOf<Long>()) { kept, start -> kept.apply { if (isEmpty() || start - last() > SAME_PLAY_MS) add(start) } }
                 val slot = "${songMatchKey(row.title, row.artist)}:${row.hours.first()}"
                 fun startOf(index: Int): Long {
