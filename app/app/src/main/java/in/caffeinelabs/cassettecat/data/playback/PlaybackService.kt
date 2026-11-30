@@ -577,8 +577,23 @@ class PlaybackService : MediaLibraryService() {
                 .build()
             val currentMediaId = session.player.currentMediaItem?.mediaId
             val isFav = currentMediaId != null && currentMediaId in currentFavoriteIds
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+            val result = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(availableSessionCommands)
+            // Apps Android hides from this one, such as floating players working through notification access, count
+            // as untrusted and may only read by default. They still need to play, pause, skip and seek.
+            if (!controller.isTrusted) {
+                result.setAvailablePlayerCommands(
+                    MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_PLAYER_COMMANDS.buildUpon().addAll(
+                        Player.COMMAND_PLAY_PAUSE,
+                        Player.COMMAND_SEEK_TO_NEXT,
+                        Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                        Player.COMMAND_SEEK_TO_PREVIOUS,
+                        Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                        Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM
+                    ).build()
+                )
+            }
+            return result
                 .setCustomLayout(buildCustomLayout(session.player, isFav, session.player.shuffleModeEnabled))
                 .build()
         }
