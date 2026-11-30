@@ -63,12 +63,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
@@ -227,6 +227,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     // Media3 doesn't push continuous position updates, so poll while playing.
     private var tickerJob: Job? = null
+    // Queue saves reach the server in the order they're made, so the last place is the one kept.
+    private val queueSaves = Mutex()
 
     init {
         repository.onQueueExhausted = { viewModelScope.launch { maybeAutoplay() } }
@@ -1029,8 +1031,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private val answeredQueues = mutableSetOf<String>()
     // A queue restored at launch isn't saved until it plays, so it can't replace one another device left.
     private var playedSinceLaunch = false
-    // Saves reach the server in the order they're made, so the last place is the one kept.
-    private val queueSaves = Mutex()
 
     fun checkQueueElsewhere(library: List<Song>) {
         viewModelScope.launch {
