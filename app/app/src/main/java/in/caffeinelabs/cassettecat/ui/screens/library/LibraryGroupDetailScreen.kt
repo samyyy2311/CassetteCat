@@ -96,6 +96,9 @@ import `in`.caffeinelabs.cassettecat.ui.util.deleteSongFile
 import `in`.caffeinelabs.cassettecat.ui.util.retryDeleteAfterConsent
 import `in`.caffeinelabs.cassettecat.ui.util.shareSongs
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
+import `in`.caffeinelabs.cassettecat.ui.components.chooseArtistPhoto
+import `in`.caffeinelabs.cassettecat.ui.components.findArtistPhotoAgain
+import `in`.caffeinelabs.cassettecat.ui.components.showNoArtistPhoto
 import `in`.caffeinelabs.cassettecat.ui.components.loadSongArtwork
 import `in`.caffeinelabs.cassettecat.ui.theme.ArtworkAtmospherePalette
 import `in`.caffeinelabs.cassettecat.ui.theme.extractArtworkAtmospherePalette
@@ -155,6 +158,28 @@ private fun ArtistCatalogScreen(
 ) {
     val context = LocalContext.current
     val wikipediaLoader = remember { WikipediaInfoLoader() }
+    var showPhotoSheet by remember { mutableStateOf(false) }
+    val photoScope = rememberCoroutineScope()
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) photoScope.launch { chooseArtistPhoto(context, artist, uri) }
+    }
+    if (showPhotoSheet) {
+        ArtistPhotoSheet(
+            onChoose = {
+                showPhotoSheet = false
+                photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            onFindAgain = {
+                showPhotoSheet = false
+                photoScope.launch { findArtistPhotoAgain(context, artist) }
+            },
+            onShowNone = {
+                showPhotoSheet = false
+                showNoArtistPhoto(context, artist)
+            },
+            onDismiss = { showPhotoSheet = false }
+        )
+    }
     val serviceSettings = remember { ServiceSettingsRepository(context) }
     var about by remember(artist) { mutableStateOf<ArtistBiography?>(null) }
     LaunchedEffect(artist) {
@@ -248,7 +273,8 @@ private fun ArtistCatalogScreen(
                     onPlay = ::playAll,
                     onShuffle = ::shuffleAll,
                     liked = artist in likedArtists,
-                    onToggleLike = { scope.launch { favoritesRepository.setArtistLiked(artist, artist !in likedArtists) } }
+                    onToggleLike = { scope.launch { favoritesRepository.setArtistLiked(artist, artist !in likedArtists) } },
+                    onEditPhoto = { showPhotoSheet = true }
                 )
             }
             if (mostPlayed.isNotEmpty()) {
@@ -415,7 +441,8 @@ private fun ArtistCatalogHero(
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     liked: Boolean,
-    onToggleLike: () -> Unit
+    onToggleLike: () -> Unit,
+    onEditPhoto: () -> Unit
 ) {
     val durationText = collectionDurationText(totalDurationMs)
 
@@ -479,6 +506,45 @@ private fun ArtistCatalogHero(
                 .statusBarsPadding()
                 .padding(top = 8.dp, start = 8.dp)
         )
+        PressDepthIconButton(
+            iconRes = R.drawable.lucide_ic_image,
+            contentDescription = stringResource(AppR.string.artist_photo),
+            onClick = onEditPhoto,
+            tint = Color.White,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 8.dp, end = 8.dp)
+        )
+    }
+}
+
+/** Fixing an artist's picture by hand: a photo from the phone, another look online, or none at all. */
+@Composable
+private fun ArtistPhotoSheet(onChoose: () -> Unit, onFindAgain: () -> Unit, onShowNone: () -> Unit, onDismiss: () -> Unit) {
+    FullOpenBottomSheet(onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp)
+        ) {
+            Text(
+                stringResource(AppR.string.artist_photo),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                AlbumActionRow(R.drawable.lucide_ic_image_plus, stringResource(AppR.string.artist_photo_choose), stringResource(AppR.string.artist_photo_choose_desc), onChoose)
+                AlbumActionRow(R.drawable.lucide_ic_rotate_ccw, stringResource(AppR.string.artist_photo_find_again), stringResource(AppR.string.artist_photo_find_again_desc), onFindAgain)
+                AlbumActionRow(R.drawable.lucide_ic_image_off, stringResource(AppR.string.artist_photo_none), stringResource(AppR.string.artist_photo_none_desc), onShowNone)
+            }
+        }
     }
 }
 

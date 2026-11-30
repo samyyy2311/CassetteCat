@@ -182,6 +182,7 @@
     <string name="privacy_listening_record">Listening Record</string>
     <string name="privacy_collect_listening_activity">Collect listening activity</string>
     <string name="privacy_collect_listening_activity_description">Store playback time and play counts on this device.</string>
+    <string name="privacy_delete_listening_record">Delete listening record</string>
     <string name="privacy_server_credentials">Server credentials</string>
     <string name="privacy_server_credentials_description">Server passwords and access tokens are encrypted with Android Keystore.</string>
     <string name="privacy_remove_credentials">Disconnect all servers and remove credentials</string>
@@ -1077,6 +1078,13 @@
     <string name="artist_section_most_played">Your Most Played</string>
     <string name="artist_like">Like artist</string>
     <string name="album_more_by">More by %1$s</string>
+    <string name="artist_photo">Artist photo</string>
+    <string name="artist_photo_choose">Choose a photo</string>
+    <string name="artist_photo_choose_desc">Use one from your phone</string>
+    <string name="artist_photo_find_again">Find the photo again</string>
+    <string name="artist_photo_find_again_desc">Look the artist up online once more</string>
+    <string name="artist_photo_none">Show no photo</string>
+    <string name="artist_photo_none_desc">For when the one found is of someone else</string>
     <string name="artist_unlike">Unlike artist</string>
     <string name="artist_section_recently_added">Recently Added</string>
     <string name="artist_section_all_songs">All Songs</string>
@@ -1580,7 +1588,6 @@
     <string name="stats_listening_by_month">Listening in %1$d</string>
     <string name="stats_today">Today</string>
     <string name="stats_yesterday">Yesterday</string>
-    <string name="stats_clear_stats_desc">Clear stats</string>
     <string name="stats_sync_desc">Sync with %1$s</string>
     <string name="stats_synced">Listening Record synced with %1$s</string>
     <string name="stats_sync_failed">Couldn\u2019t reach %1$s. Check it\u2019s on the same Wi-Fi.</string>

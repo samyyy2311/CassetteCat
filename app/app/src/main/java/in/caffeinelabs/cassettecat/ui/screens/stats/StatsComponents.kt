@@ -1,16 +1,23 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,19 +34,29 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -47,23 +64,18 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.stats.MILESTONE_THRESHOLDS
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
-import `in`.caffeinelabs.cassettecat.data.stats.MILESTONE_THRESHOLDS
-import java.text.NumberFormat
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
-import `in`.caffeinelabs.cassettecat.ui.util.tapScale
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.text.font.FontWeight
 import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
-import androidx.compose.ui.platform.LocalLocale
+import `in`.caffeinelabs.cassettecat.ui.util.tapScale
+import java.text.NumberFormat
 import java.time.Instant
-import java.time.ZoneId
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
@@ -491,29 +503,45 @@ private const val METER_SEGMENTS = 20
 // A number as a cassette deck's tape counter: a window per digit, with the leading zeros dimmed.
 @Composable
 internal fun TapeCounter(value: Long, lit: Boolean, padTo: Int = COUNTER_DIGITS, large: Boolean = false) {
-    val digits = value.toString().padStart(padTo, '0')
+    // Winds on from zero when it first shows and from the last value after, a digit at a time.
+    var shown by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(value) { shown = value }
+    val digits = shown.toString().padStart(maxOf(padTo, value.toString().length), '0')
     val firstSignificant = digits.indexOfFirst { it != '0' }.takeIf { it >= 0 } ?: (digits.length - 1)
+    val shape = RoundedCornerShape(if (large) 8.dp else 5.dp)
+    // The same raised face as the app's round buttons.
+    val face = Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainerLowest))
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         digits.forEachIndexed { index, digit ->
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(width = if (large) 38.dp else 20.dp, height = if (large) 54.dp else 28.dp)
-                    .clip(RoundedCornerShape(if (large) 6.dp else 4.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .shadow(if (large) 3.dp else 1.dp, shape)
+                    .clip(shape)
+                    .background(face)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             ) {
-                // The seam between the counter's drums, behind the digit.
-                Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.surfaceContainerLow))
-                Text(
-                    "$digit",
-                    style = (if (large) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium)
-                        .copy(fontFamily = IbmPlexMonoFontFamily, fontWeight = FontWeight.SemiBold),
-                    color = when {
-                        index < firstSignificant -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                        lit -> MaterialTheme.colorScheme.tertiary
-                        else -> MaterialTheme.colorScheme.onSurface
-                    }
-                )
+                AnimatedContent(
+                    targetState = digit,
+                    transitionSpec = {
+                        val delay = index * 40
+                        (slideInVertically(tween(320, delay)) { -it } + fadeIn(tween(320, delay))) togetherWith
+                            (slideOutVertically(tween(320, delay)) { it } + fadeOut(tween(200, delay)))
+                    },
+                    label = "tapeDigit"
+                ) { shownDigit ->
+                    Text(
+                        "$shownDigit",
+                        style = (if (large) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium)
+                            .copy(fontFamily = IbmPlexMonoFontFamily, fontWeight = FontWeight.SemiBold),
+                        color = when {
+                            index < firstSignificant -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                            lit -> MaterialTheme.colorScheme.tertiary
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                }
             }
         }
     }

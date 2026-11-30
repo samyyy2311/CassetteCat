@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -93,7 +96,7 @@ internal fun MilestonesPage(page: MilestonesPageData, onShare: (Milestone) -> Un
                     val milestone = reachedOfType[threshold]
                     val tier = milestoneTier(threshold)
                     MilestoneRow(
-                        badge = { TierDisc(tier, reached = milestone != null) },
+                        badge = { MiniRecord(tier, reached = milestone != null) },
                         title = stringResource(
                             if (type == MilestoneType.MINUTES_PLAYED) AppR.string.milestone_amount_minutes else AppR.string.milestone_artist_plays,
                             numbers.format(threshold)
@@ -117,12 +120,7 @@ internal fun MilestonesPage(page: MilestonesPageData, onShare: (Milestone) -> Un
                 items(artists, key = { "artist:${it.artist}" }) { milestone ->
                     val tier = milestoneTier(milestone.thresholdValue)
                     MilestoneRow(
-                        badge = {
-                            ArtistImage(
-                                artist = milestone.artist.orEmpty(),
-                                modifier = Modifier.size(44.dp).clip(CircleShape).border(2.dp, tier.color, CircleShape)
-                            )
-                        },
+                        badge = { MiniRecord(tier, reached = true, artist = milestone.artist.orEmpty()) },
                         title = milestone.artist.orEmpty(),
                         detail = stringResource(
                             AppR.string.milestone_artist_detail,
@@ -177,19 +175,36 @@ private fun MilestoneRow(
     }
 }
 
-// A small record with its label in the tier's colour, faint until it's reached.
+// A small record like the milestone's card: grooves catching the light, a rim in the tier's colour, and a label in it
+// or, for an artist, their photo. Faint until it's reached.
 @Composable
-private fun TierDisc(tier: MilestoneTier, reached: Boolean) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(44.dp)
-            .alpha(if (reached) 1f else 0.4f)
-            .clip(CircleShape)
-            .background(Color(0xFF141216))
-            .border(1.dp, MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
-    ) {
-        Box(Modifier.size(18.dp).clip(CircleShape).background(tier.color))
-        Box(Modifier.size(4.dp).clip(CircleShape).background(Color(0xFF141216)))
+private fun MiniRecord(tier: MilestoneTier, reached: Boolean, artist: String? = null) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(52.dp).alpha(if (reached) 1f else 0.35f)) {
+        Canvas(Modifier.matchParentSize()) {
+            val radius = size.minDimension / 2f
+            drawCircle(RecordBlack)
+            var groove = radius * 0.46f
+            while (groove < radius - 2.dp.toPx()) {
+                drawCircle(Color.White.copy(alpha = 0.07f), radius = groove, style = Stroke(0.6.dp.toPx()))
+                groove += 2.dp.toPx()
+            }
+            drawCircle(
+                Brush.sweepGradient(
+                    0.05f to Color.Transparent, 0.12f to Color.White.copy(alpha = 0.16f), 0.2f to Color.Transparent,
+                    0.55f to Color.Transparent, 0.62f to Color.White.copy(alpha = 0.16f), 0.7f to Color.Transparent
+                ),
+                radius = radius
+            )
+            drawCircle(tier.color.copy(alpha = 0.85f), radius = radius - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
+            if (artist == null) {
+                drawCircle(tier.color, radius = radius * 0.38f)
+                drawCircle(RecordBlack, radius = 1.5.dp.toPx())
+            }
+        }
+        if (artist != null) {
+            ArtistImage(artist = artist, modifier = Modifier.size(22.dp).clip(CircleShape).border(1.5.dp, tier.color, CircleShape))
+        }
     }
 }
+
+private val RecordBlack = Color(0xFF141216)

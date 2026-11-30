@@ -37,6 +37,7 @@ import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.diagnostics.CrashLogRepository
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
+import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
@@ -55,6 +56,7 @@ fun PrivacyScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val preferencesRepository = remember { AppPreferencesRepository(context) }
     val preferences by preferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = AppPreferences())
     var showClearCredentialsConfirm by remember { mutableStateOf(false) }
+    var showClearRecordConfirm by remember { mutableStateOf(false) }
     val crashLogRepository = remember { CrashLogRepository(context) }
     var hasCrashLog by remember { mutableStateOf(crashLogRepository.hasCrashLog()) }
     var showCrashLog by remember { mutableStateOf(false) }
@@ -81,6 +83,12 @@ fun PrivacyScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     onCheckedChange = hapticToggle { enabled -> scope.launch { preferencesRepository.setListeningStatsEnabled(enabled) } },
                     colors = appSwitchColors()
                 )
+            }
+            TextButton(
+                onClick = hapticClick { showClearRecordConfirm = true },
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+            ) {
+                Text(stringResource(AppR.string.privacy_delete_listening_record), color = MaterialTheme.colorScheme.error)
             }
         }
 
@@ -130,6 +138,25 @@ fun PrivacyScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 }
             )
         }
+    }
+
+    if (showClearRecordConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearRecordConfirm = false },
+            title = { Text(stringResource(AppR.string.stats_clear_confirm_title)) },
+            text = { Text(stringResource(AppR.string.stats_clear_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = hapticClick {
+                    showClearRecordConfirm = false
+                    scope.launch { ListeningStatsRepository(context).clearAll() }
+                }) { Text(stringResource(AppR.string.action_clear), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = hapticClick { showClearRecordConfirm = false }) {
+                    Text(stringResource(AppR.string.action_cancel))
+                }
+            }
+        )
     }
 
     if (showClearCredentialsConfirm) {

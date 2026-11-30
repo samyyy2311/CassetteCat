@@ -19,10 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +63,6 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryUiState
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryViewModel
 import `in`.caffeinelabs.cassettecat.ui.screens.library.PlaylistViewModel
 import `in`.caffeinelabs.cassettecat.ui.screens.library.UnderlineTabs
-import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import java.time.Month
 import java.time.YearMonth
 import java.time.ZoneId
@@ -142,7 +139,6 @@ fun StatsScreen(
     }
     val historyImporter = rememberHistoryImporter(allSongsById.values, repository)
 
-    var showClearConfirm by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
     var milestoneToShare by remember { mutableStateOf<Milestone?>(null) }
     var listToShare by remember { mutableStateOf<StatsList?>(null) }
@@ -289,13 +285,6 @@ fun StatsScreen(
                             else -> showShareSheet = true
                         }
                     }
-                )
-            }
-            if (monthlyStats.isNotEmpty()) {
-                PressDepthIconButton(
-                    iconRes = R.drawable.lucide_ic_trash_2,
-                    contentDescription = stringResource(AppR.string.stats_clear_stats_desc),
-                    onClick = { showClearConfirm = true }
                 )
             }
         }
@@ -495,25 +484,6 @@ fun StatsScreen(
                 }
             }
         }
-    }
-
-    if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = { Text(stringResource(AppR.string.stats_clear_confirm_title)) },
-            text = { Text(stringResource(AppR.string.stats_clear_confirm_message)) },
-            confirmButton = {
-                TextButton(onClick = hapticClick {
-                    showClearConfirm = false
-                    scope.launch { repository.clearAll() }
-                }) {
-                    Text(stringResource(AppR.string.action_clear), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = hapticClick { showClearConfirm = false }) { Text(stringResource(AppR.string.action_cancel)) }
-            }
-        )
     }
 
     val sharingRewind = currentTab == StatsTab.REWIND
