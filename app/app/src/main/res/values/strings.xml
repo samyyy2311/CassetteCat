@@ -1689,6 +1689,7 @@
     </plurals>
     <string name="stats_import_nothing_new">Everything in these files is already in your record</string>
     <string name="stats_import_unreadable">No listening history found in these files</string>
+    <string name="stats_import_failed">Couldn\'t add these listens. Try again.</string>
     <string name="stats_share_months">Share top songs by month</string>
     <string name="milestone_unit_minutes">minutes listened</string>
     <string name="milestone_unit_plays">songs played through</string>

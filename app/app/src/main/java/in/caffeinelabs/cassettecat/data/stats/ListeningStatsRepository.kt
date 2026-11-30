@@ -182,6 +182,11 @@ class ListeningStatsRepository(private val context: Context) {
 
     suspend fun clearAll() = replaceAll(emptyList(), emptyMap(), emptyList())
 
+    /** Deletes the record outside any screen, so leaving the screen that asked can't stop it halfway. */
+    fun deleteRecord() {
+        ListeningLog.scope.launch { clearAll() }
+    }
+
     suspend fun replaceAll(listens: List<Listen>, earlierMonthly: Map<String, MonthlyStats>, milestones: List<Milestone>) {
         val unique = listens.distinctBy { it.identity }
         ListeningLog.lock.withLock {

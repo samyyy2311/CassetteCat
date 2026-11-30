@@ -160,9 +160,9 @@ internal fun MonthlyListeningChart(
 ) {
     val locale = LocalLocale.current.platformLocale
     val months = Month.entries.map { YearMonth.of(year, it) }
-    val minutes = months.map { (monthlyStats[it.toString()]?.listeningMs ?: 0L) / 60_000 }
+    val listening = months.map { monthlyStats[it.toString()]?.listeningMs ?: 0L }
     // With no month picked, the busiest one stands out.
-    val busiest = if (selected == null && minutes.any { it > 0 }) minutes.indexOf(minutes.max()) else -1
+    val busiest = if (selected == null && listening.any { it > 0 }) listening.indexOf(listening.max()) else -1
 
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -180,7 +180,7 @@ internal fun MonthlyListeningChart(
         }
         Spacer(Modifier.height(4.dp))
         LevelBars(
-            values = minutes,
+            values = listening,
             modifier = Modifier.fillMaxWidth().height(120.dp),
             spacing = 6.dp,
             litColor = { index ->

@@ -148,7 +148,7 @@ fun PrivacyScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             confirmButton = {
                 TextButton(onClick = hapticClick {
                     showClearRecordConfirm = false
-                    scope.launch { ListeningStatsRepository(context).clearAll() }
+                    ListeningStatsRepository(context).deleteRecord()
                 }) { Text(stringResource(AppR.string.action_clear), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {

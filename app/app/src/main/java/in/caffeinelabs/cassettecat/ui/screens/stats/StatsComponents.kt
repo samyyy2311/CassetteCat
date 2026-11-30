@@ -547,7 +547,7 @@ private fun TapeWindows(digits: String, lit: Boolean, large: Boolean) {
                     .background(face)
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             ) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.Black.copy(alpha = 0.45f)))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)))
                 DigitText(digit, index < firstSignificant, lit, large)
             }
         }

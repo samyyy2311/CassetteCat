@@ -615,7 +615,7 @@ internal fun ListShareSheet(
             PosterEntry(item.label, item.title, item.detail, picture)
         }
     }
-    PosterShareSheet(title = title, shareText = "$title $period", posterKey = entries, onDismiss = onDismiss) { theme ->
+    PosterShareSheet(title = title, shareText = "$title $period", posterKey = listOf(entries, headerTitle, period), onDismiss = onDismiss) { theme ->
         buildListPoster(context, headerTitle, title, period, entries, roundPictures, theme)
     }
 }
@@ -633,6 +633,7 @@ private fun PosterShareSheet(
     val scope = rememberCoroutineScope()
     var selectedTheme by remember { mutableStateOf(ListeningRecordTheme.ATMOSPHERE) }
     val poster by produceState<Bitmap?>(null, selectedTheme, posterKey) {
+        value = null
         value = withContext(Dispatchers.Default) { build(selectedTheme) }
     }
 
@@ -724,7 +725,9 @@ internal fun ListeningRecordShareSheet(
         )
     }
     val loaded = artwork
-    PosterShareSheet(title = sheetTitle, shareText = "$headerTitle $heroTitle", posterKey = loaded, onDismiss = onDismiss) { theme ->
+    // Everything drawn on it, so the card is drawn again when the record changes while it's open.
+    val posterKey = listOf(loaded, headerTitle, heroTitle, listeningMinutes, totalPlays, uniqueSongs, topArtists, topSongs, topAlbums)
+    PosterShareSheet(title = sheetTitle, shareText = "$headerTitle $heroTitle", posterKey = posterKey, onDismiss = onDismiss) { theme ->
         buildListeningRecordPoster(
             context = context,
             headerTitle = headerTitle,

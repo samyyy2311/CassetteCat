@@ -1031,7 +1031,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     fun checkQueueElsewhere(library: List<Song>) {
         viewModelScope.launch {
             val saved = subsonicLibrary.queueFromElsewhere() ?: return@launch
-            val key = listOf(saved.changedBy, saved.current, saved.position).joinToString("|")
+            val key = (listOf(saved.changedBy, saved.current) + saved.entry.map { it.id }).joinToString("|")
             val byId = library.associateBy { it.id }
             val songs = saved.entry.mapNotNull { byId["subsonic:${it.id}"] }
             val startIndex = songs.indexOfFirst { it.id == "subsonic:${saved.current}" }

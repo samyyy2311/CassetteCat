@@ -45,6 +45,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.ShareSheet
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import java.text.NumberFormat
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -91,9 +92,15 @@ internal fun rememberHistoryImporter(songs: Collection<Song>, repository: Listen
                 }
                 import.listens()
             }
-            val added = repository.addListens(withContext(Dispatchers.Default) { HistoryImport.withoutRepeats(listens, existing) })
-            importing = false
+            val added = try {
+                repository.addListens(withContext(Dispatchers.Default) { HistoryImport.withoutRepeats(listens, existing) })
+            } catch (e: IOException) {
+                null
+            } finally {
+                importing = false
+            }
             val message = when {
+                added == null -> resources.getString(AppR.string.stats_import_failed)
                 listens.isEmpty() -> resources.getString(AppR.string.stats_import_unreadable)
                 added == 0 -> resources.getString(AppR.string.stats_import_nothing_new)
                 else -> resources.getQuantityString(AppR.plurals.stats_import_added, added, NumberFormat.getIntegerInstance().format(added))

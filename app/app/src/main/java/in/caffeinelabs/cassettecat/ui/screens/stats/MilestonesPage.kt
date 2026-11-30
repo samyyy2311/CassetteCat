@@ -243,39 +243,28 @@ private fun RungTile(threshold: Long, unit: String, reachedOn: String?, progress
     }
 }
 
-// A small record like the milestone's card: grooves catching the light, a rim in the tier's colour, and a label in it
-// or, for an artist, their photo. Faint until it's reached.
+// A small record like the milestone's card: grooves catching the light, a rim in the tier's colour and a label in it.
+// Faint until it's reached.
 @Composable
-private fun MiniRecord(tier: MilestoneTier, reached: Boolean, artist: String? = null, diameter: Dp = 52.dp) {
-    // The step's own rail runs behind it, so an unreached record covers it with a solid backing first.
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(diameter).clip(CircleShape).background(MaterialTheme.colorScheme.background)) {
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.matchParentSize().alpha(if (reached) 1f else 0.35f)) {
-        Canvas(Modifier.matchParentSize()) {
-            val radius = size.minDimension / 2f
-            drawCircle(RecordBlack)
-            var groove = radius * 0.46f
-            while (groove < radius - 2.dp.toPx()) {
-                drawCircle(Color.White.copy(alpha = 0.07f), radius = groove, style = Stroke(0.6.dp.toPx()))
-                groove += 2.dp.toPx()
-            }
-            drawCircle(
-                Brush.sweepGradient(
-                    0.05f to Color.Transparent, 0.12f to Color.White.copy(alpha = 0.16f), 0.2f to Color.Transparent,
-                    0.55f to Color.Transparent, 0.62f to Color.White.copy(alpha = 0.16f), 0.7f to Color.Transparent
-                ),
-                radius = radius
-            )
-            drawCircle(tier.color.copy(alpha = 0.85f), radius = radius - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
-            if (artist == null) {
-                drawCircle(tier.color, radius = radius * 0.38f)
-                drawCircle(RecordBlack, radius = 1.5.dp.toPx())
-            }
+private fun MiniRecord(tier: MilestoneTier, reached: Boolean, diameter: Dp = 52.dp) {
+    val vinyl = MaterialTheme.colorScheme.surfaceContainerLowest
+    Canvas(Modifier.size(diameter).alpha(if (reached) 1f else 0.35f)) {
+        val radius = size.minDimension / 2f
+        drawCircle(vinyl)
+        var groove = radius * 0.46f
+        while (groove < radius - 2.dp.toPx()) {
+            drawCircle(Color.White.copy(alpha = 0.07f), radius = groove, style = Stroke(0.6.dp.toPx()))
+            groove += 2.dp.toPx()
         }
-        if (artist != null) {
-            ArtistImage(artist = artist, modifier = Modifier.size(diameter * 0.42f).clip(CircleShape).border(1.5.dp, tier.color, CircleShape))
-        }
-    }
+        drawCircle(
+            Brush.sweepGradient(
+                0.05f to Color.Transparent, 0.12f to Color.White.copy(alpha = 0.16f), 0.2f to Color.Transparent,
+                0.55f to Color.Transparent, 0.62f to Color.White.copy(alpha = 0.16f), 0.7f to Color.Transparent
+            ),
+            radius = radius
+        )
+        drawCircle(tier.color.copy(alpha = 0.85f), radius = radius - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
+        drawCircle(tier.color, radius = radius * 0.38f)
+        drawCircle(vinyl, radius = 1.5.dp.toPx())
     }
 }
-
-private val RecordBlack = Color(0xFF141216)

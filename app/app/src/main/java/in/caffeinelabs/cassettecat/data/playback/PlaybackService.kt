@@ -292,19 +292,24 @@ class PlaybackService : MediaLibraryService() {
         player.addListener(object : Player.Listener {
             private var skipped = 0
 
-            override fun onPlayerError(error: PlaybackException) {
+            private fun fromOfflineServer(): Boolean {
                 val id = player.currentMediaItem?.mediaId.orEmpty()
                 val offline = ServerAddresses.offline.value
-                val fromOfflineServer = (id.startsWith("subsonic:") && StreamingProtocol.SUBSONIC in offline) ||
+                return (id.startsWith("subsonic:") && StreamingProtocol.SUBSONIC in offline) ||
                     (id.startsWith("jellyfin:") && StreamingProtocol.JELLYFIN in offline)
-                if (!fromOfflineServer || !player.hasNextMediaItem() || ++skipped >= player.mediaItemCount) return
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (!fromOfflineServer() || !player.hasNextMediaItem() || ++skipped >= player.mediaItemCount) return
                 player.seekToNextMediaItem()
                 player.prepare()
                 player.play()
             }
 
+            // An offline song can start from what's cached before it fails, so only one that can really play counts as
+            // getting through; otherwise repeat-all would go round the queue for ever.
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) skipped = 0
+                if (isPlaying && !fromOfflineServer()) skipped = 0
             }
 
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
