@@ -132,6 +132,7 @@ fun StatsScreen(
 
     var showClearConfirm by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
+    var milestoneToShare by remember { mutableStateOf<Milestone?>(null) }
     val playlistTitleTemplate = stringResource(AppR.string.stats_playlist_title)
     val locale = LocalLocale.current.platformLocale
 
@@ -227,7 +228,9 @@ fun StatsScreen(
                     }
                 )
             }
-            if (currentTab == StatsTab.REWIND && year != null && rewind != null && rewind.stats.listeningMs > 0) {
+            // Rewind shares its year or month; every other tab, the whole record.
+            val shared = if (currentTab == StatsTab.REWIND) rewind else allTime
+            if (year != null && shared != null && shared.stats.listeningMs > 0) {
                 PressDepthIconButton(
                     iconRes = R.drawable.lucide_ic_share_2,
                     contentDescription = stringResource(AppR.string.action_share),
@@ -306,6 +309,7 @@ fun StatsScreen(
                             onNavigateToAlbum = onNavigateToAlbum,
                             onPlayTrack = { playStat(allTime.computed.topSongs, it) },
                             onViewAllMostPlayed = { showTab(StatsTab.TRACKS) },
+                            onShareMilestone = { milestoneToShare = it },
                             onSavePlaylist = null
                         )
                     }
@@ -363,6 +367,7 @@ fun StatsScreen(
                             onNavigateToAlbum = onNavigateToAlbum,
                             onPlayTrack = { playStat(rewind.computed.topSongs, it) },
                             onViewAllMostPlayed = null,
+                            onShareMilestone = { milestoneToShare = it },
                             onSavePlaylist = {
                                 val period = rewindMonth?.month?.getDisplayName(TextStyle.FULL, locale)
                                 val name = if (period != null) {
@@ -402,24 +407,26 @@ fun StatsScreen(
         )
     }
 
-    if (showShareSheet && year != null && rewind != null) {
-        val monthName = rewindMonth?.month?.getDisplayName(TextStyle.FULL, locale)
+    val sharingRewind = currentTab == StatsTab.REWIND
+    val sharedRecord = if (sharingRewind) rewind else allTime
+    if (showShareSheet && year != null && sharedRecord != null) {
+        val monthName = rewindMonth?.month?.getDisplayName(TextStyle.SHORT_STANDALONE, locale)
         ListeningRecordShareSheet(
-            monthAbbreviation = rewindMonth?.month?.getDisplayName(TextStyle.SHORT_STANDALONE, locale).orEmpty(),
-            yearLabel = year.toString(),
-            periodTitle = if (monthName == null) {
-                stringResource(AppR.string.stats_rewind_title, year)
-            } else {
-                stringResource(AppR.string.stats_period_title, monthName, year)
+            sheetTitle = stringResource(if (sharingRewind) AppR.string.stats_share_rewind else AppR.string.stats_share_record),
+            headerTitle = stringResource(if (sharingRewind) AppR.string.poster_rewind else AppR.string.stats_listening_record),
+            heroTitle = when {
+                !sharingRewind -> stringResource(AppR.string.stats_all_time)
+                monthName != null -> "$monthName $year"
+                else -> year.toString()
             },
-            listeningMinutes = rewind.stats.listeningMs / 60_000,
-            totalPlays = rewind.stats.songPlayCounts.values.sum(),
-            uniqueSongs = rewind.stats.songPlayCounts.size,
-            topArtists = rewind.computed.topArtists.take(10),
-            topSongs = rewind.computed.topSongs.take(25),
-            topAlbums = rewind.computed.topAlbums.take(10),
-            isRewind = rewindMonth == null,
+            listeningMinutes = sharedRecord.stats.listeningMs / 60_000,
+            totalPlays = sharedRecord.stats.songPlayCounts.values.sum(),
+            uniqueSongs = sharedRecord.stats.songPlayCounts.size,
+            topArtists = sharedRecord.computed.topArtists.take(10),
+            topSongs = sharedRecord.computed.topSongs.take(25),
+            topAlbums = sharedRecord.computed.topAlbums.take(10),
             onDismiss = { showShareSheet = false }
         )
     }
+    milestoneToShare?.let { MilestoneShareSheet(it, onDismiss = { milestoneToShare = null }) }
 }

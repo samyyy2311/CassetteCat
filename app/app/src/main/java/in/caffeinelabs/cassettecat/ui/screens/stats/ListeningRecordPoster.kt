@@ -2,6 +2,13 @@ package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.ShareSheet
 import android.content.Context
+import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
+import `in`.caffeinelabs.cassettecat.data.stats.Milestone
+import `in`.caffeinelabs.cassettecat.ui.util.CanvasTypefaces
+import `in`.caffeinelabs.cassettecat.ui.theme.RecordRed
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.runtime.produceState
+import android.graphics.Typeface
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -12,15 +19,12 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.text.TextPaint
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -33,84 +37,48 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.core.graphics.toColorInt
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
-import `in`.caffeinelabs.cassettecat.data.library.Song
-import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.loadSongArtwork
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.ShareImageActions
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.shareImage
-import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
-import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexSansFontFamily
-import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.loadCanvasTypefaces
 import java.text.NumberFormat
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class ListeningRecordTheme { ATMOSPHERE, OBSIDIAN }
 
-internal fun buildListeningRecordPoster(
-    context: Context,
-    monthAbbreviation: String,
-    yearLabel: String,
-    listeningMinutes: Long,
-    totalPlays: Int,
-    uniqueSongs: Int,
-    topArtists: List<ArtistStat>,
-    topSongs: List<SongStat>,
-    topAlbums: List<AlbumStat> = emptyList(),
-    topArtistArtwork: Bitmap? = null,
-    topSongArtwork: Bitmap? = null,
-    topAlbumArtwork: Bitmap? = null,
-    theme: ListeningRecordTheme = ListeningRecordTheme.ATMOSPHERE,
-    isRewind: Boolean = false
-): Bitmap {
-    val width = 2160
-    val height = 2700
-    val bitmap = createBitmap(width, height)
-    val canvas = Canvas(bitmap)
+private const val POSTER_WIDTH = 2160
+private const val POSTER_HEIGHT = 2700
 
-    val (spaceGroteskBold, spaceGroteskSemiBold, ibmPlexMono, ibmPlexSans) = loadCanvasTypefaces(context)
-
-    val tapeDrawable = ContextCompat.getDrawable(context, R.drawable.lucide_ic_cassette_tape)?.mutate()
-
-    val (color1, color2, _) = extractAuroraColors(topSongArtwork)
-
+// The poster's backdrop: soft colour from the artwork, or a dark card with a thin border.
+private fun drawPosterBackground(canvas: Canvas, theme: ListeningRecordTheme, color1: Int, color2: Int) {
+    val width = POSTER_WIDTH
+    val height = POSTER_HEIGHT
     when (theme) {
         ListeningRecordTheme.ATMOSPHERE -> {
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -173,9 +141,96 @@ internal fun buildListeningRecordPoster(
         }
     }
 
+}
+
+// The poster's title on the left and the CassetteCat mark on the right.
+private fun drawPosterHeader(canvas: Canvas, context: Context, title: String, typefaces: CanvasTypefaces) {
+    val headerY = 175f
+    val rightMargin = POSTER_WIDTH - 100f
+    canvas.drawText(title, 110f, headerY, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        typeface = typefaces.spaceGroteskBold
+        textSize = 72f
+    })
+    ContextCompat.getDrawable(context, R.drawable.lucide_ic_cassette_tape)?.mutate()?.let { tape ->
+        tape.setTint(android.graphics.Color.WHITE)
+        tape.setBounds((rightMargin - 360f).toInt(), (headerY - 48f).toInt(), (rightMargin - 300f).toInt(), (headerY + 12f).toInt())
+        tape.draw(canvas)
+    }
+    canvas.drawText("CassetteCat", rightMargin - 280f, headerY, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        typeface = typefaces.spaceGroteskSemiBold
+        textSize = 50f
+    })
+}
+
+// A number as a tape counter centred on [centerX], a window per digit with the leading zeros dimmed, as in the app.
+// Returns the counter's height.
+private fun drawTapeCounter(canvas: Canvas, value: Long, centerX: Float, top: Float, windowWidth: Float, typeface: Typeface, lit: Boolean): Float {
+    val digits = value.toString().padStart(5, '0')
+    val firstSignificant = digits.indexOfFirst { it != '0' }.takeIf { it >= 0 } ?: (digits.length - 1)
+    val gap = windowWidth * 0.12f
+    val windowHeight = windowWidth * 1.36f
+    var left = centerX - (digits.length * windowWidth + (digits.length - 1) * gap) / 2f
+    val windowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(38, 255, 255, 255) }
+    val seamPaint = Paint().apply {
+        color = android.graphics.Color.argb(110, 0, 0, 0)
+        strokeWidth = windowWidth * 0.025f
+    }
+    val digitPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.typeface = typeface
+        textSize = windowHeight * 0.64f
+        textAlign = Paint.Align.CENTER
+    }
+    digits.forEachIndexed { index, digit ->
+        canvas.drawRoundRect(RectF(left, top, left + windowWidth, top + windowHeight), windowWidth * 0.14f, windowWidth * 0.14f, windowPaint)
+        canvas.drawLine(left, top + windowHeight / 2f, left + windowWidth, top + windowHeight / 2f, seamPaint)
+        digitPaint.color = when {
+            index < firstSignificant -> android.graphics.Color.argb(70, 255, 255, 255)
+            lit -> RecordRed.toArgb()
+            else -> android.graphics.Color.WHITE
+        }
+        val baseline = top + windowHeight / 2f - (digitPaint.descent() + digitPaint.ascent()) / 2f
+        canvas.drawText(digit.toString(), left + windowWidth / 2f, baseline, digitPaint)
+        left += windowWidth + gap
+    }
+    return windowHeight
+}
+
+private fun centredText(color: Int, typeface: Typeface, size: Float) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    this.color = color
+    this.typeface = typeface
+    textSize = size
+    textAlign = Paint.Align.CENTER
+}
+
+internal fun buildListeningRecordPoster(
+    context: Context,
+    headerTitle: String,
+    heroTitle: String,
+    listeningMinutes: Long,
+    totalPlays: Int,
+    uniqueSongs: Int,
+    topArtists: List<ArtistStat>,
+    topSongs: List<SongStat>,
+    topAlbums: List<AlbumStat> = emptyList(),
+    topArtistArtwork: Bitmap? = null,
+    topSongArtwork: Bitmap? = null,
+    topAlbumArtwork: Bitmap? = null,
+    theme: ListeningRecordTheme = ListeningRecordTheme.ATMOSPHERE
+): Bitmap {
+    val width = POSTER_WIDTH
+    val bitmap = createBitmap(POSTER_WIDTH, POSTER_HEIGHT)
+    val canvas = Canvas(bitmap)
+    val typefaces = loadCanvasTypefaces(context)
+    val (spaceGroteskBold, spaceGroteskSemiBold, _, ibmPlexSans) = typefaces
+    val tapeDrawable = ContextCompat.getDrawable(context, R.drawable.lucide_ic_cassette_tape)?.mutate()
+    val (color1, color2, _) = extractAuroraColors(topSongArtwork)
+    drawPosterBackground(canvas, theme, color1, color2)
+    drawPosterHeader(canvas, context, headerTitle, typefaces)
+
     val leftMargin = 110f
     val rightMargin = width - 100f
-
     val sectionHeaderPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
         typeface = spaceGroteskBold
@@ -197,59 +252,19 @@ internal fun buildListeningRecordPoster(
         textSize = 44f
     }
 
-    val headerY = 175f
-    canvas.drawText(
-        context.getString(AppR.string.poster_rewind),
-        leftMargin,
-        headerY,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE
-            typeface = spaceGroteskBold
-            textSize = 72f
-        }
-    )
-
-    if (tapeDrawable != null) {
-        tapeDrawable.setTint(android.graphics.Color.WHITE)
-        tapeDrawable.setBounds((rightMargin - 360f).toInt(), (headerY - 48f).toInt(), (rightMargin - 300f).toInt(), (headerY + 12f).toInt())
-        tapeDrawable.draw(canvas)
-    }
-
-    canvas.drawText(
-        "CassetteCat",
-        rightMargin - 280f,
-        headerY,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE
-            typeface = spaceGroteskSemiBold
-            textSize = 50f
-        }
-    )
-
-    val heroY = 360f
-    val localizedMonth = monthAbbreviation.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
-    val heroTitle = if (isRewind) yearLabel else "$localizedMonth $yearLabel"
-
-    val heroYearPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
-        typeface = spaceGroteskBold
-        textSize = 125f
-        textAlign = Paint.Align.CENTER
-    }
-    canvas.drawText(heroTitle, width / 2f, heroY, heroYearPaint)
-
-    val formattedMinutes = NumberFormat.getNumberInstance(Locale.US).format(listeningMinutes)
-    val minutesText = context.getString(AppR.string.poster_minutes, formattedMinutes)
-    val minutesPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.argb(200, 255, 255, 255)
-        typeface = ibmPlexSans
-        textSize = 54f
-        textAlign = Paint.Align.CENTER
-    }
-    canvas.drawText(minutesText, width / 2f, heroY + 80f, minutesPaint)
+    // The period, then its minutes on the tape counter, with plays and songs under it.
+    canvas.drawText(heroTitle, width / 2f, 330f, centredText(android.graphics.Color.WHITE, spaceGroteskBold, 96f))
+    val counterHeight = drawTapeCounter(canvas, listeningMinutes, width / 2f, 390f, 150f, typefaces.ibmPlexMono, lit = false)
+    val numbers = NumberFormat.getIntegerInstance()
+    val caption = listOf(
+        context.getString(AppR.string.poster_minutes, numbers.format(listeningMinutes)),
+        context.resources.getQuantityString(AppR.plurals.stats_plays, totalPlays, totalPlays),
+        context.resources.getQuantityString(AppR.plurals.library_songs, uniqueSongs, uniqueSongs)
+    ).joinToString("  \u00B7  ")
+    canvas.drawText(caption, width / 2f, 390f + counterHeight + 80f, centredText(android.graphics.Color.argb(200, 255, 255, 255), ibmPlexSans, 48f))
 
     val splitLeftWidth = 1220f
-    val rightArtSize = 580f
+    val rightArtSize = 540f
     val rightArtLeft = rightMargin - rightArtSize
 
     fun drawArtwork(bitmap: Bitmap?, left: Float, top: Float, size: Float, isCircle: Boolean) {
@@ -314,9 +329,9 @@ internal fun buildListeningRecordPoster(
         }
     }
 
-    val art1Top = 550f
-    val art2Top = 1190f
-    val art3Top = 1830f
+    val art1Top = 760f
+    val art2Top = 1360f
+    val art3Top = 1960f
 
     drawArtwork(topArtistArtwork ?: topSongArtwork, rightArtLeft, art1Top, rightArtSize, isCircle = true)
 
@@ -325,7 +340,7 @@ internal fun buildListeningRecordPoster(
     drawArtwork(topAlbumArtwork ?: topSongArtwork, rightArtLeft, art3Top, rightArtSize, isCircle = false)
 
 
-    val sec1Top = 580f
+    val sec1Top = 790f
     canvas.drawText(context.getString(AppR.string.poster_top_artists), leftMargin, sec1Top, sectionHeaderPaint)
 
     val artistsList = topArtists.take(3)
@@ -343,7 +358,7 @@ internal fun buildListeningRecordPoster(
         )
     }
 
-    val sec2Top = 1200f
+    val sec2Top = 1390f
     canvas.drawText(context.getString(AppR.string.poster_top_songs), leftMargin, sec2Top, sectionHeaderPaint)
 
     val songsList = topSongs.take(3)
@@ -367,7 +382,7 @@ internal fun buildListeningRecordPoster(
         )
     }
 
-    val sec3Top = 1840f
+    val sec3Top = 1990f
     canvas.drawText(context.getString(AppR.string.poster_top_albums), leftMargin, sec3Top, sectionHeaderPaint)
 
     val albumsList = topAlbums.take(3)
@@ -413,395 +428,64 @@ internal fun buildListeningRecordPoster(
     return bitmap
 }
 
-@Composable
-internal fun ListeningRecordPreviewCard(
-    monthAbbreviation: String,
-    yearLabel: String,
-    listeningMinutes: Long,
-    totalPlays: Int,
-    uniqueSongs: Int,
-    topArtists: List<ArtistStat>,
-    topSongs: List<SongStat>,
-    topAlbums: List<AlbumStat>,
-    topArtistArtwork: Bitmap?,
-    topSongArtwork: Bitmap?,
-    topAlbumArtwork: Bitmap?,
-    theme: ListeningRecordTheme,
-    isRewind: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val localizedMonth = monthAbbreviation.replaceFirstChar {
-        if (it.isLowerCase()) it.titlecase(LocalLocale.current.platformLocale) else it.toString()
-    }
-    val heroTitle = if (isRewind) yearLabel else "$localizedMonth $yearLabel"
-    val formattedMinutes = NumberFormat.getNumberInstance(Locale.US).format(listeningMinutes)
-
-    val (color1, color2, _) = remember(topSongArtwork) {
-        val (i1, i2, i3) = extractAuroraColors(topSongArtwork)
-        Triple(Color(i1), Color(i2), Color(i3))
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .then(
-                when (theme) {
-                    ListeningRecordTheme.ATMOSPHERE -> Modifier.background(Color(0xFF07060A))
-                    ListeningRecordTheme.OBSIDIAN -> Modifier
-                        .background(Color(0xFF0B0A0D))
-                        .border(1.dp, Color(0xFF2E2A27), RoundedCornerShape(20.dp))
-                }
-            )
-    ) {
-        if (theme == ListeningRecordTheme.ATMOSPHERE) {
-            Box(
-                modifier = Modifier
-                    .size(200.dp)
-                    .align(Alignment.TopStart)
-                    .background(color1.copy(alpha = 0.60f), CircleShape)
-                    .blur(50.dp)
-            )
-            Box(
-                modifier = Modifier
-                    .size(220.dp)
-                    .align(Alignment.TopEnd)
-                    .background(color2.copy(alpha = 0.55f), CircleShape)
-                    .blur(55.dp)
-            )
-            Box(
-                modifier = Modifier
-                    .size(220.dp)
-                    .align(Alignment.BottomEnd)
-                    .background(color1.copy(alpha = 0.45f), CircleShape)
-                    .blur(50.dp)
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.70f))
-                        )
-                    )
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(AppR.string.poster_rewind),
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp),
-                    fontFamily = SpaceGroteskFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.lucide_ic_cassette_tape),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = "CassetteCat",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = SpaceGroteskFontFamily, fontSize = 11.sp),
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White
-                    )
-                }
-            }
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = heroTitle,
-                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp),
-                    fontFamily = SpaceGroteskFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-                Text(
-                    text = stringResource(AppR.string.poster_minutes, formattedMinutes),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                    color = Color.White.copy(alpha = 0.75f)
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1.4f),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = stringResource(AppR.string.poster_top_artists),
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                            fontFamily = SpaceGroteskFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        topArtists.take(3).forEachIndexed { i, stat ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = "${i + 1}",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White.copy(alpha = 0.60f)
-                                )
-                                Text(
-                                    text = stat.artist,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = stringResource(AppR.string.poster_top_songs),
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                            fontFamily = SpaceGroteskFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        topSongs.take(3).forEachIndexed { i, stat ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = "${i + 1}",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White.copy(alpha = 0.60f)
-                                )
-                                Column {
-                                    Text(
-                                        text = stat.song.title,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = stat.song.artist,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                                        color = Color.White.copy(alpha = 0.65f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = stringResource(AppR.string.poster_top_albums),
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                            fontFamily = SpaceGroteskFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        val albumsToShow = if (topAlbums.isNotEmpty()) topAlbums.take(3).map { it.album to it.artSong.artist }
-                        else topSongs.drop(3).take(3).map { it.song.album.ifEmpty { it.song.title } to it.song.artist }
-
-                        albumsToShow.forEachIndexed { i, (alb, art) ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = "${i + 1}",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White.copy(alpha = 0.60f)
-                                )
-                                Column {
-                                    Text(
-                                        text = alb,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = art,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                                        color = Color.White.copy(alpha = 0.65f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.weight(1.0f),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(60.dp)
-                            .shadow(10.dp, CircleShape)
-                            .clip(CircleShape)
-                            .border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape)
-                    ) {
-                        val art = topArtistArtwork ?: topSongArtwork
-                        if (art != null) {
-                            Image(bitmap = art.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
-                        } else {
-                            Box(modifier = Modifier.fillMaxSize().background(Color(0xFF1E1828)))
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(60.dp)
-                            .shadow(10.dp, RoundedCornerShape(10.dp))
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
-                    ) {
-                        if (topSongArtwork != null) {
-                            Image(bitmap = topSongArtwork.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
-                        } else {
-                            Box(modifier = Modifier.fillMaxSize().background(Color(0xFF1E1828)))
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(60.dp)
-                            .shadow(10.dp, RoundedCornerShape(10.dp))
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
-                    ) {
-                        val albArt = topAlbumArtwork ?: topSongArtwork
-                        if (albArt != null) {
-                            Image(bitmap = albArt.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
-                        } else {
-                            Box(modifier = Modifier.fillMaxSize().background(Color(0xFF1E1828)))
-                        }
-                    }
-                }
-            }
-        }
-    }
+/** A milestone on its own: its total on the tape counter, what it counts and when it was reached. */
+internal fun buildMilestonePoster(
+    context: Context,
+    label: String,
+    unit: String,
+    reachedOn: String,
+    threshold: Long,
+    theme: ListeningRecordTheme
+): Bitmap {
+    val bitmap = createBitmap(POSTER_WIDTH, POSTER_HEIGHT)
+    val canvas = Canvas(bitmap)
+    val typefaces = loadCanvasTypefaces(context)
+    val (color1, color2, _) = extractAuroraColors(null)
+    drawPosterBackground(canvas, theme, color1, color2)
+    drawPosterHeader(canvas, context, context.getString(AppR.string.poster_milestone), typefaces)
+    val centerX = POSTER_WIDTH / 2f
+    canvas.drawText(label, centerX, 920f, centredText(android.graphics.Color.WHITE, typefaces.spaceGroteskBold, 104f))
+    val counterHeight = drawTapeCounter(canvas, threshold, centerX, 1020f, 280f, typefaces.ibmPlexMono, lit = true)
+    val below = 1020f + counterHeight
+    canvas.drawText(unit, centerX, below + 120f, centredText(android.graphics.Color.argb(210, 255, 255, 255), typefaces.ibmPlexSans, 64f))
+    canvas.drawText(reachedOn, centerX, below + 220f, centredText(android.graphics.Color.argb(160, 255, 255, 255), typefaces.ibmPlexMono, 52f))
+    return bitmap
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The share sheet every poster uses: the poster itself as the preview, its look, and where to send it. */
 @Composable
-internal fun ListeningRecordShareSheet(
-    monthAbbreviation: String,
-    yearLabel: String,
-    periodTitle: String,
-    listeningMinutes: Long,
-    totalPlays: Int,
-    uniqueSongs: Int,
-    topArtists: List<ArtistStat>,
-    topSongs: List<SongStat>,
-    topAlbums: List<AlbumStat> = emptyList(),
-    isRewind: Boolean,
-    onDismiss: () -> Unit
+private fun PosterShareSheet(
+    title: String,
+    shareText: String,
+    posterKey: Any?,
+    onDismiss: () -> Unit,
+    build: (ListeningRecordTheme) -> Bitmap
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-
     var selectedTheme by remember { mutableStateOf(ListeningRecordTheme.ATMOSPHERE) }
-    var isGeneratingShare by remember { mutableStateOf(false) }
-
-    val topSong = topSongs.firstOrNull()?.song
-    val topAlbumSong = topAlbums.firstOrNull()?.artSong ?: topSongs.getOrNull(1)?.song
-    val topArtistSong = topSongs.firstOrNull { it.song.artist == topArtists.firstOrNull()?.artist }?.song ?: topSong
-
-    var topSongArtwork by remember(topSong?.id) { mutableStateOf<Bitmap?>(null) }
-    var topAlbumArtwork by remember(topAlbumSong?.id) { mutableStateOf<Bitmap?>(null) }
-    var topArtistArtwork by remember(topArtistSong?.id) { mutableStateOf<Bitmap?>(null) }
-
-    LaunchedEffect(topSong?.id, topAlbumSong?.id, topArtistSong?.id) {
-        if (topSong != null) topSongArtwork = loadSongArtwork(context, topSong)
-        if (topAlbumSong != null) topAlbumArtwork = loadSongArtwork(context, topAlbumSong)
-        if (topArtistSong != null) topArtistArtwork = loadSongArtwork(context, topArtistSong)
+    val poster by produceState<Bitmap?>(null, selectedTheme, posterKey) {
+        value = withContext(Dispatchers.Default) { build(selectedTheme) }
     }
 
-    fun sharePoster(share: suspend (Bitmap) -> Unit) {
-        isGeneratingShare = true
-        scope.launch(Dispatchers.Default) {
-            try {
-                val bitmap = buildListeningRecordPoster(
-                    context = context,
-                    monthAbbreviation = monthAbbreviation,
-                    yearLabel = yearLabel,
-                    listeningMinutes = listeningMinutes,
-                    totalPlays = totalPlays,
-                    uniqueSongs = uniqueSongs,
-                    topArtists = topArtists,
-                    topSongs = topSongs,
-                    topAlbums = topAlbums,
-                    topArtistArtwork = topArtistArtwork,
-                    topSongArtwork = topSongArtwork,
-                    topAlbumArtwork = topAlbumArtwork,
-                    theme = selectedTheme,
-                    isRewind = isRewind
-                )
-                withContext(Dispatchers.Main) { share(bitmap) }
-            } finally {
-                withContext(Dispatchers.Main) { isGeneratingShare = false }
-            }
-        }
-    }
-
-    ShareSheet(title = stringResource(AppR.string.stats_share_rewind), onDismiss = onDismiss) {
-
+    ShareSheet(title = title, onDismiss = onDismiss) {
         Spacer(Modifier.height(16.dp))
-
         Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxWidth(0.90f)
                 .aspectRatio(4f / 5f)
                 .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
         ) {
-            ListeningRecordPreviewCard(
-                monthAbbreviation = monthAbbreviation,
-                yearLabel = yearLabel,
-                listeningMinutes = listeningMinutes,
-                totalPlays = totalPlays,
-                uniqueSongs = uniqueSongs,
-                topArtists = topArtists,
-                topSongs = topSongs,
-                topAlbums = topAlbums,
-                topArtistArtwork = topArtistArtwork,
-                topSongArtwork = topSongArtwork,
-                topAlbumArtwork = topAlbumArtwork,
-                theme = selectedTheme,
-                isRewind = isRewind,
-                modifier = Modifier.fillMaxSize()
-            )
+            val shown = poster
+            if (shown != null) {
+                Image(bitmap = shown.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
+            } else {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(36.dp))
+            }
         }
-
         Spacer(Modifier.height(20.dp))
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
@@ -809,15 +493,16 @@ internal fun ListeningRecordShareSheet(
         ) {
             ListeningRecordTheme.entries.forEach { theme ->
                 val isSelected = selectedTheme == theme
-                val bgColor = if (isSelected) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLow
-                val borderColor = if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                val textColor = if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 4.dp)
                         .clip(CircleShape)
-                        .background(bgColor)
-                        .border(if (isSelected) 1.dp else 0.5.dp, borderColor, CircleShape)
+                        .background(if (isSelected) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLow)
+                        .border(
+                            if (isSelected) 1.dp else 0.5.dp,
+                            if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            CircleShape
+                        )
                         .clickable { selectedTheme = theme }
                         .padding(horizontal = 18.dp, vertical = 8.dp)
                 ) {
@@ -828,31 +513,84 @@ internal fun ListeningRecordShareSheet(
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = textColor
+                        color = if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
-
         Spacer(Modifier.height(24.dp))
-
-        if (isGeneratingShare) {
-            CircularProgressIndicator(
-                color = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.size(36.dp)
-            )
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ShareImageActions { target ->
-                    sharePoster { bitmap -> shareImage(context, bitmap, periodTitle, target) }
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ShareImageActions { target ->
+                poster?.let { bitmap -> scope.launch { shareImage(context, bitmap, shareText, target) } }
             }
         }
     }
+}
+
+@Composable
+internal fun ListeningRecordShareSheet(
+    sheetTitle: String,
+    headerTitle: String,
+    heroTitle: String,
+    listeningMinutes: Long,
+    totalPlays: Int,
+    uniqueSongs: Int,
+    topArtists: List<ArtistStat>,
+    topSongs: List<SongStat>,
+    topAlbums: List<AlbumStat> = emptyList(),
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val topSong = topSongs.firstOrNull()?.song
+    val topAlbumSong = topAlbums.firstOrNull()?.artSong ?: topSongs.getOrNull(1)?.song
+    val topArtistSong = topSongs.firstOrNull { it.song.artist == topArtists.firstOrNull()?.artist }?.song ?: topSong
+    val artwork by produceState<Triple<Bitmap?, Bitmap?, Bitmap?>?>(null, topSong?.id, topAlbumSong?.id, topArtistSong?.id) {
+        value = Triple(
+            topSong?.let { loadSongArtwork(context, it) },
+            topAlbumSong?.let { loadSongArtwork(context, it) },
+            topArtistSong?.let { loadSongArtwork(context, it) }
+        )
+    }
+    val loaded = artwork
+    PosterShareSheet(title = sheetTitle, shareText = "$headerTitle $heroTitle", posterKey = loaded, onDismiss = onDismiss) { theme ->
+        buildListeningRecordPoster(
+            context = context,
+            headerTitle = headerTitle,
+            heroTitle = heroTitle,
+            listeningMinutes = listeningMinutes,
+            totalPlays = totalPlays,
+            uniqueSongs = uniqueSongs,
+            topArtists = topArtists,
+            topSongs = topSongs,
+            topAlbums = topAlbums,
+            topArtistArtwork = loaded?.third,
+            topSongArtwork = loaded?.first,
+            topAlbumArtwork = loaded?.second,
+            theme = theme
+        )
+    }
+}
+
+@Composable
+internal fun MilestoneShareSheet(milestone: Milestone, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val locale = LocalLocale.current.platformLocale
+    val minutes = milestone.type == MilestoneType.MINUTES_PLAYED
+    val label = stringResource(if (minutes) AppR.string.milestone_listening_time else AppR.string.milestone_tracks_completed)
+    val unit = stringResource(if (minutes) AppR.string.milestone_unit_minutes else AppR.string.milestone_unit_plays)
+    val date = java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", locale)
+        .format(java.time.Instant.ofEpochMilli(milestone.reachedAtMs).atZone(java.time.ZoneId.systemDefault()))
+    val reachedOn = stringResource(AppR.string.milestone_reached_on, date)
+    PosterShareSheet(
+        title = stringResource(AppR.string.stats_share_milestone),
+        shareText = label,
+        posterKey = milestone,
+        onDismiss = onDismiss
+    ) { theme -> buildMilestonePoster(context, label, unit, reachedOn, milestone.thresholdValue, theme) }
 }
 
 private fun extractAuroraColors(bitmap: Bitmap?): Triple<Int, Int, Int> {

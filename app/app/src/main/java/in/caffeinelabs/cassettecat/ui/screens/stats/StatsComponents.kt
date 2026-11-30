@@ -551,7 +551,7 @@ private fun LevelMeter(progress: Float, segments: Int) {
  * first. For a single month there are no totals, so only the ones reached that month show.
  */
 @Composable
-private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType, Long>?) {
+private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType, Long>?, onShare: (Milestone) -> Unit) {
     val locale = LocalLocale.current.platformLocale
     totals?.forEach { (type, total) ->
         val passed = reached.filter { it.type == type }.map { it.thresholdValue }.toSet()
@@ -569,6 +569,7 @@ private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .tapScale { onShare(milestone) }
                         .padding(14.dp)
                 ) {
                     TapeCounter(milestone.thresholdValue, lit = true)
@@ -581,7 +582,19 @@ private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(milestoneLabel(milestone.type), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            milestoneLabel(milestone.type),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            painter = painterResource(R.drawable.lucide_ic_share_2),
+                            contentDescription = stringResource(AppR.string.stats_share_milestone),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
                     Text(
                         dates.format(Instant.ofEpochMilli(milestone.reachedAtMs).atZone(ZoneId.systemDefault())),
@@ -629,7 +642,8 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
     onNavigateToAlbum: (String) -> Unit,
     onPlayTrack: (SongStat) -> Unit,
     onViewAllMostPlayed: (() -> Unit)?,
-    onSavePlaylist: (() -> Unit)?
+    onSavePlaylist: (() -> Unit)?,
+    onShareMilestone: (Milestone) -> Unit
 ) {
     if (computed.topArtists.isNotEmpty()) {
         item {
@@ -747,7 +761,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
         item {
             SectionHeader(stringResource(AppR.string.stats_milestones))
             Spacer(Modifier.height(12.dp))
-            MilestoneSection(milestones, milestoneTotals)
+            MilestoneSection(milestones, milestoneTotals, onShareMilestone)
         }
     }
 }
