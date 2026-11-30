@@ -31,6 +31,13 @@ import kotlinx.serialization.Serializable
 private val Context.statsDataStore by preferencesDataStore(name = "listening_stats")
 private val STATS_KEY = stringPreferencesKey("stats_json")
 
+private const val PLAY_COUNT_SHARE = 0.9
+private const val UNKNOWN_LENGTH_PLAY_MS = 30_000L
+
+/** Whether [listenedMs] of a song [durationMs] long counts as a play: most of it, or half a minute when its length is unknown. */
+internal fun countsAsPlay(listenedMs: Long, durationMs: Long): Boolean =
+    listenedMs >= if (durationMs > 0) (durationMs * PLAY_COUNT_SHARE).toLong() else UNKNOWN_LENGTH_PLAY_MS
+
 /** The totals a milestone is reached at, smallest first, in minutes or plays. */
 val MILESTONE_THRESHOLDS = listOf(100L, 500L, 1_000L, 2_500L, 5_000L, 10_000L, 25_000L, 50_000L, 100_000L)
 
@@ -155,18 +162,20 @@ class ListeningStatsRepository(private val context: Context) {
         ListeningLog.scope.launch { addListens(listOf(listen)) }
     }
 
-    suspend fun addListens(listens: List<Listen>) {
-        if (listens.isEmpty()) return
-        ListeningLog.lock.withLock {
+    /** Adds the listens not already in the log, and returns how many that was. */
+    suspend fun addListens(listens: List<Listen>): Int {
+        if (listens.isEmpty()) return 0
+        val added = ListeningLog.lock.withLock {
             val current = loaded()
             val known = current.mapTo(HashSet()) { it.identity }
-            val added = listens.distinctBy { it.identity }.filterNot { it.identity in known }
-            if (added.isEmpty()) return
-            val all = current + added
-            withContext(Dispatchers.IO) { logFile.appendText(added.joinToString("") { sharedJson.encodeToString(it) + "\n" }) }
-            ListeningLog.listens.value = all
+            val new = listens.distinctBy { it.identity }.filterNot { it.identity in known }
+            if (new.isEmpty()) return 0
+            withContext(Dispatchers.IO) { logFile.appendText(new.joinToString("") { sharedJson.encodeToString(it) + "\n" }) }
+            ListeningLog.listens.value = current + new
+            new.size
         }
         BackupManager(context).dataChanged()
+        return added
     }
 
     suspend fun clearAll() = replaceAll(emptyList(), emptyMap(), emptyList())

@@ -48,7 +48,7 @@ import `in`.caffeinelabs.cassettecat.data.playback.SessionSkipTracker
 import `in`.caffeinelabs.cassettecat.data.playback.SmartShuffle
 import `in`.caffeinelabs.cassettecat.ui.theme.artworkAccentFromPixels
 import `in`.caffeinelabs.cassettecat.ui.theme.normalizeArtworkAccent
-import `in`.caffeinelabs.cassettecat.ui.playback.countsAsPlay
+import `in`.caffeinelabs.cassettecat.data.stats.countsAsPlay
 import `in`.caffeinelabs.cassettecat.ui.playback.countsAsScrobble
 import `in`.caffeinelabs.cassettecat.ui.playback.instantMixAffinity
 import `in`.caffeinelabs.cassettecat.ui.screens.library.isExtendedCut
@@ -59,6 +59,8 @@ import `in`.caffeinelabs.cassettecat.data.device.findAllInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.matchInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.planLikesSync
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
+import `in`.caffeinelabs.cassettecat.data.stats.HistoryImport
+import `in`.caffeinelabs.cassettecat.data.stats.csvRows
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
@@ -76,6 +78,7 @@ import java.io.IOException
 import java.io.StringReader
 import kotlin.random.Random
 import `in`.caffeinelabs.cassettecat.data.stats.identity
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -644,6 +647,67 @@ class CoreLogicTest {
         // Time heard before the log carries on, so the first milestone falls on the 50th listen here.
         val carried = milestonesReached(listens, mapOf(MilestoneType.MINUTES_PLAYED to 50 * minute))
         assertEquals(50_000L, carried.first { it.type == MilestoneType.MINUTES_PLAYED }.reachedAtMs)
+    }
+
+    @Test
+    fun historyImportReadsEachServicesDownload() {
+        val library = testSong("s1", artist = "Daft Punk & Pharrell", title = "Get Lucky", durationMs = 200_000)
+        val import = HistoryImport { title, artist ->
+            library.takeIf { title == "Get Lucky" && (artist.isEmpty() || library.artist.startsWith(artist)) }
+        }
+        fun read(name: String, text: String) = import.read(name, text.byteInputStream())
+
+        // Full streaming history: timed at the end, a play once most of the song is heard, podcasts skipped.
+        val streams = read("Streaming_History_Audio_2024.json", """[
+            {"ts":"2024-03-01T10:03:20Z","ms_played":200000,"master_metadata_track_name":"Get Lucky","master_metadata_album_artist_name":"Daft Punk","master_metadata_album_album_name":"RAM"},
+            {"ts":"2024-03-01T10:05:00Z","ms_played":20000,"master_metadata_track_name":"Other","master_metadata_album_artist_name":"Someone"},
+            {"ts":"2024-03-01T11:00:00Z","ms_played":900000,"master_metadata_track_name":null,"episode_name":"A podcast"}
+        ]""")
+        assertEquals(2, streams.size)
+        assertEquals(Instant.parse("2024-03-01T10:00:00Z").toEpochMilli(), streams[0].at)
+        assertEquals("s1", streams[0].songId)
+        assertTrue(streams[0].counted)
+        assertFalse(streams[1].counted)
+
+        // The past year's history, timed to the minute.
+        val year = read("StreamingHistory_music_0.json", """[{"endTime":"2024-03-01 10:05","artistName":"Someone","trackName":"Other","msPlayed":45000}]""")
+        assertEquals(Instant.parse("2024-03-01T10:04:15Z").toEpochMilli(), year.single().at)
+        assertTrue(year.single().counted)
+
+        // Scrobbles were plays already, one a line in some exports.
+        val scrobbles = read("listens.jsonl", """{"listened_at":1709287200,"track_metadata":{"artist_name":"Someone","track_name":"Other","additional_info":{"duration_ms":180000}}}""")
+        assertEquals(1_709_287_200_000L, scrobbles.single().at)
+        assertEquals(180_000L, scrobbles.single().ms)
+
+        // Watch history counts only what was played on the music app, by the artist's channel.
+        val watched = read("watch-history.json", """[
+            {"header":"YouTube Music","title":"Watched Get Lucky","titleUrl":"https://music.youtube.com/watch?v=x","subtitles":[{"name":"Daft Punk - Topic"}],"time":"2024-03-01T12:00:00.000Z"},
+            {"header":"YouTube","title":"Watched a video","titleUrl":"https://www.youtube.com/watch?v=y","subtitles":[{"name":"Channel"}],"time":"2024-03-01T12:10:00Z"}
+        ]""")
+        assertEquals("Daft Punk", watched.single().artist)
+        assertEquals(200_000L, watched.single().ms)
+
+        // A play-by-play CSV, with a quoted title and an artist left for the library to fill in.
+        val plays = read("Play Activity.csv", "Song Name,Event Start Timestamp,Play Duration Milliseconds,Media Duration In Milliseconds\n" +
+            "Get Lucky,2024-03-01T09:00:00Z,190000,200000\n" +
+            "\"Hello, World\",2024-03-01T09:10:00Z,1000,200000\n")
+        assertEquals("Daft Punk & Pharrell", plays.single().artist)
+        assertTrue(plays.single().counted)
+
+        // Daily totals: each play of the day its own listen.
+        val daily = read("Play History Daily Tracks.csv", "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n" +
+            "Someone - Other,20240301,9,360000,2\n" +
+            "Someone - Other,20240301,9,20000,0\n")
+        assertEquals(3, daily.size)
+        assertEquals(180_000L, daily[0].ms)
+        // A skip adds its time, not a play, and takes a minute of its own.
+        assertEquals(listOf(true, true, false), daily.map { it.counted })
+        assertEquals(3, daily.map { it.at }.toSet().size)
+
+        assertEquals(
+            listOf(listOf("a", "b,c", "d\"e"), listOf("f", "", "g")),
+            csvRows(java.io.StringReader("a,\"b,c\",\"d\"\"e\"\r\nf,,g")).toList()
+        )
     }
 
     private fun testSong(

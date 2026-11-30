@@ -1639,6 +1639,15 @@
         <item quantity="other">%1$d artists you hadn\'t played before</item>
     </plurals>
     <string name="stats_first_played">First played %1$s</string>
+    <string name="stats_import">Import listening history</string>
+    <string name="stats_import_message">Choose the files, or the zip, your music service sends when you ask it for a copy of your data. Plays already in your record are skipped, so importing again is safe.</string>
+    <string name="stats_import_choose">Choose files</string>
+    <plurals name="stats_import_added">
+        <item quantity="one">Added %1$s listen to your record</item>
+        <item quantity="other">Added %1$s listens to your record</item>
+    </plurals>
+    <string name="stats_import_nothing_new">Everything in these files is already in your record</string>
+    <string name="stats_import_unreadable">No listening history found in these files</string>
     <string name="stats_share_months">Share top songs by month</string>
     <string name="milestone_unit_minutes">minutes listened</string>
     <string name="milestone_unit_plays">songs played through</string>

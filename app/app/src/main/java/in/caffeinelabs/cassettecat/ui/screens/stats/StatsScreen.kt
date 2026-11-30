@@ -135,6 +135,7 @@ fun StatsScreen(
     val allSongsById = remember(libraryState) {
         (libraryState as? LibraryUiState.Loaded)?.songs?.associateBy { it.id }.orEmpty()
     }
+    val historyImporter = rememberHistoryImporter(allSongsById.values, repository)
 
     var showClearConfirm by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
@@ -261,6 +262,11 @@ fun StatsScreen(
                     }
                 )
             }
+            PressDepthIconButton(
+                iconRes = R.drawable.lucide_ic_import,
+                contentDescription = stringResource(AppR.string.stats_import),
+                onClick = historyImporter.start
+            )
             // Rewind shares its year or month; every other tab, the whole record.
             val shared = if (currentTab == StatsTab.REWIND) rewind else allTime
             if (year != null && shared != null && shared.stats.listeningMs > 0) {
@@ -286,16 +292,21 @@ fun StatsScreen(
             }
         }
 
+        if (historyImporter.importing) LoadingBar()
         if (libraryState is LibraryUiState.Loading || allTime == null || rewind == null) {
             // While the library loads, the app's own bar is already showing.
-            if (libraryState !is LibraryUiState.Loading) LoadingBar()
+            if (libraryState !is LibraryUiState.Loading && !historyImporter.importing) LoadingBar()
             Spacer(Modifier.weight(1f))
         } else if (year == null) {
             EmptyState(
                 catRes = AppR.drawable.cat_orange_headphones,
                 title = stringResource(AppR.string.stats_empty_title),
                 message = stringResource(AppR.string.stats_empty_message),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                actionLabel = stringResource(AppR.string.stats_import),
+                onAction = historyImporter.start,
+                actionIconRes = R.drawable.lucide_ic_import,
+                actionLoading = historyImporter.importing
             )
         } else {
             UnderlineTabs(
