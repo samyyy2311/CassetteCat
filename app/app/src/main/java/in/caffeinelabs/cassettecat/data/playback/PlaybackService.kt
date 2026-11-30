@@ -177,12 +177,21 @@ class PlaybackService : MediaLibraryService() {
             val rewritten = StreamQuality.limit(ServerAddresses.rewrite(url), StreamQuality.currentKbps(this))
             if (rewritten == url) spec else spec.withUri(Uri.parse(rewritten))
         }
+        // What the cache holds is the original, so a read that runs past what's cached carries on from the original
+        // too, whatever the connection has changed to meanwhile, rather than from a lower quality.
+        val originalFactory = ResolvingDataSource.Factory(DefaultDataSource.Factory(this)) { spec ->
+            if (spec.uri.scheme != "http" && spec.uri.scheme != "https") return@Factory spec
+            if (blackoutActive) throw IOException("Blackout mode is on")
+            val url = spec.uri.toString()
+            val rewritten = ServerAddresses.rewrite(url)
+            if (rewritten == url) spec else spec.withUri(Uri.parse(rewritten))
+        }
         // Read-only: DownloadManager is the only intended writer to this cache; a concurrent
         // write from playback stalls the download instead of erroring.
         val cacheDataSourceFactory = CacheDataSource.Factory()
             .setCache(DownloadCache.get(this))
             .setCacheKeyFactory(StreamCacheKeyFactory)
-            .setUpstreamDataSourceFactory(directFactory)
+            .setUpstreamDataSourceFactory(originalFactory)
             .setCacheWriteDataSinkFactory(null)
         val downloads = DownloadCache.get(this)
         val routedFactory = DataSource.Factory {
@@ -291,20 +300,31 @@ class PlaybackService : MediaLibraryService() {
         // once every song in the queue has been tried, rather than going round for ever.
         player.addListener(object : Player.Listener {
             private var skipped = 0
+            // Where the app last skipped to itself. The player tells listeners of that move only after this one
+            // returns, so it's told apart by where it went rather than by a flag set around the call.
+            private var skippedTo = C.INDEX_UNSET
 
-            override fun onPlayerError(error: PlaybackException) {
+            private fun fromOfflineServer(): Boolean {
                 val id = player.currentMediaItem?.mediaId.orEmpty()
                 val offline = ServerAddresses.offline.value
-                val fromOfflineServer = (id.startsWith("subsonic:") && StreamingProtocol.SUBSONIC in offline) ||
+                return (id.startsWith("subsonic:") && StreamingProtocol.SUBSONIC in offline) ||
                     (id.startsWith("jellyfin:") && StreamingProtocol.JELLYFIN in offline)
-                if (!fromOfflineServer || !player.hasNextMediaItem() || ++skipped >= player.mediaItemCount) return
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (!fromOfflineServer() || !player.hasNextMediaItem() || ++skipped >= player.mediaItemCount) return
                 player.seekToNextMediaItem()
+                skippedTo = player.currentMediaItemIndex
                 player.prepare()
                 player.play()
             }
 
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) skipped = 0
+            // A song that played through, or one picked by hand, starts the count again; the app's own skips don't, or
+            // with repeat-all it would go round the queue for ever.
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val skippedHere = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && player.currentMediaItemIndex == skippedTo
+                skippedTo = C.INDEX_UNSET
+                if (!skippedHere) skipped = 0
             }
 
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {

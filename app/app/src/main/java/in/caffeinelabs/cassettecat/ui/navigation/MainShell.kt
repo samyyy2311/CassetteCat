@@ -2,7 +2,6 @@
 
 package `in`.caffeinelabs.cassettecat.ui.navigation
 
-import android.content.Intent
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.core.net.toUri
@@ -166,6 +165,7 @@ import `in`.caffeinelabs.cassettecat.ui.util.LocalPlayingSong
 import `in`.caffeinelabs.cassettecat.ui.util.PlayingSong
 import `in`.caffeinelabs.cassettecat.ui.theme.CassetteCatTheme
 import `in`.caffeinelabs.cassettecat.ui.theme.dominantArtworkAccent
+import `in`.caffeinelabs.cassettecat.ui.util.openLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -1023,10 +1023,11 @@ fun MainShell(
                         )
                     }
                     composable(MainRoute.PRIVACY) {
-                        PrivacyScreen(onBack = { navController.popBackStack() })
+                        PrivacyScreen(viewModel = viewModel(), onBack = { navController.popBackStack() })
                     }
                     composable(MainRoute.STATS) {
-                        val openedAsTab = currentTab == MainRoute.STATS
+                        // As the start tab it's the first page; opened from Settings, Settings is behind it.
+                        val openedAsTab = currentTab == MainRoute.STATS && navController.previousBackStackEntry == null
                         StatsScreen(
                             libraryViewModel = libraryViewModel,
                             playlistViewModel = playlistViewModel,
@@ -1122,7 +1123,7 @@ fun MainShell(
                 version = update.version,
                 notes = update.notes,
                 onDownload = {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, update.url.toUri()))
+                    openLink(context, update.url)
                     close()
                 },
                 onDismiss = ::close

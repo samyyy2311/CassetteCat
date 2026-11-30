@@ -62,6 +62,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.HistoryImport
 import `in`.caffeinelabs.cassettecat.data.stats.csvRows
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.genreKey
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.librarySongFinder
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
@@ -653,14 +654,16 @@ class CoreLogicTest {
         val older = milestonesReached(listens, mapOf("2040-01" to month)).filter { it.type == MilestoneType.MINUTES_PLAYED }
         assertEquals(listOf(100L), older.map { it.thresholdValue })
         assertEquals(100_000L, older.single().reachedAtMs)
+        // A year known only from a month's kept total still reaches its milestones, as Rewind shows.
+        val keptOnly = milestonesReached(emptyList(), mapOf("2025-03" to MonthlyStats(listeningMs = 100 * minute)))
+        assertEquals(listOf(100L), keptOnly.filter { it.type == MilestoneType.MINUTES_PLAYED }.map { it.thresholdValue })
     }
 
     @Test
     fun historyImportReadsEachServicesDownload() {
         val library = testSong("s1", artist = "Daft Punk & Pharrell", title = "Get Lucky", durationMs = 200_000)
-        fun read(vararg files: Pair<String, String>) = HistoryImport { title, artist ->
-            library.takeIf { title == "Get Lucky" && (artist.isEmpty() || library.artist.startsWith(artist)) }
-        }.apply { files.forEach { (name, text) -> add(name, text.byteInputStream()) } }.listens()
+        fun read(vararg files: Pair<String, String>) = HistoryImport(librarySongFinder(listOf(library)))
+            .apply { files.forEach { (name, text) -> add(name, text.byteInputStream()) } }.listens()
         fun read(name: String, text: String) = read(name to text)
 
         // Full streaming history: timed at the end, a play once most of the song is heard, podcasts skipped.
@@ -684,6 +687,10 @@ class CoreLogicTest {
         val scrobbles = read("listens.jsonl", """{"listened_at":1709287200,"track_metadata":{"artist_name":"Someone","track_name":"Other","additional_info":{"duration_ms":180000}}}""")
         assertEquals(1_709_287_200_000L, scrobbles.single().at)
         assertEquals(180_000L, scrobbles.single().ms)
+        // A file cut off partway stops the import, rather than keep the lines before it.
+        val scrobble = """{"listened_at":1709287200,"track_metadata":{"artist_name":"Someone","track_name":"Other"}}"""
+        assertEquals(2, read("listens.jsonl", "$scrobble\n$scrobble").size)
+        assertThrows(Exception::class.java) { read("listens.jsonl", "$scrobble\n{\"listened_at\":17092") }
 
         // Watch history counts only what was played on the music app, by the artist's channel.
         val watched = read("watch-history.json", """[
@@ -709,6 +716,8 @@ class CoreLogicTest {
         assertEquals(180_000L, daily[0].ms)
         assertEquals(Instant.parse("2024-03-01T09:00:00Z").toEpochMilli(), daily[0].at)
         assertEquals(3, daily.map { it.at }.toSet().size)
+        // Two downloads with the same day in both count it once.
+        assertEquals(3, read("Play History Daily Tracks.csv" to dailyCsv, "Play History Daily Tracks.csv" to dailyCsv).size)
 
         // With the play-by-play file too, the day's plays take its exact times and its own rows aren't counted again.
         val both = read(
@@ -726,6 +735,31 @@ class CoreLogicTest {
             """[{"ts":"2024-03-01T10:04:52Z","ms_played":45000,"master_metadata_track_name":"Other","master_metadata_album_artist_name":"Someone"}]"""
         )
         assertEquals(1, HistoryImport.withoutRepeats(year + again, emptyList()).size)
+        // A 40-second interlude played twice in a row is two plays.
+        val interlude = Listen(at = 0L, title = "Interlude", artist = "Someone", ms = 40_000L)
+        assertEquals(2, HistoryImport.withoutRepeats(listOf(interlude, interlude.copy(at = 40_000L)), emptyList()).size)
+        // A skip after ten seconds, then the whole song: both are kept.
+        val skip = Listen(at = 0L, title = "Other", artist = "Someone", ms = 10_000L, counted = false)
+        val full = skip.copy(at = 10_000L, ms = 200_000L, counted = true)
+        assertEquals(listOf(false, true), HistoryImport.withoutRepeats(listOf(skip, full), emptyList()).map { it.counted })
+
+        // Two plays in an hour with one exact start at the hour itself: the other doesn't land on it.
+        val oneExact = read(
+            "Play Activity.csv" to "Song Name,Event Start Timestamp,Play Duration Milliseconds\nOther,2024-03-01T09:00:00Z,180000\n",
+            "Play History Daily Tracks.csv" to
+                "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240301,9,360000,2\n"
+        )
+        assertEquals(2, oneExact.map { it.at }.toSet().size)
+        assertEquals(2, HistoryImport.withoutRepeats(oneExact, emptyList()).size)
+
+        // Two artists' songs of the same title in the same hour: the exact start could be either's, so neither takes it.
+        val sameTitle = read(
+            "Play Activity.csv" to "Song Name,Event Start Timestamp,Play Duration Milliseconds\nOther,2024-03-01T09:30:00Z,180000\n",
+            "Play History Daily Tracks.csv" to "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n" +
+                "Someone - Other,20240301,9,180000,1\nSomeone Else - Other,20240301,9,180000,1\n"
+        )
+        assertEquals(2, sameTitle.size)
+        assertTrue(sameTitle.none { it.at == Instant.parse("2024-03-01T09:30:00Z").toEpochMilli() })
 
         assertEquals(
             listOf(listOf("a", "b,c", "d\"e"), listOf("f", "", "g")),

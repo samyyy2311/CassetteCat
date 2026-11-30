@@ -108,9 +108,10 @@ fun String.splitArtists(): List<String> =
 fun List<Song>.groupedByArtist(): List<ArtistGroup> {
     val byArtist = LinkedHashMap<String, MutableList<Song>>()
     forEach { song -> song.artist.splitArtists().forEach { name -> byArtist.getOrPut(name) { mutableListOf() }.add(song) } }
-    return byArtist.map { (artist, songs) -> ArtistGroup(artist, songs) }
-        .sortedWith(compareBy<ArtistGroup> { symbolOrNumberFirst(it.artist) }.thenBy { it.artist.sortKey() })
+    return byArtist.map { (artist, songs) -> ArtistGroup(artist, songs) }.sortedWith(artistOrder)
 }
+
+internal val artistOrder = compareBy<ArtistGroup> { symbolOrNumberFirst(it.artist) }.thenBy { it.artist.sortKey() }
 
 fun List<Song>.groupedByAlbum(): List<AlbumGroup> =
     groupBy { it.albumId }.map { (id, songs) -> AlbumGroup(id, songs.first().album, songs.first().artist, songs) }

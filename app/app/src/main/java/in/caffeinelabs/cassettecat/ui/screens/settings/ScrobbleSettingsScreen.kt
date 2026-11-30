@@ -1,11 +1,9 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
-import android.content.Intent
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
-import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,6 +55,7 @@ import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import `in`.caffeinelabs.cassettecat.ui.util.hapticToggle
+import `in`.caffeinelabs.cassettecat.ui.util.openLink
 import kotlinx.coroutines.launch
 
 @Composable
@@ -76,7 +75,7 @@ fun ScrobbleSettingsScreen(
     var signingInTo by remember { mutableStateOf<ScrobbleAccount?>(null) }
 
     val openUrl: (String) -> Unit = { url ->
-        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+        openLink(context, url)
     }
 
     Column(

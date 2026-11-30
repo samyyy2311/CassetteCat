@@ -18,3 +18,10 @@ val OnRecordRed = Color(0xFF000000)
 
 val SubsonicOrange = Color(0xFFFF8500)
 val JellyfinBlue = Color(0xFF00A4DC)
+
+// Milestone tiers, as records are awarded by size.
+val MilestoneBronze = Color(0xFFB27A4E)
+val MilestoneSilver = Color(0xFFBFC5CC)
+val MilestoneGold = Color(0xFFD9AE45)
+val MilestonePlatinum = Color(0xFF9FC3D9)
+val MilestoneDiamond = Color(0xFF8EE6EE)

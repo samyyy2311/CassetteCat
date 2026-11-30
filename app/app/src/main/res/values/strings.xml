@@ -183,6 +183,8 @@
     <string name="privacy_collect_listening_activity">Collect listening activity</string>
     <string name="privacy_collect_listening_activity_description">Store playback time and play counts on this device.</string>
     <string name="privacy_delete_listening_record">Delete listening record</string>
+    <string name="open_link_no_app">No app on this phone can open the link.</string>
+    <string name="privacy_delete_listening_record_failed">Couldn\'t delete all of your listening record. Try again.</string>
     <string name="privacy_server_credentials">Server credentials</string>
     <string name="privacy_server_credentials_description">Server passwords and access tokens are encrypted with Android Keystore.</string>
     <string name="privacy_remove_credentials">Disconnect all servers and remove credentials</string>
@@ -1666,6 +1668,14 @@
     <string name="milestone_next_at">Next · %1$d%% there</string>
     <string name="milestone_progress_of">%1$s / %2$s</string>
     <string name="stats_show_minutes">Show in minutes</string>
+    <string name="stats_unit_minutes">MIN</string>
+    <string name="lyrics_provider_your_server">Your server</string>
+    <string name="stats_unit_hours_short">H</string>
+    <string name="stats_unit_minutes_short">M</string>
+    <plurals name="stats_minutes_spoken">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
     <string name="stats_show_hours">Show in hours and minutes</string>
     <string name="stats_share_artist_milestone">Share Artist Milestone</string>
     <string name="stats_milestones_artists">ARTISTS</string>
@@ -1689,6 +1699,7 @@
     </plurals>
     <string name="stats_import_nothing_new">Everything in these files is already in your record</string>
     <string name="stats_import_unreadable">No listening history found in these files</string>
+    <string name="stats_import_failed">Couldn\'t add these listens. Try again.</string>
     <string name="stats_share_months">Share top songs by month</string>
     <string name="milestone_unit_minutes">minutes listened</string>
     <string name="milestone_unit_plays">songs played through</string>

@@ -62,15 +62,25 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         fun listens(): List<Listen> {
             if (dailyRows.isEmpty()) return listens + eachPlay
             exactStarts.values.forEach { it.sort() }
-            val slots = HashMap<String, Int>()
+            // The next free start for a song in an hour, kept after every start used there, exact or not, so a play
+            // without an exact start never lands on another play or outside its hour's run of plays.
+            val nextFree = HashMap<String, Long>()
+            // The exact starts have no artist, so where two artists' songs share a title in an hour, neither takes them.
+            val shared = dailyRows.flatMap { row -> row.hours.map { hour -> "${row.title.lowercase()}:$hour" to row.artist.lowercase() } }
+                .groupBy({ it.first }, { it.second }).filterValues { it.toSet().size > 1 }.keys
             dailyRows.forEach { row ->
                 // Resuming after a pause logs another start of the same play; only starts far enough apart are plays.
-                val starts = row.hours.flatMap { hour -> exactStarts["${row.title.lowercase()}:$hour"].orEmpty() }.sorted()
+                val starts = row.hours.map { hour -> "${row.title.lowercase()}:$hour" }.filter { it !in shared }
+                    .flatMap { exactStarts[it].orEmpty() }.sorted()
                     .fold(mutableListOf<Long>()) { kept, start -> kept.apply { if (isEmpty() || start - last() > SAME_PLAY_MS) add(start) } }
-                val key = songMatchKey(row.title, row.artist)
-                fun startOf(index: Int): Long = starts.getOrNull(index)?.also { start ->
-                    row.hours.forEach { hour -> exactStarts["${row.title.lowercase()}:$hour"]?.remove(start) }
-                } ?: (row.hours.first() + slots.getOrDefault(key, 0).also { slots[key] = it + 1 } * SLOT_MS)
+                val slot = "${songMatchKey(row.title, row.artist)}:${row.hours.first()}"
+                fun startOf(index: Int): Long {
+                    val start = starts.getOrNull(index)?.also { exact ->
+                        row.hours.forEach { hour -> exactStarts["${row.title.lowercase()}:$hour"]?.remove(exact) }
+                    } ?: nextFree.getOrDefault(slot, row.hours.first())
+                    nextFree[slot] = maxOf(nextFree.getOrDefault(slot, row.hours.first()), start + SLOT_MS)
+                    return start
+                }
                 if (row.plays > 0) {
                     repeat(row.plays) { index -> counted(startOf(index), row.title, row.artist, null, row.ms / row.plays)?.let(listens::add) }
                 } else {
@@ -82,10 +92,9 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         }
     }
 
-    private class DailyRow(val title: String, val artist: String, val hours: List<Long>, val plays: Int, val ms: Long)
+    private data class DailyRow(val title: String, val artist: String, val hours: List<Long>, val plays: Int, val ms: Long)
 
-    private fun readZip(input: InputStream, found: Found, depth: Int) {
-        val zip = ZipInputStream(input)
+    private fun readZip(input: InputStream, found: Found, depth: Int): Unit = ZipInputStream(NonClosing(input)).use { zip ->
         while (true) {
             val entry = zip.nextEntry ?: break
             val path = entry.name.lowercase()
@@ -120,9 +129,8 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         if (first != '[' && first != '{') return readCsv(csvRows(reader), found)
         val text = reader.readText()
         val records = runCatching { sharedJson.parseToJsonElement(text) }.map(::recordsOf).getOrElse {
-            // One record a line, as in some exports.
-            text.lineSequence().filter { it.isNotBlank() }
-                .mapNotNull { line -> runCatching { sharedJson.parseToJsonElement(line).jsonObject }.getOrNull() }.toList()
+            // One record a line, as in some exports; a line that isn't one stops the import rather than leave a gap.
+            text.lineSequence().filter { it.isNotBlank() }.map { line -> sharedJson.parseToJsonElement(line).jsonObject }.toList()
         }
         records.mapNotNullTo(found.listens, ::listenOf)
     }
@@ -204,6 +212,9 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             val date = column("Date Played") ?: return
             val count = column("Play Count")
             val hours = column("Hours")
+            // Two downloads chosen together repeat the days they share; a row the same as one from an earlier file is
+            // that file's, so it's counted once.
+            val earlier = found.dailyRows.toHashSet()
             iterator.forEach { row ->
                 val parts = row.cell(description)?.split(" - ", limit = 2)?.takeIf { it.size == 2 } ?: return@forEach
                 val day = row.cell(date)?.let { runCatching { LocalDate.parse(it, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() }
@@ -214,7 +225,7 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
                 val starts = (row.cell(hours)?.split(',')?.mapNotNull { it.trim().toIntOrNull()?.takeIf { hour -> hour in 0..23 } })
                     .orEmpty().ifEmpty { listOf(12) }
                     .map { hour -> day.atTime(hour, 0).toInstant(ZoneOffset.UTC).toEpochMilli() }
-                found.dailyRows += DailyRow(parts[1].trim(), parts[0].trim(), starts, plays, ms)
+                DailyRow(parts[1].trim(), parts[0].trim(), starts, plays, ms).takeIf { it !in earlier }?.let(found.dailyRows::add)
             }
             return
         }
@@ -269,17 +280,20 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
 
     companion object {
         /**
-         * [imported] without the plays already in [existing] or earlier in [imported]: the same song within a minute
-         * or so, as two downloads of the same plays time them differently.
+         * [imported] without the plays already in [existing] or earlier in [imported]: the same song starting within a
+         * minute or so and before the earlier one is half over, as two downloads of the same plays time them
+         * differently. A play after a skip, or a short song played twice in a row, starts once the one before is
+         * done, so it's a play of its own.
          */
         fun withoutRepeats(imported: List<Listen>, existing: List<Listen>): List<Listen> {
-            val seen = HashMap<String, java.util.TreeSet<Long>>()
-            existing.forEach { seen.getOrPut(songMatchKey(it.title, it.artist)) { java.util.TreeSet() } += it.at }
+            val seen = HashMap<String, java.util.TreeMap<Long, Long>>()
+            existing.forEach { seen.getOrPut(songMatchKey(it.title, it.artist)) { java.util.TreeMap() }[it.at] = it.ms }
             return imported.sortedBy { it.at }.filter { listen ->
-                val times = seen.getOrPut(songMatchKey(listen.title, listen.artist)) { java.util.TreeSet() }
-                val near = times.ceiling(listen.at - SAME_PLAY_MS)?.let { it <= listen.at + SAME_PLAY_MS } == true
-                if (!near) times += listen.at
-                !near
+                val plays = seen.getOrPut(songMatchKey(listen.title, listen.artist)) { java.util.TreeMap() }
+                val same = plays.subMap(listen.at - SAME_PLAY_MS, true, listen.at + SAME_PLAY_MS, true)
+                    .any { (at, ms) -> kotlin.math.abs(listen.at - at) < (if (at <= listen.at) ms else listen.ms) / 2 }
+                if (!same) plays[listen.at] = listen.ms
+                !same
             }
         }
     }

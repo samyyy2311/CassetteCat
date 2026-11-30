@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -375,7 +376,9 @@ fun LibrarySongRow(
             .fillMaxWidth()
             .alpha(if (isSongUnavailable(song)) UNAVAILABLE_ALPHA else 1f)
             .tapScale(onClick)
-            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .defaultMinSize(minHeight = 48.dp)
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        contentAlignment = Alignment.CenterStart
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

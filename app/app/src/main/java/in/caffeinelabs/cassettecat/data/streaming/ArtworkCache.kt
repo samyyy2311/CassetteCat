@@ -22,12 +22,17 @@ internal class ArtworkCache(thumbnailBytes: Int, fullBytes: Int) {
 
     fun get(key: String, thumbnail: Boolean): Bitmap? = cacheFor(thumbnail).get(key)
 
-    suspend fun getOrLoad(key: String, thumbnail: Boolean, fetch: (maxDimension: Int) -> Bitmap?): Bitmap? {
+    /** The cached image, or [fetch]'s, kept for next time unless [keep] says it's out of date by the time it's back. */
+    suspend fun getOrLoad(
+        key: String,
+        thumbnail: Boolean,
+        keep: () -> Boolean = { true },
+        fetch: (maxDimension: Int) -> Bitmap?
+    ): Bitmap? {
         val cache = cacheFor(thumbnail)
         cache.get(key)?.let { return it }
-        val maxDimension = if (thumbnail) THUMBNAIL_DIMENSION else FULL_DIMENSION
-        val bitmap = withContext(Dispatchers.IO) { fetch(maxDimension) } ?: return null
-        cache.put(key, bitmap)
+        val bitmap = withContext(Dispatchers.IO) { fetch(maxDimensionFor(thumbnail)) } ?: return null
+        if (keep()) cache.put(key, bitmap)
         return bitmap
     }
 
@@ -50,3 +55,5 @@ internal class ArtworkCache(thumbnailBytes: Int, fullBytes: Int) {
 private fun bitmapCache(maxBytes: Int) = object : LruCache<String, Bitmap>(maxBytes) {
     override fun sizeOf(key: String, value: Bitmap) = value.byteCount
 }
+
+internal fun maxDimensionFor(thumbnail: Boolean) = if (thumbnail) THUMBNAIL_DIMENSION else FULL_DIMENSION

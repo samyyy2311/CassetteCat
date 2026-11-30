@@ -20,10 +20,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import `in`.caffeinelabs.cassettecat.data.streaming.RemoteAlbumArtLoader
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicApiClient
 
 class CassetteCatApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        SubsonicApiClient.nameThisInstall(this)
         CrashLogRepository(this).install()
         HttpsURLConnection.setDefaultSSLSocketFactory(tofuSslSocketFactory)
         HttpsURLConnection.setDefaultHostnameVerifier(pinnedHostnameVerifier)

@@ -1,7 +1,5 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
-import android.content.Intent
-import androidx.core.net.toUri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -51,6 +49,7 @@ import `in`.caffeinelabs.cassettecat.ui.components.ApprovedEasterEggCats
 import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.FullOpenBottomSheet
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
+import `in`.caffeinelabs.cassettecat.ui.util.openLink
 
 @Composable
 fun CreditsScreen(
@@ -60,7 +59,7 @@ fun CreditsScreen(
 ) {
     val context = LocalContext.current
     val openUrl: (String) -> Unit = { url ->
-        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+        openLink(context, url)
     }
     val haptic = LocalHapticFeedback.current
     var easterEggTaps by remember { mutableIntStateOf(0) }

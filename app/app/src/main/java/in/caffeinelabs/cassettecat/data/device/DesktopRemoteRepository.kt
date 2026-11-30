@@ -575,6 +575,15 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
     }
 
+    /** Sends the whole record to the computer again, as after an import adds listens that were never queued for it. */
+    fun resendHistory() {
+        if (state.value.address == null) return
+        scope.launch {
+            dataStore.edit { it.remove(DESKTOP_HISTORY_SENT_TO) }
+            syncListens()
+        }
+    }
+
     suspend fun syncWithDesktop(): Boolean {
         val reached = syncListens()
         syncLikes()
@@ -666,6 +675,11 @@ class DesktopRemoteRepository private constructor(context: Context) {
             }
             songs + listOfNotNull(removedTotal)
         }
+    }
+
+    /** Forgets listens still waiting to reach the computer, as when the listening record is deleted. */
+    suspend fun dropPendingListens() {
+        dataStore.edit { it.remove(DESKTOP_PENDING_LISTENS) }
     }
 
     private fun pendingListens(json: String?): List<Listen> =

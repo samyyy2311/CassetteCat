@@ -1,7 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
 import android.content.Intent
-import androidx.core.net.toUri
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,7 +37,6 @@ import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.diagnostics.CrashLogRepository
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
-import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
@@ -47,16 +46,18 @@ import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.FullOpenBottomSheet
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import `in`.caffeinelabs.cassettecat.ui.util.hapticToggle
+import `in`.caffeinelabs.cassettecat.ui.util.openLink
 import kotlinx.coroutines.launch
 
 @Composable
-fun PrivacyScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val preferencesRepository = remember { AppPreferencesRepository(context) }
     val preferences by preferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = AppPreferences())
     var showClearCredentialsConfirm by remember { mutableStateOf(false) }
     var showClearRecordConfirm by remember { mutableStateOf(false) }
+    val deleteFailed = stringResource(AppR.string.privacy_delete_listening_record_failed)
     val crashLogRepository = remember { CrashLogRepository(context) }
     var hasCrashLog by remember { mutableStateOf(crashLogRepository.hasCrashLog()) }
     var showCrashLog by remember { mutableStateOf(false) }
@@ -128,14 +129,7 @@ fun PrivacyScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 subtitle = stringResource(AppR.string.privacy_web_policy_description),
                 iconRes = R.drawable.lucide_ic_globe,
                 iconTint = Color(0xFF10B981),
-                onClick = {
-                    context.startActivity(
-                        Intent(
-                            Intent.ACTION_VIEW,
-                            "https://cassettecat.caffeinelabs.in/privacy.html".toUri()
-                        )
-                    )
-                }
+                onClick = { openLink(context, "https://cassettecat.caffeinelabs.in/privacy.html") }
             )
         }
     }
@@ -148,7 +142,7 @@ fun PrivacyScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             confirmButton = {
                 TextButton(onClick = hapticClick {
                     showClearRecordConfirm = false
-                    scope.launch { ListeningStatsRepository(context).clearAll() }
+                    viewModel.deleteListeningRecord { Toast.makeText(context, deleteFailed, Toast.LENGTH_LONG).show() }
                 }) { Text(stringResource(AppR.string.action_clear), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {

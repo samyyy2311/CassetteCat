@@ -38,7 +38,7 @@ class SubsonicLibraryRepository(
     suspend fun queueFromElsewhere(): SubsonicPlayQueue? {
         val client = client() ?: return null
         val queue = runCatching { client.getPlayQueue() }.getOrNull() ?: return null
-        return queue.takeIf { it.entry.isNotEmpty() && it.changedBy != null && it.changedBy != SubsonicApiClient.CLIENT_NAME }
+        return queue.takeIf { it.entry.isNotEmpty() && it.changedBy != null && !SubsonicApiClient.isThisInstall(it.changedBy) }
     }
 
     // Servers without OpenSubsonic don't know the request, which counts as no lyrics.

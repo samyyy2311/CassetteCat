@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
+import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
@@ -14,17 +15,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,19 +34,29 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.composables.icons.lucide.R as LucideR
 import `in`.caffeinelabs.cassettecat.R as AppR
+import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.stats.HistoryImport
+import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.ShareSheet
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
+import java.io.IOException
 import java.text.NumberFormat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -64,42 +74,92 @@ internal fun librarySongFinder(songs: Collection<Song>): (String, String) -> Son
     }
 }
 
+/**
+ * Reads the chosen files and adds what they hold to the record, outside the screen, so leaving it doesn't stop an
+ * import halfway. A file that can't be read stops the import, so the record never takes part of one.
+ */
+class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
+    private val repository = ListeningStatsRepository(app)
+
+    private val _importing = MutableStateFlow(false)
+    val importing: StateFlow<Boolean> = _importing.asStateFlow()
+
+    /** What the last import came to, to tell the person once. */
+    private val _outcome = MutableStateFlow<ImportOutcome?>(null)
+    val outcome: StateFlow<ImportOutcome?> = _outcome.asStateFlow()
+
+    fun import(uris: List<Uri>, songs: Collection<Song>) {
+        if (uris.isEmpty() || _importing.value) return
+        _importing.value = true
+        viewModelScope.launch {
+            _outcome.value = try {
+                val listens = withContext(Dispatchers.IO) { read(uris, songs) }
+                if (listens.isEmpty()) {
+                    ImportOutcome.NothingFound
+                } else {
+                    val added = repository.addImported(listens)
+                    // The computer skips the listens it has, so it takes only the imported ones.
+                    if (added > 0) DesktopRemoteRepository.getInstance(getApplication()).resendHistory()
+                    ImportOutcome.Added(added)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A file the app was refused, or one that ended halfway: nothing from this import is kept.
+                ImportOutcome.Failed
+            } finally {
+                _importing.value = false
+            }
+        }
+    }
+
+    fun outcomeShown() {
+        _outcome.value = null
+    }
+
+    private fun read(uris: List<Uri>, songs: Collection<Song>): List<Listen> {
+        val resolver = getApplication<Application>().contentResolver
+        val import = HistoryImport(librarySongFinder(songs))
+        uris.forEach { uri ->
+            val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }.orEmpty()
+            val input = resolver.openInputStream(uri) ?: throw IOException("Couldn't open $name")
+            input.use { import.add(name, it) }
+        }
+        return import.listens()
+    }
+}
+
+sealed interface ImportOutcome {
+    data class Added(val count: Int) : ImportOutcome
+    data object NothingFound : ImportOutcome
+    data object Failed : ImportOutcome
+}
+
 /** Importing listening history: [start] explains what to choose, then opens the picker; [importing] while it reads. */
 internal class HistoryImporter(val importing: Boolean, val start: () -> Unit)
 
 @Composable
-internal fun rememberHistoryImporter(songs: Collection<Song>, repository: ListeningStatsRepository): HistoryImporter {
+internal fun rememberHistoryImporter(songs: Collection<Song>, viewModel: HistoryImportViewModel = viewModel()): HistoryImporter {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val scope = rememberCoroutineScope()
-    var importing by remember { mutableStateOf(false) }
+    val importing by viewModel.importing.collectAsStateWithLifecycle()
+    val outcome by viewModel.outcome.collectAsStateWithLifecycle()
     var explaining by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        importing = true
-        scope.launch {
-            val resolver = context.contentResolver
-            val existing = repository.listens.first()
-            val listens = withContext(Dispatchers.IO) {
-                val import = HistoryImport(librarySongFinder(songs))
-                uris.forEach { uri ->
-                    val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                        if (cursor.moveToFirst()) cursor.getString(0) else null
-                    }.orEmpty()
-                    // A file that can't be read adds nothing, and the message below says no history was found.
-                    runCatching { resolver.openInputStream(uri)?.use { import.add(name, it) } }
-                }
-                import.listens()
-            }
-            val added = repository.addListens(withContext(Dispatchers.Default) { HistoryImport.withoutRepeats(listens, existing) })
-            importing = false
-            val message = when {
-                listens.isEmpty() -> resources.getString(AppR.string.stats_import_unreadable)
-                added == 0 -> resources.getString(AppR.string.stats_import_nothing_new)
-                else -> resources.getQuantityString(AppR.plurals.stats_import_added, added, NumberFormat.getIntegerInstance().format(added))
-            }
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        viewModel.import(uris, songs)
+    }
+    LaunchedEffect(outcome) {
+        val message = when (val shown = outcome ?: return@LaunchedEffect) {
+            is ImportOutcome.Added ->
+                if (shown.count == 0) resources.getString(AppR.string.stats_import_nothing_new)
+                else resources.getQuantityString(AppR.plurals.stats_import_added, shown.count, NumberFormat.getIntegerInstance().format(shown.count))
+            ImportOutcome.NothingFound -> resources.getString(AppR.string.stats_import_unreadable)
+            ImportOutcome.Failed -> resources.getString(AppR.string.stats_import_failed)
         }
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        viewModel.outcomeShown()
     }
     if (explaining) {
         ImportSheet(
@@ -136,7 +196,7 @@ private fun ImportSheet(onChoose: () -> Unit, onDismiss: () -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
             ) {
                 importSources.forEachIndexed { index, source ->

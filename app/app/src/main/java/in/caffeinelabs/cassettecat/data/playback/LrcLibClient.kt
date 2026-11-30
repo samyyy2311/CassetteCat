@@ -367,7 +367,9 @@ fun lyricsText(lines: List<Pair<Long?, String>>, timed: Boolean): String? {
         if (!allTimed || startMs == null) {
             line
         } else {
-            "[%02d:%02d.%02d]%s".format(java.util.Locale.US, startMs / 60_000, (startMs / 1000) % 60, (startMs % 1000) / 10, line)
+            // A server's offset can put the first line before the start, which LRC can't write.
+            val ms = startMs.coerceAtLeast(0)
+            "[%02d:%02d.%02d]%s".format(java.util.Locale.US, ms / 60_000, (ms / 1000) % 60, (ms % 1000) / 10, line)
         }
     }
     return text.ifBlank { null }

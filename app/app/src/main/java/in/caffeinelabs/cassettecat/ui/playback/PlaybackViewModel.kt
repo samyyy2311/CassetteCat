@@ -3,6 +3,7 @@
 package `in`.caffeinelabs.cassettecat.ui.playback
 
 import android.app.Application
+import `in`.caffeinelabs.cassettecat.R
 import android.graphics.Bitmap
 import android.media.AudioManager
 import android.util.Base64
@@ -57,6 +58,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -221,7 +223,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     // Media3 doesn't push continuous position updates, so poll while playing.
     private var tickerJob: Job? = null
-    // Queue saves reach the server in the order they're made, so the last place is the one kept.
     private val queueSaves = Mutex()
 
     init {
@@ -370,7 +371,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                         if (manualLyricsPicks != picksBefore) return true
                         val timed = parseLrc(text)
                         if (timed.isNotEmpty()) _syncedLyrics.value = timed else _fallbackLyrics.value = text
-                        _lyricsProvider.value = if (server.source == MusicSource.Jellyfin) "Jellyfin" else "Your server"
+                        _lyricsProvider.value = if (server.source == MusicSource.Jellyfin) "Jellyfin" else getApplication<Application>().getString(R.string.lyrics_provider_your_server)
                         return true
                     }
                     val found = loadChosen() || if (appPreferences.value.localLrcPriority) {
@@ -406,7 +407,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                     playedSinceLaunch = playedSinceLaunch || playing
                     if (!playedSinceLaunch || current?.source != MusicSource.Subsonic) return@collectLatest
                     do {
-                        queueSaves.withLock { subsonicLibrary.saveQueue(current, upNext, repository.currentPositionMs()) }
+                        saveQueue(current, upNext, repository.currentPositionMs())
                         if (playing) delay(QUEUE_SAVE_INTERVAL_MS)
                     } while (playing)
                 }
@@ -748,6 +749,11 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         if (!isFollowingRoomHost()) repository.restoreToUpNext(removal)
     }
     fun clearHistory() { if (!isFollowingRoomHost()) repository.clearHistory() }
+
+    // A save that's been sent finishes before the next starts, even when the song changes meanwhile, so an older
+    // place can't reach the server last. One that fails isn't tried again: the next play, pause or song saves it.
+    private suspend fun saveQueue(current: Song, upNext: List<Song>, positionMs: Long) =
+        queueSaves.withLock { withContext(NonCancellable) { subsonicLibrary.saveQueue(current, upNext, positionMs) } }
     fun seekTo(positionMs: Long) {
         if (controlledDesktop.value != null) return desktop.seek(positionMs)
         if (isFollowingRoomHost()) return
@@ -757,7 +763,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val state = localState.value
         val current = state.currentSong
         if (playedSinceLaunch && !state.isPlaying && current?.source == MusicSource.Subsonic) {
-            viewModelScope.launch { queueSaves.withLock { subsonicLibrary.saveQueue(current, state.upNext, positionMs) } }
+            viewModelScope.launch { saveQueue(current, state.upNext, positionMs) }
         }
     }
 
@@ -1001,7 +1007,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSongMetadata(updatedSong: Song) = repository.updateSongMetadata(updatedSong)
 
-    data class QueueElsewhere(val from: String, val songs: List<Song>, val startIndex: Int, val positionMs: Long)
+    data class QueueElsewhere(val from: String, val songs: List<Song>, val startIndex: Int, val positionMs: Long, val key: String)
 
     private val _queueElsewhere = MutableStateFlow<QueueElsewhere?>(null)
     val queueElsewhere: StateFlow<QueueElsewhere?> = _queueElsewhere.asStateFlow()
@@ -1013,7 +1019,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     fun checkQueueElsewhere(library: List<Song>) {
         viewModelScope.launch {
             val saved = subsonicLibrary.queueFromElsewhere() ?: return@launch
-            val key = listOf(saved.changedBy, saved.current, saved.position).joinToString("|")
+            val key = (listOf(saved.changedBy, saved.current) + saved.entry.map { it.id }).joinToString("|")
             val byId = library.associateBy { it.id }
             val songs = saved.entry.mapNotNull { byId["subsonic:${it.id}"] }
             val startIndex = songs.indexOfFirst { it.id == "subsonic:${saved.current}" }
@@ -1022,13 +1028,17 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                 _queueElsewhere.value = null
                 return@launch
             }
-            if (key in answeredQueues) return@launch
-            _queueElsewhere.value = QueueElsewhere(saved.changedBy.orEmpty(), songs, startIndex, saved.position)
+            if (key in answeredQueues) {
+                _queueElsewhere.value?.takeIf { it.key == key }?.let { shown -> _queueElsewhere.value = shown.copy(positionMs = saved.position) }
+                return@launch
+            }
+            _queueElsewhere.value = QueueElsewhere(saved.changedBy.orEmpty(), songs, startIndex, saved.position, key)
             answeredQueues += key
         }
     }
 
     fun continueQueueElsewhere() {
+        if (isFollowingRoomHost()) return
         val offer = _queueElsewhere.value ?: return
         _queueElsewhere.value = null
         viewModelScope.launch {

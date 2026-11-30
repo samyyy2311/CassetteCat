@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -114,8 +113,9 @@ internal fun newArtistsIn(year: Int, listens: List<Listen>, monthlyStats: Map<St
     monthlyStats.filterKeys { it < "$year" }.values.forEach { month ->
         month.songPlayCounts.keys.forEach { id -> songsById[id]?.let { heardBefore += it.artist.splitArtists() } }
     }
-    listens.filter { it.at < start }.forEach { heardBefore += it.artist.splitArtists() }
-    return listens.filter { it.counted && it.at in start until end }
+    // A skip isn't hearing an artist; a month's kept total is, as it only counts plays.
+    listens.filter { it.counted && it.at < start }.forEach { heardBefore += it.artist.splitArtists() }
+    return listens.filter { it.counted && it.plays == null && it.at in start until end }
         .flatMap { listen -> listen.artist.splitArtists().map { it to listen.at } }
         .filter { (artist, _) -> artist !in heardBefore }
         .groupBy({ it.first }, { it.second })
@@ -188,7 +188,7 @@ internal fun YearCardPrompt(year: Int, onShare: () -> Unit) {
         modifier = Modifier
             .padding(horizontal = 24.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .tapScale(onShare)
             .padding(16.dp),
@@ -289,7 +289,7 @@ private fun TopArtistOf(year: Int, artist: String?, current: Boolean, modifier: 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(10.dp)
     ) {

@@ -50,7 +50,7 @@ data class JellyfinUserData(val IsFavorite: Boolean = false)
 data class JellyfinLyrics(val Metadata: JellyfinLyricsMetadata = JellyfinLyricsMetadata(), val Lyrics: List<JellyfinLyricLine> = emptyList())
 
 @Serializable
-data class JellyfinLyricsMetadata(val IsSynced: Boolean = false)
+data class JellyfinLyricsMetadata(val IsSynced: Boolean? = null)
 
 @Serializable
 data class JellyfinLyricLine(val Text: String = "", val Start: Long? = null)

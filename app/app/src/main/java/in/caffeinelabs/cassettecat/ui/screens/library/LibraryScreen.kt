@@ -238,8 +238,8 @@ fun LibraryScreen(
         lazy {
             val fromSongs = filteredSongs.groupedByArtist()
             if (songFilter != SongFilter.FAVORITES || likedArtists.isEmpty()) return@lazy fromSongs
-            val listed = fromSongs.map { it.artist }.toSet()
-            fromSongs + sourceFilteredSongs.groupedByArtist().filter { it.artist in likedArtists && it.artist !in listed }
+            val liked = sourceFilteredSongs.groupedByArtist().filter { it.artist in likedArtists }
+            (fromSongs.filter { it.artist !in likedArtists } + liked).sortedWith(artistOrder)
         }
     }
     val groupedAlbums by remember(filteredSongs) { lazy { filteredSongs.groupedByAlbum() } }
