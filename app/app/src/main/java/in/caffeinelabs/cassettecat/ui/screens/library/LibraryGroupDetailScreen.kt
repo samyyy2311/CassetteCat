@@ -239,6 +239,7 @@ private fun ArtistCatalogScreen(
             item(key = "hero", contentType = "hero") {
                 ArtistCatalogHero(
                     artist = artist,
+                    songTitles = songs.map { it.title },
                     songCount = songs.size,
                     albumCount = albums.size,
                     totalDurationMs = songs.sumOf { it.durationMs },
@@ -405,6 +406,7 @@ private fun ArtistAboutSection(biography: ArtistBiography) {
 @Composable
 private fun ArtistCatalogHero(
     artist: String,
+    songTitles: List<String>,
     songCount: Int,
     albumCount: Int,
     totalDurationMs: Long,
@@ -424,7 +426,7 @@ private fun ArtistCatalogHero(
     ).joinToString(" · ")
 
     Box(modifier = Modifier.fillMaxWidth().height(430.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        ArtistImage(artist = artist, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, thumbnail = false)
+        ArtistImage(artist = artist, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, thumbnail = false, songTitles = songTitles)
         Box(
             modifier = Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
@@ -867,6 +869,7 @@ private fun LibraryGroupDetailScreen(
                 if (artistForHero != null) {
                     ArtistDetailHeader(
                         artist = artistForHero,
+                        songTitles = songs.map { it.title },
                         songCount = songs.size,
                         albumCount = songs.map { it.albumId }.distinct().size,
                         canDownload = downloadableSongs.isNotEmpty(),
@@ -1091,6 +1094,7 @@ private fun LibraryGroupDetailScreen(
 @Composable
 private fun ArtistDetailHeader(
     artist: String,
+    songTitles: List<String>,
     songCount: Int,
     albumCount: Int,
     canDownload: Boolean,
@@ -1110,7 +1114,8 @@ private fun ArtistDetailHeader(
                 artist = artist,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit,
-                thumbnail = false
+                thumbnail = false,
+                songTitles = songTitles
             )
             Box(
                 modifier = Modifier

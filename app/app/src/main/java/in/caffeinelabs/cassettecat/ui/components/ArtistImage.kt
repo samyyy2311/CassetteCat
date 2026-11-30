@@ -44,13 +44,19 @@ private object ArtistImageLoaderHolder {
 }
 
 /** An artist's picture, kept on the phone or found by the picture services that are switched on. */
-internal suspend fun loadArtistPicture(context: Context, artist: String, thumbnail: Boolean = true): Bitmap? {
+internal suspend fun loadArtistPicture(
+    context: Context,
+    artist: String,
+    thumbnail: Boolean = true,
+    songTitles: List<String> = emptyList()
+): Bitmap? {
     val settings = ArtistImageLoaderHolder.settingsRepository(context).settings.first()
     return ArtistImageLoaderHolder.loader(context).load(
         artist,
         settings.isEnabled(ExternalService.DEEZER),
         settings.isEnabled(ExternalService.AUDIODB),
-        thumbnail
+        thumbnail,
+        songTitles
     )
 }
 
@@ -63,13 +69,15 @@ fun ArtistImage(
     artist: String,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
-    thumbnail: Boolean = true
+    thumbnail: Boolean = true,
+    // Songs by the artist, which tell apart artists sharing the name.
+    songTitles: List<String> = emptyList()
 ) {
     val context = LocalContext.current
     val loader = remember { ArtistImageLoaderHolder.loader(context) }
     var bitmap by remember(artist, thumbnail) { mutableStateOf(loader.peek(artist, thumbnail)) }
-    LaunchedEffect(artist, thumbnail) {
-        if (bitmap == null) bitmap = loadArtistPicture(context, artist, thumbnail)
+    LaunchedEffect(artist, thumbnail, songTitles) {
+        if (bitmap == null) bitmap = loadArtistPicture(context, artist, thumbnail, songTitles)
     }
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
