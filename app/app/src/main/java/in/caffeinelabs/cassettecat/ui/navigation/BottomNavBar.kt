@@ -55,9 +55,7 @@ fun BottomNavBar(
     onNavigate: (String) -> Unit,
     onSearchLongPress: () -> Unit = {}
 ) {
-    // Listening Record is its own tab when it's on the bar, and otherwise a page of Settings.
     val activeTabRoute = parentTabRoute(currentRoute)
-        .let { if (it == MainRoute.STATS && NavTab.STATS !in tabs) MainRoute.SETTINGS else it }
     Row(
         modifier = Modifier
             .fillMaxSize()

@@ -55,7 +55,9 @@ class ArtistImageLoader(private val diskDir: File) {
 
     private fun fetch(artist: String, deezerEnabled: Boolean, audioDbEnabled: Boolean, maxDimension: Int): Bitmap? {
         val saved = File(diskDir, artist.canonicalArtistName().ifEmpty { "_" } + ".img")
-        val missing = File(diskDir, saved.nameWithoutExtension + ".none")
+        // A miss is kept for the services that were asked, so switching another one on asks again.
+        val asked = (if (deezerEnabled) "d" else "") + (if (audioDbEnabled) "a" else "")
+        val missing = File(diskDir, "${saved.nameWithoutExtension}.$asked.none")
         decodeSavedBitmap(saved, maxDimension)?.let { return it }
         if (missing.exists() && System.currentTimeMillis() - missing.lastModified() < MISS_KEPT_MS) return null
         // It's only a miss when every service answered without the artist; one that couldn't be reached is asked again.
@@ -64,12 +66,13 @@ class ArtistImageLoader(private val diskDir: File) {
             if (!enabled) continue
             val url = runCatching { find(artist) }.onFailure { complete = false }.getOrNull() ?: continue
             val bytes = runCatching { downloadBytes(url) }.getOrNull()
-            if (bytes == null) {
+            val bitmap = bytes?.let { decodeSampledBitmap(it, maxDimension = maxDimension) }
+            if (bitmap == null) {
                 complete = false
                 continue
             }
             saveWhole(saved, bytes)
-            return decodeSampledBitmap(bytes, maxDimension = maxDimension)
+            return bitmap
         }
         if (complete) runCatching { diskDir.mkdirs(); missing.writeText("") }
         return null

@@ -51,7 +51,11 @@ internal fun saveWhole(file: File, bytes: ByteArray) {
     runCatching {
         file.parentFile?.mkdirs()
         val part = File.createTempFile(file.name, ".part", file.parentFile)
-        part.writeBytes(bytes)
-        if (!part.renameTo(file)) part.delete()
+        try {
+            part.writeBytes(bytes)
+            part.renameTo(file)
+        } finally {
+            part.delete()
+        }
     }
 }

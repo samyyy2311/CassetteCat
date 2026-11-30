@@ -327,8 +327,11 @@ fun MainShell(
     // A page's own route can't say which tab it's under, as pages opened from Home are library pages, so the tab is
     // kept here. It follows any tab's own page too, since back to the start tab is the NavHost's, not navigateToTab.
     var currentTab by rememberSaveable { mutableStateOf(MainRoute.LIBRARY) }
+    // Listening Record is also a page of Settings, so it's only the tab when opened as one.
     LaunchedEffect(currentRoute) {
-        if (currentRoute in MainRoute.BOTTOM_TABS) currentTab = currentRoute ?: return@LaunchedEffect
+        if (currentRoute in MainRoute.BOTTOM_TABS && (currentRoute != MainRoute.STATS || currentRoute == startTab)) {
+            currentTab = currentRoute ?: return@LaunchedEffect
+        }
     }
 
     fun navigateToTab(route: String) {
@@ -1025,9 +1028,7 @@ fun MainShell(
                         PrivacyScreen(onBack = { navController.popBackStack() })
                     }
                     composable(MainRoute.STATS) {
-                        // From the bar it opens just above the start tab, or is the start tab, with nothing to go back to.
-                        val previous = navController.previousBackStackEntry?.destination?.route
-                        val openedAsTab = NavTab.STATS in visibleNavTabs && (previous == null || previous == startTab)
+                        val openedAsTab = currentTab == MainRoute.STATS
                         StatsScreen(
                             libraryViewModel = libraryViewModel,
                             playlistViewModel = playlistViewModel,
@@ -1096,7 +1097,7 @@ fun MainShell(
             ) {
                 BottomNavBar(
                     tabs = visibleNavTabs,
-                    currentRoute = currentRoute.takeIf { it in MainRoute.BOTTOM_TABS } ?: currentTab,
+                    currentRoute = currentRoute.takeIf { it in MainRoute.BOTTOM_TABS && it != MainRoute.STATS } ?: currentTab,
                     contentAlpha = 1f - fraction,
                     onNavigate = ::navigateToTab,
                     onSearchLongPress = {

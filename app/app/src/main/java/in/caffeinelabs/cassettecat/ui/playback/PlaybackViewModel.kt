@@ -63,6 +63,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -414,7 +416,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                     playedSinceLaunch = playedSinceLaunch || playing
                     if (!playedSinceLaunch || current?.source != MusicSource.Subsonic) return@collectLatest
                     do {
-                        subsonicLibrary.saveQueue(current, upNext, _positionMs.value)
+                        queueSaves.withLock { subsonicLibrary.saveQueue(current, upNext, repository.currentPositionMs()) }
                         if (playing) delay(QUEUE_SAVE_INTERVAL_MS)
                     } while (playing)
                 }
@@ -773,7 +775,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val state = localState.value
         val current = state.currentSong
         if (playedSinceLaunch && !state.isPlaying && current?.source == MusicSource.Subsonic) {
-            viewModelScope.launch { subsonicLibrary.saveQueue(current, state.upNext, positionMs) }
+            viewModelScope.launch { queueSaves.withLock { subsonicLibrary.saveQueue(current, state.upNext, positionMs) } }
         }
     }
 
@@ -1027,6 +1029,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private val answeredQueues = mutableSetOf<String>()
     // A queue restored at launch isn't saved until it plays, so it can't replace one another device left.
     private var playedSinceLaunch = false
+    // Saves reach the server in the order they're made, so the last place is the one kept.
+    private val queueSaves = Mutex()
 
     fun checkQueueElsewhere(library: List<Song>) {
         viewModelScope.launch {
@@ -1036,7 +1040,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             val songs = saved.entry.mapNotNull { byId["subsonic:${it.id}"] }
             val startIndex = songs.indexOfFirst { it.id == "subsonic:${saved.current}" }
             // Already playing that song here: there's nothing to carry on.
-            if (startIndex < 0 || songs[startIndex].id == localState.value.currentSong?.id) {
+            val playingHere = localState.value.isPlaying && songs.getOrNull(startIndex)?.id == localState.value.currentSong?.id
+            if (startIndex < 0 || playingHere) {
                 _queueElsewhere.value = null
                 return@launch
             }
