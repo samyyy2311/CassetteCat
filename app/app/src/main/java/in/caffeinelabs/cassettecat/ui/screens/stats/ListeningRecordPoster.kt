@@ -448,9 +448,9 @@ internal fun buildMilestonePoster(
     drawPosterBackground(canvas, theme, color1, color2)
     drawPosterHeader(canvas, context, context.getString(AppR.string.poster_milestone), typefaces)
     val centerX = POSTER_WIDTH / 2f
-    canvas.drawText(label, centerX, 920f, centredText(android.graphics.Color.WHITE, typefaces.spaceGroteskBold, 104f))
-    val counterHeight = drawTapeCounter(canvas, threshold, centerX, 1020f, 280f, typefaces.ibmPlexMono, lit = true)
-    val below = 1020f + counterHeight
+    canvas.drawText(label, centerX, 1120f, centredText(android.graphics.Color.WHITE, typefaces.spaceGroteskBold, 104f))
+    val counterHeight = drawTapeCounter(canvas, threshold, centerX, 1220f, 280f, typefaces.ibmPlexMono, lit = true)
+    val below = 1220f + counterHeight
     canvas.drawText(unit, centerX, below + 120f, centredText(android.graphics.Color.argb(210, 255, 255, 255), typefaces.ibmPlexSans, 64f))
     canvas.drawText(reachedOn, centerX, below + 220f, centredText(android.graphics.Color.argb(160, 255, 255, 255), typefaces.ibmPlexMono, 52f))
     return bitmap
@@ -484,12 +484,16 @@ internal fun buildListPoster(
         textSize = 112f
     })
     canvas.drawText(period, left, 470f, TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = RecordRed.toArgb()
+        color = android.graphics.Color.argb(190, 255, 255, 255)
         typeface = typefaces.ibmPlexMono
         textSize = 56f
     })
-    // A row each, sharing the card's height: rank or month, the title with its detail under it, and the artwork.
-    val rowHeight = minOf(300f, (POSTER_HEIGHT - 560f - 140f) / entries.size)
+    // A row each, sharing the card's height and centred in it: rank or month, the title with its detail under it,
+    // and the artwork.
+    val listTop = 560f
+    val listHeight = POSTER_HEIGHT - listTop - 140f
+    val rowHeight = minOf(400f, listHeight / entries.size.coerceAtLeast(1))
+    val firstTop = listTop + (listHeight - rowHeight * entries.size) / 2f
     val art = rowHeight - 36f
     val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = RecordRed.toArgb()
@@ -506,10 +510,10 @@ internal fun buildListPoster(
         typeface = typefaces.ibmPlexSans
         textSize = rowHeight * 0.22f
     }
-    val textLeft = left + labelPaint.measureText("Mmm") + 50f
+    val textLeft = left + (entries.maxOfOrNull { labelPaint.measureText(it.label) } ?: 0f) + 50f
     val textWidth = POSTER_WIDTH - textLeft - 110f - art - 40f
     entries.forEachIndexed { index, entry ->
-        val top = 560f + index * rowHeight
+        val top = firstTop + index * rowHeight
         val middle = top + art / 2f
         canvas.drawText(entry.label, left, middle + labelPaint.textSize / 3f, labelPaint)
         canvas.drawText(truncateText(titlePaint, entry.title, textWidth), textLeft, middle - rowHeight * 0.04f, titlePaint)
