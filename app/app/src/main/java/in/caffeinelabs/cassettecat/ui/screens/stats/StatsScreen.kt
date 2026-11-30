@@ -48,6 +48,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.data.stats.monthKey
+import `in`.caffeinelabs.cassettecat.data.stats.statsSongId
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
@@ -464,10 +465,16 @@ fun StatsScreen(
                 ListShareItem("${index + 1}", album.album, album.artSong.artist, song = album.artSong)
             }
             // The year's months, each with the song played most in it.
-            StatsList.MONTHS -> Month.entries.map { YearMonth.of(chartYear, it) }.mapNotNull { month ->
-                val top = monthlyStats[month.toString()]?.songPlayCounts?.maxByOrNull { it.value }?.key
-                allSongsById[top]?.let { song ->
-                    ListShareItem(month.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale), song.title, song.artist, song = song)
+            StatsList.MONTHS -> {
+                val listensByMonth = listens.groupBy { it.monthKey }
+                Month.entries.map { YearMonth.of(chartYear, it) }.mapNotNull { month ->
+                    val top = listensByMonth[month.toString()].orEmpty()
+                        .groupBy { it.statsSongId }
+                        .maxByOrNull { (_, plays) -> plays.sumOf { it.plays ?: if (it.counted) 1 else 0 } }
+                        ?.value?.first() ?: return@mapNotNull null
+                    val song = top.songId?.let(allSongsById::get)
+                        ?: allSongsById.values.firstOrNull { it.title == top.title && it.artist == top.artist }
+                    ListShareItem(month.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale), top.title, top.artist, song = song)
                 }
             }
         }

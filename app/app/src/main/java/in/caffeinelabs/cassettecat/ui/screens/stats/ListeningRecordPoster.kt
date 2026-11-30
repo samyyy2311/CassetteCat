@@ -488,32 +488,32 @@ internal fun buildListPoster(
         typeface = typefaces.ibmPlexMono
         textSize = 56f
     })
+    // A row each, sharing the card's height: rank or month, the title with its detail under it, and the artwork.
+    val rowHeight = minOf(300f, (POSTER_HEIGHT - 560f - 140f) / entries.size)
+    val art = rowHeight - 36f
     val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = RecordRed.toArgb()
         typeface = typefaces.ibmPlexMono
-        textSize = 50f
+        textSize = rowHeight * 0.3f
     }
     val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
         typeface = typefaces.spaceGroteskSemiBold
-        textSize = 56f
+        textSize = rowHeight * 0.3f
     }
     val detailPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.argb(170, 255, 255, 255)
         typeface = typefaces.ibmPlexSans
-        textSize = 42f
+        textSize = rowHeight * 0.22f
     }
-
-    // A row each: rank or month, the title with its detail under it, and the artwork on the right.
-    val rowHeight = minOf(190f, (POSTER_HEIGHT - 700f) / entries.size)
-    val art = rowHeight - 30f
-    val textLeft = left + 170f
+    val textLeft = left + labelPaint.measureText("Mmm") + 50f
     val textWidth = POSTER_WIDTH - textLeft - 110f - art - 40f
     entries.forEachIndexed { index, entry ->
         val top = 560f + index * rowHeight
-        canvas.drawText(entry.label, left, top + art / 2f + 18f, labelPaint)
-        canvas.drawText(truncateText(titlePaint, entry.title, textWidth), textLeft, top + art / 2f - 6f, titlePaint)
-        entry.detail?.let { canvas.drawText(truncateText(detailPaint, it, textWidth), textLeft, top + art / 2f + 48f, detailPaint) }
+        val middle = top + art / 2f
+        canvas.drawText(entry.label, left, middle + labelPaint.textSize / 3f, labelPaint)
+        canvas.drawText(truncateText(titlePaint, entry.title, textWidth), textLeft, middle - rowHeight * 0.04f, titlePaint)
+        entry.detail?.let { canvas.drawText(truncateText(detailPaint, it, textWidth), textLeft, middle + rowHeight * 0.24f, detailPaint) }
         drawPosterArt(canvas, tapeDrawable, entry.picture, POSTER_WIDTH - 110f - art, top, art, roundPictures)
     }
     return bitmap
