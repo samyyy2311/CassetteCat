@@ -119,6 +119,7 @@ internal fun MonthComputed.summary() = copy(
 )
 
 private const val CHART_SEGMENTS = 12
+private const val TOP_LIST_SIZE = 100
 
 /** Listening time per month of [year], as bars; [selected] is highlighted and tapping a month picks it. */
 @Composable
@@ -264,7 +265,7 @@ internal fun StatRankRow(
 @Composable
 internal fun TopTracksTab(songs: List<SongStat>, onPlay: (SongStat) -> Unit, listBottomPadding: Dp) {
     LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
-        itemsIndexed(songs, key = { _, stat -> stat.song.id }) { index, stat ->
+        itemsIndexed(songs.take(TOP_LIST_SIZE), key = { _, stat -> stat.song.id }) { index, stat ->
             StatRankRow(
                 rank = index + 1,
                 title = stat.song.title,
@@ -280,7 +281,7 @@ internal fun TopTracksTab(songs: List<SongStat>, onPlay: (SongStat) -> Unit, lis
 @Composable
 internal fun TopArtistsTab(artists: List<ArtistStat>, onOpen: (String) -> Unit, listBottomPadding: Dp) {
     LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
-        itemsIndexed(artists, key = { _, stat -> "artist:${stat.artist}" }) { index, stat ->
+        itemsIndexed(artists.take(TOP_LIST_SIZE), key = { _, stat -> "artist:${stat.artist}" }) { index, stat ->
             StatRankRow(
                 rank = index + 1,
                 title = stat.artist,
@@ -297,7 +298,7 @@ internal fun TopArtistsTab(artists: List<ArtistStat>, onOpen: (String) -> Unit, 
 @Composable
 internal fun TopAlbumsTab(albums: List<AlbumStat>, onOpen: (String) -> Unit, listBottomPadding: Dp) {
     LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
-        itemsIndexed(albums, key = { _, stat -> "album:${stat.albumId}" }) { index, stat ->
+        itemsIndexed(albums.take(TOP_LIST_SIZE), key = { _, stat -> "album:${stat.albumId}" }) { index, stat ->
             StatRankRow(
                 rank = index + 1,
                 title = stat.album,

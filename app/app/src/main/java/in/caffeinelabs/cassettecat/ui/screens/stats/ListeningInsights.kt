@@ -3,8 +3,10 @@ package `in`.caffeinelabs.cassettecat.ui.screens.stats
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -127,9 +129,10 @@ internal fun newArtistsIn(year: Int, listens: List<Listen>, monthlyStats: Map<St
 @Composable
 internal fun StreakTiles(insights: PeriodInsights, year: Int?) {
     val longest = insights.longestRun ?: return
-    val dates = DateTimeFormatter.ofPattern("MMM d", LocalLocale.current.platformLocale)
+    val locale = LocalLocale.current.platformLocale
+    val dates = DateTimeFormatter.ofPattern("MMM d", locale)
     val longestTile = RecordTileData(
-        stringResource(AppR.string.stats_streak_longest), "",
+        stringResource(AppR.string.stats_streak_longest).uppercase(locale), "",
         stringResource(AppR.string.stats_date_range, dates.format(longest.first), dates.format(longest.last)),
         R.drawable.lucide_ic_flame,
         counter = longest.days.toLong()
@@ -137,7 +140,7 @@ internal fun StreakTiles(insights: PeriodInsights, year: Int?) {
     val otherTile = if (year == null) {
         val current = insights.currentRun()
         RecordTileData(
-            stringResource(AppR.string.stats_streak_current), "",
+            stringResource(AppR.string.stats_streak_current).uppercase(locale), "",
             if (current == null) stringResource(AppR.string.stats_streak_start) else stringResource(AppR.string.stats_streak_since, dates.format(current.first)),
             R.drawable.lucide_ic_calendar_check,
             counter = (current?.days ?: 0).toLong()
@@ -146,20 +149,19 @@ internal fun StreakTiles(insights: PeriodInsights, year: Int?) {
         val today = LocalDate.now()
         val daysSoFar = if (year == today.year) today.dayOfYear else Year.of(year).length()
         RecordTileData(
-            stringResource(AppR.string.stats_days_listened), "",
+            stringResource(AppR.string.stats_days_listened).uppercase(locale), "",
             stringResource(AppR.string.stats_days_out_of, daysSoFar),
             R.drawable.lucide_ic_calendar_days,
             counter = insights.daysListened.toLong()
         )
     }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        RecordTile(if (year == null) otherTile else longestTile, Modifier.weight(1f))
-        RecordTile(if (year == null) longestTile else otherTile, Modifier.weight(1f))
+        RecordTile(if (year == null) otherTile else longestTile, Modifier.weight(1f).fillMaxHeight())
+        RecordTile(if (year == null) longestTile else otherTile, Modifier.weight(1f).fillMaxHeight())
     }
-    Spacer(Modifier.height(32.dp))
 }
 
 /** Listening time by hour of the day, with the busiest hour named and lit. */

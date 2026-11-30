@@ -53,14 +53,13 @@ import `in`.caffeinelabs.cassettecat.data.stats.monthKey
 import `in`.caffeinelabs.cassettecat.data.stats.monthlyStatsOf
 import `in`.caffeinelabs.cassettecat.data.stats.statsSongId
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
+import `in`.caffeinelabs.cassettecat.ui.components.LoadingBar
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryUiState
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryViewModel
 import `in`.caffeinelabs.cassettecat.ui.screens.library.PlaylistViewModel
-import `in`.caffeinelabs.cassettecat.ui.screens.library.SongRowSkeleton
 import `in`.caffeinelabs.cassettecat.ui.screens.library.UnderlineTabs
-import `in`.caffeinelabs.cassettecat.ui.screens.library.rememberSkeletonColor
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import java.time.Month
 import java.time.YearMonth
@@ -288,10 +287,9 @@ fun StatsScreen(
         }
 
         if (libraryState is LibraryUiState.Loading || allTime == null || rewind == null) {
-            val skeletonColor = rememberSkeletonColor()
-            Column(modifier = Modifier.fillMaxSize().weight(1f)) {
-                repeat(8) { SongRowSkeleton(skeletonColor) }
-            }
+            // While the library loads, the app's own bar is already showing.
+            if (libraryState !is LibraryUiState.Loading) LoadingBar()
+            Spacer(Modifier.weight(1f))
         } else if (year == null) {
             EmptyState(
                 catRes = AppR.drawable.cat_orange_headphones,
@@ -325,7 +323,8 @@ fun StatsScreen(
                                 busiestMonth = null,
                                 firstListenAt = listens.minOfOrNull { it.at }
                             )
-                            Spacer(Modifier.height(28.dp))
+                            StreakTiles(allTime.insights, year = null)
+                            Spacer(Modifier.height(16.dp))
                             MonthlyListeningChart(
                                 year = availableYears.first(),
                                 monthlyStats = monthlyStats,
@@ -338,7 +337,6 @@ fun StatsScreen(
                                 onShare = { listToShare = StatsList.MONTHS }
                             )
                             Spacer(Modifier.height(32.dp))
-                            StreakTiles(allTime.insights, year = null)
                         }
                         if (thisWeek.isNotEmpty()) {
                             item { SectionHeader(stringResource(AppR.string.stats_this_week)) { listToShare = StatsList.WEEK } }
@@ -401,7 +399,8 @@ fun StatsScreen(
                                 busiestMonth = busiestMonth,
                                 firstListenAt = rewind.computed.recentListens.minOfOrNull { it.at }
                             )
-                            Spacer(Modifier.height(28.dp))
+                            if (rewindMonth == null) StreakTiles(rewind.insights, year)
+                            Spacer(Modifier.height(16.dp))
                             MonthlyListeningChart(
                                 year = year,
                                 monthlyStats = monthlyStats,
@@ -412,10 +411,7 @@ fun StatsScreen(
                             Spacer(Modifier.height(32.dp))
                         }
                         if (rewindMonth == null) {
-                            item {
-                                if (isYearOver(year)) YearCardPrompt(year) { showShareSheet = true }
-                                StreakTiles(rewind.insights, year)
-                            }
+                            if (isYearOver(year)) item { YearCardPrompt(year) { showShareSheet = true } }
                             val extras = yearExtras?.takeIf { it.year == year }
                             extras?.lastYear?.takeIf { it.stats.listeningMs > 0 }?.let { lastYear ->
                                 item {

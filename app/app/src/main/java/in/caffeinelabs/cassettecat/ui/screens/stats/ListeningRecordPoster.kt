@@ -72,6 +72,7 @@ import java.text.NumberFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.random.Random
 
 enum class ListeningRecordTheme { ATMOSPHERE, OBSIDIAN }
 
@@ -440,12 +441,17 @@ internal fun buildMilestonePoster(
     unit: String,
     reachedOn: String,
     threshold: Long,
+    colorSeed: Int,
     theme: ListeningRecordTheme
 ): Bitmap {
     val bitmap = createBitmap(POSTER_WIDTH, POSTER_HEIGHT)
     val canvas = Canvas(bitmap)
     val typefaces = loadCanvasTypefaces(context)
-    val (color1, color2, _) = extractAuroraColors(null)
+    val random = Random(colorSeed)
+    val hue = random.nextFloat() * 360f
+    // The second colour sits well round the wheel from the first, so the two always read apart.
+    val color1 = android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.75f, 0.9f))
+    val color2 = android.graphics.Color.HSVToColor(floatArrayOf((hue + 120f + random.nextFloat() * 120f) % 360f, 0.75f, 0.9f))
     drawPosterBackground(canvas, theme, color1, color2)
     drawPosterHeader(canvas, context, headerTitle, typefaces)
     val centerX = POSTER_WIDTH / 2f
@@ -681,12 +687,13 @@ internal fun MilestoneShareSheet(milestone: Milestone, headerTitle: String, onDi
     val date = java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", locale)
         .format(java.time.Instant.ofEpochMilli(milestone.reachedAtMs).atZone(java.time.ZoneId.systemDefault()))
     val reachedOn = stringResource(AppR.string.milestone_reached_on, date)
+    val colorSeed = remember(milestone) { Random.nextInt() }
     PosterShareSheet(
         title = stringResource(AppR.string.stats_share_milestone),
         shareText = label,
         posterKey = milestone,
         onDismiss = onDismiss
-    ) { theme -> buildMilestonePoster(context, headerTitle, label, unit, reachedOn, milestone.thresholdValue, theme) }
+    ) { theme -> buildMilestonePoster(context, headerTitle, label, unit, reachedOn, milestone.thresholdValue, colorSeed, theme) }
 }
 
 private fun extractAuroraColors(bitmap: Bitmap?): Triple<Int, Int, Int> {
