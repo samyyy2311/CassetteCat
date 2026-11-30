@@ -595,9 +595,10 @@ fun AlbumDetailScreen(
     val library = (uiState as? LibraryUiState.Loaded)?.songs.orEmpty()
     val allSongs = library.filter { it.albumId == albumId }
     val songs = allSongs.filterBySource(sourceFilter).ifEmpty { allSongs }
-    val albumArtist = songs.firstOrNull()?.artist
-    val moreByArtist = remember(library, albumId, albumArtist) {
-        library.filter { it.artist == albumArtist && it.albumId != albumId }
+    // Matched by the album's main artist, as an album credited to several names rarely has others under all of them.
+    val mainArtist = songs.firstOrNull()?.artist?.splitArtists()?.firstOrNull()
+    val moreByArtist = remember(library, albumId, mainArtist) {
+        library.filter { song -> mainArtist != null && song.albumId != albumId && mainArtist in song.artist.splitArtists() }
             .groupBy { it.albumId }
             .map { (_, tracks) -> ArtistAlbum(tracks.first(), tracks) }
             .sortedByDescending { it.cover.releaseYear ?: 0 }
@@ -611,6 +612,7 @@ fun AlbumDetailScreen(
         artistForHero = null,
         albumHeroSong = songs.firstOrNull(),
         moreByArtist = moreByArtist,
+        moreByArtistName = mainArtist,
         onNavigateToAlbum = onNavigateToAlbum,
         playlistViewModel = playlistViewModel,
         metadata = emptyList(),
@@ -768,6 +770,7 @@ private fun LibraryGroupDetailScreen(
     onRefresh: () -> Unit = {},
     isRefreshing: Boolean = false,
     moreByArtist: List<ArtistAlbum> = emptyList(),
+    moreByArtistName: String? = null,
     onNavigateToAlbum: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -945,10 +948,10 @@ private fun LibraryGroupDetailScreen(
             if (albumHeroSong == null) {
                 about?.let { aboutText -> item(contentType = "about") { WikipediaAboutBlock(aboutText) } }
             }
-            if (moreByArtist.isNotEmpty() && albumHeroSong != null) {
+            if (moreByArtist.isNotEmpty() && moreByArtistName != null) {
                 item(contentType = "album_shelf") {
                     ArtistAlbumShelf(
-                        title = stringResource(AppR.string.album_more_by, albumHeroSong.artist),
+                        title = stringResource(AppR.string.album_more_by, moreByArtistName),
                         albums = moreByArtist,
                         onAlbumClick = { onNavigateToAlbum(it.cover.albumId) }
                     )

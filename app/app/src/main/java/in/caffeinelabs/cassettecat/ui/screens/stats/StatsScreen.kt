@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
+import `in`.caffeinelabs.cassettecat.ui.navigation.AppBackHandler
 import androidx.compose.runtime.produceState
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import androidx.lifecycle.ViewModel
@@ -179,6 +180,10 @@ fun StatsScreen(
         scope.launch { pagerState.animateScrollToPage(tab.ordinal) }
     }
     val tabLabels = StatsTab.entries.associateWith { stringResource(it.labelRes) }
+    // Back steps out of a picked month, then back to the Overview, before leaving the page.
+    AppBackHandler(enabled = selectedMonth != null || currentTab != StatsTab.OVERVIEW) {
+        if (selectedMonth != null && currentTab == StatsTab.REWIND) selectedMonth = null else showTab(StatsTab.OVERVIEW)
+    }
 
     fun playSongs(songs: List<Song>, index: Int) {
         playbackViewModel.play(songs, index, onFirstPlay = onNavigateToNowPlaying)

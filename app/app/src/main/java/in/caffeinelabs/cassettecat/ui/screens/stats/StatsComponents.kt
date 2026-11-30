@@ -255,7 +255,11 @@ internal fun ListeningRecordReadout(
             )
         }
         val tiles = listOfNotNull(
-            RecordTileData(stringResource(AppR.string.poster_plays), numbers.format(totalPlays), null, R.drawable.lucide_ic_play),
+            RecordTileData(
+                stringResource(AppR.string.poster_plays), numbers.format(totalPlays),
+                pluralStringResource(AppR.plurals.library_songs, uniqueSongs, uniqueSongs), R.drawable.lucide_ic_play,
+                counter = totalPlays.toLong()
+            ),
             RecordTileData(
                 stringResource(AppR.string.stats_library_explored),
                 "$explored%",
@@ -288,7 +292,8 @@ internal class RecordTileData(
     val value: String,
     val detail: String?,
     val iconRes: Int,
-    val progress: Float? = null
+    val progress: Float? = null,
+    val counter: Long? = null
 )
 
 @Composable
@@ -325,18 +330,17 @@ internal fun RecordTile(tile: RecordTileData, modifier: Modifier = Modifier) {
                 modifier = Modifier.size(16.dp)
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Text(tile.value, style = MaterialTheme.typography.titleLarge.copy(fontFamily = IbmPlexMonoFontFamily))
+        Spacer(Modifier.height(10.dp))
+        if (tile.counter != null) {
+            TapeCounter(tile.counter, lit = false, padTo = 4)
+        } else {
+            Text(tile.value, style = MaterialTheme.typography.titleLarge.copy(fontFamily = IbmPlexMonoFontFamily))
+        }
         tile.progress?.let { progress ->
             Spacer(Modifier.height(8.dp))
-            Box(
-                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            ) {
-                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp).background(MaterialTheme.colorScheme.tertiary))
-            }
-            Spacer(Modifier.height(6.dp))
+            LevelMeter(progress, segments = 10)
         }
+        Spacer(Modifier.height(6.dp))
         tile.detail?.let {
             Text(
                 it,
@@ -457,18 +461,18 @@ internal fun TapeCounter(value: Long, lit: Boolean, padTo: Int = COUNTER_DIGITS,
                     .clip(RoundedCornerShape(if (large) 6.dp else 4.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             ) {
+                // The seam between the counter's drums, behind the digit.
+                Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.surfaceContainerLow))
                 Text(
                     "$digit",
                     style = (if (large) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium)
-                        .copy(fontFamily = IbmPlexMonoFontFamily),
+                        .copy(fontFamily = IbmPlexMonoFontFamily, fontWeight = FontWeight.SemiBold),
                     color = when {
-                        index < firstSignificant -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                        index < firstSignificant -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                         lit -> MaterialTheme.colorScheme.tertiary
                         else -> MaterialTheme.colorScheme.onSurface
                     }
                 )
-                // The seam between the counter's drums.
-                Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.7f)))
             }
         }
     }
@@ -521,20 +525,25 @@ private fun NextMilestoneCard(type: MilestoneType, current: Long, threshold: Lon
             )
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            val lit = (progress * METER_SEGMENTS).toInt()
-            repeat(METER_SEGMENTS) { segment ->
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(if (segment < lit) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surfaceContainerHighest)
-                )
-            }
-        }
+        LevelMeter(progress, segments = METER_SEGMENTS)
     }
     Spacer(Modifier.height(12.dp))
+}
+
+@Composable
+private fun LevelMeter(progress: Float, segments: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        val lit = (progress.coerceIn(0f, 1f) * segments).toInt()
+        repeat(segments) { segment ->
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(if (segment < lit) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surfaceContainerHighest)
+            )
+        }
+    }
 }
 
 /**
