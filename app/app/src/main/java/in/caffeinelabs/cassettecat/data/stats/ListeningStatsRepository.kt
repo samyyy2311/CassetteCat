@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
@@ -103,7 +104,8 @@ class ListeningStatsRepository(private val context: Context) {
 
     val listens: Flow<List<Listen>> = ListeningLog.listens.onStart { load() }.filterNotNull()
     val earlierMonthlyStats: Flow<Map<String, MonthlyStats>> = stored.map { it.monthly }
-    val monthlyStats: Flow<Map<String, MonthlyStats>> = combine(listens, earlierMonthlyStats, ::monthlyStatsOf)
+    val monthlyStats: Flow<Map<String, MonthlyStats>> =
+        combine(listens, earlierMonthlyStats, ::monthlyStatsOf).flowOn(Dispatchers.Default)
     val milestones: Flow<List<Milestone>> = stored.map { it.milestones }
 
     fun record(listen: Listen) {

@@ -20,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,7 +41,6 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
-import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import `in`.caffeinelabs.cassettecat.data.stats.monthKey
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
@@ -54,7 +54,9 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.rememberSkeletonColor
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import java.time.YearMonth
 import java.time.format.TextStyle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal data class SongStat(val song: Song, val playCount: Int, val listeningMs: Long)
 
@@ -98,9 +100,12 @@ fun StatsScreen(
     val desktop = remember { DesktopRemoteRepository.getInstance(context) }
     val desktopState by desktop.state.collectAsStateWithLifecycle()
     var syncing by remember { mutableStateOf(false) }
-    val monthlyStats by repository.monthlyStats.collectAsStateWithLifecycle(initialValue = emptyMap<String, MonthlyStats>())
+    // Null until read, so the page isn't shown as empty while it loads.
+    val loadedMonthlyStats by repository.monthlyStats.collectAsStateWithLifecycle(initialValue = null)
     val milestones by repository.milestones.collectAsStateWithLifecycle(initialValue = emptyList<Milestone>())
-    val listens by repository.listens.collectAsStateWithLifecycle(initialValue = emptyList())
+    val loadedListens by repository.listens.collectAsStateWithLifecycle(initialValue = null)
+    val monthlyStats = loadedMonthlyStats.orEmpty()
+    val listens = loadedListens.orEmpty()
     val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
     val allSongsById = remember(libraryState) {
         (libraryState as? LibraryUiState.Loaded)?.songs?.associateBy { it.id }.orEmpty()
@@ -123,15 +128,24 @@ fun StatsScreen(
     val monthsInYear = remember(availableMonths, year) { availableMonths.filter { it.year == year } }
     val rewindMonth = selectedMonth?.let { key -> monthsInYear.find { it.toString() == key } }
 
-    val allTime = remember(monthlyStats, listens, allSongsById) { periodRecord(monthlyStats.values, listens, allSongsById) }
-    val rewind = remember(monthlyStats, listens, allSongsById, year, rewindMonth) {
-        val prefix = rewindMonth?.toString() ?: "$year-"
-        periodRecord(
-            monthlyStats.filterKeys { it.startsWith(prefix) }.values,
-            listens.filter { it.monthKey.startsWith(prefix) },
-            allSongsById
-        )
+    // Ranking every listen takes a while on a long record, so it's worked out off the main thread.
+    val allTimeRecord by produceState<PeriodRecord?>(null, loadedMonthlyStats, loadedListens, allSongsById) {
+        if (loadedMonthlyStats == null || loadedListens == null) return@produceState
+        value = withContext(Dispatchers.Default) { periodRecord(monthlyStats.values, listens, allSongsById) }
     }
+    val rewindRecord by produceState<PeriodRecord?>(null, loadedMonthlyStats, loadedListens, allSongsById, year, rewindMonth) {
+        if (loadedMonthlyStats == null || loadedListens == null) return@produceState
+        val prefix = rewindMonth?.toString() ?: "$year-"
+        value = withContext(Dispatchers.Default) {
+            periodRecord(
+                monthlyStats.filterKeys { it.startsWith(prefix) }.values,
+                listens.filter { it.monthKey.startsWith(prefix) },
+                allSongsById
+            )
+        }
+    }
+    val allTime = allTimeRecord
+    val rewind = rewindRecord
     val monthMilestones = remember(milestones, rewindMonth) {
         rewindMonth?.let { month -> milestones.filter { isSameMonth(it.reachedAtMs, month) } }.orEmpty()
     }
@@ -189,7 +203,7 @@ fun StatsScreen(
                     }
                 )
             }
-            if (currentTab == StatsTab.REWIND && year != null && rewind.stats.listeningMs > 0) {
+            if (currentTab == StatsTab.REWIND && year != null && rewind != null && rewind.stats.listeningMs > 0) {
                 PressDepthIconButton(
                     iconRes = R.drawable.lucide_ic_share_2,
                     contentDescription = stringResource(AppR.string.action_share),
@@ -205,7 +219,7 @@ fun StatsScreen(
             }
         }
 
-        if (libraryState is LibraryUiState.Loading) {
+        if (libraryState is LibraryUiState.Loading || allTime == null || rewind == null) {
             val skeletonColor = rememberSkeletonColor()
             Column(modifier = Modifier.fillMaxSize().weight(1f)) {
                 repeat(8) { SongRowSkeleton(skeletonColor) }
@@ -353,7 +367,7 @@ fun StatsScreen(
         )
     }
 
-    if (showShareSheet && year != null) {
+    if (showShareSheet && year != null && rewind != null) {
         val monthName = rewindMonth?.month?.getDisplayName(TextStyle.FULL, locale)
         ListeningRecordShareSheet(
             monthAbbreviation = rewindMonth?.month?.getDisplayName(TextStyle.SHORT_STANDALONE, locale).orEmpty(),
