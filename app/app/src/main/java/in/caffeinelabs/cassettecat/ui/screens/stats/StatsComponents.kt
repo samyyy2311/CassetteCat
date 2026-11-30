@@ -29,6 +29,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -42,7 +44,6 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.data.stats.milestoneThresholds
-import androidx.compose.ui.draw.alpha
 import java.text.NumberFormat
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
@@ -220,10 +221,17 @@ internal fun ListeningRecordReadout(
             color = MaterialTheme.colorScheme.tertiary
         )
         Spacer(Modifier.height(10.dp))
-        Text(
-            formatListeningTime(listeningMinutes),
-            style = MaterialTheme.typography.displayMedium.copy(fontFamily = IbmPlexMonoFontFamily)
-        )
+        val spoken = formatListeningTime(listeningMinutes)
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            modifier = Modifier.padding(vertical = 4.dp).clearAndSetSemantics { contentDescription = spoken }
+        ) {
+            TapeCounter(listeningMinutes / 60, lit = false, padTo = 2, large = true)
+            CounterUnit("H")
+            TapeCounter(listeningMinutes % 60, lit = false, padTo = 2, large = true)
+            CounterUnit("M")
+        }
+        Spacer(Modifier.height(6.dp))
         Text(
             description,
             style = MaterialTheme.typography.bodyLarge,
@@ -282,6 +290,16 @@ internal class RecordTileData(
     val iconRes: Int,
     val progress: Float? = null
 )
+
+@Composable
+private fun CounterUnit(unit: String) {
+    Text(
+        unit,
+        style = MaterialTheme.typography.titleMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+        color = MaterialTheme.colorScheme.tertiary,
+        modifier = Modifier.padding(start = 6.dp, end = 10.dp, bottom = 4.dp)
+    )
+}
 
 @Composable
 internal fun RecordTile(tile: RecordTileData, modifier: Modifier = Modifier) {
@@ -422,122 +440,151 @@ internal fun StatTextRow(title: String, detail: String?, trailing: String?, onCl
     }
 }
 
-private const val DIAL_TICKS = 30
+private const val COUNTER_DIGITS = 5
+private const val METER_SEGMENTS = 20
 
-private class MilestoneBadge(val type: MilestoneType, val threshold: Long, val reachedAt: Long?, val progress: Float)
-
-/**
- * Milestones as a grid of rings: reached ones, newest first, with their date; then the next of each kind, its ring
- * filling as you get closer; then the rest, dimmed. Without [totals], as for a single month, only the ones reached show.
- */
+// A number as a cassette deck's tape counter: a window per digit, with the leading zeros dimmed.
 @Composable
-private fun MilestoneGrid(reached: List<Milestone>, totals: Map<MilestoneType, Long>?) {
-    val locale = LocalLocale.current.platformLocale
-    val badges = MilestoneType.entries.flatMap { type ->
-        val reachedAt = reached.filter { it.type == type }.associate { it.thresholdValue to it.reachedAtMs }
-        val total = totals?.get(type)
-        milestoneThresholds(type).mapNotNull { threshold ->
-            val at = reachedAt[threshold]
-            when {
-                at != null -> MilestoneBadge(type, threshold, at, 1f)
-                total == null -> null
-                else -> MilestoneBadge(type, threshold, null, (total.toFloat() / threshold).coerceIn(0f, 1f))
-            }
-        }
-    }.sortedWith(
-        compareByDescending<MilestoneBadge> { it.reachedAt != null || it.progress >= 1f }
-            .thenByDescending { it.reachedAt ?: 0L }
-            .thenByDescending { it.progress }
-    )
-    if (badges.isEmpty()) return
-    val numbers = NumberFormat.getIntegerInstance(locale)
-    val dates = DateTimeFormatter.ofPattern("MMM d", locale)
-    val ring = MaterialTheme.colorScheme.tertiary
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-        badges.chunked(3).forEach { row ->
-            Row(modifier = Modifier.fillMaxWidth()) {
-                row.forEach { badge ->
-                    val passed = badge.progress >= 1f
-                    // Only the closest milestone not yet reached shows how far along it is.
-                    val isNext = !passed && badges.none { it.type == badge.type && it.progress < 1f && it.threshold < badge.threshold }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.weight(1f).alpha(if (passed || isNext) 1f else 0.4f).padding(bottom = 20.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(92.dp)) {
-                            val fill = if (passed) 1f else if (isNext) badge.progress else 0f
-                            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                                val ringWidth = 5.dp.toPx()
-                                val radius = size.minDimension / 2 - ringWidth / 2
-                                drawCircle(track, radius = radius, style = androidx.compose.ui.graphics.drawscope.Stroke(ringWidth))
-                                if (fill > 0f) {
-                                    drawArc(
-                                        ring, startAngle = -90f, sweepAngle = 360f * fill, useCenter = false,
-                                        topLeft = androidx.compose.ui.geometry.Offset(ringWidth / 2, ringWidth / 2),
-                                        size = androidx.compose.ui.geometry.Size(size.width - ringWidth, size.height - ringWidth),
-                                        style = androidx.compose.ui.graphics.drawscope.Stroke(ringWidth, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                                    )
-                                }
-                                // Counter ticks inside the ring, lit as far as it's filled.
-                                val outer = radius - ringWidth - 3.dp.toPx()
-                                val inner = outer - 5.dp.toPx()
-                                repeat(DIAL_TICKS) { tick ->
-                                    val angle = Math.toRadians(tick * 360.0 / DIAL_TICKS - 90)
-                                    val dx = kotlin.math.cos(angle).toFloat()
-                                    val dy = kotlin.math.sin(angle).toFloat()
-                                    drawLine(
-                                        if (tick < DIAL_TICKS * fill) ring else track,
-                                        start = center + androidx.compose.ui.geometry.Offset(dx * inner, dy * inner),
-                                        end = center + androidx.compose.ui.geometry.Offset(dx * outer, dy * outer),
-                                        strokeWidth = 2.dp.toPx(),
-                                        cap = androidx.compose.ui.graphics.StrokeCap.Round
-                                    )
-                                }
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    numbers.format(badge.threshold),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-                                    color = if (passed) ring else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
-                                )
-                                Icon(
-                                    painter = painterResource(
-                                        if (badge.type == MilestoneType.MINUTES_PLAYED) R.drawable.lucide_ic_clock_3 else R.drawable.lucide_ic_disc_3
-                                    ),
-                                    contentDescription = null,
-                                    tint = if (passed) ring else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 2.dp).size(12.dp)
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            when {
-                                badge.reachedAt != null -> dates.format(Instant.ofEpochMilli(badge.reachedAt).atZone(ZoneId.systemDefault()))
-                                isNext -> stringResource(AppR.string.milestone_progress, (badge.progress * 100).toInt())
-                                passed -> ""
-                                else -> stringResource(AppR.string.milestone_locked)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                        Text(
-                            stringResource(
-                                if (badge.type == MilestoneType.MINUTES_PLAYED) AppR.string.milestone_listening_time else AppR.string.milestone_tracks_completed
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            maxLines = 2
-                        )
+internal fun TapeCounter(value: Long, lit: Boolean, padTo: Int = COUNTER_DIGITS, large: Boolean = false) {
+    val digits = value.toString().padStart(padTo, '0')
+    val firstSignificant = digits.indexOfFirst { it != '0' }.takeIf { it >= 0 } ?: (digits.length - 1)
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        digits.forEachIndexed { index, digit ->
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(width = if (large) 38.dp else 20.dp, height = if (large) 54.dp else 28.dp)
+                    .clip(RoundedCornerShape(if (large) 6.dp else 4.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            ) {
+                Text(
+                    "$digit",
+                    style = (if (large) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium)
+                        .copy(fontFamily = IbmPlexMonoFontFamily),
+                    color = when {
+                        index < firstSignificant -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                        lit -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.onSurface
                     }
-                }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                )
+                // The seam between the counter's drums.
+                Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.7f)))
             }
         }
     }
+}
+
+@Composable
+private fun milestoneLabel(type: MilestoneType) = stringResource(
+    if (type == MilestoneType.MINUTES_PLAYED) AppR.string.milestone_listening_time else AppR.string.milestone_tracks_completed
+)
+
+private fun milestoneIcon(type: MilestoneType) =
+    if (type == MilestoneType.MINUTES_PLAYED) R.drawable.lucide_ic_clock_3 else R.drawable.lucide_ic_disc_3
+
+// How far along the next milestone of a kind is, with the total so far on the counter and a level meter.
+@Composable
+private fun NextMilestoneCard(type: MilestoneType, current: Long, threshold: Long) {
+    val numbers = NumberFormat.getIntegerInstance(LocalLocale.current.platformLocale)
+    val progress = (current.toFloat() / threshold).coerceIn(0f, 1f)
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painter = painterResource(milestoneIcon(type)),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(milestoneLabel(type), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(
+                "${(progress * 100).toInt()}%",
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TapeCounter(current, lit = false)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                stringResource(AppR.string.milestone_of, numbers.format(threshold)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            val lit = (progress * METER_SEGMENTS).toInt()
+            repeat(METER_SEGMENTS) { segment ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(if (segment < lit) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+}
+
+/**
+ * The next milestone of each kind and how close it is, when [totals] are known, then every milestone reached, newest
+ * first. For a single month there are no totals, so only the ones reached that month show.
+ */
+@Composable
+private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType, Long>?) {
+    val locale = LocalLocale.current.platformLocale
+    totals?.forEach { (type, total) ->
+        val passed = reached.filter { it.type == type }.map { it.thresholdValue }.toSet()
+        milestoneThresholds(type).firstOrNull { it !in passed && it > total }?.let { NextMilestoneCard(type, total, it) }
+    }
+    val dates = DateTimeFormatter.ofPattern("MMM d, yyyy", locale)
+    reached.sortedByDescending { it.reachedAtMs }.chunked(2).forEach { row ->
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 12.dp)
+        ) {
+            row.forEach { milestone ->
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .padding(14.dp)
+                ) {
+                    TapeCounter(milestone.thresholdValue, lit = true)
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            painter = painterResource(milestoneIcon(milestone.type)),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(milestoneLabel(milestone.type), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(
+                        dates.format(Instant.ofEpochMilli(milestone.reachedAtMs).atZone(ZoneId.systemDefault())),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+    Spacer(Modifier.height(24.dp))
 }
 
 // A genre with a bar for its share of every play in the period.
@@ -691,7 +738,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
         item {
             SectionHeader(stringResource(AppR.string.stats_milestones))
             Spacer(Modifier.height(12.dp))
-            MilestoneGrid(milestones, milestoneTotals)
+            MilestoneSection(milestones, milestoneTotals)
         }
     }
 }

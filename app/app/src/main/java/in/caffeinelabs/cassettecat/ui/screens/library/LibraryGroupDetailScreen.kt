@@ -189,6 +189,9 @@ private fun ArtistCatalogScreen(
         artistReleases.filterNot { it.cover.albumId in singleIds }
     }
     val recentTracks = remember(songs) { songs.sortedByDescending { it.dateAddedMs }.take(5) }
+    val favoritesRepository = remember { FavoritesRepository(context) }
+    val likedArtists by favoritesRepository.likedArtists.collectAsStateWithLifecycle(initialValue = emptySet())
+    val scope = rememberCoroutineScope()
     val statsRepository = remember { ListeningStatsRepository(context) }
     val monthlyStats by statsRepository.monthlyStats.collectAsStateWithLifecycle(initialValue = emptyMap())
     val mostPlayed by produceState(emptyList<Pair<Song, Int>>(), songs, monthlyStats) {
@@ -242,7 +245,9 @@ private fun ArtistCatalogScreen(
                     collapseProgress = compactHeaderProgress,
                     onBack = onBack,
                     onPlay = ::playAll,
-                    onShuffle = ::shuffleAll
+                    onShuffle = ::shuffleAll,
+                    liked = artist in likedArtists,
+                    onToggleLike = { scope.launch { favoritesRepository.setArtistLiked(artist, artist !in likedArtists) } }
                 )
             }
             if (mostPlayed.isNotEmpty()) {
@@ -406,7 +411,9 @@ private fun ArtistCatalogHero(
     collapseProgress: Float,
     onBack: () -> Unit,
     onPlay: () -> Unit,
-    onShuffle: () -> Unit
+    onShuffle: () -> Unit,
+    liked: Boolean,
+    onToggleLike: () -> Unit
 ) {
     val durationText = collectionDurationText(totalDurationMs)
 
@@ -456,6 +463,8 @@ private fun ArtistCatalogHero(
                     color = Color.White.copy(alpha = 0.9f)
                 )
             }
+            Spacer(Modifier.height(16.dp))
+            CatalogPlaybackActions(onPlay = onPlay, onShuffle = onShuffle, liked = liked, onToggleLike = onToggleLike)
         }
 
         PressDepthIconButton(
@@ -468,19 +477,18 @@ private fun ArtistCatalogHero(
                 .statusBarsPadding()
                 .padding(top = 8.dp, start = 8.dp)
         )
-        CatalogPlaybackActions(
-            onPlay = onPlay,
-            onShuffle = onShuffle,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(20.dp)
-                .graphicsLayer { alpha = (1f - (collapseProgress * 2f)).coerceIn(0f, 1f) }
-        )
     }
 }
 
 @Composable
-private fun CatalogPlaybackActions(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = Modifier) {
+private fun CatalogPlaybackActions(
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    modifier: Modifier = Modifier,
+    liked: Boolean = false,
+    // Only artists can be liked here; album and folder pages leave the heart out.
+    onToggleLike: (() -> Unit)? = null
+) {
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -499,6 +507,15 @@ private fun CatalogPlaybackActions(onPlay: () -> Unit, onShuffle: () -> Unit, mo
             tint = MaterialTheme.colorScheme.onSurface,
             onClick = onShuffle
         )
+        if (onToggleLike != null) {
+            TransportButton(
+                iconRes = R.drawable.lucide_ic_heart,
+                size = 56.dp,
+                tint = if (liked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+                contentDescription = stringResource(if (liked) AppR.string.artist_unlike else AppR.string.artist_like),
+                onClick = onToggleLike
+            )
+        }
     }
 }
 
@@ -568,14 +585,23 @@ fun AlbumDetailScreen(
     playlistViewModel: PlaylistViewModel,
     onBack: () -> Unit,
     onNavigateToNowPlaying: () -> Unit,
+    onNavigateToAlbum: (String) -> Unit,
     modifier: Modifier = Modifier,
     listBottomPadding: Dp = 0.dp
 ) {
     val uiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
     val isRefreshing by libraryViewModel.isRefreshing.collectAsStateWithLifecycle()
     val sourceFilter by libraryViewModel.sourceFilter.collectAsStateWithLifecycle()
-    val allSongs = (uiState as? LibraryUiState.Loaded)?.songs?.filter { it.albumId == albumId }.orEmpty()
+    val library = (uiState as? LibraryUiState.Loaded)?.songs.orEmpty()
+    val allSongs = library.filter { it.albumId == albumId }
     val songs = allSongs.filterBySource(sourceFilter).ifEmpty { allSongs }
+    val albumArtist = songs.firstOrNull()?.artist
+    val moreByArtist = remember(library, albumId, albumArtist) {
+        library.filter { it.artist == albumArtist && it.albumId != albumId }
+            .groupBy { it.albumId }
+            .map { (_, tracks) -> ArtistAlbum(tracks.first(), tracks) }
+            .sortedByDescending { it.cover.releaseYear ?: 0 }
+    }
 
     LibraryGroupDetailScreen(
         title = songs.firstOrNull()?.album ?: stringResource(AppR.string.library_sort_album),
@@ -584,6 +610,8 @@ fun AlbumDetailScreen(
         wikipediaAlbumArtist = songs.firstOrNull()?.artist,
         artistForHero = null,
         albumHeroSong = songs.firstOrNull(),
+        moreByArtist = moreByArtist,
+        onNavigateToAlbum = onNavigateToAlbum,
         playlistViewModel = playlistViewModel,
         metadata = emptyList(),
         songs = songs,
@@ -738,7 +766,9 @@ private fun LibraryGroupDetailScreen(
     onDeleteSong: ((Song) -> Unit)? = null,
     onUpdateSong: ((Song) -> Unit)? = null,
     onRefresh: () -> Unit = {},
-    isRefreshing: Boolean = false
+    isRefreshing: Boolean = false,
+    moreByArtist: List<ArtistAlbum> = emptyList(),
+    onNavigateToAlbum: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val downloadRepository = remember { SongDownloadRepository.getInstance(context) }
@@ -882,6 +912,9 @@ private fun LibraryGroupDetailScreen(
                     )
                 }
             }
+            if (albumHeroSong != null) {
+                about?.let { aboutText -> item(contentType = "about") { WikipediaAboutBlock(aboutText) } }
+            }
             if (songs.isNotEmpty()) {
                 item(contentType = "songs_header") {
                     SongSectionHeader(
@@ -909,8 +942,17 @@ private fun LibraryGroupDetailScreen(
             if (metadata.isNotEmpty()) {
                 item(contentType = "metadata") { MusicMetadataBlock(metadata) }
             }
-            about?.let { aboutText ->
-                item(contentType = "about") { WikipediaAboutBlock(aboutText) }
+            if (albumHeroSong == null) {
+                about?.let { aboutText -> item(contentType = "about") { WikipediaAboutBlock(aboutText) } }
+            }
+            if (moreByArtist.isNotEmpty() && albumHeroSong != null) {
+                item(contentType = "album_shelf") {
+                    ArtistAlbumShelf(
+                        title = stringResource(AppR.string.album_more_by, albumHeroSong.artist),
+                        albums = moreByArtist,
+                        onAlbumClick = { onNavigateToAlbum(it.cover.albumId) }
+                    )
+                }
             }
         }
         if (showAlbumActions) {

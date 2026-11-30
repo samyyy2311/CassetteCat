@@ -691,6 +691,7 @@ fun MainShell(
                             playlistViewModel = playlistViewModel,
                             onBack = { navController.popBackStack() },
                             onNavigateToNowPlaying = { scope.launch { scaffoldState.bottomSheetState.expand() } },
+                            onNavigateToAlbum = { navController.navigate(MainRoute.albumDetail(it)) },
                             listBottomPadding = contentPadding.calculateBottomPadding()
                         )
                     }

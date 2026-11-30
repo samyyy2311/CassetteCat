@@ -61,6 +61,7 @@ class BackupRepository(private val context: Context) {
             serviceSettings = serviceSettingsRepository.settings.first(),
             equalizer = equalizerSettingsRepository.levels.first(),
             favoriteIds = favoritesRepository.favoriteIds.first(),
+            likedArtists = favoritesRepository.likedArtists.first(),
             folderFilter = folderRepository.folderFilterConfig.first(),
             playlists = playlists,
             listeningStatsMonthly = statsRepository.earlierMonthlyStats.first(),
@@ -83,6 +84,7 @@ class BackupRepository(private val context: Context) {
             }
             equalizerSettingsRepository.setBandLevels(bundle.equalizer.bandLevelsMb)
             favoritesRepository.replaceAll(bundle.favoriteIds)
+            bundle.likedArtists?.let { favoritesRepository.replaceLikedArtists(it) }
             folderRepository.setFolderFilter(bundle.folderFilter)
             statsRepository.replaceAll(bundle.listeningLog, bundle.listeningStatsMonthly, bundle.listeningMilestones)
 

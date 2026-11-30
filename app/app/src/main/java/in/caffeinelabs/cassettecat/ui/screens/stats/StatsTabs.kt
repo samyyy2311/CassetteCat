@@ -115,6 +115,8 @@ internal fun MonthComputed.summary() = copy(
     topGenres = topGenres.take(5)
 )
 
+private const val CHART_SEGMENTS = 12
+
 /** Listening time per month of [year], as bars; [selected] is highlighted and tapping a month picks it. */
 @Composable
 internal fun MonthlyListeningChart(
@@ -153,21 +155,30 @@ internal fun MonthlyListeningChart(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Bottom
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .fillMaxHeight(if (hasListening) (minutes[index].toFloat() / most).coerceAtLeast(0.04f) else 0.02f)
-                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                            .background(
-                                when {
-                                    isSelected -> MaterialTheme.colorScheme.tertiary
-                                    index == busiest -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f)
-                                    hasListening -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                                    else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                }
+                    // Each month is a level meter: segments light up from the bottom, the unlit ones faintly drawn.
+                    val litSegments = if (hasListening) (minutes[index].toFloat() / most * CHART_SEGMENTS).toInt().coerceAtLeast(1) else 0
+                    val litColor = when {
+                        isSelected -> MaterialTheme.colorScheme.tertiary
+                        index == busiest -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.75f)
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    }
+                    Column(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        repeat(CHART_SEGMENTS) { row ->
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(
+                                        if (CHART_SEGMENTS - row <= litSegments) litColor
+                                        else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
+                                    )
                             )
-                    )
+                        }
+                    }
                     Spacer(Modifier.height(6.dp))
                     Text(
                         month.month.getDisplayName(TextStyle.SHORT, locale),

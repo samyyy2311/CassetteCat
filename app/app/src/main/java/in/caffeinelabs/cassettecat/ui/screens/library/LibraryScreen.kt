@@ -196,6 +196,7 @@ fun LibraryScreen(
     }
     val favoritesRepository = remember { FavoritesRepository(context) }
     val favoriteIds by favoritesRepository.favoriteIds.collectAsStateWithLifecycle(initialValue = emptySet())
+    val likedArtists by favoritesRepository.likedArtists.collectAsStateWithLifecycle(initialValue = emptySet())
     val downloadRepository = remember { SongDownloadRepository.getInstance(context) }
     val downloads by downloadRepository.downloads.collectAsStateWithLifecycle()
     val folderCoverRepository = remember { FolderCoverRepository.getInstance(context) }
@@ -232,7 +233,15 @@ fun LibraryScreen(
     }
 
     // Grouped only once a tab shows them, so opening the library doesn't group every song four ways.
-    val groupedArtists by remember(filteredSongs) { lazy { filteredSongs.groupedByArtist() } }
+    // Favourites on the Artists tab also lists the liked artists, with all their songs.
+    val groupedArtists by remember(filteredSongs, songFilter, likedArtists, sourceFilteredSongs) {
+        lazy {
+            val fromSongs = filteredSongs.groupedByArtist()
+            if (songFilter != SongFilter.FAVORITES || likedArtists.isEmpty()) return@lazy fromSongs
+            val listed = fromSongs.map { it.artist }.toSet()
+            fromSongs + sourceFilteredSongs.groupedByArtist().filter { it.artist in likedArtists && it.artist !in listed }
+        }
+    }
     val groupedAlbums by remember(filteredSongs) { lazy { filteredSongs.groupedByAlbum() } }
     val groupedGenres by remember(filteredSongs) { lazy { filteredSongs.groupedByGenre() } }
     val groupedFolders by remember(filteredSongs, folderCovers) {
