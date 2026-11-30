@@ -1,6 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -201,6 +205,8 @@ internal fun LevelBars(
     label: (@Composable (Int) -> Unit)? = null
 ) {
     val most = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+    val colors = values.indices.map { litColor(it) }
+    val unlit = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(spacing), verticalAlignment = Alignment.Bottom) {
         values.forEachIndexed { index, value ->
             Column(
@@ -212,18 +218,17 @@ internal fun LevelBars(
                 verticalArrangement = Arrangement.Bottom
             ) {
                 val litSegments = if (value > 0) (value.toFloat() / most * CHART_SEGMENTS).toInt().coerceAtLeast(1) else 0
-                val lit = litColor(index)
-                Column(modifier = Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                // Drawn rather than built from a box a segment, as a chart holds hundreds of them.
+                Canvas(Modifier.fillMaxWidth().weight(1f)) {
+                    val gap = 3.dp.toPx()
+                    val segment = (size.height - gap * (CHART_SEGMENTS - 1)) / CHART_SEGMENTS
+                    val corner = CornerRadius(2.dp.toPx())
                     repeat(CHART_SEGMENTS) { row ->
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(
-                                    if (CHART_SEGMENTS - row <= litSegments) lit
-                                    else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
-                                )
+                        drawRoundRect(
+                            color = if (CHART_SEGMENTS - row <= litSegments) colors[index] else unlit,
+                            topLeft = Offset(0f, row * (segment + gap)),
+                            size = Size(size.width, segment),
+                            cornerRadius = corner
                         )
                     }
                 }

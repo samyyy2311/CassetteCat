@@ -8,6 +8,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -522,6 +525,7 @@ internal fun TapeCounter(value: Long, lit: Boolean, padTo: Int = COUNTER_DIGITS,
                     .background(face)
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             ) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.Black.copy(alpha = 0.45f)))
                 AnimatedContent(
                     targetState = digit,
                     transitionSpec = {
@@ -600,15 +604,18 @@ private fun milestoneColor(type: MilestoneType) =
 
 @Composable
 internal fun LevelMeter(progress: Float, segments: Int, color: Color = MaterialTheme.colorScheme.tertiary) {
-    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        val lit = (progress.coerceIn(0f, 1f) * segments).toInt()
+    val unlit = MaterialTheme.colorScheme.surfaceContainerHighest
+    val lit = (progress.coerceIn(0f, 1f) * segments).toInt()
+    Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+        val gap = 3.dp.toPx()
+        val width = (size.width - gap * (segments - 1)) / segments
+        val corner = CornerRadius(2.dp.toPx())
         repeat(segments) { segment ->
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(if (segment < lit) color else MaterialTheme.colorScheme.surfaceContainerHighest)
+            drawRoundRect(
+                color = if (segment < lit) color else unlit,
+                topLeft = Offset(segment * (width + gap), 0f),
+                size = Size(width, size.height),
+                cornerRadius = corner
             )
         }
     }

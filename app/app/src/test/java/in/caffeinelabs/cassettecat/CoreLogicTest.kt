@@ -645,9 +645,14 @@ class CoreLogicTest {
         val reached = milestonesReached(listens.shuffled())
         assertEquals(listOf(Milestone(MilestoneType.MINUTES_PLAYED, 100L, 100_000L)), reached.filter { it.type == MilestoneType.MINUTES_PLAYED })
         assertEquals(emptyList<Milestone>(), reached.filter { it.type == MilestoneType.SONGS_PLAYED })
-        // Time heard before the log carries on, so the first milestone falls on the 50th listen here.
-        val carried = milestonesReached(listens, mapOf(MilestoneType.MINUTES_PLAYED to 50 * minute))
-        assertEquals(50_000L, carried.first { it.type == MilestoneType.MINUTES_PLAYED }.reachedAtMs)
+        // A month kept only as totals counts at its start, in order with the listens, however they were added.
+        val month = MonthlyStats(listeningMs = 50 * minute)
+        val carried = milestonesReached(listens.map { it.copy(at = it.at + 2_000_000_000_000L) }, mapOf("1970-01" to month))
+        assertEquals(2_000_000_050_000L, carried.first { it.type == MilestoneType.MINUTES_PLAYED }.reachedAtMs)
+        // Older listens added later come first, and the month carries on from them.
+        val older = milestonesReached(listens, mapOf("2040-01" to month)).filter { it.type == MilestoneType.MINUTES_PLAYED }
+        assertEquals(listOf(100L), older.map { it.thresholdValue })
+        assertEquals(100_000L, older.single().reachedAtMs)
     }
 
     @Test

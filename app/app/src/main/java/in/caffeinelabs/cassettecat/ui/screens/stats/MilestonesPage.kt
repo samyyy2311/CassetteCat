@@ -2,6 +2,16 @@ package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +74,7 @@ internal fun MilestonesPage(page: MilestonesPageData, onShare: (Milestone) -> Un
     val artists = page.reached.filter { it.artist != null }.groupBy { it.artist }.values
         .map { it.maxBy { milestone -> milestone.thresholdValue } }
         .sortedWith(compareByDescending<Milestone> { it.thresholdValue }.thenByDescending { it.reachedAtMs })
+    val railOff = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
 
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(
@@ -78,8 +89,8 @@ internal fun MilestonesPage(page: MilestonesPageData, onShare: (Milestone) -> Un
             Text(page.title, style = MaterialTheme.typography.titleMedium)
         }
         LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
-            page.totals?.let { totals ->
-                item { NextMilestones(nextMilestones(page.reached, totals)) }
+            if (page.reached.isNotEmpty()) {
+                item(key = "summary") { MilestonesSummary(page.reached, numbers) }
             }
             for (type in listOf(MilestoneType.MINUTES_PLAYED, MilestoneType.SONGS_PLAYED)) {
                 val reachedOfType = overall.filter { it.type == type }.associateBy { it.thresholdValue }
@@ -88,11 +99,13 @@ internal fun MilestonesPage(page: MilestonesPageData, onShare: (Milestone) -> Un
                 if (rungs.isEmpty()) continue
                 val total = page.totals?.get(type)
                 val next = total?.let { current -> MILESTONE_THRESHOLDS.firstOrNull { it !in reachedOfType && it > current } }
+                // The rail between two steps lights up in the upper one's colour once it's reached.
+                fun rail(index: Int) = rungs.getOrNull(index)?.let { if (it in reachedOfType) milestoneTier(it).color.copy(alpha = 0.7f) else railOff }
                 item(key = "header:$type") {
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(16.dp))
                     SectionHeader(milestoneLabel(type).uppercase(locale))
                 }
-                items(rungs, key = { "rung:$type:$it" }) { threshold ->
+                itemsIndexed(rungs, key = { _, threshold -> "rung:$type:$threshold" }) { index, threshold ->
                     val milestone = reachedOfType[threshold]
                     val tier = milestoneTier(threshold)
                     MilestoneRow(
@@ -108,13 +121,17 @@ internal fun MilestonesPage(page: MilestonesPageData, onShare: (Milestone) -> Un
                             else -> stringResource(tier.nameRes)
                         },
                         reached = milestone != null,
+                        progress = if (threshold == next && total != null) total.toFloat() / threshold else null,
+                        progressColor = tier.color,
+                        railAbove = if (index > 0) rail(index) else null,
+                        railBelow = rail(index + 1),
                         onClick = milestone?.let { { onShare(it) } }
                     )
                 }
             }
             if (artists.isNotEmpty()) {
                 item(key = "header:artists") {
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(16.dp))
                     SectionHeader(stringResource(AppR.string.stats_milestones_artists))
                 }
                 items(artists, key = { "artist:${it.artist}" }) { milestone ->
@@ -137,18 +154,82 @@ internal fun MilestonesPage(page: MilestonesPageData, onShare: (Milestone) -> Un
     }
 }
 
+// The record of the highest tier held, how many milestones there are, and how many of each tier.
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MilestonesSummary(reached: List<Milestone>, numbers: NumberFormat) {
+    val best = reached.maxBy { it.thresholdValue * (if (it.artist == null) 10 else 1) }
+    val bestTier = reached.maxOf { milestoneTier(it.thresholdValue) }
+    val counts = reached.groupingBy { milestoneTier(it.thresholdValue) }.eachCount().toSortedMap(compareByDescending { it })
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.dp, bestTier.color.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .padding(20.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MiniRecord(bestTier, reached = true, diameter = 88.dp)
+            Spacer(Modifier.width(20.dp))
+            Column {
+                Text(
+                    pluralStringResource(AppR.plurals.milestones_count, reached.size, reached.size),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(
+                        AppR.string.milestones_highest,
+                        best.artist ?: milestoneLabel(best.type),
+                        numbers.format(best.thresholdValue)
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            counts.forEach { (tier, count) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(tier.color))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        stringResource(AppR.string.milestones_tier_count, count, stringResource(tier.nameRes)),
+                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = IbmPlexMonoFontFamily),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun MilestoneRow(
     badge: @Composable () -> Unit,
     title: String,
     detail: String,
     reached: Boolean,
-    onClick: (() -> Unit)?
+    onClick: (() -> Unit)?,
+    progress: Float? = null,
+    progressColor: Color = Color.Unspecified,
+    railAbove: Color? = null,
+    railBelow: Color? = null
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.tapScale(onClick) else Modifier)
+            // A ladder's steps hang on one rail through the middle of their records.
+            .drawBehind {
+                val x = 24.dp.toPx() + BADGE_SIZE.toPx() / 2f
+                val width = 2.dp.toPx()
+                railAbove?.let { drawLine(it, Offset(x, 0f), Offset(x, size.height / 2f), width) }
+                railBelow?.let { drawLine(it, Offset(x, size.height / 2f), Offset(x, size.height), width) }
+            }
             .padding(horizontal = 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -163,8 +244,13 @@ private fun MilestoneRow(
                 overflow = TextOverflow.Ellipsis
             )
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            progress?.let {
+                Spacer(Modifier.height(8.dp))
+                LevelMeter(it, segments = 16, color = progressColor)
+            }
         }
         if (onClick != null) {
+            Spacer(Modifier.width(12.dp))
             Icon(
                 painter = painterResource(R.drawable.lucide_ic_share_2),
                 contentDescription = stringResource(AppR.string.stats_share_milestone),
@@ -175,11 +261,15 @@ private fun MilestoneRow(
     }
 }
 
+private val BADGE_SIZE = 52.dp
+
 // A small record like the milestone's card: grooves catching the light, a rim in the tier's colour, and a label in it
 // or, for an artist, their photo. Faint until it's reached.
 @Composable
-private fun MiniRecord(tier: MilestoneTier, reached: Boolean, artist: String? = null) {
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(52.dp).alpha(if (reached) 1f else 0.35f)) {
+private fun MiniRecord(tier: MilestoneTier, reached: Boolean, artist: String? = null, diameter: Dp = BADGE_SIZE) {
+    // The step's own rail runs behind it, so an unreached record covers it with a solid backing first.
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(diameter).clip(CircleShape).background(MaterialTheme.colorScheme.background)) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.matchParentSize().alpha(if (reached) 1f else 0.35f)) {
         Canvas(Modifier.matchParentSize()) {
             val radius = size.minDimension / 2f
             drawCircle(RecordBlack)
@@ -202,8 +292,9 @@ private fun MiniRecord(tier: MilestoneTier, reached: Boolean, artist: String? = 
             }
         }
         if (artist != null) {
-            ArtistImage(artist = artist, modifier = Modifier.size(22.dp).clip(CircleShape).border(1.5.dp, tier.color, CircleShape))
+            ArtistImage(artist = artist, modifier = Modifier.size(diameter * 0.42f).clip(CircleShape).border(1.5.dp, tier.color, CircleShape))
         }
+    }
     }
 }
 

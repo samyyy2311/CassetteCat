@@ -41,29 +41,35 @@ internal fun countsAsPlay(listenedMs: Long, durationMs: Long): Boolean =
 /** The totals a milestone is reached at, smallest first, in minutes or plays. */
 val MILESTONE_THRESHOLDS = listOf(100L, 500L, 1_000L, 2_500L, 5_000L, 10_000L, 25_000L, 50_000L, 100_000L)
 
-private fun Listen.amount(type: MilestoneType): Long = when (type) {
-    MilestoneType.MINUTES_PLAYED -> ms
-    MilestoneType.SONGS_PLAYED -> if (counted) 1L else 0L
-}
 
 private fun MilestoneType.units(amount: Long): Long = if (this == MilestoneType.MINUTES_PLAYED) amount / 60_000 else amount
 
+// Listening at a moment: a single listen, or a month known only by its totals, counted at its start.
+private class Heard(val at: Long, val ms: Long, val plays: Long) {
+    fun amount(type: MilestoneType) = if (type == MilestoneType.MINUTES_PLAYED) ms else plays
+}
+
 /**
- * Every milestone [listens] reach, each dated by the listen that reached it. [before] is what was heard earlier, in
- * milliseconds or plays, so those listens carry on from it.
+ * Every milestone [listens] and the [monthTotals] kept from before the listening log reach, each dated by when it was
+ * reached, everything taken in the order it happened, as imported history can be older than those months.
  */
-fun milestonesReached(listens: List<Listen>, before: Map<MilestoneType, Long> = emptyMap()): List<Milestone> {
-    val ordered = listens.sortedBy { it.at }
+fun milestonesReached(listens: List<Listen>, monthTotals: Map<String, MonthlyStats> = emptyMap()): List<Milestone> {
+    val zone = ZoneId.systemDefault()
+    val ordered = (listens.map { Heard(it.at, it.ms, if (it.counted) 1L else 0L) } +
+        monthTotals.mapNotNull { (month, stats) ->
+            runCatching { YearMonth.parse(month) }.getOrNull()?.let {
+                Heard(it.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(), stats.listeningMs, stats.songPlayCounts.values.sum().toLong())
+            }
+        }).sortedBy { it.at }
     return MilestoneType.entries.flatMap { type ->
-        var heard = before[type] ?: 0L
-        val thresholds = MILESTONE_THRESHOLDS.filter { it > type.units(heard) }
+        var heard = 0L
         var next = 0
         buildList {
-            for (listen in ordered) {
-                if (next == thresholds.size) break
-                heard += listen.amount(type)
-                while (next < thresholds.size && thresholds[next] <= type.units(heard)) {
-                    add(Milestone(type, thresholds[next++], listen.at))
+            for (moment in ordered) {
+                if (next == MILESTONE_THRESHOLDS.size) break
+                heard += moment.amount(type)
+                while (next < MILESTONE_THRESHOLDS.size && MILESTONE_THRESHOLDS[next] <= type.units(heard)) {
+                    add(Milestone(type, MILESTONE_THRESHOLDS[next++], moment.at))
                 }
             }
         }
@@ -149,13 +155,9 @@ class ListeningStatsRepository(private val context: Context) {
     val monthlyStats: Flow<Map<String, MonthlyStats>> =
         combine(listens, earlierMonthlyStats, ::monthlyStatsOf).flowOn(Dispatchers.Default)
     val milestones: Flow<List<Milestone>> = combine(listens, stored) { all, data ->
-        val before = mapOf(
-            MilestoneType.MINUTES_PLAYED to data.monthly.values.sumOf { it.listeningMs },
-            MilestoneType.SONGS_PLAYED to data.monthly.values.sumOf { it.songPlayCounts.values.sum() }.toLong()
-        )
-        // Milestones from before the log are only known from the ones saved at the time.
+        // The ones saved at the time stand in for any the log and the months kept can't place.
         val earlier = data.milestones.filter { it.thresholdValue in MILESTONE_THRESHOLDS }
-        (milestonesReached(all, before) + earlier).distinctBy { it.type to it.thresholdValue }
+        (milestonesReached(all, data.monthly) + earlier).distinctBy { it.type to it.thresholdValue }
     }.flowOn(Dispatchers.Default)
 
     fun record(listen: Listen) {

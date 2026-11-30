@@ -185,6 +185,7 @@ fun StatsScreen(
     val monthMilestones = remember(allTimeMilestones, rewindMonth) {
         rewindMonth?.let { month -> allTimeMilestones.filter { isSameMonth(it.reachedAtMs, month) } }.orEmpty()
     }
+    val firstListenAt = remember(loadedListens) { listens.minOfOrNull { it.at } }
     val thisWeek by produceState(emptyList<SongStat>(), loadedListens, allSongsById) {
         val start = weekStart(locale).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         value = withContext(Dispatchers.Default) {
@@ -334,7 +335,7 @@ fun StatsScreen(
                                 exploredSongs = allTime.computed.topSongs.size,
                                 librarySize = allSongsById.size,
                                 busiestMonth = null,
-                                firstListenAt = listens.minOfOrNull { it.at },
+                                firstListenAt = firstListenAt,
                                 streak = streakTile(allTime.insights, year = null)
                             )
                             Spacer(Modifier.height(16.dp))
@@ -411,7 +412,7 @@ fun StatsScreen(
                                 exploredSongs = rewind.computed.topSongs.size,
                                 librarySize = allSongsById.size,
                                 busiestMonth = busiestMonth,
-                                firstListenAt = rewind.computed.recentListens.minOfOrNull { it.at },
+                                firstListenAt = rewind.computed.recentListens.lastOrNull()?.at,
                                 streak = if (rewindMonth == null) streakTile(rewind.insights, year) else null
                             )
                             Spacer(Modifier.height(16.dp))
