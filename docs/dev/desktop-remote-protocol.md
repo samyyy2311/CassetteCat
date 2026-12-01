@@ -119,8 +119,8 @@ The two libraries are matched by title and artist, ignoring case. A match key is
 | `POST /api/likes` | `{"like": [keys], "unlike": [keys]}` | |
 | `GET /api/playlists` | | `{"playlists": [{"name", "tracks": [{"title", "artist"}]}]}` |
 | `POST /api/playlists` | `{"name": "...", "tracks": [{"title", "artist"}]}` | `{"ok": true, "matched": 12, "total": 14}`. Replaces a desktop playlist with the same name. |
-| `GET /api/listens?since=...` | | `{"listens": [...]}`: listens recorded on the desktop after `since`. |
-| `POST /api/listens` | `{"listens": [{"at", "title", "artist", "album", "genre", "ms"}]}` | `at` is Unix time in milliseconds; `ms` is how long the track played. |
+| `GET /api/listens?since=...` | | `{"listens": [...], "imports": N}`: listens recorded on the desktop after `since`; with `since=0`, also the plays imported on the desktop, each with `"imported": true`. `imports` changes whenever the desktop imports plays; when it differs from the value last seen, fetch with `since=0`. |
+| `POST /api/listens` | `{"listens": [{"at", "title", "artist", "album", "genre", "ms"}]}` | `at` is Unix time in milliseconds; `ms` is how long the track played. A play read from a download has `"imported": true` and is timed when it began. |
 | `GET /api/backup` | | The last backup the phone uploaded. `404` if there is none. |
 | `POST /api/backup` | The app's backup JSON | The desktop keeps the previous backup beside the new one. |
 
