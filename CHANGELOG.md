@@ -12,7 +12,7 @@ All notable changes to CassetteCat are documented in this file.
 * Rewind sets a year beside the one before, lists the artists you first heard that year, and offers the whole year on one card once it's over.
 * Milestones have a page of their own, from 100 minutes up, with bronze to diamond records and milestones for your favourite artists. Find them under Milestones in Listening Record.
 * Share the whole record, any top list, your top songs by month, this week or a single milestone, each on its own card.
-* Bring in what you played on Spotify, Apple Music, YouTube Music or ListenBrainz. Tap the import button at the top of Listening Record and choose the files they send when you ask for a copy of your data.
+* Bring in what you played on Spotify, Apple Music, YouTube Music or ListenBrainz. Tap the import button at the top of Listening Record and choose the files they send when you ask for a copy of your data. Importing again adds nothing twice, and history imported on your phone or a paired computer reaches the other.
 * Listening Record can sit on the bottom bar. Turn it on in Customisation > Navigation & Bottom Bar > Bottom Bar.
 * Deleting your listening record has moved to Settings > Privacy.
 
@@ -48,6 +48,7 @@ All notable changes to CassetteCat are documented in this file.
 ### Other
 
 * Search Settings by name from the top of Settings.
+* Restoring a backup keeps the plays, imports and playlists you've added since it was made.
 * Updates show what's new in a sheet, grouped like Settings.
 
 ## [1.10.0]
