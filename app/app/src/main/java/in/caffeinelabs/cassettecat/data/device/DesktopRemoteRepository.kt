@@ -640,8 +640,12 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
         if (listens.isNotEmpty()) {
             val songsByKey = localLibrary.getSongs().associateBy { songMatchKey(it.title, it.artist) }
-            // The log skips listens it already has, so a computer's history fetched again isn't counted twice.
-            statsRepository.addListens(listens.map { it.copy(songId = songsByKey[songMatchKey(it.title, it.artist)]?.id) })
+            val matched = listens.map { it.copy(songId = songsByKey[songMatchKey(it.title, it.artist)]?.id) }
+            // The log skips listens it already has, so a computer's history fetched again isn't counted twice. Its imports go
+            // through the import's own check, as the same plays imported here from another service can be timed apart.
+            val (fromImports, played) = matched.partition { it.imported }
+            statsRepository.addListens(played)
+            statsRepository.addImported(fromImports)
         }
         dataStore.edit { prefs ->
             // Only listens played on the computer move the mark; an import can hold plays newer than ones not yet fetched.

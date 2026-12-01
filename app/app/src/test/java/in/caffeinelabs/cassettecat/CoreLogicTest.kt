@@ -792,6 +792,13 @@ class CoreLogicTest {
         // An imported listen in the log is timed when it began, so it covers the song after its time, not before.
         val importedPlay = logged.copy(imported = true)
         assertEquals(listOf(playBefore), HistoryImport.withoutRepeats(listOf(playBefore, logged.copy(at = ended + 150_000L)), listOf(importedPlay)))
+        // The next play of it, starting as the imported one ends, is a play of its own.
+        val playAfter = logged.copy(at = ended + 300_000L)
+        assertEquals(listOf(playAfter), HistoryImport.withoutRepeats(listOf(playAfter), listOf(importedPlay)))
+        // A play inside a logged skip is the listen the skip turned into, so it's kept; a skip inside a play isn't.
+        val loggedSkip = logged.copy(counted = false)
+        assertEquals(listOf(scrobbled), HistoryImport.withoutRepeats(listOf(scrobbled), listOf(loggedSkip)))
+        assertEquals(0, HistoryImport.withoutRepeats(listOf(scrobbled.copy(counted = false)), listOf(logged)).size)
         assertTrue(spaced.all { it.imported })
         // A day's plays by one artist don't hide another artist's song of the same title from the play-by-play file.
         val twoArtists = read(

@@ -316,21 +316,31 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             fun mark(listen: Listen, entry: Seen) = keys(listen).forEach { seen.getOrPut(it) { java.util.TreeMap() }[listen.at] = entry }
             // Each logged listen by when it ended, with when it began: a listen logged here ends at its time, an imported
             // one begins there. A month's total isn't one listen, so it's neither a play to match nor one that covers any time.
-            val logged = HashMap<String, java.util.TreeMap<Long, Long>>()
+            val logged = HashMap<String, java.util.TreeMap<Long, Span>>()
+            // The longest logged span of each song, so the spans ending after a play are read only as far as one could reach it.
+            val longest = HashMap<String, Long>()
             existing.filter { it.plays == null }.forEach { listen ->
                 // Only plays timed by their start are compared by start; one logged here ends at its time, so a short
                 // song played again right after it would read as the same play.
                 if (listen.imported) mark(listen, Seen(listen.ms, listen.counted, index = -1))
                 val ms = listen.ms.coerceAtLeast(0)
-                val (start, end) = if (listen.imported) listen.at to listen.at + ms else listen.at - ms to listen.at
-                keys(listen).forEach { logged.getOrPut(it) { java.util.TreeMap() }[end] = start }
+                // An imported play ends where the next play of it can begin, so its last moment isn't part of it.
+                val (start, end) = if (listen.imported) listen.at to listen.at + ms - 1 else listen.at - ms to listen.at
+                keys(listen).forEach { key ->
+                    logged.getOrPut(key) { java.util.TreeMap() }[end] = Span(start, listen.counted)
+                    longest[key] = maxOf(longest[key] ?: 0L, end - start)
+                }
             }
             val added = mutableListOf<Listen>()
             imported.sortedBy { it.at }.forEach { listen ->
                 val keys = keys(listen)
-                // Past its first moments, so the play of the same song just before it is never inside it.
+                // Past its first moments, so the play of the same song just before it is never inside it. A play inside a
+                // logged skip is the listen the skip turned into, so it's kept.
                 val inLoggedPlay = keys.any { key ->
-                    logged[key]?.ceilingEntry(listen.at)?.let { (end, start) -> listen.at >= start + minOf((end - start) / 4, SAME_PLAY_MS) } == true
+                    val spans = logged[key] ?: return@any false
+                    spans.subMap(listen.at, true, listen.at + (longest[key] ?: 0L), true).any { (end, span) ->
+                        listen.at >= span.start + minOf((end - span.start) / 4, SAME_PLAY_MS) && (span.counted || !listen.counted)
+                    }
                 }
                 if (inLoggedPlay) return@forEach
                 val near = keys.firstNotNullOfOrNull { key ->
@@ -361,6 +371,8 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         }
 
         private class Seen(val ms: Long, val counted: Boolean, val index: Int)
+
+        private class Span(val start: Long, val counted: Boolean)
     }
 }
 
