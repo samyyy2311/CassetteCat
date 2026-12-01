@@ -41,10 +41,8 @@ object ServerAddresses {
     private val misses = mutableMapOf<StreamingProtocol, Int>()
     private val _offline = MutableStateFlow<Set<StreamingProtocol>>(emptySet())
 
-    /** Servers that can't be reached now, whose songs only play if they're downloaded. */
     val offline: StateFlow<Set<StreamingProtocol>> = _offline.asStateFlow()
 
-    /** [url] sent to the address in use, when it starts with either of a server's addresses. */
     fun rewrite(url: String): String {
         // The away address is outside the home network, so blackout keeps each server on its home one.
         if (blackoutActive) return url
@@ -55,7 +53,6 @@ object ServerAddresses {
         return if (base == server.active) url else server.active + url.substring(base.length)
     }
 
-    /** Checks the addresses again, as when blackout ends. */
     fun checkAgain() {
         recheck.trySend(Unit)
     }
