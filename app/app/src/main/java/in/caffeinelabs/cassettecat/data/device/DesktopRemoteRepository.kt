@@ -66,6 +66,7 @@ private val DESKTOP_LAST_BACKUP = longPreferencesKey("last_backup_at")
 private val DESKTOP_AGREED_LIKES = stringSetPreferencesKey("agreed_likes")
 private val DESKTOP_PENDING_LISTENS = stringPreferencesKey("pending_listens")
 private val DESKTOP_LISTENS_SINCE = longPreferencesKey("listens_since")
+private val DESKTOP_IMPORTS_FETCHED = stringPreferencesKey("listen_imports_fetched")
 // The pairing code of the computer that has this phone's whole listening history.
 private val DESKTOP_HISTORY_SENT_TO = stringPreferencesKey("listen_history_sent_to")
 // The pairing code of the computer that has the monthly totals from before single listens were kept.
@@ -629,12 +630,24 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
         if (!appPreferences.preferences.first().listeningStatsEnabled) return uploaded
         val since = dataStore.data.first()[DESKTOP_LISTENS_SINCE] ?: 0L
-        val listens = apiClient.getListens(desktop.host, desktop.port, desktop.code, since) ?: return false
-        if (listens.isEmpty()) return uploaded
-        val songsByKey = localLibrary.getSongs().associateBy { songMatchKey(it.title, it.artist) }
-        // The log skips listens it already has, so a computer's history fetched again isn't counted twice.
-        statsRepository.addListens(listens.map { it.copy(songId = songsByKey[songMatchKey(it.title, it.artist)]?.id) })
-        dataStore.edit { it[DESKTOP_LISTENS_SINCE] = listens.maxOf { listen -> listen.at } }
+        val reply = apiClient.getListens(desktop.host, desktop.port, desktop.code, since) ?: return false
+        // History the computer imported is older than any sync, so after an import the whole record is fetched once.
+        val imports = reply.imports?.let { "${desktop.code}:$it" }
+        val listens = if (imports != null && imports != dataStore.data.first()[DESKTOP_IMPORTS_FETCHED]) {
+            apiClient.getListens(desktop.host, desktop.port, desktop.code, since = 0L)?.listens ?: return false
+        } else {
+            reply.listens
+        }
+        if (listens.isNotEmpty()) {
+            val songsByKey = localLibrary.getSongs().associateBy { songMatchKey(it.title, it.artist) }
+            // The log skips listens it already has, so a computer's history fetched again isn't counted twice.
+            statsRepository.addListens(listens.map { it.copy(songId = songsByKey[songMatchKey(it.title, it.artist)]?.id) })
+        }
+        dataStore.edit { prefs ->
+            // Only listens played on the computer move the mark; an import can hold plays newer than ones not yet fetched.
+            listens.filterNot { it.imported }.maxOfOrNull { it.at }?.let { latest -> prefs[DESKTOP_LISTENS_SINCE] = maxOf(since, latest) }
+            if (imports != null) prefs[DESKTOP_IMPORTS_FETCHED] = imports
+        }
         return uploaded
     }
 
