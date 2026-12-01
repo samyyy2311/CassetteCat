@@ -107,7 +107,9 @@ data class Listen(
     val songId: String? = null,
     val counted: Boolean = true,
     /** Set only on a month's total for a song from before single listens were kept, sent to the computer. */
-    val plays: Int? = null
+    val plays: Int? = null,
+    /** Set on a listen read from a download, which is timed when it began rather than when it ended. */
+    val imported: Boolean = false
 )
 
 val Listen.statsSongId: String get() = songId ?: "song:" + songMatchKey(title, artist)

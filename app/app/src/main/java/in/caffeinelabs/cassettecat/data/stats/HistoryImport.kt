@@ -64,7 +64,9 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         fun listens(): List<Listen> {
             if (dailyRows.isEmpty()) return listens + eachPlay
             exactStarts.values.forEach { it.sort() }
-            val coveredDays = dailyRows.mapTo(HashSet()) { dayKey(it.title, it.hours.first()) }
+            // The artists each title was played by on each day the daily file covers.
+            val coveredDays = dailyRows.groupBy({ dayKey(it.title, it.hours.first()) }, { songMatchKey(it.title, it.artist) })
+                .mapValues { (_, songs) -> songs.toSet() }
             // Times given to each song so far, so a play without an exact start isn't put where it would read as a
             // repeat. The computer times them the same way, so the same download gives the same listens on both.
             val taken = HashMap<String, MutableList<Long>>()
@@ -95,7 +97,12 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
                     listens += play(startOf(0), row.title, row.artist, null, row.ms, mediaMs = null).copy(counted = false)
                 }
             }
-            return listens + eachPlay.filter { dayKey(it.title, it.at) !in coveredDays }
+            // A play-by-play row's artist is the library's guess, so a day with one artist for the title is that
+            // artist's; with several, a row is left out only when its artist is one of them.
+            return listens + eachPlay.filter { play ->
+                val songs = coveredDays[dayKey(play.title, play.at)] ?: return@filter true
+                songs.size > 1 && songMatchKey(play.title, play.artist) !in songs
+            }
         }
 
         // The song and the day, in UTC as the daily file counts them.
@@ -268,7 +275,8 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             genre = song?.genres?.firstOrNull().orEmpty(),
             ms = ms,
             songId = song?.id,
-            counted = countsAsPlay(ms, mediaMs ?: song?.durationMs ?: 0L)
+            counted = countsAsPlay(ms, mediaMs ?: song?.durationMs ?: 0L),
+            imported = true
         )
     }
 
@@ -284,7 +292,8 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             genre = song?.genres?.firstOrNull().orEmpty(),
             ms = ms ?: song?.durationMs ?: 0L,
             songId = song?.id,
-            counted = true
+            counted = true,
+            imported = true
         )
     }
 
@@ -298,15 +307,21 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
          */
         fun withoutRepeats(imported: List<Listen>, existing: List<Listen>): List<Listen> {
             val seen = HashMap<String, java.util.TreeMap<Long, Long>>()
-            // A month's total isn't one listen, so it's neither a play to match nor one that covers any time.
-            existing.filter { it.plays == null }.forEach { seen.getOrPut(songMatchKey(it.title, it.artist)) { java.util.TreeMap() }[it.at] = it.ms }
-            val logged = seen.mapValues { (_, plays) -> java.util.TreeMap(plays) }
+            // Each logged listen by when it ended, with when it began: a listen logged here ends at its time, an imported
+            // one begins there. A month's total isn't one listen, so it's neither a play to match nor one that covers any time.
+            val logged = HashMap<String, java.util.TreeMap<Long, Long>>()
+            existing.filter { it.plays == null }.forEach { listen ->
+                val key = songMatchKey(listen.title, listen.artist)
+                seen.getOrPut(key) { java.util.TreeMap() }[listen.at] = listen.ms
+                val ms = listen.ms.coerceAtLeast(0)
+                val (start, end) = if (listen.imported) listen.at to listen.at + ms else listen.at - ms to listen.at
+                logged.getOrPut(key) { java.util.TreeMap() }[end] = start
+            }
             return imported.sortedBy { it.at }.filter { listen ->
                 val key = songMatchKey(listen.title, listen.artist)
-                // Imports are timed when they began, so one in the log reads as ending then; past its start, a play of
-                // the same song just before it is never inside it.
-                val inLoggedPlay = logged[key]?.ceilingEntry(listen.at)?.let { (end, ms) ->
-                    listen.at >= end - ms + minOf(ms / 4, SAME_PLAY_MS)
+                // Past its first moments, so the play of the same song just before it is never inside it.
+                val inLoggedPlay = logged[key]?.ceilingEntry(listen.at)?.let { (end, start) ->
+                    listen.at >= start + minOf((end - start) / 4, SAME_PLAY_MS)
                 } == true
                 val plays = seen.getOrPut(key) { java.util.TreeMap() }
                 val same = inLoggedPlay || plays.subMap(listen.at - SAME_PLAY_MS, true, listen.at + SAME_PLAY_MS, true)
@@ -320,7 +335,10 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
-private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.let { it.longOrNull ?: it.contentOrNull?.toDoubleOrNull()?.toLong() }
+// A number past any real time or length, or not a number at all, is a broken field rather than one to count.
+private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)
+    ?.let { it.longOrNull ?: it.contentOrNull?.toDoubleOrNull()?.takeIf(Double::isFinite)?.toLong() }
+    ?.takeIf { kotlin.math.abs(it) <= 1_000_000_000_000_000L }
 
 /** A time as written in exports: ISO with a zone, or plain date and time, which they give in UTC. */
 internal fun parseTime(text: String): Long? {

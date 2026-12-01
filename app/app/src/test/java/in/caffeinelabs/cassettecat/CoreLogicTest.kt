@@ -776,6 +776,20 @@ class CoreLogicTest {
         assertEquals(listOf(playBefore), HistoryImport.withoutRepeats(listOf(playBefore), listOf(logged)))
         val short = Listen(at = 40_000L, title = "Interlude", artist = "Someone", ms = 40_000L)
         assertEquals(1, HistoryImport.withoutRepeats(listOf(short.copy(at = 80_000L)), listOf(short)).size)
+        // An imported listen in the log is timed when it began, so it covers the song after its time, not before.
+        val importedPlay = logged.copy(imported = true)
+        assertEquals(listOf(playBefore), HistoryImport.withoutRepeats(listOf(playBefore, logged.copy(at = ended + 150_000L)), listOf(importedPlay)))
+        assertTrue(spaced.all { it.imported })
+        // A day's plays by one artist don't hide another artist's song of the same title from the play-by-play file.
+        val twoArtists = read(
+            "Play History Daily Tracks.csv" to "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n" +
+                "Someone - Other,20240305,9,200000,1\nSomeone Else - Other,20240305,9,200000,1\n",
+            "Play Activity.csv" to "Song Name,Artist Name,Event Start Timestamp,Play Duration Milliseconds\n" +
+                "Other,Third,2024-03-05T14:00:00Z,200000\nOther,Someone,2024-03-05T09:00:00Z,200000\n"
+        )
+        assertEquals(listOf("Someone", "Someone Else", "Third"), twoArtists.map { it.artist })
+        // A broken length isn't counted as listening.
+        assertTrue(read("listens.jsonl", """{"listened_at":1709287200,"track_metadata":{"artist_name":"Someone","track_name":"Other","additional_info":{"duration_ms":1e300}}}""").single().ms < 1_000_000_000L)
         // A month's kept total, dated its first day, isn't a listen covering the time before it.
         val monthTotal = logged.copy(at = ended + 3_600_000L, ms = 36_000_000L, plays = 120)
         assertEquals(2, HistoryImport.withoutRepeats(listOf(scrobbled, later), listOf(monthTotal)).size)
