@@ -312,7 +312,9 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             val logged = HashMap<String, java.util.TreeMap<Long, Long>>()
             existing.filter { it.plays == null }.forEach { listen ->
                 val key = songMatchKey(listen.title, listen.artist)
-                seen.getOrPut(key) { java.util.TreeMap() }[listen.at] = listen.ms
+                // Only plays timed by their start are compared by start; one logged here ends at its time, so a short
+                // song played again right after it would read as the same play.
+                if (listen.imported) seen.getOrPut(key) { java.util.TreeMap() }[listen.at] = listen.ms
                 val ms = listen.ms.coerceAtLeast(0)
                 val (start, end) = if (listen.imported) listen.at to listen.at + ms else listen.at - ms to listen.at
                 logged.getOrPut(key) { java.util.TreeMap() }[end] = start

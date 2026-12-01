@@ -776,6 +776,10 @@ class CoreLogicTest {
         assertEquals(listOf(playBefore), HistoryImport.withoutRepeats(listOf(playBefore), listOf(logged)))
         val short = Listen(at = 40_000L, title = "Interlude", artist = "Someone", ms = 40_000L)
         assertEquals(1, HistoryImport.withoutRepeats(listOf(short.copy(at = 80_000L)), listOf(short)).size)
+        assertEquals(1, HistoryImport.withoutRepeats(listOf(short.copy(at = 42_000L)), listOf(short)).size)
+        // The same imported play read again is still the same play.
+        val importedShort = short.copy(imported = true)
+        assertEquals(0, HistoryImport.withoutRepeats(listOf(importedShort.copy(at = 45_000L)), listOf(importedShort)).size)
         // An imported listen in the log is timed when it began, so it covers the song after its time, not before.
         val importedPlay = logged.copy(imported = true)
         assertEquals(listOf(playBefore), HistoryImport.withoutRepeats(listOf(playBefore, logged.copy(at = ended + 150_000L)), listOf(importedPlay)))
