@@ -30,7 +30,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 
-// Shared LRU cache across composable callers.
 @Suppress("StaticFieldLeak")
 private object ArtistImageLoaderHolder {
     @Volatile var loaded: ArtistImageLoader? = null

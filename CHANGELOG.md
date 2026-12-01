@@ -2,6 +2,54 @@
 
 All notable changes to CassetteCat are documented in this file.
 
+## [1.10.1]
+
+### Listening Record
+
+* Listening Record opens straight away and shows more: plays, how much of your library you've explored, how often you replay songs, and your listening streak.
+* Tap the big counter to switch between hours and minutes.
+* This Week shows your top songs so far this week, and When You Listen shows the hours you play music most.
+* Rewind sets a year beside the one before, lists the artists you first heard that year, and offers the whole year on one card once it's over.
+* Milestones have a page of their own, from 100 minutes up, with bronze to diamond records and milestones for your favourite artists. Find them under Milestones in Listening Record.
+* Share the whole record, any top list, your top songs by month, this week or a single milestone, each on its own card.
+* Bring in what you played on Spotify, Apple Music, YouTube Music or ListenBrainz. Tap the import button at the top of Listening Record and choose the files they send when you ask for a copy of your data.
+* Listening Record can sit on the bottom bar. Turn it on in Customisation > Navigation & Bottom Bar > Bottom Bar.
+* Deleting your listening record has moved to Settings > Privacy.
+
+### Library
+
+* Like an artist with the heart on their page. Liked artists show under Favourites in the Artists tab.
+* Artist pages list the songs you play most, and you can choose an artist's photo yourself with the photo button at the top.
+* Album pages number their tracks, show what the album is about straight after the header, and list more albums by the same artist.
+
+### Servers and offline
+
+* Add an away address for your server, used by itself when the home address doesn't answer. Find it where you connect your server.
+* Choose stream quality separately for Wi-Fi and mobile data in Customisation > Sound.
+* Your queue is kept on your Navidrome or Subsonic server, and Home offers to carry on from another device.
+* When your server can't be reached, its songs that aren't downloaded are dimmed and skipped until it's back.
+* Lyrics from your own Jellyfin or Navidrome server show before searching LRCLIB.
+
+### Now Playing
+
+* The seek bar moves smoothly in every style.
+* Swipe-to-skip controls in other apps now work with CassetteCat.
+
+### Lyrics
+
+* Lyrics you pick from LRCLIB or write yourself are kept and never replaced.
+* Backing vocals show in smaller type under their line, lighting up word by word as they're sung.
+
+### Scrobbling
+
+* Sync Likes no longer gets stuck, and only sends loves each account doesn't already have.
+* Sync Likes says when everything is synced.
+
+### Other
+
+* Search Settings by name from the top of Settings.
+* Updates show what's new in a sheet, grouped like Settings.
+
 ## [1.10.0]
 
 ### Now Playing
