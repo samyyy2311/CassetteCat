@@ -290,22 +290,26 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
 
     companion object {
         /**
-         * [imported] without the plays already in [existing] or earlier in [imported]. The log times a listen when it
-         * ended, while downloads time it when it began and ListenBrainz part way through, so a listen in the log covers
-         * the whole of it. Within the import, the same song starting within a minute or so and before the earlier one is
-         * half over is the same play timed differently by two downloads; a play after a skip, or a short song played
-         * twice in a row, starts once the one before is done, so it's a play of its own.
+         * [imported] without the plays already in [existing] or earlier in [imported]: the same song starting within a
+         * minute or so and before the earlier one is half over, as two downloads of the same plays time them
+         * differently. A play after a skip, or a short song played twice in a row, starts once the one before is
+         * done, so it's a play of its own. A play this phone logged is timed when it ended, and its scrobble half way
+         * through, so an import timed inside the logged play, past its first moments, is that play from ListenBrainz.
          */
         fun withoutRepeats(imported: List<Listen>, existing: List<Listen>): List<Listen> {
-            // Each logged listen by when it ended, with when it began. A month's total isn't one listen, so it covers none.
-            val logged = HashMap<String, java.util.TreeMap<Long, Long>>()
-            existing.filter { it.plays == null }.forEach { logged.getOrPut(songMatchKey(it.title, it.artist)) { java.util.TreeMap() }[it.at] = it.at - it.ms.coerceAtLeast(0) }
             val seen = HashMap<String, java.util.TreeMap<Long, Long>>()
+            // A month's total isn't one listen, so it's neither a play to match nor one that covers any time.
+            existing.filter { it.plays == null }.forEach { seen.getOrPut(songMatchKey(it.title, it.artist)) { java.util.TreeMap() }[it.at] = it.ms }
+            val logged = seen.mapValues { (_, plays) -> java.util.TreeMap(plays) }
             return imported.sortedBy { it.at }.filter { listen ->
                 val key = songMatchKey(listen.title, listen.artist)
-                val inLog = logged[key]?.ceilingEntry(listen.at - SAME_PLAY_MS)?.let { it.value - SAME_PLAY_MS <= listen.at } == true
+                // Imports are timed when they began, so one in the log reads as ending then; past its start, a play of
+                // the same song just before it is never inside it.
+                val inLoggedPlay = logged[key]?.ceilingEntry(listen.at)?.let { (end, ms) ->
+                    listen.at >= end - ms + minOf(ms / 4, SAME_PLAY_MS)
+                } == true
                 val plays = seen.getOrPut(key) { java.util.TreeMap() }
-                val same = inLog || plays.subMap(listen.at - SAME_PLAY_MS, true, listen.at + SAME_PLAY_MS, true)
+                val same = inLoggedPlay || plays.subMap(listen.at - SAME_PLAY_MS, true, listen.at + SAME_PLAY_MS, true)
                     .any { (at, ms) -> kotlin.math.abs(listen.at - at) < (if (at <= listen.at) ms else listen.ms) / 2 }
                 if (!same) plays[listen.at] = listen.ms
                 !same

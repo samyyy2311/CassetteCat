@@ -770,6 +770,12 @@ class CoreLogicTest {
         val scrobbled = logged.copy(at = ended - 150_000L)
         val later = logged.copy(at = ended + 300_000L)
         assertEquals(listOf(later), HistoryImport.withoutRepeats(listOf(scrobbled, later), listOf(logged)))
+        // An earlier import in the log is timed when it began, so the play of the same song just before it is kept, and
+        // so is a short song played again right after a logged one.
+        val playBefore = logged.copy(at = ended - 300_000L)
+        assertEquals(listOf(playBefore), HistoryImport.withoutRepeats(listOf(playBefore), listOf(logged)))
+        val short = Listen(at = 40_000L, title = "Interlude", artist = "Someone", ms = 40_000L)
+        assertEquals(1, HistoryImport.withoutRepeats(listOf(short.copy(at = 80_000L)), listOf(short)).size)
         // A month's kept total, dated its first day, isn't a listen covering the time before it.
         val monthTotal = logged.copy(at = ended + 3_600_000L, ms = 36_000_000L, plays = 120)
         assertEquals(2, HistoryImport.withoutRepeats(listOf(scrobbled, later), listOf(monthTotal)).size)
