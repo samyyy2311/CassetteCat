@@ -107,7 +107,9 @@ data class Listen(
     val songId: String? = null,
     val counted: Boolean = true,
     /** Set only on a month's total for a song from before single listens were kept, sent to the computer. */
-    val plays: Int? = null
+    val plays: Int? = null,
+    /** Set on a listen read from a download, which is timed when it began rather than when it ended. */
+    val imported: Boolean = false
 )
 
 val Listen.statsSongId: String get() = songId ?: "song:" + songMatchKey(title, artist)
@@ -173,6 +175,10 @@ class ListeningStatsRepository(private val context: Context) {
      * the log as it is when they're written, so a song finishing during the import isn't counted twice.
      */
     suspend fun addImported(listens: List<Listen>): Int = add(listens) { new, current -> HistoryImport.withoutRepeats(new, current) }
+
+    /** Adds listens another device played, leaving out ones the log already has as an import, timed differently. */
+    suspend fun addPlayedElsewhere(listens: List<Listen>): Int =
+        add(listens) { new, current -> HistoryImport.withoutImportedCopies(new, current) }
 
     private suspend fun add(listens: List<Listen>, keep: (List<Listen>, List<Listen>) -> List<Listen>): Int {
         if (listens.isEmpty()) return 0

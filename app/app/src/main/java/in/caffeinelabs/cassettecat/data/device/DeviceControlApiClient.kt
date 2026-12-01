@@ -109,7 +109,11 @@ data class DesktopLikes(val library: List<String>, val liked: List<String>, val 
 private data class LikesChange(val like: List<String>, val unlike: List<String>)
 
 @Serializable
-private data class DesktopListens(val listens: List<Listen>)
+data class DesktopListens(
+    val listens: List<Listen>,
+    // Changes each time the computer imports history, whose plays are older than any sync and so are fetched afresh.
+    val imports: Long? = null
+)
 
 @Serializable
 private data class PairingRequest(val name: String)
@@ -367,12 +371,12 @@ class DeviceControlApiClient(
                 .getOrDefault(false)
         }
 
-    suspend fun getListens(host: String, port: Int, token: String, since: Long): List<Listen>? =
+    suspend fun getListens(host: String, port: Int, token: String, since: Long): DesktopListens? =
         withContext(Dispatchers.IO) {
             runCatching {
                 val request = Request.Builder().url("${baseUrl(host, port, token)}/api/listens?since=$since").withPairingCode(token).build()
                 client(null).newCall(request).execute().use {
-                    if (it.isSuccessful) sharedJson.decodeFromString<DesktopListens>(it.body.string()).listens else null
+                    if (it.isSuccessful) sharedJson.decodeFromString<DesktopListens>(it.body.string()) else null
                 }
             }.getOrNull()
         }

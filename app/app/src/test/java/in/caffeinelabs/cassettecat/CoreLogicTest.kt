@@ -742,6 +742,27 @@ class CoreLogicTest {
         val skip = Listen(at = 0L, title = "Other", artist = "Someone", ms = 10_000L, counted = false)
         val full = skip.copy(at = 10_000L, ms = 200_000L, counted = true)
         assertEquals(listOf(false, true), HistoryImport.withoutRepeats(listOf(skip, full), emptyList()).map { it.counted })
+        // A skip and a play timed this close by two downloads are one listen, and it was the play.
+        val longSkip = skip.copy(ms = 30_000L)
+        assertEquals(listOf(full), HistoryImport.withoutRepeats(listOf(longSkip, full), emptyList()))
+        // The same play at exactly the same time is the same, even with no length to go by.
+        val noLength = Listen(at = 5_000L, title = "Other", artist = "Someone", ms = 0L, imported = true)
+        assertEquals(0, HistoryImport.withoutRepeats(listOf(noLength), listOf(noLength)).size)
+        // Two files timing the same five-minute play two minutes apart are one play.
+        val fiveMinutes = Listen(at = 0L, title = "Long", artist = "Someone", ms = 300_000L, imported = true)
+        assertEquals(1, HistoryImport.withoutRepeats(listOf(fiveMinutes, fiveMinutes.copy(at = 120_000L)), emptyList()).size)
+        // The lowest number a download can hold is as broken as the highest.
+        assertEquals(0, read("Play History Daily Tracks.csv", "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240305,9,-9223372036854775808,1\n").sumOf { it.ms })
+        // A play next to both a logged skip and a logged play of it is that play, so it isn't added.
+        val loggedPlay = full.copy(imported = true)
+        val skipLogged = longSkip.copy(at = full.at - 2_000L, imported = true)
+        assertEquals(0, HistoryImport.withoutRepeats(listOf(full.copy(at = full.at + 1_000L)), listOf(skipLogged, loggedPlay)).size)
+        // A play of a library song is that song however the download credits its artists.
+        val loggedHere = Listen(at = 300_000L, title = "Other", artist = "Someone", ms = 200_000L, songId = "s2")
+        val credited = loggedHere.copy(at = 200_000L, artist = "Someone & Friend", imported = true)
+        assertEquals(0, HistoryImport.withoutRepeats(listOf(credited), listOf(loggedHere)).size)
+        // A stream skipped at once isn't listening.
+        assertEquals(0, read("Streaming_History_Audio_2024.json", """[{"ts":"2024-03-01T10:00:00Z","ms_played":500,"master_metadata_track_name":"Other","master_metadata_album_artist_name":"Someone"}]""").size)
 
         // Two plays in an hour with one exact start at the hour itself: the other doesn't land on it.
         val oneExact = read(
@@ -751,6 +772,79 @@ class CoreLogicTest {
         )
         assertEquals(2, oneExact.map { it.at }.toSet().size)
         assertEquals(2, HistoryImport.withoutRepeats(oneExact, emptyList()).size)
+
+        // Plays on a day the daily file doesn't cover come from the play-by-play file, and a play without an exact start
+        // is timed clear of the others.
+        val spaced = read(
+            "Play History Daily Tracks.csv" to "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n" +
+                "Someone - Other,20240305,9,400000,2\n",
+            "Play Activity.csv" to "Song Name,Artist Name,Event Start Timestamp,Play Duration Milliseconds\n" +
+                "Other,Someone,2024-03-05T09:00:00Z,200000\nOther,Someone,2024-03-06T08:00:00Z,200000\n"
+        )
+        assertEquals(3, spaced.size)
+        assertEquals(3, HistoryImport.withoutRepeats(spaced, emptyList()).size)
+        // Plays without an exact time spread over the row's hours before doubling up within one; a broken length is 0.
+        val twoHours = read(
+            "Play History Daily Tracks.csv",
+            "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240305,\"9,10\",450000,3\n"
+        )
+        val nine = Instant.parse("2024-03-05T09:00:00Z").toEpochMilli()
+        assertEquals(listOf(nine, nine + 3_600_000L, nine + 180_000L), twoHours.map { it.at })
+        // Two eight-minute plays in one hour are a whole play apart, so they stay two plays.
+        val longPlays = read(
+            "Play History Daily Tracks.csv",
+            "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240305,9,960000,2\n"
+        )
+        assertEquals(listOf(nine, nine + 480_000L), longPlays.map { it.at })
+        assertEquals(2, HistoryImport.withoutRepeats(longPlays, emptyList()).size)
+        // A play the computer recorded, already here as an import of its scrobble, isn't added again; one after it is.
+        val scrobbleImported = Listen(at = nine + 150_000L, title = "Other", artist = "Someone", ms = 300_000L, imported = true)
+        val playedThere = Listen(at = nine + 300_000L, title = "Other", artist = "Someone", ms = 300_000L)
+        val playedLater = playedThere.copy(at = nine + 900_000L)
+        assertEquals(listOf(playedLater), HistoryImport.withoutImportedCopies(listOf(playedThere, playedLater), listOf(scrobbleImported)))
+        assertEquals(0, read("Play History Daily Tracks.csv", "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240305,9,9999999999999999,0\n").size)
+
+        // A listen in the log, timed when it ended, covers the whole song, so a scrobble of it from part way through is
+        // the same play; one after it isn't.
+        val ended = Instant.parse("2024-06-01T12:05:00Z").toEpochMilli()
+        val logged = Listen(at = ended, title = "Long", artist = "Someone", ms = 300_000L)
+        val scrobbled = logged.copy(at = ended - 150_000L)
+        val later = logged.copy(at = ended + 300_000L)
+        assertEquals(listOf(later), HistoryImport.withoutRepeats(listOf(scrobbled, later), listOf(logged)))
+        // An earlier import in the log is timed when it began, so the play of the same song just before it is kept, and
+        // so is a short song played again right after a logged one.
+        val playBefore = logged.copy(at = ended - 300_000L)
+        assertEquals(listOf(playBefore), HistoryImport.withoutRepeats(listOf(playBefore), listOf(logged)))
+        val short = Listen(at = 40_000L, title = "Interlude", artist = "Someone", ms = 40_000L)
+        assertEquals(1, HistoryImport.withoutRepeats(listOf(short.copy(at = 80_000L)), listOf(short)).size)
+        assertEquals(1, HistoryImport.withoutRepeats(listOf(short.copy(at = 42_000L)), listOf(short)).size)
+        // The same imported play read again is still the same play.
+        val importedShort = short.copy(imported = true)
+        assertEquals(0, HistoryImport.withoutRepeats(listOf(importedShort.copy(at = 45_000L)), listOf(importedShort)).size)
+        // An imported listen in the log is timed when it began, so it covers the song after its time, not before.
+        val importedPlay = logged.copy(imported = true)
+        assertEquals(listOf(playBefore), HistoryImport.withoutRepeats(listOf(playBefore, logged.copy(at = ended + 150_000L)), listOf(importedPlay)))
+        // The next play of it, starting as the imported one ends, is a play of its own.
+        val playAfter = logged.copy(at = ended + 300_000L)
+        assertEquals(listOf(playAfter), HistoryImport.withoutRepeats(listOf(playAfter), listOf(importedPlay)))
+        // A play inside a logged skip is the listen the skip turned into, so it's kept; a skip inside a play isn't.
+        val loggedSkip = logged.copy(counted = false)
+        assertEquals(listOf(scrobbled), HistoryImport.withoutRepeats(listOf(scrobbled), listOf(loggedSkip)))
+        assertEquals(0, HistoryImport.withoutRepeats(listOf(scrobbled.copy(counted = false)), listOf(logged)).size)
+        assertTrue(spaced.all { it.imported })
+        // A day's plays by one artist don't hide another artist's song of the same title from the play-by-play file.
+        val twoArtists = read(
+            "Play History Daily Tracks.csv" to "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n" +
+                "Someone - Other,20240305,9,200000,1\nSomeone Else - Other,20240305,9,200000,1\n",
+            "Play Activity.csv" to "Song Name,Artist Name,Event Start Timestamp,Play Duration Milliseconds\n" +
+                "Other,Third,2024-03-05T14:00:00Z,200000\nOther,Someone,2024-03-05T09:00:00Z,200000\n"
+        )
+        assertEquals(listOf("Someone", "Someone Else", "Third"), twoArtists.map { it.artist })
+        // A broken length isn't counted as listening.
+        assertTrue(read("listens.jsonl", """{"listened_at":1709287200,"track_metadata":{"artist_name":"Someone","track_name":"Other","additional_info":{"duration_ms":1e300}}}""").single().ms < 1_000_000_000L)
+        // A month's kept total, dated its first day, isn't a listen covering the time before it.
+        val monthTotal = logged.copy(at = ended + 3_600_000L, ms = 36_000_000L, plays = 120)
+        assertEquals(2, HistoryImport.withoutRepeats(listOf(scrobbled, later), listOf(monthTotal)).size)
 
         // Two artists' songs of the same title in the same hour: the exact start could be either's, so neither takes it.
         val sameTitle = read(
