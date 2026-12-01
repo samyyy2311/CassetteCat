@@ -54,6 +54,8 @@ android {
             val value = ((project.findProperty(name) as? String) ?: System.getenv(name) ?: "").trim()
             buildConfigField("String", name, "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         }
+        // F-Droid updates the apps it builds itself, so its build (updateChecks=false) never asks GitHub for new versions.
+        buildConfigField("boolean", "UPDATE_CHECKS", ((project.findProperty("updateChecks") as? String) != "false").toString())
     }
 
     signingConfigs {

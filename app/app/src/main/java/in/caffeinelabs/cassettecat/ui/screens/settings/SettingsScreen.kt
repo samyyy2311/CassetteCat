@@ -303,23 +303,25 @@ fun SettingsScreen(
                 iconTint = Color(0xFF60A5FA),
                 onClick = onNavigateToBackupRestore
             )
-            SettingsDivider()
-            ServiceToggleRow(
-                service = ExternalService.GITHUB_UPDATES,
-                enabled = uiState.services.githubUpdatesEnabled,
-                isBlackedOut = uiState.services.offlineBlackoutMode,
-                onToggle = { enabled -> viewModel.setServiceEnabled(ExternalService.GITHUB_UPDATES, enabled) },
-                iconRes = AppR.drawable.ic_logo_github,
-                iconTint = Color.Unspecified
-            )
-            if (uiState.services.isEnabled(ExternalService.GITHUB_UPDATES)) {
-                SettingsDivider(startPadding = 24.dp)
-                UpdateCheckRow(
-                    result = updateCheckResult,
-                    checkEnabled = true,
-                    onCheck = { viewModel.checkForUpdate() },
-                    onOpenUrl = openUrl
+            if (BuildConfig.UPDATE_CHECKS) {
+                SettingsDivider()
+                ServiceToggleRow(
+                    service = ExternalService.GITHUB_UPDATES,
+                    enabled = uiState.services.githubUpdatesEnabled,
+                    isBlackedOut = uiState.services.offlineBlackoutMode,
+                    onToggle = { enabled -> viewModel.setServiceEnabled(ExternalService.GITHUB_UPDATES, enabled) },
+                    iconRes = AppR.drawable.ic_logo_github,
+                    iconTint = Color.Unspecified
                 )
+                if (uiState.services.isEnabled(ExternalService.GITHUB_UPDATES)) {
+                    SettingsDivider(startPadding = 24.dp)
+                    UpdateCheckRow(
+                        result = updateCheckResult,
+                        checkEnabled = true,
+                        onCheck = { viewModel.checkForUpdate() },
+                        onOpenUrl = openUrl
+                    )
+                }
             }
         }
 
