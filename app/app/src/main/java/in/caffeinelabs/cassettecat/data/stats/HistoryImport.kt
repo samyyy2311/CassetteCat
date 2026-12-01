@@ -31,6 +31,8 @@ private const val SLOT_MS = 180_000L
 
 /** Plays of the same song this close together are one play, however each file timed it. */
 private const val SAME_PLAY_MS = 75_000L
+// A stream shorter than this was skipped at once; kept, it would count a day as one with music.
+private const val HEARD_MS = 1_000L
 
 /**
  * Listening history downloaded from Spotify, Apple Music, YouTube Music and ListenBrainz, read into listens. A file
@@ -177,7 +179,7 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             val artist = record.text("master_metadata_album_artist_name")
             val ms = record.long("ms_played") ?: 0L
             val end = record.text("ts")?.let(::parseTime)
-            if (title == null || artist == null || end == null) null
+            if (title == null || artist == null || end == null || ms < HEARD_MS) null
             else play(end - ms, title, artist, record.text("master_metadata_album_album_name"), ms, mediaMs = null)
         }
         // Spotify's past year, timed to the minute at its end.
@@ -186,7 +188,7 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             val artist = record.text("artistName")
             val ms = record.long("msPlayed") ?: 0L
             val end = record.text("endTime")?.let(::parseTime)
-            if (title == null || artist == null || end == null) null else play(end - ms, title, artist, null, ms, mediaMs = null)
+            if (title == null || artist == null || end == null || ms < HEARD_MS) null else play(end - ms, title, artist, null, ms, mediaMs = null)
         }
         "track_metadata" in record -> scrobble(record)
         "titleUrl" in record || "header" in record -> watched(record)
@@ -301,37 +303,64 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         /**
          * [imported] without the plays already in [existing] or earlier in [imported]: the same song starting within a
          * minute or so and before the earlier one is half over, as two downloads of the same plays time them
-         * differently. A play after a skip, or a short song played twice in a row, starts once the one before is
-         * done, so it's a play of its own. A play this phone logged is timed when it ended, and its scrobble half way
+         * differently, except that a skip and a play that close are one listen, and it was a play. A play after a
+         * skip, or a short song played twice in a row, starts once the one before is done, so it's a play of its own.
+         * A play this phone logged is timed when it ended, and its scrobble half way
          * through, so an import timed inside the logged play, past its first moments, is that play from ListenBrainz.
          */
         fun withoutRepeats(imported: List<Listen>, existing: List<Listen>): List<Listen> {
-            val seen = HashMap<String, java.util.TreeMap<Long, Long>>()
+            // A play matched to a library song is that song however the download credits its artists.
+            fun keys(listen: Listen) = listOfNotNull(songMatchKey(listen.title, listen.artist), listen.songId?.let { "id:$it" })
+            // Plays compared by start: earlier imports, which are timed when they began, and this import's own.
+            val seen = HashMap<String, java.util.TreeMap<Long, Seen>>()
+            fun mark(listen: Listen, entry: Seen) = keys(listen).forEach { seen.getOrPut(it) { java.util.TreeMap() }[listen.at] = entry }
             // Each logged listen by when it ended, with when it began: a listen logged here ends at its time, an imported
             // one begins there. A month's total isn't one listen, so it's neither a play to match nor one that covers any time.
             val logged = HashMap<String, java.util.TreeMap<Long, Long>>()
             existing.filter { it.plays == null }.forEach { listen ->
-                val key = songMatchKey(listen.title, listen.artist)
                 // Only plays timed by their start are compared by start; one logged here ends at its time, so a short
                 // song played again right after it would read as the same play.
-                if (listen.imported) seen.getOrPut(key) { java.util.TreeMap() }[listen.at] = listen.ms
+                if (listen.imported) mark(listen, Seen(listen.ms, listen.counted, index = -1))
                 val ms = listen.ms.coerceAtLeast(0)
                 val (start, end) = if (listen.imported) listen.at to listen.at + ms else listen.at - ms to listen.at
-                logged.getOrPut(key) { java.util.TreeMap() }[end] = start
+                keys(listen).forEach { logged.getOrPut(it) { java.util.TreeMap() }[end] = start }
             }
-            return imported.sortedBy { it.at }.filter { listen ->
-                val key = songMatchKey(listen.title, listen.artist)
+            val added = mutableListOf<Listen>()
+            imported.sortedBy { it.at }.forEach { listen ->
+                val keys = keys(listen)
                 // Past its first moments, so the play of the same song just before it is never inside it.
-                val inLoggedPlay = logged[key]?.ceilingEntry(listen.at)?.let { (end, start) ->
-                    listen.at >= start + minOf((end - start) / 4, SAME_PLAY_MS)
-                } == true
-                val plays = seen.getOrPut(key) { java.util.TreeMap() }
-                val same = inLoggedPlay || plays.subMap(listen.at - SAME_PLAY_MS, true, listen.at + SAME_PLAY_MS, true)
-                    .any { (at, ms) -> kotlin.math.abs(listen.at - at) < (if (at <= listen.at) ms else listen.ms) / 2 }
-                if (!same) plays[listen.at] = listen.ms
-                !same
+                val inLoggedPlay = keys.any { key ->
+                    logged[key]?.ceilingEntry(listen.at)?.let { (end, start) -> listen.at >= start + minOf((end - start) / 4, SAME_PLAY_MS) } == true
+                }
+                if (inLoggedPlay) return@forEach
+                val near = keys.firstNotNullOfOrNull { key ->
+                    seen[key]?.subMap(listen.at - SAME_PLAY_MS, true, listen.at + SAME_PLAY_MS, true)?.entries?.firstOrNull { (at, earlier) ->
+                        kotlin.math.abs(listen.at - at) < (if (at <= listen.at) earlier.ms else listen.ms) / 2
+                    }?.value
+                }
+                when {
+                    near == null -> {
+                        mark(listen, Seen(listen.ms, listen.counted, added.size))
+                        added += listen
+                    }
+                    !listen.counted || near.counted -> Unit
+                    // A skip and a play of the same song this close are one listen, and it was a play.
+                    near.index >= 0 -> {
+                        val skip = added[near.index]
+                        added[near.index] = listen
+                        mark(skip, Seen(skip.ms, true, near.index))
+                        mark(listen, Seen(listen.ms, true, near.index))
+                    }
+                    else -> {
+                        mark(listen, Seen(listen.ms, true, added.size))
+                        added += listen
+                    }
+                }
             }
+            return added
         }
+
+        private class Seen(val ms: Long, val counted: Boolean, val index: Int)
     }
 }
 
@@ -340,7 +369,7 @@ private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive
 // A number past any real time or length, or not a number at all, is a broken field rather than one to count.
 private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)
     ?.let { it.longOrNull ?: it.contentOrNull?.toDoubleOrNull()?.takeIf(Double::isFinite)?.toLong() }
-    ?.takeIf { kotlin.math.abs(it) <= 1_000_000_000_000_000L }
+    ?.takeIf { kotlin.math.abs(it) < 1_000_000_000_000_000L }
 
 /** A time as written in exports: ISO with a zone, or plain date and time, which they give in UTC. */
 internal fun parseTime(text: String): Long? {

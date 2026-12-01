@@ -742,6 +742,15 @@ class CoreLogicTest {
         val skip = Listen(at = 0L, title = "Other", artist = "Someone", ms = 10_000L, counted = false)
         val full = skip.copy(at = 10_000L, ms = 200_000L, counted = true)
         assertEquals(listOf(false, true), HistoryImport.withoutRepeats(listOf(skip, full), emptyList()).map { it.counted })
+        // A skip and a play timed this close by two downloads are one listen, and it was the play.
+        val longSkip = skip.copy(ms = 30_000L)
+        assertEquals(listOf(full), HistoryImport.withoutRepeats(listOf(longSkip, full), emptyList()))
+        // A play of a library song is that song however the download credits its artists.
+        val loggedHere = Listen(at = 300_000L, title = "Other", artist = "Someone", ms = 200_000L, songId = "s2")
+        val credited = loggedHere.copy(at = 200_000L, artist = "Someone & Friend", imported = true)
+        assertEquals(0, HistoryImport.withoutRepeats(listOf(credited), listOf(loggedHere)).size)
+        // A stream skipped at once isn't listening.
+        assertEquals(0, read("Streaming_History_Audio_2024.json", """[{"ts":"2024-03-01T10:00:00Z","ms_played":500,"master_metadata_track_name":"Other","master_metadata_album_artist_name":"Someone"}]""").size)
 
         // Two plays in an hour with one exact start at the hour itself: the other doesn't land on it.
         val oneExact = read(
