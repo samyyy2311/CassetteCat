@@ -44,6 +44,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check the F-Droid release notes
+        env:
+          VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          notes="fastlane/metadata/android/en-US/changelogs/$VERSION_CODE.txt"
+          test -s "$notes" || { echo "Missing $notes, the release notes F-Droid shows" >&2; exit 1; }
+          test "$(wc -c < "$notes")" -le 500 || { echo "$notes is over F-Droid's 500 characters" >&2; exit 1; }
+
       - name: Set up JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
