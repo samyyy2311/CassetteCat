@@ -1,6 +1,8 @@
 package `in`.caffeinelabs.cassettecat
 
+import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
+import `in`.caffeinelabs.cassettecat.data.library.withRestored
 import `in`.caffeinelabs.cassettecat.data.playback.lyricsText
 import `in`.caffeinelabs.cassettecat.data.scrobble.AudioscrobblerClient
 import `in`.caffeinelabs.cassettecat.data.scrobble.ListenBrainzClient
@@ -861,6 +863,15 @@ class CoreLogicTest {
             listOf(listOf("a", "b,c", "d\"e"), listOf("f", "", "g")),
             csvRows(java.io.StringReader("a,\"b,c\",\"d\"\"e\"\r\nf,,g")).toList()
         )
+    }
+
+    @Test
+    fun restoringABackupKeepsPlaylistsMadeSince() {
+        val inBoth = Playlist(id = "a", name = "Now", songIds = listOf("s2"))
+        val madeSince = Playlist(id = "b", name = "New")
+        val onlyInBackup = Playlist(id = "c", name = "Old")
+        val restored = withRestored(listOf(inBoth, madeSince), listOf(inBoth.copy(name = "Then"), onlyInBackup))
+        assertEquals(listOf("Then", "New", "Old"), restored.map { it.name })
     }
 
     @Test

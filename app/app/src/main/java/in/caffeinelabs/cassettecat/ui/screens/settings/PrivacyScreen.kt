@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
+import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
 import `in`.caffeinelabs.cassettecat.data.diagnostics.CrashLogRepository
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
@@ -58,6 +59,8 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
     var showClearCredentialsConfirm by remember { mutableStateOf(false) }
     var showClearRecordConfirm by remember { mutableStateOf(false) }
     val deleteFailed = stringResource(AppR.string.privacy_delete_listening_record_failed)
+    val pairedComputer by DesktopRemoteRepository.getInstance(context).state
+        .collectAsStateWithLifecycle()
     val crashLogRepository = remember { CrashLogRepository(context) }
     var hasCrashLog by remember { mutableStateOf(crashLogRepository.hasCrashLog()) }
     var showCrashLog by remember { mutableStateOf(false) }
@@ -138,7 +141,19 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
         AlertDialog(
             onDismissRequest = { showClearRecordConfirm = false },
             title = { Text(stringResource(AppR.string.stats_clear_confirm_title)) },
-            text = { Text(stringResource(AppR.string.stats_clear_confirm_message)) },
+            text = {
+                // A paired computer keeps its copy, and plays from it can reach this phone again.
+                Text(
+                    if (pairedComputer.address == null) {
+                        stringResource(AppR.string.stats_clear_confirm_message)
+                    } else {
+                        stringResource(
+                            AppR.string.privacy_delete_listening_record_paired,
+                            pairedComputer.name ?: stringResource(AppR.string.desktop_remote_your_computer)
+                        )
+                    }
+                )
+            },
             confirmButton = {
                 TextButton(onClick = hapticClick {
                     showClearRecordConfirm = false

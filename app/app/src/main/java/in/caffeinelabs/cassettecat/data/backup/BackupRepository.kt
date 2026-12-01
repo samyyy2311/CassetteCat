@@ -104,7 +104,7 @@ class BackupRepository(private val context: Context) {
                     coverValue = coverValue
                 )
             }
-            playlistRepository.replaceAll(restoredPlaylists)
+            playlistRepository.restore(restoredPlaylists)
 
             bundle.streamingServers.forEach { (protocolName, config) ->
                 runCatching { StreamingProtocol.valueOf(protocolName) }.getOrNull()?.let { protocol ->

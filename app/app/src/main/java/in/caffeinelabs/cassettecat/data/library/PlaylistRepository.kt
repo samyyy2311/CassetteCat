@@ -97,7 +97,7 @@ class PlaylistRepository(private val context: Context) {
 
     suspend fun clearCover(id: String) = setCover(id, PlaylistCoverType.NONE, null)
 
-    suspend fun replaceAll(playlists: List<Playlist>) = update { playlists }
+    suspend fun restore(restored: List<Playlist>) = update { current -> withRestored(current, restored) }
 
     suspend fun setSongs(playlistId: String, songIds: List<String>) = update { list ->
         list.map { if (it.id == playlistId) it.copy(songIds = songIds.distinct()) else it }
@@ -121,6 +121,13 @@ class PlaylistRepository(private val context: Context) {
 
     private fun Preferences.decode(): List<Playlist> =
         this[PLAYLISTS_KEY]?.let { runCatching { sharedJson.decodeFromString<List<Playlist>>(it) }.getOrNull() } ?: emptyList()
+}
+
+/** Playlists made since a backup are kept: the backup's replace those with the same id, and add the rest. */
+internal fun withRestored(current: List<Playlist>, restored: List<Playlist>): List<Playlist> {
+    val byId = restored.associateBy { it.id }
+    val currentIds = current.mapTo(HashSet()) { it.id }
+    return current.map { byId[it.id] ?: it } + restored.filterNot { it.id in currentIds }
 }
 
 fun filterSongsForSmartCriteria(songs: List<Song>, favorites: Set<String>, criteria: SmartPlaylistCriteria): List<Song> {
