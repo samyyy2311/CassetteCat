@@ -633,11 +633,13 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val reply = apiClient.getListens(desktop.host, desktop.port, desktop.code, since) ?: return false
         // History the computer imported is older than any sync, so after an import the whole record is fetched once.
         val imports = reply.imports?.let { "${desktop.code}:$it" }
-        val listens = if (imports != null && imports != dataStore.data.first()[DESKTOP_IMPORTS_FETCHED]) {
+        val fetched = if (imports != null && imports != dataStore.data.first()[DESKTOP_IMPORTS_FETCHED]) {
             apiClient.getListens(desktop.host, desktop.port, desktop.code, since = 0L)?.listens ?: return false
         } else {
             reply.listens
         }
+        // A month kept only as its total is in this phone's own totals already, so it isn't taken as a single listen.
+        val listens = fetched.filter { it.plays == null }
         if (listens.isNotEmpty()) {
             val songsByKey = localLibrary.getSongs().associateBy { songMatchKey(it.title, it.artist) }
             val matched = listens.map { it.copy(songId = songsByKey[songMatchKey(it.title, it.artist)]?.id) }

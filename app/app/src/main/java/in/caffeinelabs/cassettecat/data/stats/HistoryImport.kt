@@ -308,19 +308,24 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
 
     companion object {
         /**
-         * [imported] without the plays already in [existing] or earlier in [imported]: the same song starting within a
-         * minute or so and before the earlier one is half over, as two downloads of the same plays time them
+         * [imported] without the plays already in [existing] or earlier in [imported]: the same song starting at the
+         * same moment, or before the earlier one is half over, as two downloads of the same plays time them
          * differently, except that a skip and a play that close are one listen, and it was a play. A play after a
          * skip, or a short song played twice in a row, starts once the one before is done, so it's a play of its own.
-         * A play this phone logged is timed when it ended, and its scrobble half way
-         * through, so an import timed inside the logged play, past its first moments, is that play from ListenBrainz.
+         * A play this phone logged is timed when it ended, and its scrobble half way through, so an import timed inside
+         * the logged play, past its first moments, is that play from ListenBrainz.
          */
         fun withoutRepeats(imported: List<Listen>, existing: List<Listen>): List<Listen> {
             // A play matched to a library song is that song however the download credits its artists.
             fun keys(listen: Listen) = listOfNotNull(songMatchKey(listen.title, listen.artist), listen.songId?.let { "id:$it" })
             // Plays compared by start: earlier imports, which are timed when they began, and this import's own.
             val seen = HashMap<String, java.util.TreeMap<Long, Seen>>()
-            fun mark(listen: Listen, entry: Seen) = keys(listen).forEach { seen.getOrPut(it) { java.util.TreeMap() }[listen.at] = entry }
+            // The longest play of each song compared by start, so the search reaches as far as half of one can.
+            val longestSeen = HashMap<String, Long>()
+            fun mark(listen: Listen, entry: Seen) = keys(listen).forEach { key ->
+                seen.getOrPut(key) { java.util.TreeMap() }[listen.at] = entry
+                longestSeen[key] = maxOf(longestSeen[key] ?: 0L, entry.ms)
+            }
             // Each logged listen by when it ended, with when it began: a listen logged here ends at its time, an imported
             // one begins there. A month's total isn't one listen, so it's neither a play to match nor one that covers any time.
             val logged = HashMap<String, java.util.TreeMap<Long, Span>>()
@@ -353,7 +358,8 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
                 // The same play exactly, whatever its length, or one timed apart by less than half the earlier one. A
                 // play found ends the search; a skip is the match only when there's no play.
                 val matches = keys.asSequence().flatMap { key ->
-                    seen[key]?.subMap(listen.at - SAME_PLAY_MS, true, listen.at + SAME_PLAY_MS, true)?.entries.orEmpty().asSequence()
+                    val reach = maxOf(SAME_PLAY_MS, (longestSeen[key] ?: 0L) / 2, listen.ms / 2)
+                    seen[key]?.subMap(listen.at - reach, true, listen.at + reach, true)?.entries.orEmpty().asSequence()
                 }.filter { (at, earlier) ->
                     at == listen.at || kotlin.math.abs(listen.at - at) < (if (at <= listen.at) earlier.ms else listen.ms) / 2
                 }.map { it.value }
@@ -389,12 +395,14 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
 // A number past any real time or length is a broken field rather than one to count.
-private fun String.number(): Long? = toLongOrNull()?.takeIf { kotlin.math.abs(it) < 1_000_000_000_000_000L }
+private fun String.number(): Long? = toLongOrNull()?.takeIf { it in SANE_NUMBERS }
 
 // A number past any real time or length, or not a number at all, is a broken field rather than one to count.
 private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)
     ?.let { it.longOrNull ?: it.contentOrNull?.toDoubleOrNull()?.takeIf(Double::isFinite)?.toLong() }
-    ?.takeIf { kotlin.math.abs(it) < 1_000_000_000_000_000L }
+    ?.takeIf { it in SANE_NUMBERS }
+
+private val SANE_NUMBERS = -999_999_999_999_999L..999_999_999_999_999L
 
 /** A time as written in exports: ISO with a zone, or plain date and time, which they give in UTC. */
 internal fun parseTime(text: String): Long? {

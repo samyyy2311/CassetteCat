@@ -748,6 +748,11 @@ class CoreLogicTest {
         // The same play at exactly the same time is the same, even with no length to go by.
         val noLength = Listen(at = 5_000L, title = "Other", artist = "Someone", ms = 0L, imported = true)
         assertEquals(0, HistoryImport.withoutRepeats(listOf(noLength), listOf(noLength)).size)
+        // Two files timing the same five-minute play two minutes apart are one play.
+        val fiveMinutes = Listen(at = 0L, title = "Long", artist = "Someone", ms = 300_000L, imported = true)
+        assertEquals(1, HistoryImport.withoutRepeats(listOf(fiveMinutes, fiveMinutes.copy(at = 120_000L)), emptyList()).size)
+        // The lowest number a download can hold is as broken as the highest.
+        assertEquals(0, read("Play History Daily Tracks.csv", "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240305,9,-9223372036854775808,1\n").sumOf { it.ms })
         // A play next to both a logged skip and a logged play of it is that play, so it isn't added.
         val loggedPlay = full.copy(imported = true)
         val skipLogged = longSkip.copy(at = full.at - 2_000L, imported = true)
