@@ -184,6 +184,7 @@
     <string name="privacy_collect_listening_activity_description">Store playback time and play counts on this device.</string>
     <string name="privacy_delete_listening_record">Delete listening record</string>
     <string name="open_link_no_app">No app on this phone can open the link.</string>
+    <string name="privacy_delete_listening_record_paired">This can’t be undone. %1$s keeps its own copy, so clear it there too to start afresh.</string>
     <string name="privacy_delete_listening_record_failed">Couldn\'t delete all of your listening record. Try again.</string>
     <string name="privacy_server_credentials">Server credentials</string>
     <string name="privacy_server_credentials_description">Server passwords and access tokens are encrypted with Android Keystore.</string>

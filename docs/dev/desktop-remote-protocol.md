@@ -128,6 +128,6 @@ The two libraries are matched by title and artist, ignoring case. A match key is
 
 ## Limits
 
-* Request bodies: 64 KB, or 16 MB for `/api/backup`, `/api/likes`, `/api/playlists` and `/api/listens`. Larger bodies get `413`.
+* Request bodies: 64 KB, or 16 MB for `/api/likes`, `/api/playlists` and `/api/listens`, and 64 MB for `/api/backup`, which holds the phone's whole listening record. Larger bodies get `413`. The phone sends listens 5,000 at a time.
 * Only a paired phone may send a body over 64 KB.
 * A connection that has not finished its request after 5 seconds is closed.

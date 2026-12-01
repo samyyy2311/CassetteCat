@@ -1,6 +1,8 @@
 package `in`.caffeinelabs.cassettecat
 
+import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
+import `in`.caffeinelabs.cassettecat.data.library.withRestored
 import `in`.caffeinelabs.cassettecat.data.playback.lyricsText
 import `in`.caffeinelabs.cassettecat.data.scrobble.AudioscrobblerClient
 import `in`.caffeinelabs.cassettecat.data.scrobble.ListenBrainzClient
@@ -69,6 +71,8 @@ import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import `in`.caffeinelabs.cassettecat.data.stats.milestonesReached
 import `in`.caffeinelabs.cassettecat.data.stats.monthKey
 import `in`.caffeinelabs.cassettecat.data.stats.monthlyStatsOf
+import `in`.caffeinelabs.cassettecat.data.stats.withListens
+import `in`.caffeinelabs.cassettecat.data.stats.withMilestones
 import `in`.caffeinelabs.cassettecat.data.device.parseDesktopAddress
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.findDuplicateGroups
 import `in`.caffeinelabs.cassettecat.ui.widget.nextRepeatMode
@@ -858,6 +862,31 @@ class CoreLogicTest {
         assertEquals(
             listOf(listOf("a", "b,c", "d\"e"), listOf("f", "", "g")),
             csvRows(java.io.StringReader("a,\"b,c\",\"d\"\"e\"\r\nf,,g")).toList()
+        )
+    }
+
+    @Test
+    fun restoringABackupKeepsPlaylistsMadeSince() {
+        val inBoth = Playlist(id = "a", name = "Now", songIds = listOf("s2"))
+        val madeSince = Playlist(id = "b", name = "New")
+        val onlyInBackup = Playlist(id = "c", name = "Old")
+        val restored = withRestored(listOf(inBoth, madeSince), listOf(inBoth.copy(name = "Then"), onlyInBackup))
+        assertEquals(listOf("Then", "New", "Old"), restored.map { it.name })
+    }
+
+    @Test
+    fun restoringABackupKeepsWhatWasPlayedSince() {
+        val inBackup = Listen(at = 1_000L, title = "Old", artist = "Someone", ms = 200_000L)
+        val importedSince = Listen(at = 2_000L, title = "Imported", artist = "Someone", ms = 200_000L, imported = true)
+        val merged = withListens(listOf(inBackup, importedSince), listOf(inBackup, inBackup.copy(at = 3_000L)))
+        assertEquals(listOf(1_000L, 2_000L, 3_000L), merged.map { it.at })
+
+        val reachedHere = Milestone(MilestoneType.SONGS_PLAYED, 100L, reachedAtMs = 5_000L)
+        val reachedInBackup = reachedHere.copy(reachedAtMs = 4_000L)
+        val artistOne = reachedHere.copy(artist = "Someone")
+        assertEquals(
+            listOf(reachedInBackup, artistOne),
+            withMilestones(listOf(reachedHere, artistOne), listOf(reachedInBackup)).sortedBy { it.artist.orEmpty() }
         )
     }
 

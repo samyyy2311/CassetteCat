@@ -72,6 +72,7 @@ private val DESKTOP_HISTORY_SENT_TO = stringPreferencesKey("listen_history_sent_
 // The pairing code of the computer that has the monthly totals from before single listens were kept.
 private val DESKTOP_TOTALS_SENT_TO = stringPreferencesKey("listen_totals_sent_to")
 private const val MAX_PENDING_LISTENS = 2_000
+private const val LISTENS_PER_REQUEST = 5_000
 private const val QUEUE_SONG_PREFIX = "desktop:queue:"
 private const val BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000L
 private const val LIKES_SYNC_DELAY_MS = 2_000L
@@ -605,7 +606,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         // Listens from before pairing were never queued, so a newly paired computer gets the whole history once. The
         // computer skips listens it already has, including its own that this phone was sent.
         if (dataStore.data.first()[DESKTOP_HISTORY_SENT_TO] != desktop.code) {
-            if (apiClient.sendListens(desktop.host, desktop.port, desktop.code, statsRepository.listens.first())) {
+            if (sendListens(desktop, statsRepository.listens.first())) {
                 dataStore.edit { it[DESKTOP_HISTORY_SENT_TO] = desktop.code }
             } else {
                 uploaded = false
@@ -613,7 +614,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
         if (dataStore.data.first()[DESKTOP_TOTALS_SENT_TO] != desktop.code) {
             val totals = earlierTotals()
-            if (totals.isEmpty() || apiClient.sendListens(desktop.host, desktop.port, desktop.code, totals)) {
+            if (totals.isEmpty() || sendListens(desktop, totals)) {
                 dataStore.edit { it[DESKTOP_TOTALS_SENT_TO] = desktop.code }
             } else {
                 uploaded = false
@@ -621,7 +622,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
         val pending = pendingListens(dataStore.data.first()[DESKTOP_PENDING_LISTENS])
         if (pending.isNotEmpty()) {
-            if (apiClient.sendListens(desktop.host, desktop.port, desktop.code, pending)) {
+            if (sendListens(desktop, pending)) {
                 val sent = pending.toSet()
                 dataStore.edit { it[DESKTOP_PENDING_LISTENS] = sharedJson.encodeToString(pendingListens(it[DESKTOP_PENDING_LISTENS]).filterNot { listen -> listen in sent }) }
             } else {
@@ -657,6 +658,11 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
         return uploaded
     }
+
+    // In batches, as the computer takes at most 16 MB a request and a long imported history can be more. One that fails
+    // stops the rest, and the whole lot is sent again next time; the computer skips the listens it already has.
+    private suspend fun sendListens(desktop: DesktopAddress, listens: List<Listen>): Boolean =
+        listens.chunked(LISTENS_PER_REQUEST).all { apiClient.sendListens(desktop.host, desktop.port, desktop.code, it) }
 
     // Each song's total for a month from before single listens were kept, dated the first of that month.
     private suspend fun earlierTotals(): List<Listen> {

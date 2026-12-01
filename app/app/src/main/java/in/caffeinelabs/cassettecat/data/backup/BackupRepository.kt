@@ -86,7 +86,7 @@ class BackupRepository(private val context: Context) {
             favoritesRepository.replaceAll(bundle.favoriteIds)
             bundle.likedArtists?.let { favoritesRepository.replaceLikedArtists(it) }
             folderRepository.setFolderFilter(bundle.folderFilter)
-            statsRepository.replaceAll(bundle.listeningLog, bundle.listeningStatsMonthly, bundle.listeningMilestones)
+            statsRepository.restore(bundle.listeningLog, bundle.listeningStatsMonthly, bundle.listeningMilestones)
 
             val restoredPlaylists = bundle.playlists.map { backupPlaylist ->
                 val coverValue = if (backupPlaylist.coverType == PlaylistCoverType.IMAGE) {
@@ -104,7 +104,7 @@ class BackupRepository(private val context: Context) {
                     coverValue = coverValue
                 )
             }
-            playlistRepository.replaceAll(restoredPlaylists)
+            playlistRepository.restore(restoredPlaylists)
 
             bundle.streamingServers.forEach { (protocolName, config) ->
                 runCatching { StreamingProtocol.valueOf(protocolName) }.getOrNull()?.let { protocol ->
