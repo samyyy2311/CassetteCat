@@ -752,6 +752,28 @@ class CoreLogicTest {
         assertEquals(2, oneExact.map { it.at }.toSet().size)
         assertEquals(2, HistoryImport.withoutRepeats(oneExact, emptyList()).size)
 
+        // Plays on a day the daily file doesn't cover come from the play-by-play file, and a play without an exact start
+        // is timed clear of the others.
+        val spaced = read(
+            "Play History Daily Tracks.csv" to "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n" +
+                "Someone - Other,20240305,9,400000,2\n",
+            "Play Activity.csv" to "Song Name,Artist Name,Event Start Timestamp,Play Duration Milliseconds\n" +
+                "Other,Someone,2024-03-05T09:00:00Z,200000\nOther,Someone,2024-03-06T08:00:00Z,200000\n"
+        )
+        assertEquals(3, spaced.size)
+        assertEquals(3, HistoryImport.withoutRepeats(spaced, emptyList()).size)
+
+        // A listen in the log, timed when it ended, covers the whole song, so a scrobble of it from part way through is
+        // the same play; one after it isn't.
+        val ended = Instant.parse("2024-06-01T12:05:00Z").toEpochMilli()
+        val logged = Listen(at = ended, title = "Long", artist = "Someone", ms = 300_000L)
+        val scrobbled = logged.copy(at = ended - 150_000L)
+        val later = logged.copy(at = ended + 300_000L)
+        assertEquals(listOf(later), HistoryImport.withoutRepeats(listOf(scrobbled, later), listOf(logged)))
+        // A month's kept total, dated its first day, isn't a listen covering the time before it.
+        val monthTotal = logged.copy(at = ended + 3_600_000L, ms = 36_000_000L, plays = 120)
+        assertEquals(2, HistoryImport.withoutRepeats(listOf(scrobbled, later), listOf(monthTotal)).size)
+
         // Two artists' songs of the same title in the same hour: the exact start could be either's, so neither takes it.
         val sameTitle = read(
             "Play Activity.csv" to "Song Name,Event Start Timestamp,Play Duration Milliseconds\nOther,2024-03-01T09:30:00Z,180000\n",

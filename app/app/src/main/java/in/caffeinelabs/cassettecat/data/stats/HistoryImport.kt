@@ -24,6 +24,7 @@ import java.time.format.DateTimeFormatter
 import java.util.zip.ZipInputStream
 
 private const val HOUR_MS = 3_600_000L
+private const val DAY_MS = 24 * HOUR_MS
 
 // Plays without a time of their own are spaced like songs, so they don't read as the same play twice.
 private const val SLOT_MS = 180_000L
@@ -51,7 +52,8 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
     /**
      * What a download holds. Apple Music keeps its plays twice: a day's plays of each song with the artist, timed to
      * the hour, and every play on its own, timed exactly but without the artist. The day's plays are counted, each
-     * timed by a play of the same song in the same hour from the other file when it has one.
+     * timed by a play of the same song in the same hour from the other file when it has one. Plays on days the daily
+     * file doesn't cover are taken from the other file.
      */
     private inner class Found {
         val listens = mutableListOf<Listen>()
@@ -62,9 +64,10 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         fun listens(): List<Listen> {
             if (dailyRows.isEmpty()) return listens + eachPlay
             exactStarts.values.forEach { it.sort() }
-            // The next free start for a song in an hour, kept after every start used there, exact or not, so a play
-            // without an exact start never lands on another play or outside its hour's run of plays.
-            val nextFree = HashMap<String, Long>()
+            val coveredDays = dailyRows.mapTo(HashSet()) { dayKey(it.title, it.hours.first()) }
+            // Times given to each song so far, so a play without an exact start isn't put where it would read as a
+            // repeat. The computer times them the same way, so the same download gives the same listens on both.
+            val taken = HashMap<String, MutableList<Long>>()
             // The exact starts have no artist, so where two artists' songs share a title in an hour, neither takes them.
             val shared = dailyRows.flatMap { row -> row.hours.map { hour -> "${row.title.lowercase()}:$hour" to row.artist.lowercase() } }
                 .groupBy({ it.first }, { it.second }).filterValues { it.toSet().size > 1 }.keys
@@ -73,12 +76,16 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
                 val starts = row.hours.map { hour -> "${row.title.lowercase()}:$hour" }.filter { it !in shared }
                     .flatMap { exactStarts[it].orEmpty() }.sorted()
                     .fold(mutableListOf<Long>()) { kept, start -> kept.apply { if (isEmpty() || start - last() > SAME_PLAY_MS) add(start) } }
-                val slot = "${songMatchKey(row.title, row.artist)}:${row.hours.first()}"
+                val times = taken.getOrPut(songMatchKey(row.title, row.artist)) { mutableListOf() }
                 fun startOf(index: Int): Long {
-                    val start = starts.getOrNull(index)?.also { exact ->
+                    starts.getOrNull(index)?.let { exact ->
                         row.hours.forEach { hour -> exactStarts["${row.title.lowercase()}:$hour"]?.remove(exact) }
-                    } ?: nextFree.getOrDefault(slot, row.hours.first())
-                    nextFree[slot] = maxOf(nextFree.getOrDefault(slot, row.hours.first()), start + SLOT_MS)
+                        times += exact
+                        return exact
+                    }
+                    var start = row.hours.first()
+                    while (times.any { kotlin.math.abs(it - start) <= SAME_PLAY_MS }) start += SLOT_MS
+                    times += start
                     return start
                 }
                 if (row.plays > 0) {
@@ -88,8 +95,11 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
                     listens += play(startOf(0), row.title, row.artist, null, row.ms, mediaMs = null).copy(counted = false)
                 }
             }
-            return listens
+            return listens + eachPlay.filter { dayKey(it.title, it.at) !in coveredDays }
         }
+
+        // The song and the day, in UTC as the daily file counts them.
+        private fun dayKey(title: String, at: Long) = "${title.lowercase()}:${Math.floorDiv(at, DAY_MS)}"
     }
 
     private data class DailyRow(val title: String, val artist: String, val hours: List<Long>, val plays: Int, val ms: Long)
@@ -280,17 +290,22 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
 
     companion object {
         /**
-         * [imported] without the plays already in [existing] or earlier in [imported]: the same song starting within a
-         * minute or so and before the earlier one is half over, as two downloads of the same plays time them
-         * differently. A play after a skip, or a short song played twice in a row, starts once the one before is
-         * done, so it's a play of its own.
+         * [imported] without the plays already in [existing] or earlier in [imported]. The log times a listen when it
+         * ended, while downloads time it when it began and ListenBrainz part way through, so a listen in the log covers
+         * the whole of it. Within the import, the same song starting within a minute or so and before the earlier one is
+         * half over is the same play timed differently by two downloads; a play after a skip, or a short song played
+         * twice in a row, starts once the one before is done, so it's a play of its own.
          */
         fun withoutRepeats(imported: List<Listen>, existing: List<Listen>): List<Listen> {
+            // Each logged listen by when it ended, with when it began. A month's total isn't one listen, so it covers none.
+            val logged = HashMap<String, java.util.TreeMap<Long, Long>>()
+            existing.filter { it.plays == null }.forEach { logged.getOrPut(songMatchKey(it.title, it.artist)) { java.util.TreeMap() }[it.at] = it.at - it.ms.coerceAtLeast(0) }
             val seen = HashMap<String, java.util.TreeMap<Long, Long>>()
-            existing.forEach { seen.getOrPut(songMatchKey(it.title, it.artist)) { java.util.TreeMap() }[it.at] = it.ms }
             return imported.sortedBy { it.at }.filter { listen ->
-                val plays = seen.getOrPut(songMatchKey(listen.title, listen.artist)) { java.util.TreeMap() }
-                val same = plays.subMap(listen.at - SAME_PLAY_MS, true, listen.at + SAME_PLAY_MS, true)
+                val key = songMatchKey(listen.title, listen.artist)
+                val inLog = logged[key]?.ceilingEntry(listen.at - SAME_PLAY_MS)?.let { it.value - SAME_PLAY_MS <= listen.at } == true
+                val plays = seen.getOrPut(key) { java.util.TreeMap() }
+                val same = inLog || plays.subMap(listen.at - SAME_PLAY_MS, true, listen.at + SAME_PLAY_MS, true)
                     .any { (at, ms) -> kotlin.math.abs(listen.at - at) < (if (at <= listen.at) ms else listen.ms) / 2 }
                 if (!same) plays[listen.at] = listen.ms
                 !same
