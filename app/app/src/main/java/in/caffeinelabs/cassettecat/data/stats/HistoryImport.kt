@@ -87,10 +87,17 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
                         times += exact
                         return exact
                     }
-                    var start = row.hours.first()
-                    while (times.any { kotlin.math.abs(it - start) <= SAME_PLAY_MS }) start += SLOT_MS
-                    times += start
-                    return start
+                    // Spread over the row's hours before doubling up within one, so a row for 9 and 10 with three plays
+                    // gets 9:00, 10:00 and 9:03.
+                    var step = 0L
+                    while (true) {
+                        val start = row.hours.map { it + step }.firstOrNull { start -> times.none { kotlin.math.abs(it - start) <= SAME_PLAY_MS } }
+                        if (start != null) {
+                            times += start
+                            return start
+                        }
+                        step += SLOT_MS
+                    }
                 }
                 if (row.plays > 0) {
                     repeat(row.plays) { index -> counted(startOf(index), row.title, row.artist, null, row.ms / row.plays)?.let(listens::add) }
@@ -239,7 +246,7 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
                 val day = row.cell(date)?.let { runCatching { LocalDate.parse(it, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() }
                     ?: return@forEach
                 val plays = row.cell(count)?.toIntOrNull() ?: 0
-                val ms = row.cell(played)?.toLongOrNull() ?: 0L
+                val ms = row.cell(played)?.number() ?: 0L
                 if (plays <= 0 && ms <= 0) return@forEach
                 val starts = (row.cell(hours)?.split(',')?.mapNotNull { it.trim().toIntOrNull()?.takeIf { hour -> hour in 0..23 } })
                     .orEmpty().ifEmpty { listOf(12) }
@@ -257,12 +264,12 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         val length = column("Media Duration In Milliseconds")
         iterator.forEach { row ->
             val name = row.cell(title) ?: return@forEach
-            val ms = row.cell(played)?.toLongOrNull()?.takeIf { it > 0 } ?: return@forEach
+            val ms = row.cell(played)?.number()?.takeIf { it > 0 } ?: return@forEach
             val at = row.cell(start)?.let(::parseTime) ?: return@forEach
             found.exactStarts.getOrPut("${name.lowercase()}:${at - at % HOUR_MS}") { ArrayDeque() } += at
             // On its own, without an artist, the library can still say who it was.
             val by = row.cell(artist) ?: findSong(name, "")?.artist ?: return@forEach
-            found.eachPlay += play(at, name, by, row.cell(album), ms, row.cell(length)?.toLongOrNull())
+            found.eachPlay += play(at, name, by, row.cell(album), ms, row.cell(length)?.number())
         }
     }
 
@@ -343,11 +350,14 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
                     }
                 }
                 if (inLoggedPlay) return@forEach
-                val near = keys.firstNotNullOfOrNull { key ->
-                    seen[key]?.subMap(listen.at - SAME_PLAY_MS, true, listen.at + SAME_PLAY_MS, true)?.entries?.firstOrNull { (at, earlier) ->
-                        kotlin.math.abs(listen.at - at) < (if (at <= listen.at) earlier.ms else listen.ms) / 2
-                    }?.value
-                }
+                // The same play exactly, whatever its length, or one timed apart by less than half the earlier one. A
+                // play found ends the search; a skip is the match only when there's no play.
+                val matches = keys.asSequence().flatMap { key ->
+                    seen[key]?.subMap(listen.at - SAME_PLAY_MS, true, listen.at + SAME_PLAY_MS, true)?.entries.orEmpty().asSequence()
+                }.filter { (at, earlier) ->
+                    at == listen.at || kotlin.math.abs(listen.at - at) < (if (at <= listen.at) earlier.ms else listen.ms) / 2
+                }.map { it.value }
+                val near = matches.firstOrNull { it.counted } ?: matches.firstOrNull()
                 when {
                     near == null -> {
                         mark(listen, Seen(listen.ms, listen.counted, added.size))
@@ -377,6 +387,9 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
 }
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+// A number past any real time or length is a broken field rather than one to count.
+private fun String.number(): Long? = toLongOrNull()?.takeIf { kotlin.math.abs(it) < 1_000_000_000_000_000L }
 
 // A number past any real time or length, or not a number at all, is a broken field rather than one to count.
 private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)

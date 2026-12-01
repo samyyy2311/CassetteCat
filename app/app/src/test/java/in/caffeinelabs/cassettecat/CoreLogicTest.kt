@@ -745,6 +745,13 @@ class CoreLogicTest {
         // A skip and a play timed this close by two downloads are one listen, and it was the play.
         val longSkip = skip.copy(ms = 30_000L)
         assertEquals(listOf(full), HistoryImport.withoutRepeats(listOf(longSkip, full), emptyList()))
+        // The same play at exactly the same time is the same, even with no length to go by.
+        val noLength = Listen(at = 5_000L, title = "Other", artist = "Someone", ms = 0L, imported = true)
+        assertEquals(0, HistoryImport.withoutRepeats(listOf(noLength), listOf(noLength)).size)
+        // A play next to both a logged skip and a logged play of it is that play, so it isn't added.
+        val loggedPlay = full.copy(imported = true)
+        val skipLogged = longSkip.copy(at = full.at - 2_000L, imported = true)
+        assertEquals(0, HistoryImport.withoutRepeats(listOf(full.copy(at = full.at + 1_000L)), listOf(skipLogged, loggedPlay)).size)
         // A play of a library song is that song however the download credits its artists.
         val loggedHere = Listen(at = 300_000L, title = "Other", artist = "Someone", ms = 200_000L, songId = "s2")
         val credited = loggedHere.copy(at = 200_000L, artist = "Someone & Friend", imported = true)
@@ -771,6 +778,14 @@ class CoreLogicTest {
         )
         assertEquals(3, spaced.size)
         assertEquals(3, HistoryImport.withoutRepeats(spaced, emptyList()).size)
+        // Plays without an exact time spread over the row's hours before doubling up within one; a broken length is 0.
+        val twoHours = read(
+            "Play History Daily Tracks.csv",
+            "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240305,\"9,10\",600000,3\n"
+        )
+        val nine = Instant.parse("2024-03-05T09:00:00Z").toEpochMilli()
+        assertEquals(listOf(nine, nine + 3_600_000L, nine + 180_000L), twoHours.map { it.at })
+        assertEquals(0, read("Play History Daily Tracks.csv", "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240305,9,9999999999999999,0\n").size)
 
         // A listen in the log, timed when it ended, covers the whole song, so a scrobble of it from part way through is
         // the same play; one after it isn't.
