@@ -176,6 +176,10 @@ class ListeningStatsRepository(private val context: Context) {
      */
     suspend fun addImported(listens: List<Listen>): Int = add(listens) { new, current -> HistoryImport.withoutRepeats(new, current) }
 
+    /** Adds listens another device played, leaving out ones the log already has as an import, timed differently. */
+    suspend fun addPlayedElsewhere(listens: List<Listen>): Int =
+        add(listens) { new, current -> HistoryImport.withoutImportedCopies(new, current) }
+
     private suspend fun add(listens: List<Listen>, keep: (List<Listen>, List<Listen>) -> List<Listen>): Int {
         if (listens.isEmpty()) return 0
         val added = ListeningLog.lock.withLock {

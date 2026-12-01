@@ -786,10 +786,22 @@ class CoreLogicTest {
         // Plays without an exact time spread over the row's hours before doubling up within one; a broken length is 0.
         val twoHours = read(
             "Play History Daily Tracks.csv",
-            "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240305,\"9,10\",600000,3\n"
+            "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240305,\"9,10\",450000,3\n"
         )
         val nine = Instant.parse("2024-03-05T09:00:00Z").toEpochMilli()
         assertEquals(listOf(nine, nine + 3_600_000L, nine + 180_000L), twoHours.map { it.at })
+        // Two eight-minute plays in one hour are a whole play apart, so they stay two plays.
+        val longPlays = read(
+            "Play History Daily Tracks.csv",
+            "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240305,9,960000,2\n"
+        )
+        assertEquals(listOf(nine, nine + 480_000L), longPlays.map { it.at })
+        assertEquals(2, HistoryImport.withoutRepeats(longPlays, emptyList()).size)
+        // A play the computer recorded, already here as an import of its scrobble, isn't added again; one after it is.
+        val scrobbleImported = Listen(at = nine + 150_000L, title = "Other", artist = "Someone", ms = 300_000L, imported = true)
+        val playedThere = Listen(at = nine + 300_000L, title = "Other", artist = "Someone", ms = 300_000L)
+        val playedLater = playedThere.copy(at = nine + 900_000L)
+        assertEquals(listOf(playedLater), HistoryImport.withoutImportedCopies(listOf(playedThere, playedLater), listOf(scrobbleImported)))
         assertEquals(0, read("Play History Daily Tracks.csv", "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240305,9,9999999999999999,0\n").size)
 
         // A listen in the log, timed when it ended, covers the whole song, so a scrobble of it from part way through is

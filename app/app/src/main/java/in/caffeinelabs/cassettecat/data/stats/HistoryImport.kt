@@ -87,16 +87,17 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
                         times += exact
                         return exact
                     }
-                    // Spread over the row's hours before doubling up within one, so a row for 9 and 10 with three plays
-                    // gets 9:00, 10:00 and 9:03.
+                    // Spread over the row's hours before doubling up within one, a whole play apart so a long song's
+                    // plays don't read as one: a row for 9 and 10 with three short plays gets 9:00, 10:00 and 9:03.
+                    val apart = maxOf(SLOT_MS, if (row.plays > 0) row.ms / row.plays else row.ms)
                     var step = 0L
                     while (true) {
-                        val start = row.hours.map { it + step }.firstOrNull { start -> times.none { kotlin.math.abs(it - start) <= SAME_PLAY_MS } }
+                        val start = row.hours.map { it + step }.firstOrNull { start -> times.none { kotlin.math.abs(it - start) < apart } }
                         if (start != null) {
                             times += start
                             return start
                         }
-                        step += SLOT_MS
+                        step += apart
                     }
                 }
                 if (row.plays > 0) {
@@ -316,8 +317,6 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
          * the logged play, past its first moments, is that play from ListenBrainz.
          */
         fun withoutRepeats(imported: List<Listen>, existing: List<Listen>): List<Listen> {
-            // A play matched to a library song is that song however the download credits its artists.
-            fun keys(listen: Listen) = listOfNotNull(songMatchKey(listen.title, listen.artist), listen.songId?.let { "id:$it" })
             // Plays compared by start: earlier imports, which are timed when they began, and this import's own.
             val seen = HashMap<String, java.util.TreeMap<Long, Seen>>()
             // The longest play of each song compared by start, so the search reaches as far as half of one can.
@@ -385,6 +384,23 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             }
             return added
         }
+
+        /**
+         * [played], listens another device recorded as it played them, without the ones [existing] already holds as an
+         * import: an import timed inside the play, past its first moments, is that play, as a scrobble of it is.
+         */
+        fun withoutImportedCopies(played: List<Listen>, existing: List<Listen>): List<Listen> {
+            val imported = HashMap<String, java.util.TreeSet<Long>>()
+            existing.filter { it.imported }.forEach { listen -> keys(listen).forEach { imported.getOrPut(it) { java.util.TreeSet() } += listen.at } }
+            return played.filterNot { listen ->
+                val ms = listen.ms.coerceAtLeast(0)
+                val from = listen.at - ms + minOf(ms / 4, SAME_PLAY_MS)
+                keys(listen).any { key -> imported[key]?.subSet(from, true, listen.at, true)?.isNotEmpty() == true }
+            }
+        }
+
+        // A play matched to a library song is that song however the download credits its artists.
+        private fun keys(listen: Listen) = listOfNotNull(songMatchKey(listen.title, listen.artist), listen.songId?.let { "id:$it" })
 
         private class Seen(val ms: Long, val counted: Boolean, val index: Int)
 
