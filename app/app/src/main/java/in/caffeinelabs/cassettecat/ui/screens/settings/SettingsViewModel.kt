@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import `in`.caffeinelabs.cassettecat.BuildConfig
+import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
+import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteState
 import `in`.caffeinelabs.cassettecat.data.download.DownloadSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.library.FolderFilterConfig
 import `in`.caffeinelabs.cassettecat.data.library.LibraryFolderRepository
@@ -55,6 +57,9 @@ data class SettingsUiState(
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** Deletes the listening record, and what's waiting to reach the computer; [onFailed] runs if it couldn't. */
     fun deleteListeningRecord(onFailed: () -> Unit) = ListeningStatsRepository(getApplication()).deleteRecord(onFailed)
+
+    /** The paired computer, by its saved address, so one that's offline still counts as keeping its own record. */
+    val pairedComputer: StateFlow<DesktopRemoteState> = DesktopRemoteRepository.getInstance(app).state
 
     private val serverRepository = StreamingServerRepository(app)
     private val credentialStore = CredentialStore(app)

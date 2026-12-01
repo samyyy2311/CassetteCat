@@ -34,7 +34,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
-import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
 import `in`.caffeinelabs.cassettecat.data.diagnostics.CrashLogRepository
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
@@ -59,8 +58,7 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
     var showClearCredentialsConfirm by remember { mutableStateOf(false) }
     var showClearRecordConfirm by remember { mutableStateOf(false) }
     val deleteFailed = stringResource(AppR.string.privacy_delete_listening_record_failed)
-    val pairedComputer by DesktopRemoteRepository.getInstance(context).state
-        .collectAsStateWithLifecycle()
+    val pairedComputer by viewModel.pairedComputer.collectAsStateWithLifecycle()
     val crashLogRepository = remember { CrashLogRepository(context) }
     var hasCrashLog by remember { mutableStateOf(crashLogRepository.hasCrashLog()) }
     var showCrashLog by remember { mutableStateOf(false) }
