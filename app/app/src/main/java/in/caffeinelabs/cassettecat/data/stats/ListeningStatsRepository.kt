@@ -136,6 +136,16 @@ internal fun monthlyStatsOf(listens: List<Listen>, earlier: Map<String, MonthlyS
     return monthly
 }
 
+/** [current] with the listens of [added] it doesn't already have. */
+internal fun withListens(current: List<Listen>, added: List<Listen>): List<Listen> {
+    val known = current.mapTo(HashSet()) { it.identity }
+    return current + added.distinctBy { it.identity }.filterNot { it.identity in known }
+}
+
+/** Each milestone in either list once, dated by whichever reached it first. */
+internal fun withMilestones(current: List<Milestone>, added: List<Milestone>): List<Milestone> =
+    (current + added).groupBy { Triple(it.type, it.thresholdValue, it.artist) }.map { (_, same) -> same.minBy { it.reachedAtMs } }
+
 // Monthly totals from before the listening log existed are kept as they were, since their single listens are unknown.
 @Serializable
 private data class StatsData(
@@ -214,7 +224,28 @@ class ListeningStatsRepository(private val context: Context) {
         }
     }
 
-    suspend fun replaceAll(listens: List<Listen>, earlierMonthly: Map<String, MonthlyStats>, milestones: List<Milestone>) {
+    /**
+     * Adds a backup's record to this one rather than replacing it, as what was played or imported since the backup was
+     * made still happened: its listens not already here, its months kept as totals that aren't, and its milestones.
+     */
+    suspend fun restore(listens: List<Listen>, earlierMonthly: Map<String, MonthlyStats>, milestones: List<Milestone>) {
+        ListeningLog.lock.withLock {
+            val merged = withListens(loaded(), listens)
+            withContext(Dispatchers.IO + NonCancellable) {
+                writeLog(merged)
+                ListeningLog.listens.value = merged
+                context.statsDataStore.edit { prefs ->
+                    val current = prefs.decode()
+                    prefs[STATS_KEY] = sharedJson.encodeToString(
+                        StatsData(earlierMonthly + current.monthly, withMilestones(current.milestones, milestones))
+                    )
+                }
+            }
+        }
+        BackupManager(context).dataChanged()
+    }
+
+    private suspend fun replaceAll(listens: List<Listen>, earlierMonthly: Map<String, MonthlyStats>, milestones: List<Milestone>) {
         val unique = listens.distinctBy { it.identity }
         ListeningLog.lock.withLock {
             withContext(Dispatchers.IO + NonCancellable) {
