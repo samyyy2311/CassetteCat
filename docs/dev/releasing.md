@@ -18,11 +18,12 @@ All workflows are in `.github/workflows/`. Every action is pinned to a commit, w
 ## Making a release
 
 1. **Update `CHANGELOG.md`.** Add a section headed `## [1.8.0]` with the changes, written for people using the app. The release workflow copies this section into the GitHub release notes and fails if it's missing.
-2. **Update `versionName`'s default** in `app/app/build.gradle.kts` and the version badge in `README.md`, so local builds and the README match. Merge this to `main`.
-3. **Run the workflow**: in GitHub, open **Actions > Release Build > Run workflow** and enter:
+2. **Write F-Droid's release notes** in `fastlane/metadata/android/en-US/changelogs/<version_code>.txt`, named by the version code below: a few short lines, at most 500 characters, from the changelog section. F-Droid shows them as the version's What's new, and the workflow fails without them.
+3. **Update the version** in `app/app/build.gradle.kts` (`releaseVersionName` and `releaseVersionCode`, which F-Droid's update check reads) and the version badge in `README.md`, so local builds and the README match. Merge this to `main`.
+4. **Run the workflow**: in GitHub, open **Actions > Release Build > Run workflow** and enter the same version as step 3 (the workflow fails if they differ):
    - **version_name**, for example `1.8.0`. The release is tagged `v1.8.0`.
    - **version_code**, a whole number greater than the last one uploaded to Google Play. Play rejects anything equal or lower.
-4. **Check the release**: the workflow creates the GitHub release `v1.8.0` with `CassetteCat-v1.8.0.apk` and its `.sha256` file. Obtainium users get it from there.
+5. **Check the release**: the workflow creates the GitHub release `v1.8.0` with `CassetteCat-v1.8.0.apk` and its `.sha256` file. Obtainium users get it from there.
 
 The workflow refuses to publish without signing secrets or with an invalid version code, so an unsigned or mis-numbered APK can't go out.
 
