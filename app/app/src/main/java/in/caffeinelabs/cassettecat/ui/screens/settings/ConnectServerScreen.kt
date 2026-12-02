@@ -8,7 +8,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.core.net.toUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import `in`.caffeinelabs.cassettecat.ui.components.PasswordVisibilityToggle
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
@@ -221,20 +221,7 @@ fun ConnectServerScreen(
                         placeholder = "••••••••",
                         icon = R.drawable.lucide_ic_lock,
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            Icon(
-                                painter = painterResource(
-                                    if (passwordVisible) R.drawable.lucide_ic_eye_off else R.drawable.lucide_ic_eye
-                                ),
-                                contentDescription = stringResource(
-                                    if (passwordVisible) AppR.string.server_hide_password else AppR.string.server_show_password
-                                ),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clickable(onClick = hapticClick { passwordVisible = !passwordVisible })
-                            )
-                        },
+                        trailingIcon = { PasswordVisibilityToggle(passwordVisible) { passwordVisible = !passwordVisible } },
                         modifier = Modifier.semantics { contentType = ContentType.Password }
                     )
 
