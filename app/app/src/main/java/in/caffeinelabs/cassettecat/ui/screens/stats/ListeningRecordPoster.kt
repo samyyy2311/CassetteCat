@@ -169,18 +169,29 @@ private fun drawPosterHeader(canvas: Canvas, context: Context, title: String, ty
     })
 }
 
-// A number as a tape counter centred on [centerX], a window per digit with the leading zeros dimmed, as in the app.
-// Returns the counter's height.
+// A number as a tape counter centred on [centerX]: one window with a hairline between its digits and the leading
+// zeros dimmed, as in the app. Returns the counter's height.
 private fun drawTapeCounter(canvas: Canvas, value: Long, centerX: Float, top: Float, windowWidth: Float, typeface: Typeface, lit: Boolean): Float {
     val digits = value.toString().padStart(5, '0')
     val firstSignificant = digits.indexOfFirst { it != '0' }.takeIf { it >= 0 } ?: (digits.length - 1)
-    val gap = windowWidth * 0.12f
     val windowHeight = windowWidth * 1.36f
-    var left = centerX - (digits.length * windowWidth + (digits.length - 1) * gap) / 2f
+    val counterLeft = centerX - digits.length * windowWidth / 2f
+    var left = counterLeft
     val windowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(38, 255, 255, 255) }
     val seamPaint = Paint().apply {
         color = android.graphics.Color.argb(110, 0, 0, 0)
         strokeWidth = windowWidth * 0.025f
+    }
+    val dividerPaint = Paint().apply {
+        color = android.graphics.Color.argb(60, 255, 255, 255)
+        strokeWidth = windowWidth * 0.025f
+    }
+    val counterRight = counterLeft + digits.length * windowWidth
+    canvas.drawRoundRect(RectF(counterLeft, top, counterRight, top + windowHeight), windowWidth * 0.14f, windowWidth * 0.14f, windowPaint)
+    canvas.drawLine(counterLeft, top + windowHeight / 2f, counterRight, top + windowHeight / 2f, seamPaint)
+    for (index in 1 until digits.length) {
+        val x = counterLeft + index * windowWidth
+        canvas.drawLine(x, top, x, top + windowHeight, dividerPaint)
     }
     val digitPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         this.typeface = typeface
@@ -188,8 +199,6 @@ private fun drawTapeCounter(canvas: Canvas, value: Long, centerX: Float, top: Fl
         textAlign = Paint.Align.CENTER
     }
     digits.forEachIndexed { index, digit ->
-        canvas.drawRoundRect(RectF(left, top, left + windowWidth, top + windowHeight), windowWidth * 0.14f, windowWidth * 0.14f, windowPaint)
-        canvas.drawLine(left, top + windowHeight / 2f, left + windowWidth, top + windowHeight / 2f, seamPaint)
         digitPaint.color = when {
             index < firstSignificant -> android.graphics.Color.argb(70, 255, 255, 255)
             lit -> RecordRed.toArgb()
@@ -197,7 +206,7 @@ private fun drawTapeCounter(canvas: Canvas, value: Long, centerX: Float, top: Fl
         }
         val baseline = top + windowHeight / 2f - (digitPaint.descent() + digitPaint.ascent()) / 2f
         canvas.drawText(digit.toString(), left + windowWidth / 2f, baseline, digitPaint)
-        left += windowWidth + gap
+        left += windowWidth
     }
     return windowHeight
 }

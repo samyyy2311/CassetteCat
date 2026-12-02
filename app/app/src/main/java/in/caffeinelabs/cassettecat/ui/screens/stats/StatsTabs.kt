@@ -70,11 +70,47 @@ internal enum class StatsTab(val labelRes: Int) {
     TRACKS(AppR.string.stats_tab_tracks),
     ARTISTS(AppR.string.stats_tab_artists),
     ALBUMS(AppR.string.stats_tab_albums),
-    HISTORY(AppR.string.stats_tab_history),
     REWIND(AppR.string.stats_tab_rewind)
 }
 
 internal data class PeriodRecord(val stats: MonthlyStats, val computed: MonthComputed, val insights: PeriodInsights)
+
+/**
+ * What the record shows: all of it, a year, a month of one, or the days from [Days.from] to [Days.to], both included.
+ * Every tab follows it.
+ */
+internal sealed interface RecordPeriod {
+    data object AllTime : RecordPeriod
+    data class Year(override val year: Int) : RecordPeriod
+    data class InMonth(val month: YearMonth) : RecordPeriod
+    data class Days(val from: LocalDate, val to: LocalDate) : RecordPeriod
+
+    val year: Int?
+        get() = (this as? InMonth)?.month?.year
+
+    /** Kept as text, so the choice survives the page being recreated. */
+    val key: String
+        get() = when (this) {
+            AllTime -> "all"
+            is Year -> year.toString()
+            is InMonth -> month.toString()
+            is Days -> "$from/$to"
+        }
+
+    companion object {
+        fun of(key: String): RecordPeriod = runCatching {
+            when {
+                '/' in key -> Days(LocalDate.parse(key.substringBefore('/')), LocalDate.parse(key.substringAfter('/')))
+                '-' in key -> InMonth(YearMonth.parse(key))
+                else -> key.toIntOrNull()?.let(::Year) ?: AllTime
+            }
+        }.getOrDefault(AllTime)
+    }
+}
+
+/** Ranked by listening time when [byMinutes], keeping the play order among equal times; otherwise as given, by plays. */
+internal fun <T> List<T>.rankedBy(byMinutes: Boolean, listeningMs: (T) -> Long): List<T> =
+    if (byMinutes) sortedByDescending(listeningMs) else this
 
 /**
  * Totals and full rankings for the months in [months], with [listens] from the same months. Plays count songs in the
@@ -272,7 +308,9 @@ internal fun StatRankRow(
     playCount: Int,
     onClick: () -> Unit,
     art: @Composable (Modifier) -> Unit,
-    artShape: RoundedCornerShape = RoundedCornerShape(6.dp)
+    artShape: RoundedCornerShape = RoundedCornerShape(6.dp),
+    // Given when the list is ranked by time, which the row then shows instead of plays.
+    listeningMs: Long? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().tapScale(onClick).padding(horizontal = 24.dp, vertical = 10.dp),
@@ -294,7 +332,7 @@ internal fun StatRankRow(
         }
         Spacer(Modifier.width(12.dp))
         Text(
-            pluralStringResource(AppR.plurals.stats_plays, playCount, playCount),
+            listeningMs?.let { formatRecordedMinutes(it).orEmpty() } ?: pluralStringResource(AppR.plurals.stats_plays, playCount, playCount),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -302,8 +340,15 @@ internal fun StatRankRow(
 }
 
 @Composable
-internal fun TopTracksTab(songs: List<SongStat>, onPlay: (SongStat) -> Unit, listBottomPadding: Dp) {
-    LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
+internal fun TopTracksTab(
+    songs: List<SongStat>,
+    onPlay: (SongStat) -> Unit,
+    byMinutes: Boolean,
+    header: @Composable () -> Unit,
+    listBottomPadding: Dp
+) {
+    LazyColumn(contentPadding = PaddingValues(bottom = listBottomPadding + 24.dp)) {
+        item(key = "header") { header() }
         itemsIndexed(songs.take(TOP_LIST_SIZE), key = { _, stat -> stat.song.id }) { index, stat ->
             StatRankRow(
                 rank = index + 1,
@@ -311,15 +356,23 @@ internal fun TopTracksTab(songs: List<SongStat>, onPlay: (SongStat) -> Unit, lis
                 detail = stat.song.artist,
                 playCount = stat.playCount,
                 onClick = { onPlay(stat) },
-                art = { modifier -> AlbumArt(song = stat.song, modifier = modifier) }
+                art = { modifier -> AlbumArt(song = stat.song, modifier = modifier) },
+                listeningMs = stat.listeningMs.takeIf { byMinutes }
             )
         }
     }
 }
 
 @Composable
-internal fun TopArtistsTab(artists: List<ArtistStat>, onOpen: (String) -> Unit, listBottomPadding: Dp) {
-    LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
+internal fun TopArtistsTab(
+    artists: List<ArtistStat>,
+    onOpen: (String) -> Unit,
+    byMinutes: Boolean,
+    header: @Composable () -> Unit,
+    listBottomPadding: Dp
+) {
+    LazyColumn(contentPadding = PaddingValues(bottom = listBottomPadding + 24.dp)) {
+        item(key = "header") { header() }
         itemsIndexed(artists.take(TOP_LIST_SIZE), key = { _, stat -> "artist:${stat.artist}" }) { index, stat ->
             StatRankRow(
                 rank = index + 1,
@@ -328,15 +381,23 @@ internal fun TopArtistsTab(artists: List<ArtistStat>, onOpen: (String) -> Unit, 
                 playCount = stat.playCount,
                 onClick = { onOpen(stat.artist) },
                 art = { modifier -> ArtistImage(artist = stat.artist, modifier = modifier) },
-                artShape = RoundedCornerShape(24.dp)
+                artShape = RoundedCornerShape(24.dp),
+                listeningMs = stat.listeningMs.takeIf { byMinutes }
             )
         }
     }
 }
 
 @Composable
-internal fun TopAlbumsTab(albums: List<AlbumStat>, onOpen: (String) -> Unit, listBottomPadding: Dp) {
-    LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
+internal fun TopAlbumsTab(
+    albums: List<AlbumStat>,
+    onOpen: (String) -> Unit,
+    byMinutes: Boolean,
+    header: @Composable () -> Unit,
+    listBottomPadding: Dp
+) {
+    LazyColumn(contentPadding = PaddingValues(bottom = listBottomPadding + 24.dp)) {
+        item(key = "header") { header() }
         itemsIndexed(albums.take(TOP_LIST_SIZE), key = { _, stat -> "album:${stat.albumId}" }) { index, stat ->
             StatRankRow(
                 rank = index + 1,
@@ -344,7 +405,8 @@ internal fun TopAlbumsTab(albums: List<AlbumStat>, onOpen: (String) -> Unit, lis
                 detail = stat.artSong.artist,
                 playCount = stat.playCount,
                 onClick = { onOpen(stat.albumId) },
-                art = { modifier -> AlbumArt(song = stat.artSong, modifier = modifier) }
+                art = { modifier -> AlbumArt(song = stat.artSong, modifier = modifier) },
+                listeningMs = stat.listeningMs.takeIf { byMinutes }
             )
         }
     }
