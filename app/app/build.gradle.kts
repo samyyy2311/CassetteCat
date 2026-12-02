@@ -162,14 +162,14 @@ tasks.withType<Test>().configureEach {
 dependencies {
     // Android lint runs with its own copies of the build libraries pinned in ../build.gradle.kts; keep these patched too.
     constraints {
-        add("androidLintTool", "org.bouncycastle:bcprov-jdk18on:1.86")
-        add("androidLintTool", "org.bouncycastle:bcpkix-jdk18on:1.86")
-        add("androidLintTool", "org.bouncycastle:bcutil-jdk18on:1.86")
-        add("androidLintTool", "org.apache.commons:commons-lang3:3.21.0")
+        add("androidLintTool", "org.bouncycastle:bcprov-jdk18on:1.87")
+        add("androidLintTool", "org.bouncycastle:bcpkix-jdk18on:1.87")
+        add("androidLintTool", "org.bouncycastle:bcutil-jdk18on:1.87")
+        add("androidLintTool", "org.apache.commons:commons-lang3:3.22.0")
         add("androidLintTool", "org.apache.httpcomponents:httpclient:4.5.14")
-        add("androidLintTool", "com.google.guava:guava:33.7.2-jre")
+        add("androidLintTool", "com.google.guava:guava:33.8.0-android")
         // Media3 brings in Guava; this version fixes a deserialization flaw that can exhaust memory.
-        implementation("com.google.guava:guava:33.7.2-android")
+        implementation("com.google.guava:guava:33.8.0-android")
     }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
