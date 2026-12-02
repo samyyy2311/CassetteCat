@@ -412,7 +412,7 @@ fun MainShell(
     var whatsNew by remember { mutableStateOf(emptyList<ReleaseSection>()) }
     LaunchedEffect(Unit) {
         whatsNew = unseenReleaseNotes(context, BuildConfig.VERSION_NAME)
-        if (ServiceSettingsRepository(context).settings.first().isEnabled(ExternalService.GITHUB_UPDATES)) {
+        if (BuildConfig.UPDATE_CHECKS && ServiceSettingsRepository(context).settings.first().isEnabled(ExternalService.GITHUB_UPDATES)) {
             updatePrompt = updateToPrompt(context, BuildConfig.VERSION_NAME)
         }
     }
