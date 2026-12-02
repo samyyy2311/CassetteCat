@@ -26,8 +26,15 @@ import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.backup.BackupRepository
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
+import `in`.caffeinelabs.cassettecat.data.stats.Listen
+import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
+import `in`.caffeinelabs.cassettecat.data.stats.writeListensCsv
+import `in`.caffeinelabs.cassettecat.data.stats.writeListensJsonl
 import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
+import android.net.Uri
+import java.io.Writer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
@@ -65,6 +72,24 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 resultMessage = if (wrote) backupCreatedMessage else backupFailedMessage
             }
         }
+    }
+
+    val exportDoneMessage = stringResource(AppR.string.backup_export_done)
+    val exportFailedMessage = stringResource(AppR.string.backup_export_failed)
+    fun export(uri: Uri?, write: (List<Listen>, Writer) -> Unit) {
+        if (uri == null) return
+        scope.launch {
+            val listens = ListeningStatsRepository(context).listens.first()
+            val wrote = withContext(Dispatchers.IO) {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { write(listens, it) } != null
+            }
+            resultMessage = if (wrote) exportDoneMessage else exportFailedMessage
+        }
+    }
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { export(it, ::writeListensCsv) }
+    // A type of its own would make some file pickers add their own extension to the name.
+    val jsonlLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) {
+        export(it, ::writeListensJsonl)
     }
 
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -105,6 +130,22 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 subtitle = stringResource(AppR.string.backup_restore_subtitle),
                 iconRes = R.drawable.lucide_ic_upload,
                 onClick = { openLauncher.launch(arrayOf("*/*")) }
+            )
+        }
+
+        SettingsSection(title = stringResource(AppR.string.backup_listening_section)) {
+            val date = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+            NavigationRow(
+                title = stringResource(AppR.string.backup_export_csv_title),
+                subtitle = stringResource(AppR.string.backup_export_csv_subtitle),
+                iconRes = R.drawable.lucide_ic_file_spreadsheet,
+                onClick = { csvLauncher.launch("CassetteCat_Listening_Record_$date.csv") }
+            )
+            NavigationRow(
+                title = stringResource(AppR.string.backup_export_listenbrainz_title),
+                subtitle = stringResource(AppR.string.backup_export_listenbrainz_subtitle),
+                iconRes = R.drawable.lucide_ic_file_text,
+                onClick = { jsonlLauncher.launch("CassetteCat_Listening_Record_$date.jsonl") }
             )
         }
 

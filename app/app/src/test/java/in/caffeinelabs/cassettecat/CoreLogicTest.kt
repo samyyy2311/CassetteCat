@@ -5,6 +5,8 @@ import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.library.withImported
 import `in`.caffeinelabs.cassettecat.data.library.withRestored
 import `in`.caffeinelabs.cassettecat.data.stats.ImportedPlaylist
+import `in`.caffeinelabs.cassettecat.data.stats.writeListensCsv
+import `in`.caffeinelabs.cassettecat.data.stats.writeListensJsonl
 import `in`.caffeinelabs.cassettecat.data.playback.lyricsText
 import `in`.caffeinelabs.cassettecat.data.scrobble.AudioscrobblerClient
 import `in`.caffeinelabs.cassettecat.data.scrobble.ListenBrainzClient
@@ -891,6 +893,26 @@ class CoreLogicTest {
         assertEquals(listOf("s1", "s9", "s2"), merged[0].songIds)
         assertEquals(listOf("s3"), merged[2].songIds)
         assertEquals(merged.map { it.songIds }, withImported(merged, imported).map { it.songIds })
+    }
+
+    @Test
+    fun exportedRecordGivesStartTimesAndReadsBack() {
+        val logged = Listen(at = 1_700_000_200_000L, title = "Hey, \"You\"", artist = "Someone", album = "A", ms = 200_000L)
+        val imported = Listen(at = 1_600_000_000_000L, title = "Old", artist = "Someone", ms = 180_000L, imported = true)
+        val skip = logged.copy(at = 1_700_000_300_000L, ms = 5_000L, counted = false)
+        val monthTotal = logged.copy(plays = 4)
+        val all = listOf(logged, imported, skip, monthTotal)
+
+        val csv = java.io.StringWriter().also { writeListensCsv(all, it) }.toString().lines()
+        assertEquals("played_at,title,artist,album,duration_listened_ms,counted,imported", csv[0])
+        assertEquals("2020-09-13T12:26:40Z,Old,Someone,,180000,true,true", csv[1])
+        assertEquals("2023-11-14T22:13:20Z,\"Hey, \"\"You\"\"\",Someone,A,200000,true,false", csv[2])
+        assertEquals(5, csv.size)
+
+        val jsonl = java.io.StringWriter().also { writeListensJsonl(all, it) }.toString()
+        val back = HistoryImport { _, _ -> null }.apply { add("listens.jsonl", jsonl.byteInputStream()) }.listens()
+        assertEquals(listOf(imported.at, logged.at - logged.ms), back.map { it.at })
+        assertEquals(listOf(180_000L, 200_000L), back.map { it.ms })
     }
 
     @Test
