@@ -2,7 +2,7 @@ package `in`.caffeinelabs.cassettecat.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,7 +49,7 @@ fun PillButton(
             BorderStroke(1.5.dp, shown)
         },
         colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent, contentColor = shown),
-        modifier = modifier.height(36.dp)
+        modifier = modifier.heightIn(min = 36.dp)
     ) {
         if (loading) {
             CircularProgressIndicator(modifier = Modifier.size(14.dp), color = color, strokeWidth = 2.dp)

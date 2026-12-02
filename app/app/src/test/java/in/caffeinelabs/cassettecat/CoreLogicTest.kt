@@ -909,6 +909,10 @@ class CoreLogicTest {
         assertEquals("2023-11-14T22:13:20Z,\"Hey, \"\"You\"\"\",Someone,A,200000,true,false", csv[2])
         assertEquals(5, csv.size)
 
+        val formula = Listen(at = 1_000_000L, title = "=1+1", artist = "@me", album = "-ish, ok", ms = 1_000_000L, imported = true)
+        val formulaRow = java.io.StringWriter().also { writeListensCsv(listOf(formula), it) }.toString().lines()[1]
+        assertEquals("1970-01-01T00:16:40Z,'=1+1,'@me,\"'-ish, ok\",1000000,true,true", formulaRow)
+
         val jsonl = java.io.StringWriter().also { writeListensJsonl(all, it) }.toString()
         val back = HistoryImport { _, _ -> null }.apply { add("listens.jsonl", jsonl.byteInputStream()) }.listens()
         assertEquals(listOf(imported.at, logged.at - logged.ms), back.map { it.at })

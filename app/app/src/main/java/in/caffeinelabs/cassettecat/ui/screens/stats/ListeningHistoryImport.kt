@@ -126,8 +126,13 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
         val offer = _playlistOffer.value ?: return
         _playlistOffer.value = null
         viewModelScope.launch {
-            PlaylistRepository(getApplication()).import(offer.playlists)
-            _outcome.value = ImportOutcome.PlaylistsAdded(offer.count)
+            try {
+                PlaylistRepository(getApplication()).import(offer.playlists)
+                _outcome.value = ImportOutcome.PlaylistsAdded(offer.count)
+            } catch (e: IOException) {
+                // Storage was full or couldn't be written: nothing was saved, so the same offer can be taken again.
+                if (_playlistOffer.value == null) _playlistOffer.value = offer
+            }
         }
     }
 

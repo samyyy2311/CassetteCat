@@ -18,9 +18,9 @@ fun writeListensCsv(listens: List<Listen>, out: Writer) {
     listens.filter { it.isSingle }.sortedBy { it.startSeconds }.forEach { listen ->
         val cells = listOf(
             Instant.ofEpochSecond(listen.startSeconds).toString(),
-            listen.title,
-            listen.artist,
-            listen.album,
+            asText(listen.title),
+            asText(listen.artist),
+            asText(listen.album),
             listen.ms.toString(),
             listen.counted.toString(),
             listen.imported.toString()
@@ -48,6 +48,11 @@ fun writeListensJsonl(listens: List<Listen>, out: Writer) {
         out.write("\n")
     }
 }
+
+// Names come from imported files, and a spreadsheet would run one starting like a formula; the apostrophe keeps it text.
+private fun asText(name: String): String = if (name.firstOrNull() in FORMULA_STARTS) "'$name" else name
+
+private val FORMULA_STARTS = setOf('=', '+', '-', '@', '\t', '\r')
 
 private fun csvCell(value: String): String =
     if (value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + value.replace("\"", "\"\"") + "\"" else value

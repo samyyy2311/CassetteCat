@@ -3,6 +3,8 @@ package `in`.caffeinelabs.cassettecat.ui.screens.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -32,6 +34,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.writeListensCsv
 import `in`.caffeinelabs.cassettecat.data.stats.writeListensJsonl
 import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
 import android.net.Uri
+import java.io.IOException
 import java.io.Writer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -80,8 +83,15 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         if (uri == null) return
         scope.launch {
             val listens = ListeningStatsRepository(context).listens.first()
-            val wrote = withContext(Dispatchers.IO) {
-                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { write(listens, it) } != null
+            // A full disk or a revoked file can fail the write or its close halfway, not only the open.
+            val wrote = try {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { write(listens, it) } != null
+                }
+            } catch (e: IOException) {
+                false
+            } catch (e: SecurityException) {
+                false
             }
             resultMessage = if (wrote) exportDoneMessage else exportFailedMessage
         }
@@ -103,7 +113,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageHeader(stringResource(AppR.string.backup_title), onBack)
 
         Text(
