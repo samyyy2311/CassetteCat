@@ -2,7 +2,9 @@ package `in`.caffeinelabs.cassettecat
 
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
+import `in`.caffeinelabs.cassettecat.data.library.withImported
 import `in`.caffeinelabs.cassettecat.data.library.withRestored
+import `in`.caffeinelabs.cassettecat.data.stats.ImportedPlaylist
 import `in`.caffeinelabs.cassettecat.data.playback.lyricsText
 import `in`.caffeinelabs.cassettecat.data.scrobble.AudioscrobblerClient
 import `in`.caffeinelabs.cassettecat.data.scrobble.ListenBrainzClient
@@ -872,6 +874,45 @@ class CoreLogicTest {
         val onlyInBackup = Playlist(id = "c", name = "Old")
         val restored = withRestored(listOf(inBoth, madeSince), listOf(inBoth.copy(name = "Then"), onlyInBackup))
         assertEquals(listOf("Then", "New", "Old"), restored.map { it.name })
+    }
+
+    @Test
+    fun importedPlaylistsAddToSameNamedOnesWithoutLosingSongs() {
+        val mine = Playlist(id = "a", name = "Mix", songIds = listOf("s1", "s9"))
+        val smart = Playlist(id = "b", name = "Recent", isSmart = true)
+        val imported = listOf(
+            Playlist(name = "Mix", songIds = listOf("s2", "s1")),
+            Playlist(name = "Mix", songIds = listOf("s3")),
+            Playlist(name = "Recent", songIds = listOf("s4")),
+            Playlist(name = "Empty")
+        )
+        val merged = withImported(listOf(mine, smart), imported)
+        assertEquals(listOf("Mix", "Recent", "Mix", "Recent"), merged.map { it.name })
+        assertEquals(listOf("s1", "s9", "s2"), merged[0].songIds)
+        assertEquals(listOf("s3"), merged[2].songIds)
+        assertEquals(merged.map { it.songIds }, withImported(merged, imported).map { it.songIds })
+    }
+
+    @Test
+    fun historyImportReadsPlaylists() {
+        val import = HistoryImport { _, _ -> null }
+        import.add("Apple Music Library Tracks.json", """[
+            {"Track Identifier": 1, "Title": "Get Lucky", "Artist": "Daft Punk"},
+            {"Track Identifier": 2, "Title": "Instant Crush", "Artist": "Daft Punk"}]""".byteInputStream())
+        import.add("Apple Music Library Playlists.json", """[
+            {"Container Type": "Favorites Playlist", "Title": "Favorite Songs", "Playlist Item Identifiers": [1]},
+            {"Container Type": "Playlist", "Title": "RAM", "Playlist Item Identifiers": [2, 1, 99]}]""".byteInputStream())
+        import.add("Playlist1.json", """{"playlists": [{"name": "Road", "items": [
+            {"track": {"trackName": "Get Lucky", "artistName": "Daft Punk"}},
+            {"track": null, "episode": {"episodeName": "A podcast"}}]}]}""".byteInputStream())
+        assertEquals(
+            listOf(
+                ImportedPlaylist("Road", listOf("Get Lucky" to "Daft Punk")),
+                ImportedPlaylist("RAM", listOf("Instant Crush" to "Daft Punk", "Get Lucky" to "Daft Punk"))
+            ),
+            import.playlists()
+        )
+        assertTrue(import.listens().isEmpty())
     }
 
     @Test

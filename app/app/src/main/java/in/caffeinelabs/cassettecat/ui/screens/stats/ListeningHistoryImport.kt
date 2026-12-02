@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
@@ -41,6 +44,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.composables.icons.lucide.R as LucideR
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
+import `in`.caffeinelabs.cassettecat.data.library.Playlist
+import `in`.caffeinelabs.cassettecat.data.library.PlaylistRepository
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.stats.HistoryImport
@@ -88,14 +93,19 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
     private val _outcome = MutableStateFlow<ImportOutcome?>(null)
     val outcome: StateFlow<ImportOutcome?> = _outcome.asStateFlow()
 
+    /** Playlists the last import found, matched to the library, until the person takes them or not. */
+    private val _playlistOffer = MutableStateFlow<PlaylistOffer?>(null)
+    val playlistOffer: StateFlow<PlaylistOffer?> = _playlistOffer.asStateFlow()
+
     fun import(uris: List<Uri>, songs: Collection<Song>) {
         if (uris.isEmpty() || _importing.value) return
         _importing.value = true
         viewModelScope.launch {
             _outcome.value = try {
-                val listens = withContext(Dispatchers.IO) { read(uris, songs) }
+                val (listens, offer) = withContext(Dispatchers.IO) { read(uris, songs) }
+                _playlistOffer.value = offer.takeIf { it.count > 0 }
                 if (listens.isEmpty()) {
-                    ImportOutcome.NothingFound
+                    if (_playlistOffer.value == null) ImportOutcome.NothingFound else null
                 } else {
                     val added = repository.addImported(listens)
                     // The computer skips the listens it has, so it takes only the imported ones.
@@ -113,13 +123,27 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun importPlaylists() {
+        val offer = _playlistOffer.value ?: return
+        _playlistOffer.value = null
+        viewModelScope.launch {
+            PlaylistRepository(getApplication()).import(offer.playlists)
+            _outcome.value = ImportOutcome.PlaylistsAdded(offer.count)
+        }
+    }
+
+    fun declinePlaylists() {
+        _playlistOffer.value = null
+    }
+
     fun outcomeShown() {
         _outcome.value = null
     }
 
-    private fun read(uris: List<Uri>, songs: Collection<Song>): List<Listen> {
+    private fun read(uris: List<Uri>, songs: Collection<Song>): Pair<List<Listen>, PlaylistOffer> {
         val resolver = getApplication<Application>().contentResolver
-        val import = HistoryImport(librarySongFinder(songs))
+        val findSong = librarySongFinder(songs)
+        val import = HistoryImport(findSong)
         uris.forEach { uri ->
             val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0) else null
@@ -127,14 +151,25 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
             val input = resolver.openInputStream(uri) ?: throw IOException("Couldn't open $name")
             input.use { import.add(name, it) }
         }
-        return import.listens()
+        val playlists = import.playlists()
+        val matched = playlists.map { playlist ->
+            Playlist(name = playlist.name, songIds = playlist.songs.mapNotNull { (title, artist) -> findSong(title, artist)?.id })
+        }
+        return import.listens() to PlaylistOffer(matched, playlists.sumOf { it.songs.size })
     }
+}
+
+/** Playlists from an import, holding only the songs in the library, of [songsTotal] the service listed. */
+class PlaylistOffer(val playlists: List<Playlist>, val songsTotal: Int) {
+    val count = playlists.count { it.songIds.isNotEmpty() }
+    val songsFound = playlists.sumOf { it.songIds.size }
 }
 
 sealed interface ImportOutcome {
     data class Added(val count: Int) : ImportOutcome
     data object NothingFound : ImportOutcome
     data object Failed : ImportOutcome
+    data class PlaylistsAdded(val count: Int) : ImportOutcome
 }
 
 /** Importing listening history: [start] explains what to choose, then opens the picker; [importing] while it reads. */
@@ -146,6 +181,7 @@ internal fun rememberHistoryImporter(songs: Collection<Song>, viewModel: History
     val resources = LocalResources.current
     val importing by viewModel.importing.collectAsStateWithLifecycle()
     val outcome by viewModel.outcome.collectAsStateWithLifecycle()
+    val playlistOffer by viewModel.playlistOffer.collectAsStateWithLifecycle()
     var explaining by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         viewModel.import(uris, songs)
@@ -157,9 +193,26 @@ internal fun rememberHistoryImporter(songs: Collection<Song>, viewModel: History
                 else resources.getQuantityString(AppR.plurals.stats_import_added, shown.count, NumberFormat.getIntegerInstance().format(shown.count))
             ImportOutcome.NothingFound -> resources.getString(AppR.string.stats_import_unreadable)
             ImportOutcome.Failed -> resources.getString(AppR.string.stats_import_failed)
+            is ImportOutcome.PlaylistsAdded -> resources.getQuantityString(AppR.plurals.stats_import_playlists_added, shown.count, shown.count)
         }
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         viewModel.outcomeShown()
+    }
+    playlistOffer?.let { offer ->
+        val format = NumberFormat.getIntegerInstance()
+        AlertDialog(
+            onDismissRequest = viewModel::declinePlaylists,
+            title = { Text(pluralStringResource(AppR.plurals.stats_import_playlists_title, offer.count, offer.count)) },
+            text = {
+                Text(stringResource(AppR.string.stats_import_playlists_message, format.format(offer.songsFound), format.format(offer.songsTotal)))
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::importPlaylists) { Text(stringResource(AppR.string.stats_import_playlists_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::declinePlaylists) { Text(stringResource(AppR.string.action_skip)) }
+            }
+        )
     }
     if (explaining) {
         ImportSheet(

@@ -99,6 +99,8 @@ class PlaylistRepository(private val context: Context) {
 
     suspend fun restore(restored: List<Playlist>) = update { current -> withRestored(current, restored) }
 
+    suspend fun import(imported: List<Playlist>) = update { current -> withImported(current, imported) }
+
     suspend fun setSongs(playlistId: String, songIds: List<String>) = update { list ->
         list.map { if (it.id == playlistId) it.copy(songIds = songIds.distinct()) else it }
     }
@@ -128,6 +130,27 @@ internal fun withRestored(current: List<Playlist>, restored: List<Playlist>): Li
     val byId = restored.associateBy { it.id }
     val currentIds = current.mapTo(HashSet()) { it.id }
     return current.map { byId[it.id] ?: it } + restored.filterNot { it.id in currentIds }
+}
+
+/**
+ * Playlists from another service. One named like a playlist here, matched in order when several share a name, gains
+ * the songs it lacks instead of being replaced, so an edited playlist loses nothing and importing again adds nothing.
+ */
+internal fun withImported(current: List<Playlist>, imported: List<Playlist>): List<Playlist> {
+    val byName = current.filterNot { it.isSmart }.groupBy { it.name }
+    val seenNames = HashMap<String, Int>()
+    val merged = current.associateByTo(LinkedHashMap()) { it.id }
+    val added = mutableListOf<Playlist>()
+    imported.filter { it.songIds.isNotEmpty() }.forEach { playlist ->
+        val match = byName[playlist.name]?.getOrNull(seenNames.merge(playlist.name, 1, Int::plus)!! - 1)
+        if (match == null) {
+            added += playlist.copy(songIds = playlist.songIds.distinct())
+        } else {
+            val songIds = merged.getValue(match.id).songIds
+            merged[match.id] = match.copy(songIds = (songIds + playlist.songIds).distinct())
+        }
+    }
+    return merged.values.toList() + added
 }
 
 fun filterSongsForSmartCriteria(songs: List<Song>, favorites: Set<String>, criteria: SmartPlaylistCriteria): List<Song> {
