@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +30,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.device.DevicePairingState
 import `in`.caffeinelabs.cassettecat.data.device.FirmwareUpdateInfo
@@ -224,43 +225,38 @@ fun DeviceFirmwareScreen(
     }
 
     pendingRemoteUpdate?.let { info ->
-        AlertDialog(
-            onDismissRequest = { pendingRemoteUpdate = null },
-            title = { Text(stringResource(AppR.string.device_firmware_remote_confirm_title, info.version)) },
-            text = { Text(stringResource(AppR.string.device_firmware_remote_confirm_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingRemoteUpdate = null
-                    isBusy = true
-                    pairingViewModel.updateFirmwareFromUrl(info.downloadUrl) { ok ->
-                        isBusy = false
-                        resultMessage = if (ok) remoteUpdateStartedMessage else updateFailedMessage
-                    }
-                }) { Text(stringResource(AppR.string.action_update), color = MaterialTheme.colorScheme.tertiary) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingRemoteUpdate = null }) { Text(stringResource(AppR.string.action_cancel)) }
+        AppDialog(
+            title = stringResource(AppR.string.device_firmware_remote_confirm_title, info.version),
+            message = stringResource(AppR.string.device_firmware_remote_confirm_message),
+            onDismiss = { pendingRemoteUpdate = null },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.action_update),
+            onConfirm = {
+                pendingRemoteUpdate = null
+                isBusy = true
+                pairingViewModel.updateFirmwareFromUrl(info.downloadUrl) { ok ->
+                    isBusy = false
+                    resultMessage = if (ok) remoteUpdateStartedMessage else updateFailedMessage
+                }
             }
         )
     }
 
     pendingLocalFile?.let { file ->
-        AlertDialog(
-            onDismissRequest = { pendingLocalFile = null },
-            title = { Text(stringResource(AppR.string.device_firmware_local_confirm_title)) },
-            text = { Text(stringResource(AppR.string.device_firmware_local_confirm_message, file.name)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingLocalFile = null
-                    isBusy = true
-                    pairingViewModel.uploadFirmware(file) { ok ->
-                        isBusy = false
-                        resultMessage = if (ok) localUpdateDoneMessage else updateFailedMessage
-                    }
-                }) { Text(stringResource(AppR.string.action_update), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingLocalFile = null }) { Text(stringResource(AppR.string.action_cancel)) }
+        AppDialog(
+            title = stringResource(AppR.string.device_firmware_local_confirm_title),
+            message = stringResource(AppR.string.device_firmware_local_confirm_message, file.name),
+            onDismiss = { pendingLocalFile = null },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.action_update),
+            confirmStyle = PillStyle.DESTRUCTIVE,
+            onConfirm = {
+                pendingLocalFile = null
+                isBusy = true
+                pairingViewModel.uploadFirmware(file) { ok ->
+                    isBusy = false
+                    resultMessage = if (ok) localUpdateDoneMessage else updateFailedMessage
+                }
             }
         )
     }

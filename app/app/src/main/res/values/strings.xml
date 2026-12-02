@@ -1574,7 +1574,6 @@
     <string name="scrobbling_listenbrainz_dialog_description">Paste your ListenBrainz User Token to enable scrobbling.</string>
     <string name="scrobbling_user_token">User Token</string>
     <string name="scrobbling_get_listenbrainz_token">Get user token from ListenBrainz website</string>
-    <string name="scrobbling_token_required">Please enter a valid token</string>
     <string name="scrobbling_token_invalid">Invalid user token or network error</string>
 
     <string name="scrobbling_librefm_dialog_title">Connect Libre.fm</string>
@@ -1583,7 +1582,6 @@
     <string name="scrobbling_lastfm_dialog_description">Log in with your Last.fm account credentials.</string>
     <string name="scrobbling_username">Username</string>
     <string name="scrobbling_password">Password</string>
-    <string name="scrobbling_credentials_required">Please enter username and password</string>
     <string name="scrobbling_auth_failed">Authentication failed. Check your username and password.</string>
     <string name="scrobbling_log_in">Log In</string>
 

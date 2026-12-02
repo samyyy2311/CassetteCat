@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -33,6 +32,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.diagnostics.CrashLogRepository
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
@@ -136,57 +137,45 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
     }
 
     if (showClearRecordConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearRecordConfirm = false },
-            title = { Text(stringResource(AppR.string.stats_clear_confirm_title)) },
-            text = {
-                // A paired computer keeps its copy, and plays from it can reach this phone again.
-                Text(
-                    if (pairedComputer.address == null) {
-                        stringResource(AppR.string.stats_clear_confirm_message)
-                    } else {
-                        stringResource(
-                            AppR.string.privacy_delete_listening_record_paired,
-                            pairedComputer.name ?: stringResource(AppR.string.desktop_remote_your_computer)
-                        )
-                    }
+        AppDialog(
+            title = stringResource(AppR.string.stats_clear_confirm_title),
+            // A paired computer keeps its copy, and plays from it can reach this phone again.
+            message = if (pairedComputer.address == null) {
+                stringResource(AppR.string.stats_clear_confirm_message)
+            } else {
+                stringResource(
+                    AppR.string.privacy_delete_listening_record_paired,
+                    pairedComputer.name ?: stringResource(AppR.string.desktop_remote_your_computer)
                 )
             },
-            confirmButton = {
-                TextButton(onClick = hapticClick {
-                    showClearRecordConfirm = false
-                    viewModel.deleteListeningRecord { Toast.makeText(context, deleteFailed, Toast.LENGTH_LONG).show() }
-                }) { Text(stringResource(AppR.string.action_clear), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = hapticClick { showClearRecordConfirm = false }) {
-                    Text(stringResource(AppR.string.action_cancel))
-                }
+            onDismiss = { showClearRecordConfirm = false },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.action_clear),
+            confirmStyle = PillStyle.DESTRUCTIVE,
+            onConfirm = {
+                showClearRecordConfirm = false
+                viewModel.deleteListeningRecord { Toast.makeText(context, deleteFailed, Toast.LENGTH_LONG).show() }
             }
         )
     }
 
     if (showClearCredentialsConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearCredentialsConfirm = false },
-            title = { Text(stringResource(AppR.string.privacy_remove_credentials_title)) },
-            text = { Text(stringResource(AppR.string.privacy_remove_credentials_message)) },
-            confirmButton = {
-                TextButton(onClick = hapticClick {
-                    showClearCredentialsConfirm = false
-                    scope.launch {
-                        val servers = StreamingServerRepository(context)
-                        val credentials = CredentialStore(context)
-                        StreamingProtocol.entries.forEach { protocol ->
-                            servers.disconnect(protocol)
-                            credentials.clear(protocol)
-                        }
+        AppDialog(
+            title = stringResource(AppR.string.privacy_remove_credentials_title),
+            message = stringResource(AppR.string.privacy_remove_credentials_message),
+            onDismiss = { showClearCredentialsConfirm = false },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.action_remove),
+            confirmStyle = PillStyle.DESTRUCTIVE,
+            onConfirm = {
+                showClearCredentialsConfirm = false
+                scope.launch {
+                    val servers = StreamingServerRepository(context)
+                    val credentials = CredentialStore(context)
+                    StreamingProtocol.entries.forEach { protocol ->
+                        servers.disconnect(protocol)
+                        credentials.clear(protocol)
                     }
-                }) { Text(stringResource(AppR.string.action_remove), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = hapticClick { showClearCredentialsConfirm = false }) {
-                    Text(stringResource(AppR.string.action_cancel))
                 }
             }
         )

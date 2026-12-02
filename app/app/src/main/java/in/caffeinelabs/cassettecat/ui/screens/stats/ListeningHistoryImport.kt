@@ -15,13 +15,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.composables.icons.lucide.R as LucideR
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
@@ -200,18 +199,13 @@ internal fun rememberHistoryImporter(songs: Collection<Song>, viewModel: History
     }
     playlistOffer?.let { offer ->
         val format = NumberFormat.getIntegerInstance()
-        AlertDialog(
-            onDismissRequest = viewModel::declinePlaylists,
-            title = { Text(pluralStringResource(AppR.plurals.stats_import_playlists_title, offer.count, offer.count)) },
-            text = {
-                Text(stringResource(AppR.string.stats_import_playlists_message, format.format(offer.songsFound), format.format(offer.songsTotal)))
-            },
-            confirmButton = {
-                TextButton(onClick = viewModel::importPlaylists) { Text(stringResource(AppR.string.stats_import_playlists_confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::declinePlaylists) { Text(stringResource(AppR.string.action_skip)) }
-            }
+        AppDialog(
+            title = pluralStringResource(AppR.plurals.stats_import_playlists_title, offer.count, offer.count),
+            message = stringResource(AppR.string.stats_import_playlists_message, format.format(offer.songsFound), format.format(offer.songsTotal)),
+            onDismiss = viewModel::declinePlaylists,
+            dismissLabel = stringResource(AppR.string.action_skip),
+            confirmLabel = stringResource(AppR.string.stats_import_playlists_confirm),
+            onConfirm = viewModel::importPlaylists
         )
     }
     if (explaining) {

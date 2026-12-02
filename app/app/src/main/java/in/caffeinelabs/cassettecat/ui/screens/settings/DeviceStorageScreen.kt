@@ -7,18 +7,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,6 +30,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.device.DeviceFileEntry
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
@@ -110,18 +109,16 @@ fun DeviceStorageScreen(
     }
 
     pendingDelete?.let { entry ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text(stringResource(AppR.string.device_storage_delete_title, entry.name)) },
-            text = { Text(stringResource(AppR.string.device_storage_delete_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    pairingViewModel.deleteDeviceFile(entry.path) { load(currentPath) }
-                    pendingDelete = null
-                }) { Text(stringResource(AppR.string.action_delete), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text(stringResource(AppR.string.action_cancel)) }
+        AppDialog(
+            title = stringResource(AppR.string.device_storage_delete_title, entry.name),
+            message = stringResource(AppR.string.device_storage_delete_message),
+            onDismiss = { pendingDelete = null },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.action_delete),
+            confirmStyle = PillStyle.DESTRUCTIVE,
+            onConfirm = {
+                pairingViewModel.deleteDeviceFile(entry.path) { load(currentPath) }
+                pendingDelete = null
             }
         )
     }

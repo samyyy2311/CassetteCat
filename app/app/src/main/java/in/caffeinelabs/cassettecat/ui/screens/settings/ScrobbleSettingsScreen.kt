@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -44,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.R
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.scrobble.ListenBrainzClient
 import `in`.caffeinelabs.cassettecat.data.scrobble.AudioscrobblerClient
@@ -263,69 +261,46 @@ internal fun ListenBrainzConnectDialog(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val client = remember { ListenBrainzClient() }
-    val tokenRequiredMessage = stringResource(AppR.string.scrobbling_token_required)
     val invalidTokenMessage = stringResource(AppR.string.scrobbling_token_invalid)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(AppR.string.scrobbling_listenbrainz_dialog_title)) },
-        text = {
-            Column {
-                Text(
-                    stringResource(AppR.string.scrobbling_listenbrainz_dialog_description),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = token,
-                    onValueChange = { token = it; errorMessage = null },
-                    label = { Text(stringResource(AppR.string.scrobbling_user_token)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (errorMessage != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(errorMessage.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-                Spacer(Modifier.height(12.dp))
-                TextButton(onClick = onGetTokenClick) {
-                    Text(stringResource(AppR.string.scrobbling_get_listenbrainz_token), color = MaterialTheme.colorScheme.tertiary)
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = hapticClick {
-                    if (token.isBlank()) {
-                        errorMessage = tokenRequiredMessage
-                        return@hapticClick
-                    }
-                    isValidating = true
-                    errorMessage = null
-                    scope.launch {
-                        val userName = client.validateToken(token.trim())
-                        isValidating = false
-                        if (userName != null) {
-                            onConnect(token.trim(), userName)
-                        } else {
-                            errorMessage = invalidTokenMessage
-                        }
-                    }
-                },
-                enabled = !isValidating && token.isNotBlank()
-            ) {
-                if (isValidating) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+    AppDialog(
+        title = stringResource(AppR.string.scrobbling_listenbrainz_dialog_title),
+        message = stringResource(AppR.string.scrobbling_listenbrainz_dialog_description),
+        onDismiss = onDismiss,
+        dismissLabel = stringResource(AppR.string.action_cancel),
+        confirmLabel = stringResource(AppR.string.action_connect),
+        confirmEnabled = token.isNotBlank(),
+        confirmLoading = isValidating,
+        onConfirm = {
+            isValidating = true
+            errorMessage = null
+            scope.launch {
+                val userName = client.validateToken(token.trim())
+                isValidating = false
+                if (userName != null) {
+                    onConnect(token.trim(), userName)
                 } else {
-                    Text(stringResource(AppR.string.action_connect))
+                    errorMessage = invalidTokenMessage
                 }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(AppR.string.action_cancel)) }
         }
-    )
+    ) {
+        OutlinedTextField(
+            value = token,
+            onValueChange = { token = it; errorMessage = null },
+            label = { Text(stringResource(AppR.string.scrobbling_user_token)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (errorMessage != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(errorMessage.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.height(12.dp))
+        TextButton(onClick = onGetTokenClick) {
+            Text(stringResource(AppR.string.scrobbling_get_listenbrainz_token), color = MaterialTheme.colorScheme.tertiary)
+        }
+    }
 }
 
 internal class ScrobbleAccountText(
@@ -429,74 +404,51 @@ internal fun ScrobbleAccountDialog(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val autofill = LocalAutofillManager.current
-    val credentialsRequiredMessage = stringResource(AppR.string.scrobbling_credentials_required)
     val authFailedMessage = stringResource(AppR.string.scrobbling_auth_failed)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(account.text.dialogTitle)) },
-        text = {
-            Column {
-                Text(
-                    stringResource(account.text.dialogDescription),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it; errorMessage = null },
-                    label = { Text(stringResource(AppR.string.scrobbling_username)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username }
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it; errorMessage = null },
-                    label = { Text(stringResource(AppR.string.scrobbling_password)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password }
-                )
-                if (errorMessage != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(errorMessage.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = hapticClick {
-                    if (username.isBlank() || password.isBlank()) {
-                        errorMessage = credentialsRequiredMessage
-                        return@hapticClick
-                    }
-                    isAuthenticating = true
-                    errorMessage = null
-                    scope.launch {
-                        val sessionKey = account.client?.authenticate(username.trim(), password)
-                        isAuthenticating = false
-                        if (sessionKey != null) {
-                            autofill?.commit()
-                            onConnect(username.trim(), sessionKey)
-                        } else {
-                            errorMessage = authFailedMessage
-                        }
-                    }
-                },
-                enabled = !isAuthenticating && username.isNotBlank() && password.isNotBlank()
-            ) {
-                if (isAuthenticating) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+    AppDialog(
+        title = stringResource(account.text.dialogTitle),
+        message = stringResource(account.text.dialogDescription),
+        onDismiss = onDismiss,
+        dismissLabel = stringResource(AppR.string.action_cancel),
+        confirmLabel = stringResource(AppR.string.scrobbling_log_in),
+        confirmEnabled = username.isNotBlank() && password.isNotBlank(),
+        confirmLoading = isAuthenticating,
+        onConfirm = {
+            isAuthenticating = true
+            errorMessage = null
+            scope.launch {
+                val sessionKey = account.client?.authenticate(username.trim(), password)
+                isAuthenticating = false
+                if (sessionKey != null) {
+                    autofill?.commit()
+                    onConnect(username.trim(), sessionKey)
                 } else {
-                    Text(stringResource(AppR.string.scrobbling_log_in))
+                    errorMessage = authFailedMessage
                 }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(AppR.string.action_cancel)) }
         }
-    )
+    ) {
+        OutlinedTextField(
+            value = username,
+            onValueChange = { username = it; errorMessage = null },
+            label = { Text(stringResource(AppR.string.scrobbling_username)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username }
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it; errorMessage = null },
+            label = { Text(stringResource(AppR.string.scrobbling_password)) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password }
+        )
+        if (errorMessage != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(errorMessage.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }

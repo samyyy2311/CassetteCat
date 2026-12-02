@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
@@ -23,6 +21,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.R
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.backup.BackupRepository
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
@@ -180,39 +180,33 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 
     if (backupToRestore != null) {
-        AlertDialog(
-            onDismissRequest = { backupToRestore = null },
-            title = { Text(stringResource(AppR.string.backup_restore_confirm_title)) },
-            text = { Text(stringResource(AppR.string.backup_restore_confirm_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    val text = backupToRestore
-                    backupToRestore = null
-                    if (text != null) {
-                        scope.launch {
-                            val restored = backupRepository.restoreBackup(text).isSuccess
-                            resultMessage = if (restored) restoreSuccessMessage else restoreFailedMessage
-                        }
+        AppDialog(
+            title = stringResource(AppR.string.backup_restore_confirm_title),
+            message = stringResource(AppR.string.backup_restore_confirm_message),
+            onDismiss = { backupToRestore = null },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.action_restore),
+            confirmStyle = PillStyle.DESTRUCTIVE,
+            onConfirm = {
+                val text = backupToRestore
+                backupToRestore = null
+                if (text != null) {
+                    scope.launch {
+                        val restored = backupRepository.restoreBackup(text).isSuccess
+                        resultMessage = if (restored) restoreSuccessMessage else restoreFailedMessage
                     }
-                }) {
-                    Text(stringResource(AppR.string.action_restore), color = MaterialTheme.colorScheme.error)
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { backupToRestore = null }) { Text(stringResource(AppR.string.action_cancel)) }
             }
         )
     }
 
     val message = resultMessage
     if (message != null) {
-        AlertDialog(
-            onDismissRequest = { resultMessage = null },
-            title = { Text(stringResource(AppR.string.backup_title)) },
-            text = { Text(message) },
-            confirmButton = {
-                TextButton(onClick = { resultMessage = null }) { Text(stringResource(AppR.string.action_ok)) }
-            }
+        AppDialog(
+            title = stringResource(AppR.string.backup_title),
+            message = message,
+            onDismiss = { resultMessage = null },
+            confirmLabel = stringResource(AppR.string.action_ok)
         )
     }
 }

@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import `in`.caffeinelabs.cassettecat.data.playback.LibraryLyricsFetcher
 import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
 import androidx.compose.foundation.BorderStroke
@@ -20,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -34,7 +34,6 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
@@ -1017,34 +1016,19 @@ fun CustomizationStorageScreen(
 
     if (showResetDialog) {
         val coverCount = albumCovers.values.toSet().size
-        AlertDialog(
-            onDismissRequest = { showResetDialog = false },
-            title = { Text(stringResource(AppR.string.customization_reset_covers_title)) },
-            text = {
-                Text(
-                    pluralStringResource(
-                        AppR.plurals.customization_reset_covers_message,
-                        coverCount,
-                        coverCount
-                    )
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showResetDialog = false
-                    coroutineScope.launch {
-                        albumCoverRepo.clearAllCovers()
-                        withContext(Dispatchers.IO) { storage.clearAll() }
-                        storageSizeBytes = 0L
-                        invalidateAlbumArtCache(context)
-                    }
-                }) {
-                    Text(stringResource(AppR.string.customization_reset_all), color = MaterialTheme.colorScheme.tertiary)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) {
-                    Text(stringResource(AppR.string.action_cancel))
+        AppDialog(
+            title = stringResource(AppR.string.customization_reset_covers_title),
+            message = pluralStringResource(AppR.plurals.customization_reset_covers_message, coverCount, coverCount),
+            onDismiss = { showResetDialog = false },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.customization_reset_all),
+            onConfirm = {
+                showResetDialog = false
+                coroutineScope.launch {
+                    albumCoverRepo.clearAllCovers()
+                    withContext(Dispatchers.IO) { storage.clearAll() }
+                    storageSizeBytes = 0L
+                    invalidateAlbumArtCache(context)
                 }
             }
         )
