@@ -1599,7 +1599,7 @@
     <string name="share_card_unit_days">days with music</string>
     <string name="share_card_unit_minutes">minutes of music</string>
     <string name="share_card_unit_plays">plays</string>
-    <string name="share_card_year_label">Cassette Rewind %1$d</string>
+    <string name="share_card_year_label">Cassette Rewind ’%1$02d</string>
     <string name="share_card_top_genre">Your sound</string>
     <string name="share_card_top_genres">Your genres, ranked</string>
     <string name="share_card_top_artist">The artist you kept coming back to</string>
@@ -1644,6 +1644,8 @@ rewound.</string>
     <string name="rewind_intro_label">Cassette Rewind</string>
     <string name="rewind_watch_again">Watch again</string>
     <string name="share_card_pick">Pick a card to share</string>
+    <string name="share_card_save_failed">Couldn\'t save the card. Check there\'s space and try again.</string>
+    <string name="rewind_start">Start Rewind</string>
     <string name="share_card_mute">Mute the song</string>
     <string name="share_card_unmute">Play the song</string>
     <string name="stats_calendar_previous_month">Previous month</string>

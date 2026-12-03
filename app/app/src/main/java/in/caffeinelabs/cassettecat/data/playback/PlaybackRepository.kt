@@ -163,7 +163,7 @@ class PlaybackRepository(private val context: Context) {
             appPreferencesRepository.preferences.collect { prefs ->
                 // Squared, because loudness follows the level in decibels: a straight 50% sounds only a little
                 // quieter, while this turns 50% down by about 12 dB.
-                volumeLimitMultiplier = if (prefs.volumeLimitEnabled) (prefs.maxVolumePercent / 100f).let { it * it } else 1f
+                volumeLimitMultiplier = prefs.volumeLimit
                 if (!volumeOverrideActive) controller?.volume = replayGainVolume * volumeLimitMultiplier
             }
         }

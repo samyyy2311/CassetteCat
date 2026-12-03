@@ -21,7 +21,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
     /** The period as the card's heading: all time, a year, a month, or [days] picked. */
     fun label(period: RecordPeriod, days: String?): String = when (period) {
         RecordPeriod.AllTime -> resources.getString(AppR.string.stats_all_time)
-        is RecordPeriod.Year -> resources.getString(AppR.string.share_card_year_label, period.year)
+        is RecordPeriod.Year -> resources.getString(AppR.string.share_card_year_label, period.year % 100)
         is RecordPeriod.InMonth -> "${period.month.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)} ${period.month.year}"
         is RecordPeriod.Days -> days.orEmpty()
     }
@@ -295,7 +295,8 @@ internal class RecordCards(private val resources: Resources, private val locale:
         val busiest = months.getOrNull(minutes.indexOf(minutes.max()))?.takeIf { minutes.max() > 0 }
         return RecordCard(
             label = label,
-            art = rows.mapNotNull { it.art }.take(4).takeIf { it.size == 4 } ?: listOfNotNull(rows.firstNotNullOfOrNull { it.art }),
+            // Twelve rows need the whole card, so the covers are in the rows rather than across the top.
+            art = emptyList(),
             body = CardBody.Rows(
                 CardCounter(minutes.sum() / 60_000, resources.getString(AppR.string.share_card_unit_minutes), null),
                 RowSection(resources.getString(AppR.string.poster_top_songs_by_month), rows, shown = 12)

@@ -247,7 +247,10 @@ data class AppPreferences(
     val radioSelectedLanguage: String = "",
     val radioSelectedTag: String = "",
     val radioDefaultCountryApplied: Boolean = false
-)
+) {
+    /** How far playback's volume is scaled down by the Volume Limit: the limit squared, as loudness rises with it. */
+    val volumeLimit: Float get() = if (volumeLimitEnabled) (maxVolumePercent / 100f).let { it * it } else 1f
+}
 
 val AppPreferences.accentColor: Long
     get() = if (themeAccent == ThemeAccent.CUSTOM) customAccentColor else themeAccent.colorValue

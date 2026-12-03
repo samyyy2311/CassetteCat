@@ -726,6 +726,7 @@ fun StatsScreen(
                 playingShow = false
             },
             show = playingShow,
+            wall = sharedRecord.computed.topAlbums.take(24).map { CardArt(song = it.artSong) },
             showTitle = (sharedPeriod as? RecordPeriod.Year)?.let { stringResource(AppR.string.rewind_intro_title, it.year) } ?: header
         )
     }
