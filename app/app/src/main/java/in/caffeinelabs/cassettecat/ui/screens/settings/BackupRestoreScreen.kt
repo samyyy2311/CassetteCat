@@ -44,6 +44,14 @@ import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.AndroidViewModel
+import android.app.Application
 
 @Composable
 fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -79,27 +87,19 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
     val exportDoneMessage = stringResource(AppR.string.backup_export_done)
     val exportFailedMessage = stringResource(AppR.string.backup_export_failed)
-    fun export(uri: Uri?, write: (List<Listen>, Writer) -> Unit) {
-        if (uri == null) return
-        scope.launch {
-            val listens = ListeningStatsRepository(context).listens.first()
-            // A full disk or a revoked file can fail the write or its close halfway, not only the open.
-            val wrote = try {
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { write(listens, it) } != null
-                }
-            } catch (e: IOException) {
-                false
-            } catch (e: SecurityException) {
-                false
-            }
-            resultMessage = if (wrote) exportDoneMessage else exportFailedMessage
-        }
+    val exporter: ListeningExportViewModel = viewModel()
+    val exported by exporter.exported.collectAsStateWithLifecycle()
+    LaunchedEffect(exported) {
+        val wrote = exported ?: return@LaunchedEffect
+        resultMessage = if (wrote) exportDoneMessage else exportFailedMessage
+        exporter.exportShown()
     }
-    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { export(it, ::writeListensCsv) }
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        uri?.let { exporter.export(it, ::writeListensCsv) }
+    }
     // A type of its own would make some file pickers add their own extension to the name.
-    val jsonlLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) {
-        export(it, ::writeListensJsonl)
+    val jsonlLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        uri?.let { exporter.export(it, ::writeListensJsonl) }
     }
 
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -218,5 +218,31 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             onDismiss = { resultMessage = null },
             confirmLabel = stringResource(AppR.string.action_ok)
         )
+    }
+}
+
+/** Writes the listening record to a file picked on the screen, and holds whether it was written until that's shown. */
+class ListeningExportViewModel(application: Application) : AndroidViewModel(application) {
+    private val _exported = MutableStateFlow<Boolean?>(null)
+    val exported: StateFlow<Boolean?> = _exported.asStateFlow()
+
+    fun export(uri: Uri, write: (List<Listen>, Writer) -> Unit) {
+        viewModelScope.launch {
+            val listens = ListeningStatsRepository(getApplication()).listens.first()
+            // A full disk or a revoked file can fail the write or its close halfway, not only the open.
+            _exported.value = try {
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { write(listens, it) } != null
+                }
+            } catch (e: IOException) {
+                false
+            } catch (e: SecurityException) {
+                false
+            }
+        }
+    }
+
+    fun exportShown() {
+        _exported.value = null
     }
 }

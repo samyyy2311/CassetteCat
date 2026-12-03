@@ -934,7 +934,8 @@ class CoreLogicTest {
         assertEquals(
             listOf(
                 ImportedPlaylist("Road", listOf("Get Lucky" to "Daft Punk")),
-                ImportedPlaylist("RAM", listOf("Instant Crush" to "Daft Punk", "Get Lucky" to "Daft Punk"))
+                // Its third song isn't in the library export, but it's still one of the songs the playlist listed.
+                ImportedPlaylist("RAM", listOf("Instant Crush" to "Daft Punk", "Get Lucky" to "Daft Punk"), listed = 3)
             ),
             import.playlists()
         )

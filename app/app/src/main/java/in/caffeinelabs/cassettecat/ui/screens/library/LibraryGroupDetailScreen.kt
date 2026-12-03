@@ -110,6 +110,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import `in`.caffeinelabs.cassettecat.ui.theme.AppShapes
 
 private val taggedSources = setOf(MusicSource.Subsonic, MusicSource.Jellyfin, MusicSource.Radio)
 
@@ -1448,11 +1449,11 @@ internal fun CollectionHero(
                 .size(240.dp)
                 .shadow(
                     elevation = 16.dp,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = AppShapes.hero,
                     ambientColor = Color.Black.copy(alpha = 0.5f),
                     spotColor = Color.Black.copy(alpha = 0.7f)
                 )
-                .clip(RoundedCornerShape(20.dp))
+                .clip(AppShapes.hero)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         ) {
             cover()
@@ -1488,9 +1489,9 @@ internal fun CollectionHero(
             if (details.isNotBlank()) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(100.dp))
+                        .clip(AppShapes.pill)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f), RoundedCornerShape(100.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f), AppShapes.pill)
                         .padding(horizontal = 14.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

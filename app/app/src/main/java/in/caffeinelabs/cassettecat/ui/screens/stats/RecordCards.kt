@@ -91,7 +91,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 body = CardBody.Spotlight(
                     resources.getString(AppR.string.share_card_top_artist),
                     artist.artist,
-                    details = listOf(resources.getString(AppR.string.share_card_first_of_artists, numbers.format(computed.topArtists.size))),
+                    details = listOf(resources.getString(AppR.string.share_card_first_of_artists, numbers.format(computed.topArtists.count { it.playCount > 0 }))),
                     stats = figures(artist.listeningMs, artist.playCount)
                 ),
                 song = nextSong(computed.topSongs.map { it.song }.filter { artist.artist in it.artist })
@@ -105,7 +105,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 body = CardBody.Spotlight(
                     resources.getString(AppR.string.share_card_top_song),
                     song.song.title,
-                    details = listOf(song.song.artist, resources.getString(AppR.string.share_card_first_of_songs, numbers.format(computed.topSongs.size))),
+                    details = listOf(song.song.artist, resources.getString(AppR.string.share_card_first_of_songs, numbers.format(computed.topSongs.count { it.playCount > 0 }))),
                     stats = figures(song.listeningMs, song.playCount),
                     next = computed.topSongs.drop(1).take(4).map { CardRow(it.song.title, it.song.artist, null) },
                     covers = CoverLayout.FAN
@@ -120,7 +120,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 body = CardBody.Spotlight(
                     resources.getString(AppR.string.share_card_top_album),
                     album.album,
-                    details = listOf(album.artSong.artist, resources.getString(AppR.string.share_card_first_of_albums, numbers.format(computed.topAlbums.size))),
+                    details = listOf(album.artSong.artist, resources.getString(AppR.string.share_card_first_of_albums, numbers.format(computed.topAlbums.count { it.playCount > 0 }))),
                     stats = figures(album.listeningMs, album.playCount),
                     next = computed.topAlbums.drop(1).take(4).map { CardRow(it.album, it.artSong.artist, null) },
                     covers = CoverLayout.MOSAIC
@@ -148,7 +148,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
             },
             newArtists?.takeIf { it.isNotEmpty() }?.let {
                 Fact(resources.getString(AppR.string.share_card_new_artists), numbers.format(it.size), null, artistArt(it.first().artist, computed.topSongs))
-            } ?: Fact(resources.getString(AppR.string.share_card_artists), numbers.format(computed.topArtists.size), null),
+            } ?: Fact(resources.getString(AppR.string.share_card_artists), numbers.format(computed.topArtists.count { it.playCount > 0 }), null),
             computed.topGenres.firstOrNull()?.let { genre ->
                 Fact(
                     genre.genre,
@@ -244,19 +244,19 @@ internal class RecordCards(private val resources: Resources, private val locale:
         val song: Song?
         when (list) {
             StatsList.ARTISTS -> {
-                val artists = record.computed.topArtists.rankedBy(byMinutes) { it.listeningMs }.take(10)
+                val artists = record.computed.topArtists.rankedBy(byMinutes, { it.playCount }) { it.listeningMs }.take(10)
                 rows = artists.map { CardRow(it.artist, null, count(it.playCount, it.listeningMs, byMinutes), artistArt(it.artist, record.computed.topSongs)) }
                 lead = artists.firstOrNull()?.let { artistArt(it.artist, record.computed.topSongs) }
                 song = artists.firstOrNull()?.let { top -> record.computed.topSongs.firstOrNull { top.artist in it.song.artist }?.song }
             }
             StatsList.ALBUMS -> {
-                val albums = record.computed.topAlbums.rankedBy(byMinutes) { it.listeningMs }.take(10)
+                val albums = record.computed.topAlbums.rankedBy(byMinutes, { it.playCount }) { it.listeningMs }.take(10)
                 rows = albums.map { CardRow(it.album, it.artSong.artist, count(it.playCount, it.listeningMs, byMinutes), CardArt(song = it.artSong)) }
                 lead = albums.firstOrNull()?.let { CardArt(song = it.artSong) }
                 song = albums.firstOrNull()?.artSong
             }
             else -> {
-                val songs = record.computed.topSongs.rankedBy(byMinutes) { it.listeningMs }.take(10)
+                val songs = record.computed.topSongs.rankedBy(byMinutes, { it.playCount }) { it.listeningMs }.take(10)
                 rows = songs.map { CardRow(it.song.title, it.song.artist, count(it.playCount, it.listeningMs, byMinutes), CardArt(song = it.song)) }
                 lead = songs.firstOrNull()?.let { CardArt(song = it.song) }
                 song = songs.firstOrNull()?.song

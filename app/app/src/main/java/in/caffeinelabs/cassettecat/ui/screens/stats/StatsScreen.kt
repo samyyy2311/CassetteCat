@@ -469,10 +469,10 @@ fun StatsScreen(
                                     month = null,
                                     year = null,
                                     isRewind = false,
-                                    listeningMinutes = allTime.stats.listeningMs / 60_000,
+                                    listeningMs = allTime.stats.listeningMs,
                                     totalPlays = allTime.stats.songPlayCounts.values.sum(),
                                     uniqueSongs = allTime.stats.songPlayCounts.size,
-                                    exploredSongs = allTime.computed.topSongs.size,
+                                    exploredSongs = allTime.computed.topSongs.count { it.playCount > 0 },
                                     librarySize = allSongsById.size,
                                     busiestMonth = null,
                                     firstListenAt = firstListenAt,
@@ -510,7 +510,10 @@ fun StatsScreen(
                                 onNavigateToArtist = onNavigateToArtist,
                                 onNavigateToAlbum = onNavigateToAlbum,
                                 onPlayTrack = { playStat(allTime.computed.topSongs, it) },
-                                onViewAllMostPlayed = { showTab(StatsTab.TRACKS) },
+                                onViewAllMostPlayed = {
+                                    rankByMinutes = false
+                                    showTab(StatsTab.TRACKS)
+                                },
                                 onOpenMilestones = { milestonesPage = MilestonesPageData(milestonesTitle, allTimePeriod, allTimeMilestones, allTimeTotals) },
                                 onShareList = { listToShare = ListToShare(it, fromRewind = false) },
                                 onSavePlaylist = null,
@@ -543,15 +546,15 @@ fun StatsScreen(
                             }
                         }
                         StatsTab.TRACKS -> {
-                            val songs = remember(allTime, rankByMinutes) { allTime.computed.topSongs.rankedBy(rankByMinutes) { it.listeningMs } }
+                            val songs = remember(allTime, rankByMinutes) { allTime.computed.topSongs.rankedBy(rankByMinutes, { it.playCount }) { it.listeningMs } }
                             TopTracksTab(songs, { playStat(songs, it) }, rankByMinutes, { RankSwitch(rankByMinutes) { rankByMinutes = it } }, listBottomPadding)
                         }
                         StatsTab.ARTISTS -> {
-                            val artists = remember(allTime, rankByMinutes) { allTime.computed.topArtists.rankedBy(rankByMinutes) { it.listeningMs } }
+                            val artists = remember(allTime, rankByMinutes) { allTime.computed.topArtists.rankedBy(rankByMinutes, { it.playCount }) { it.listeningMs } }
                             TopArtistsTab(artists, onNavigateToArtist, rankByMinutes, { RankSwitch(rankByMinutes) { rankByMinutes = it } }, listBottomPadding)
                         }
                         StatsTab.ALBUMS -> {
-                            val albums = remember(allTime, rankByMinutes) { allTime.computed.topAlbums.rankedBy(rankByMinutes) { it.listeningMs } }
+                            val albums = remember(allTime, rankByMinutes) { allTime.computed.topAlbums.rankedBy(rankByMinutes, { it.playCount }) { it.listeningMs } }
                             TopAlbumsTab(albums, onNavigateToAlbum, rankByMinutes, { RankSwitch(rankByMinutes) { rankByMinutes = it } }, listBottomPadding)
                         }
                         StatsTab.REWIND -> LazyColumn(contentPadding = PaddingValues(bottom = listBottomPadding + 24.dp)) {
@@ -584,10 +587,10 @@ fun StatsScreen(
                                         month = shownMonth,
                                         year = year,
                                         isRewind = shownPeriod is RecordPeriod.Year,
-                                        listeningMinutes = record.stats.listeningMs / 60_000,
+                                        listeningMs = record.stats.listeningMs,
                                         totalPlays = record.stats.songPlayCounts.values.sum(),
                                         uniqueSongs = record.stats.songPlayCounts.size,
-                                        exploredSongs = record.computed.topSongs.size,
+                                        exploredSongs = record.computed.topSongs.count { it.playCount > 0 },
                                         librarySize = allSongsById.size,
                                         busiestMonth = busiestMonth,
                                         firstListenAt = record.computed.recentListens.lastOrNull()?.at,
@@ -604,7 +607,8 @@ fun StatsScreen(
                                             onSelect = { month ->
                                                 showRewind(if (month == shownMonth) RecordPeriod.Year(month.year) else RecordPeriod.InMonth(month))
                                             },
-                                            onShare = { listToShare = ListToShare(StatsList.MONTHS, fromRewind = true) }
+                                            // Only once the year picked is the one on screen, so another year never goes out under its name.
+                                            onShare = { if (ready?.first == shownPeriod) listToShare = ListToShare(StatsList.MONTHS, fromRewind = true) }
                                         )
                                         Spacer(Modifier.height(32.dp))
                                     }

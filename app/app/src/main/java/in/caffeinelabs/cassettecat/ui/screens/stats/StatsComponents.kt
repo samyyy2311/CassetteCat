@@ -102,6 +102,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import java.time.format.FormatStyle
+import androidx.compose.ui.semantics.semantics
 
 internal fun formatListeningTime(minutes: Long): String = when {
     minutes >= 60 -> "%02dH %02dM".format(Locale.US, minutes / 60, minutes % 60)
@@ -211,8 +213,10 @@ internal fun RewindYears(
             if (period is RecordPeriod.Days && daysLabel != null) daysLabel else period.year?.toString().orEmpty(),
             style = MaterialTheme.typography.titleMedium.copy(fontFamily = IbmPlexMonoFontFamily),
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(min = 72.dp)
+            // Shrinks before the arrows and the calendar button do, with large text on a narrow screen.
+            modifier = Modifier.weight(1f, fill = false).widthIn(min = 72.dp)
         )
         PressDepthIconButton(
             iconRes = R.drawable.lucide_ic_chevron_right,
@@ -311,11 +315,14 @@ internal fun PickDaysDialog(
     onDismiss: () -> Unit
 ) {
     val today = LocalDate.now()
-    val firstMonth = YearMonth.from(first)
+    // A first listen dated after today, as when the clock was put back, leaves only today to pick.
+    val allowed = minOf(first, today)..today
+    val firstMonth = YearMonth.from(allowed.start)
     val lastMonth = YearMonth.from(today)
     var shown by remember { mutableStateOf(YearMonth.from(current?.from ?: around).coerceIn(firstMonth, lastMonth)) }
-    var from by remember { mutableStateOf(current?.from) }
-    var to by remember { mutableStateOf(current?.to) }
+    // A saved range keeps only its days still allowed.
+    var from by remember { mutableStateOf(current?.from?.coerceIn(allowed)?.takeIf { current.to >= allowed.start }) }
+    var to by remember { mutableStateOf(current?.to?.coerceIn(allowed)?.takeIf { from != null }) }
     val picked = from?.let { RecordPeriod.Days(it, to ?: it) }
     val locale = LocalLocale.current.platformLocale
     AppDialog(
@@ -330,6 +337,8 @@ internal fun PickDaysDialog(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             CalendarStepper(
                 label = shown.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale),
+                backLabel = stringResource(AppR.string.stats_calendar_previous_month),
+                onLabel = stringResource(AppR.string.stats_calendar_next_month),
                 canGoBack = shown > firstMonth,
                 canGoOn = shown < lastMonth,
                 onBack = { shown = shown.minusMonths(1) },
@@ -338,6 +347,8 @@ internal fun PickDaysDialog(
             Spacer(Modifier.weight(1f))
             CalendarStepper(
                 label = shown.year.toString(),
+                backLabel = stringResource(AppR.string.stats_calendar_previous_year),
+                onLabel = stringResource(AppR.string.stats_calendar_next_year),
                 canGoBack = shown.year > firstMonth.year,
                 canGoOn = shown.year < lastMonth.year,
                 onBack = { shown = shown.minusYears(1).coerceIn(firstMonth, lastMonth) },
@@ -345,7 +356,7 @@ internal fun PickDaysDialog(
             )
         }
         Spacer(Modifier.height(8.dp))
-        MonthGrid(shown, from, to, first..today, locale) { date ->
+        MonthGrid(shown, from, to, allowed, locale) { date ->
             val start = from
             when {
                 start == null || to != null -> {
@@ -360,13 +371,21 @@ internal fun PickDaysDialog(
 }
 
 @Composable
-private fun CalendarStepper(label: String, canGoBack: Boolean, canGoOn: Boolean, onBack: () -> Unit, onOn: () -> Unit) {
+private fun CalendarStepper(
+    label: String,
+    backLabel: String,
+    onLabel: String,
+    canGoBack: Boolean,
+    canGoOn: Boolean,
+    onBack: () -> Unit,
+    onOn: () -> Unit
+) {
     val active = MaterialTheme.colorScheme.onSurfaceVariant
     val faint = active.copy(alpha = 0.25f)
     Row(verticalAlignment = Alignment.CenterVertically) {
         PressDepthIconButton(
             iconRes = R.drawable.lucide_ic_chevron_left,
-            contentDescription = null,
+            contentDescription = backLabel,
             tint = if (canGoBack) active else faint,
             boxSize = 36.dp,
             iconSize = 18.dp,
@@ -380,7 +399,7 @@ private fun CalendarStepper(label: String, canGoBack: Boolean, canGoOn: Boolean,
         )
         PressDepthIconButton(
             iconRes = R.drawable.lucide_ic_chevron_right,
-            contentDescription = null,
+            contentDescription = onLabel,
             tint = if (canGoOn) active else faint,
             boxSize = 36.dp,
             iconSize = 18.dp,
@@ -405,6 +424,7 @@ private fun MonthGrid(
     val offset = (month.atDay(1).dayOfWeek.value - firstDay.value + 7) % 7
     val length = month.lengthOfMonth()
     val today = LocalDate.now()
+    val spoken = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale)
     Row(modifier = Modifier.fillMaxWidth()) {
         repeat(7) { column ->
             Text(
@@ -420,10 +440,18 @@ private fun MonthGrid(
         Row(modifier = Modifier.fillMaxWidth()) {
             repeat(7) { column ->
                 val day = week * 7 + column - offset + 1
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).height(40.dp)) {
+                val date = month.atDay(day.coerceIn(1, length))
+                val enabled = day in 1..length && date in allowed
+                // The whole cell is the day's target, its full column wide and 48dp tall, not only the circle.
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .then(if (enabled) Modifier.tapScale { onTap(date) } else Modifier)
+                        .then(if (day in 1..length) Modifier.semantics { contentDescription = spoken.format(date) } else Modifier)
+                ) {
                     if (day in 1..length) {
-                        val date = month.atDay(day)
-                        val enabled = date in allowed
                         val end = to ?: from
                         val isEnd = date == from || date == end
                         // The band runs between the ends, reaching only inward from each.
@@ -448,7 +476,6 @@ private fun MonthGrid(
                                         else -> Modifier
                                     }
                                 )
-                                .then(if (enabled) Modifier.tapScale { onTap(date) } else Modifier)
                         ) {
                             Text(
                                 day.toString(),
@@ -472,7 +499,7 @@ internal fun ListeningRecordReadout(
     month: YearMonth?,
     year: Int?,
     isRewind: Boolean,
-    listeningMinutes: Long,
+    listeningMs: Long,
     totalPlays: Int,
     uniqueSongs: Int,
     exploredSongs: Int,
@@ -495,8 +522,10 @@ internal fun ListeningRecordReadout(
             year
         )
     }
+    val listeningMinutes = listeningMs / 60_000
     val description = when {
-        listeningMinutes == 0L -> stringResource(AppR.string.stats_time_none)
+        listeningMs == 0L -> stringResource(AppR.string.stats_time_none)
+        listeningMinutes == 0L -> stringResource(AppR.string.stats_time_under_minute)
         year == null -> stringResource(AppR.string.stats_time_total)
         isRewind -> stringResource(AppR.string.stats_time_year, year)
         else -> stringResource(AppR.string.stats_time_month)
