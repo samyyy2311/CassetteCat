@@ -1596,6 +1596,22 @@
     <string name="stats_recently_played">RECENTLY PLAYED</string>
     <string name="stats_see_all_history">See all</string>
     <string name="stats_period_pick_days">Pick dates</string>
+    <string name="share_card_unit_days">DAYS</string>
+    <string name="share_card_unit_plays">PLAYS</string>
+    <string name="share_card_plays_footer">%1$s PLAYS</string>
+    <plurals name="share_card_longest_run">
+        <item quantity="one">Longest run %1$d day</item>
+        <item quantity="other">Longest run %1$d days</item>
+    </plurals>
+    <string name="share_card_hide_hint">Tap a row to leave it out</string>
+    <plurals name="share_card_hidden">
+        <item quantity="one">%1$d left out</item>
+        <item quantity="other">%1$d left out</item>
+    </plurals>
+    <string name="share_card_story">Story</string>
+    <string name="share_card_square">Square</string>
+    <string name="share_card_mute">Mute the song</string>
+    <string name="share_card_unmute">Play the song</string>
     <string name="stats_pick_days_hint">Tap the first day, then the last.</string>
     <string name="stats_rewind_year_desc">Show %1$d</string>
     <string name="stats_rank_plays">Plays</string>
@@ -1727,8 +1743,6 @@
     <string name="milestone_unit_minutes">minutes listened</string>
     <string name="milestone_unit_plays">songs played through</string>
     <string name="milestone_reached_on">Reached %1$s</string>
-    <string name="stats_theme_atmosphere">Atmosphere</string>
-    <string name="stats_theme_obsidian">Obsidian</string>
     <string name="milestone_listening_time">Listening time</string>
     <string name="milestone_tracks_completed">Tracks completed</string>
     <string name="milestone_of">of %1$s</string>

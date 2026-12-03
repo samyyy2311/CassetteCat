@@ -265,16 +265,23 @@ private fun MonthTab(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** A choice of a few options as a row of chips, as the record's switches all are. */
+@Composable
+internal fun ChoiceChips(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.forEachIndexed { index, label -> SelectorChip(label, index == selected) { onSelect(index) } }
+    }
+}
+
 /** Ranks the top lists by plays or by listening time, which suits long tracks better. */
 @Composable
 internal fun RankSwitch(byMinutes: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        SelectorChip(stringResource(AppR.string.stats_rank_plays), !byMinutes) { onChange(false) }
-        SelectorChip(stringResource(AppR.string.stats_rank_minutes), byMinutes) { onChange(true) }
-    }
+    ChoiceChips(
+        labels = listOf(stringResource(AppR.string.stats_rank_plays), stringResource(AppR.string.stats_rank_minutes)),
+        selected = if (byMinutes) 1 else 0,
+        onSelect = { onChange(it == 1) },
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 4.dp)
+    )
 }
 
 /** The days a period covers, as the locale writes a date range, with the year only when it isn't this one. */

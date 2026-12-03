@@ -166,17 +166,7 @@ class PlaybackService : MediaLibraryService() {
         favoritesRepository = FavoritesRepository(this)
         libraryTree = MediaLibraryTree(this)
 
-        // Blackout pauses every song that isn't on the phone, so the player takes nothing from the network then,
-        // whatever started the playback; the player follows redirects itself, so no host is trusted.
-        val directFactory = ResolvingDataSource.Factory(DefaultDataSource.Factory(this)) { spec ->
-            if (spec.uri.scheme != "http" && spec.uri.scheme != "https") return@Factory spec
-            if (blackoutActive) throw IOException("Blackout mode is on")
-            // A song from your server streams from whichever of its addresses answers where you are now, at the
-            // quality chosen for the connection in use.
-            val url = spec.uri.toString()
-            val rewritten = StreamQuality.limit(ServerAddresses.rewrite(url), StreamQuality.currentKbps(this))
-            if (rewritten == url) spec else spec.withUri(Uri.parse(rewritten))
-        }
+        val directFactory = streamingDataSourceFactory(this)
         // What the cache holds is the original, so a read that runs past what's cached carries on from the original
         // too, whatever the connection has changed to meanwhile, rather than from a lower quality.
         val originalFactory = ResolvingDataSource.Factory(DefaultDataSource.Factory(this)) { spec ->
@@ -1212,3 +1202,17 @@ internal fun <T> resumableQueue(ids: List<String>, currentIndex: Int, found: Map
     if (items.isEmpty()) return null
     return items to ids.take(currentIndex).count { it in found }.coerceAtMost(items.lastIndex)
 }
+
+/**
+ * Reads songs the way the player does: a server song streams from whichever of its addresses answers where you are
+ * now, at the quality chosen for the connection in use. Blackout pauses every song that isn't on the phone, so nothing
+ * comes from the network then, whatever started it; redirects are followed by the player, so no host is trusted.
+ */
+internal fun streamingDataSourceFactory(context: Context): DataSource.Factory =
+    ResolvingDataSource.Factory(DefaultDataSource.Factory(context)) { spec ->
+        if (spec.uri.scheme != "http" && spec.uri.scheme != "https") return@Factory spec
+        if (blackoutActive) throw IOException("Blackout mode is on")
+        val url = spec.uri.toString()
+        val rewritten = StreamQuality.limit(ServerAddresses.rewrite(url), StreamQuality.currentKbps(context))
+        if (rewritten == url) spec else spec.withUri(Uri.parse(rewritten))
+    }

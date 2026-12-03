@@ -150,6 +150,13 @@ internal fun streakTile(insights: PeriodInsights, year: Int?): RecordTileData? {
 }
 
 /** Listening time by hour of the day, with the busiest hour named and lit. */
+/** The hour listened in most, as the locale writes an hour, or null with no listening at all. */
+internal fun peakHourText(hourlyMs: List<Long>, locale: java.util.Locale): String? {
+    if (hourlyMs.none { it > 0 }) return null
+    val hours = DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "j"), locale)
+    return hours.format(LocalTime.of(hourlyMs.indexOf(hourlyMs.max()), 0))
+}
+
 @Composable
 internal fun ListeningClock(hourlyMs: List<Long>) {
     val locale = LocalLocale.current.platformLocale
@@ -157,7 +164,7 @@ internal fun ListeningClock(hourlyMs: List<Long>) {
     val peak = hourlyMs.indexOf(hourlyMs.max())
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
         Text(
-            stringResource(AppR.string.stats_listening_peak, hours.format(LocalTime.of(peak, 0))),
+            stringResource(AppR.string.stats_listening_peak, peakHourText(hourlyMs, locale).orEmpty()),
             style = MaterialTheme.typography.bodyLarge
         )
         Spacer(Modifier.height(12.dp))

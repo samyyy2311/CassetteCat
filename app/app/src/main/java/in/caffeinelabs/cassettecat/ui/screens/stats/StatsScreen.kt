@@ -77,10 +77,10 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.PlaylistViewModel
 import `in`.caffeinelabs.cassettecat.ui.screens.library.UnderlineTabs
 import java.time.Instant
 import java.time.LocalDate
-import java.time.Month
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -677,22 +677,25 @@ fun StatsScreen(
         )
     }
 
+    val cards = remember(resources, locale) { RecordCards(resources, locale) }
     // Rewind shares the period picked once it's worked out, so the last one's figures never go out under its name.
     val sharedRewind = ready
     val sharedWhole = if (recordFromRewind) sharedRewind else allTime?.let { RecordPeriod.AllTime to it }
     if (showShareSheet && sharedWhole != null) {
-        val sharingRewind = recordFromRewind
         val (sharedPeriod, sharedRecord) = sharedWhole
-        ListeningRecordShareSheet(
-            sheetTitle = stringResource(if (sharingRewind) AppR.string.stats_share_rewind else AppR.string.stats_share_record),
-            headerTitle = stringResource(if (sharingRewind) AppR.string.poster_rewind else AppR.string.stats_listening_record),
-            heroTitle = periodTitle(sharedPeriod),
-            listeningMinutes = sharedRecord.stats.listeningMs / 60_000,
-            totalPlays = sharedRecord.stats.songPlayCounts.values.sum(),
-            uniqueSongs = sharedRecord.stats.songPlayCounts.size,
-            topArtists = sharedRecord.computed.topArtists.take(10),
-            topSongs = sharedRecord.computed.topSongs.take(25),
-            topAlbums = sharedRecord.computed.topAlbums.take(10),
+        val header = cards.header(sharedPeriod, (sharedPeriod as? RecordPeriod.Days)?.let { daysLabel(it) })
+        // A month or days have no year's months to show, so their rhythm is by hour.
+        val chartYear = when (sharedPeriod) {
+            RecordPeriod.AllTime -> availableYears.firstOrNull()
+            is RecordPeriod.Year -> sharedPeriod.year
+            else -> null
+        }
+        RecordCardSheet(
+            title = stringResource(if (recordFromRewind) AppR.string.stats_share_rewind else AppR.string.stats_share_record),
+            cardsFor = { cards.overview(header, sharedRecord, chartYear, monthlyStats, allSongsById) },
+            rankable = false,
+            initialByMinutes = false,
+            playback = playbackViewModel,
             onDismiss = { showShareSheet = false }
         )
     }
@@ -718,58 +721,40 @@ fun StatsScreen(
         }
     }
     milestoneToShare?.let { milestone ->
-        MilestoneShareSheet(
-            milestone,
-            headerTitle = if (currentTab == StatsTab.REWIND && shownPeriod is RecordPeriod.Year && year != null) {
-                stringResource(AppR.string.stats_rewind_title, year)
-            } else {
-                stringResource(AppR.string.poster_milestone)
-            },
+        val label = milestone.artist ?: milestoneLabel(milestone.type)
+        val reachedOn = stringResource(
+            AppR.string.milestone_reached_on,
+            DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+                .format(Instant.ofEpochMilli(milestone.reachedAtMs).atZone(ZoneId.systemDefault()))
+        )
+        val header = cards.header(
+            if (currentTab == StatsTab.REWIND && shownPeriod is RecordPeriod.Year) shownPeriod else RecordPeriod.AllTime,
+            null
+        )
+        // An artist's milestone plays their song played most.
+        val song = milestone.artist?.let { artist -> allTime?.computed?.topSongs?.firstOrNull { artist in it.song.artist }?.song }
+        RecordCardSheet(
+            title = stringResource(if (milestone.artist != null) AppR.string.stats_share_artist_milestone else AppR.string.stats_share_milestone),
+            cardsFor = { listOf(cards.milestone(header, milestone, label, reachedOn, song)) },
+            rankable = false,
+            initialByMinutes = false,
+            playback = playbackViewModel,
             onDismiss = { milestoneToShare = null }
         )
     }
     val sharing = listToShare
     val listSource = if (sharing?.fromRewind == true) sharedRewind else allTime?.let { RecordPeriod.AllTime to it }
     if (sharing != null && listSource != null) {
-        val (list, fromRewind, byMinutes) = sharing
+        val (list, _, byMinutes) = sharing
         val (sharedPeriod, listRecord) = listSource
+        val header = cards.header(sharedPeriod, (sharedPeriod as? RecordPeriod.Days)?.let { daysLabel(it) })
         // The chart shows the year picked in Rewind, or the latest year on the Overview.
         val chartYear = sharedPeriod.year ?: availableYears.first()
-        val count = { plays: Int, ms: Long ->
-            if (byMinutes) resources.getString(AppR.string.stats_minutes, ms / 60_000)
-            else resources.getQuantityString(AppR.plurals.stats_plays, plays, plays)
-        }
-        val items = when (list) {
-            StatsList.ARTISTS -> listRecord.computed.topArtists.rankedBy(byMinutes) { it.listeningMs }.take(10).mapIndexed { index, artist ->
-                ListShareItem("${index + 1}", artist.artist, count(artist.playCount, artist.listeningMs), artist = artist.artist)
-            }
-            StatsList.SONGS -> listRecord.computed.topSongs.rankedBy(byMinutes) { it.listeningMs }.take(10).mapIndexed { index, stat ->
-                ListShareItem("${index + 1}", stat.song.title, stat.song.artist, song = stat.song)
-            }
-            StatsList.ALBUMS -> listRecord.computed.topAlbums.rankedBy(byMinutes) { it.listeningMs }.take(10).mapIndexed { index, album ->
-                ListShareItem("${index + 1}", album.album, album.artSong.artist, song = album.artSong)
-            }
-            StatsList.WEEK -> thisWeek.mapIndexed { index, stat ->
-                ListShareItem("${index + 1}", stat.song.title, stat.song.artist, song = stat.song)
-            }
-            // The year's months, each with the song played most in it.
-            StatsList.MONTHS -> {
-                val listensByMonth = listens.groupBy { it.monthKey }
-                Month.entries.map { YearMonth.of(chartYear, it) }.mapNotNull { month ->
-                    val label = month.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale)
-                    // Ranked from the month's full counts, kept totals and dated plays together, as the chart is.
-                    val top = monthlyStats[month.toString()]?.songPlayCounts?.filterValues { it > 0 }?.maxByOrNull { it.value }?.key
-                        ?: return@mapNotNull null
-                    val song = allSongsById[top]
-                    val listen = if (song == null) listensByMonth[month.toString()]?.firstOrNull { it.statsSongId == top } else null
-                    val title = song?.title ?: listen?.title ?: return@mapNotNull null
-                    val artist = song?.artist ?: listen?.artist.orEmpty()
-                    ListShareItem(label, title, artist, song = song)
-                }
-            }
-        }
-        ListShareSheet(
-            headerTitle = stringResource(if (fromRewind) AppR.string.poster_rewind else AppR.string.stats_listening_record),
+        val weekOf = stringResource(
+            AppR.string.stats_week_of,
+            DateTimeFormatter.ofPattern("MMM d", locale).format(loadedThisWeek?.first ?: weekStart(locale))
+        )
+        RecordCardSheet(
             title = stringResource(
                 when (list) {
                     StatsList.ARTISTS -> AppR.string.poster_top_artists
@@ -779,16 +764,26 @@ fun StatsScreen(
                     StatsList.WEEK -> AppR.string.poster_this_week
                 }
             ),
-            period = when (list) {
-                StatsList.MONTHS -> chartYear.toString()
-                StatsList.WEEK -> stringResource(
-                    AppR.string.stats_week_of,
-                    DateTimeFormatter.ofPattern("MMM d", locale).format(loadedThisWeek?.first ?: weekStart(locale))
+            cardsFor = { minutes ->
+                listOf(
+                    when (list) {
+                        StatsList.WEEK -> cards.week(header, thisWeek, weekOf)
+                        // Ranked from the month's full counts, kept totals and dated plays together, as the chart is;
+                        // a song not in the library is named from a listen of it.
+                        StatsList.MONTHS -> cards.months(
+                            cards.header(RecordPeriod.Year(chartYear), null),
+                            chartYear,
+                            monthlyStats,
+                            { id -> allSongsById[id]?.let { it.title to it.artist } ?: listens.firstOrNull { it.statsSongId == id }?.let { it.title to it.artist } },
+                            allSongsById
+                        )
+                        else -> cards.list(header, listRecord, list, minutes)
+                    }
                 )
-                else -> periodTitle(sharedPeriod)
             },
-            items = items,
-            roundPictures = list == StatsList.ARTISTS,
+            rankable = list == StatsList.SONGS || list == StatsList.ARTISTS || list == StatsList.ALBUMS,
+            initialByMinutes = byMinutes,
+            playback = playbackViewModel,
             onDismiss = { listToShare = null }
         )
     }
