@@ -708,8 +708,12 @@ fun StatsScreen(
             else -> null
         }
         RecordCardSheet(
-            title = stringResource(if (recordFromRewind) AppR.string.stats_share_rewind else AppR.string.stats_share_record),
-            cardsFor = { cards.overview(header, sharedRecord, chartYear, monthlyStats, allSongsById) },
+            title = (sharedPeriod as? RecordPeriod.Year)?.let { stringResource(AppR.string.rewind_short_title, it.year % 100) }
+                ?: stringResource(if (recordFromRewind) AppR.string.stats_share_rewind else AppR.string.stats_share_record),
+            cardsFor = {
+                val newArtists = yearExtras?.takeIf { sharedPeriod == RecordPeriod.Year(it.year) }?.newArtists
+                cards.overview(header, sharedRecord, chartYear, monthlyStats, allSongsById, newArtists)
+            },
             rankable = false,
             initialByMinutes = false,
             playback = playbackViewModel,

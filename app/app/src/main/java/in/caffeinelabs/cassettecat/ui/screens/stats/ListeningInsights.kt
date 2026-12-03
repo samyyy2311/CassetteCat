@@ -60,7 +60,15 @@ internal data class StreakRun(val first: LocalDate, val last: LocalDate) {
 }
 
 /** What a period's single listens show beyond its rankings: the hours they fall in, runs of days, artist milestones. */
-internal class PeriodInsights(val hourlyMs: List<Long>, val runs: List<StreakRun>, val artistMilestones: List<Milestone>) {
+internal class PeriodInsights(
+    val hourlyMs: List<Long>,
+    val runs: List<StreakRun>,
+    val artistMilestones: List<Milestone>,
+    val busiestDay: Pair<LocalDate, Long>? = null,
+    /** The song played longest on [busiestDay], and over the longest run of days. */
+    val busiestDaySong: String? = null,
+    val longestRunSong: String? = null
+) {
     val longestRun: StreakRun? get() = runs.maxByOrNull { it.days }
     val daysListened: Int get() = runs.sumOf { it.days }
 
@@ -74,12 +82,13 @@ internal fun periodInsights(listens: List<Listen>): PeriodInsights {
     // A month's total sent on from the computer has no time of its own, so it's left out.
     val single = listens.filter { it.plays == null }.sortedBy { it.at }
     val hourly = LongArray(24)
-    val days = sortedSetOf<LocalDate>()
+    val dailyMs = sortedMapOf<LocalDate, Long>()
     single.forEach { listen ->
         val time = Instant.ofEpochMilli(listen.at).atZone(ZoneId.systemDefault())
         hourly[time.hour] += listen.ms
-        days += time.toLocalDate()
+        dailyMs.merge(time.toLocalDate(), listen.ms, Long::plus)
     }
+    val days = dailyMs.keys
     val runs = mutableListOf<StreakRun>()
     for (day in days) {
         val last = runs.lastOrNull()
@@ -95,7 +104,20 @@ internal fun periodInsights(listens: List<Listen>): PeriodInsights {
             }
         }
     }
-    return PeriodInsights(hourly.toList(), runs, artistMilestones)
+    val busiestDay = dailyMs.maxByOrNull { it.value }?.toPair()
+    fun topSongBetween(from: LocalDate, to: LocalDate): String? = single
+        .filter { it.songId != null && Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate() in from..to }
+        .groupBy { it.songId }
+        .maxByOrNull { (_, listens) -> listens.sumOf { it.ms } }?.key
+    val longest = runs.maxByOrNull { it.days }
+    return PeriodInsights(
+        hourly.toList(),
+        runs,
+        artistMilestones,
+        busiestDay,
+        busiestDay?.let { topSongBetween(it.first, it.first) },
+        longest?.let { topSongBetween(it.first, it.last) }
+    )
 }
 
 internal fun weekStart(locale: Locale, today: LocalDate = LocalDate.now()): LocalDate =

@@ -27,22 +27,33 @@ internal class RecordCards(private val resources: Resources, private val locale:
     }
 
     /**
-     * The record as a story, one idea a card: the totals with both top lists, the top artist, song and album each on
-     * their own, a few highlights, the months for a year or the whole record, the hours of the day, the top genres, and
-     * everything at once to share last.
+     * The record as a story, one idea a card: the minutes, the top artist, song and album each on their own, a few
+     * highlights, the busiest month for a year or the whole record, the hour listened most, the top genres, and
+     * everything at once to share last. [newArtists] are those first heard in the period, where it's known.
      */
     fun overview(
         label: String,
         record: PeriodRecord,
         chartYear: Int?,
         monthlyStats: Map<String, MonthlyStats>,
-        songsById: Map<String, Song>
+        songsById: Map<String, Song>,
+        newArtists: List<NewArtist>? = null
     ): List<RecordCard> {
         val computed = record.computed
         val insights = record.insights
-        val plays = record.stats.songPlayCounts.values.sum()
         val totalMs = record.stats.listeningMs.coerceAtLeast(1L)
-        fun shareOf(ms: Long) = resources.getString(AppR.string.share_card_share, (ms * 100 / totalMs).toInt())
+        // A small share keeps a decimal, so a song played now and then doesn't read as none at all.
+        fun percentOf(ms: Long): String {
+            val percent = ms * 100.0 / totalMs
+            val digits = NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = if (percent < 10) 1 else 0 }
+            return resources.getString(AppR.string.share_card_percent, digits.format(percent))
+        }
+        // Minutes, plays and share of the whole, as a spotlight's three figures.
+        fun figures(ms: Long, plays: Int) = listOf(
+            Fact(resources.getString(AppR.string.share_card_stat_minutes), numbers.format(ms / 60_000), null),
+            Fact(resources.getString(AppR.string.share_card_stat_plays), numbers.format(plays), null),
+            Fact(resources.getString(AppR.string.share_card_stat_share), percentOf(ms), null)
+        )
         val topArtist = computed.topArtists.firstOrNull()
         val topSong = computed.topSongs.firstOrNull()
         val topAlbum = computed.topAlbums.firstOrNull()
@@ -64,14 +75,12 @@ internal class RecordCards(private val resources: Resources, private val locale:
         cards += RecordCard(
             label = label,
             art = listOfNotNull(topArtist?.let { artistArt(it.artist, computed.topSongs) } ?: topSong?.let { CardArt(song = it.song) }),
-            body = CardBody.Sides(
-                counter = CardCounter(
+            body = CardBody.Total(
+                CardCounter(
                     minutes,
                     resources.getString(AppR.string.share_card_unit_minutes),
                     (minutes / 1440).toInt().takeIf { it > 0 }?.let { resources.getQuantityString(AppR.plurals.share_card_days_of_music, it, numbers.format(it)) }
-                ),
-                a = RowSection(resources.getString(AppR.string.poster_top_artists), computed.topArtists.take(10).map { CardRow(it.artist, null, null, artistArt(it.artist, computed.topSongs)) }, 5),
-                b = RowSection(resources.getString(AppR.string.poster_top_songs), computed.topSongs.take(10).map { CardRow(it.song.title, it.song.artist, null, CardArt(song = it.song)) }, 5)
+                )
             ),
             song = nextSong()
         )
@@ -82,11 +91,8 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 body = CardBody.Spotlight(
                     resources.getString(AppR.string.share_card_top_artist),
                     artist.artist,
-                    listOf(
-                        "${minutesText(artist.listeningMs)} · ${playsText(artist.playCount)}",
-                        shareOf(artist.listeningMs),
-                        resources.getString(AppR.string.share_card_first_of_artists, numbers.format(computed.topArtists.size))
-                    )
+                    details = listOf(resources.getString(AppR.string.share_card_first_of_artists, numbers.format(computed.topArtists.size))),
+                    stats = figures(artist.listeningMs, artist.playCount)
                 ),
                 song = nextSong(computed.topSongs.map { it.song }.filter { artist.artist in it.artist })
             )
@@ -94,15 +100,15 @@ internal class RecordCards(private val resources: Resources, private val locale:
         topSong?.let { song ->
             cards += RecordCard(
                 label = label,
-                art = listOf(CardArt(song = song.song)),
+                // The top song in front of the next four, one cover an album.
+                art = computed.topSongs.map { it.song }.distinctBy { it.album to it.artist }.take(5).map { CardArt(song = it) },
                 body = CardBody.Spotlight(
                     resources.getString(AppR.string.share_card_top_song),
                     song.song.title,
-                    listOf(
-                        song.song.artist,
-                        playsText(song.playCount),
-                        resources.getString(AppR.string.share_card_first_of_songs, numbers.format(computed.topSongs.size))
-                    )
+                    details = listOf(song.song.artist, resources.getString(AppR.string.share_card_first_of_songs, numbers.format(computed.topSongs.size))),
+                    stats = figures(song.listeningMs, song.playCount),
+                    next = computed.topSongs.drop(1).take(4).map { CardRow(it.song.title, it.song.artist, null) },
+                    covers = CoverLayout.FAN
                 ),
                 song = song.song
             )
@@ -110,31 +116,53 @@ internal class RecordCards(private val resources: Resources, private val locale:
         topAlbum?.let { album ->
             cards += RecordCard(
                 label = label,
-                art = listOf(CardArt(song = album.artSong)),
+                art = computed.topAlbums.take(6).map { CardArt(song = it.artSong) },
                 body = CardBody.Spotlight(
                     resources.getString(AppR.string.share_card_top_album),
                     album.album,
-                    listOf(
-                        album.artSong.artist,
-                        "${minutesText(album.listeningMs)} · ${shareOf(album.listeningMs)}",
-                        resources.getString(AppR.string.share_card_first_of_albums, numbers.format(computed.topAlbums.size))
-                    )
+                    details = listOf(album.artSong.artist, resources.getString(AppR.string.share_card_first_of_albums, numbers.format(computed.topAlbums.size))),
+                    stats = figures(album.listeningMs, album.playCount),
+                    next = computed.topAlbums.drop(1).take(4).map { CardRow(it.album, it.artSong.artist, null) },
+                    covers = CoverLayout.MOSAIC
                 ),
                 song = nextSong(computed.topSongs.map { it.song }.filter { it.album == album.album } + album.artSong)
             )
         }
+        val day = DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMd"), locale)
         val facts = listOfNotNull(
-            computed.topGenres.firstOrNull()?.let { Fact(resources.getString(AppR.string.share_card_top_genre), it.genre, shareOf(it.listeningMs)) },
-            busiest?.let {
-                Fact(resources.getString(AppR.string.share_card_busiest_month), it.month.getDisplayName(TextStyle.FULL_STANDALONE, locale), minutesText(monthMinutes[it.monthValue - 1]))
+            insights.busiestDay?.let { (date, ms) ->
+                Fact(
+                    resources.getString(AppR.string.share_card_busiest_day),
+                    day.format(date),
+                    minutesText(ms),
+                    insights.busiestDaySong?.let(songsById::get)?.let { CardArt(song = it) }
+                )
             },
-            peak?.let { Fact(resources.getString(AppR.string.share_card_peak_hour), it, null) },
-            Fact(resources.getString(AppR.string.share_card_artists), numbers.format(computed.topArtists.size), null),
+            insights.longestRun?.takeIf { it.days > 1 }?.let { run ->
+                Fact(
+                    resources.getString(AppR.string.share_card_longest_streak),
+                    resources.getQuantityString(AppR.plurals.stats_days, run.days, run.days),
+                    "${day.format(run.first)} – ${day.format(run.last)}",
+                    insights.longestRunSong?.let(songsById::get)?.let { CardArt(song = it) }
+                )
+            },
+            newArtists?.takeIf { it.isNotEmpty() }?.let {
+                Fact(resources.getString(AppR.string.share_card_new_artists), numbers.format(it.size), null, artistArt(it.first().artist, computed.topSongs))
+            } ?: Fact(resources.getString(AppR.string.share_card_artists), numbers.format(computed.topArtists.size), null),
+            computed.topGenres.firstOrNull()?.let { genre ->
+                Fact(
+                    genre.genre,
+                    percentOf(genre.listeningMs),
+                    resources.getString(AppR.string.share_card_stat_share),
+                    // Its top song other than the year's, which has a card of its own.
+                    computed.topSongs.firstOrNull { it.song.genres.firstOrNull() == genre.genre && it.song.id != topSong?.song?.id }?.let { CardArt(song = it.song) }
+                )
+            }
         ).take(4)
         cards += RecordCard(
             label = label,
-            art = computed.topAlbums.take(4).map { CardArt(song = it.artSong) }.takeIf { it.size == 4 } ?: listOfNotNull(topSong?.let { CardArt(song = it.song) }),
-            body = CardBody.Facts(facts),
+            art = emptyList(),
+            body = CardBody.Facts(resources.getString(AppR.string.share_card_highlights), facts),
             song = nextSong()
         )
         if (months.isNotEmpty()) {
@@ -142,13 +170,17 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 label = label,
                 art = emptyList(),
                 body = CardBody.Meters(
-                    counter = CardCounter(
-                        minutes,
-                        resources.getString(AppR.string.share_card_unit_minutes),
-                        busiest?.let { resources.getString(AppR.string.share_card_most_in, it.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)) }
-                    ),
+                    // The month leads; with none busier than another, the minutes do.
+                    counter = busiest?.let {
+                        CardCounter(
+                            monthMinutes[it.monthValue - 1] / 60_000,
+                            resources.getString(AppR.string.share_card_busiest_unit),
+                            resources.getString(AppR.string.share_card_month_minutes, minutesText(monthMinutes[it.monthValue - 1])),
+                            headline = it.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
+                        )
+                    } ?: CardCounter(minutes, resources.getString(AppR.string.share_card_unit_minutes), null),
                     values = monthMinutes,
-                    labels = months.map { monthName(it.month) },
+                    labels = months.map { it.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale) },
                     peak = busiest?.let { minutesText(monthMinutes[it.monthValue - 1]) },
                     repeatLabel = busiest?.let { resources.getString(AppR.string.share_card_on_repeat, it.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)) },
                     repeat = busiestSong?.let { CardRow(it.title, it.artist, null, CardArt(song = it)) }
@@ -156,20 +188,14 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 song = busiestSong?.also { used += it.id } ?: nextSong()
             )
         }
-        val longest = insights.longestRun?.days ?: 0
         val hours = DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "j"), locale)
         cards += RecordCard(
             label = label,
             art = emptyList(),
             body = CardBody.Meters(
-                counter = CardCounter(
-                    insights.daysListened.toLong(),
-                    resources.getString(AppR.string.share_card_unit_days),
-                    listOfNotNull(
-                        resources.getQuantityString(AppR.plurals.share_card_longest_run, longest, longest),
-                        peak?.let { resources.getString(AppR.string.stats_listening_peak, it) }
-                    ).joinToString(" · ")
-                ),
+                // The hour leads; with no single listens to place in the day, the days listened do.
+                counter = peak?.let { CardCounter(0, resources.getString(AppR.string.share_card_hour_unit), null, headline = it) }
+                    ?: CardCounter(insights.daysListened.toLong(), resources.getString(AppR.string.share_card_unit_days), null),
                 values = insights.hourlyMs,
                 labels = (0..23).map { hours.format(LocalTime.of(it, 0)).uppercase(locale) },
                 peak = peak,
@@ -194,16 +220,15 @@ internal class RecordCards(private val resources: Resources, private val locale:
         }
         cards += RecordCard(
             label = label,
-            art = computed.topArtists.take(6).map { artistArt(it.artist, computed.topSongs) },
+            art = computed.topAlbums.take(5).map { CardArt(song = it.artSong) },
             body = CardBody.Summary(
                 counter = CardCounter(minutes, resources.getString(AppR.string.share_card_unit_minutes), null),
-                a = RowSection(resources.getString(AppR.string.poster_top_artists), computed.topArtists.take(10).map { CardRow(it.artist, null, null, artistArt(it.artist, computed.topSongs)) }, 5, round = true),
-                b = RowSection(resources.getString(AppR.string.poster_top_songs), computed.topSongs.take(10).map { CardRow(it.song.title, it.song.artist, null, CardArt(song = it.song)) }, 5),
+                a = RowSection(resources.getString(AppR.string.poster_top_artists), computed.topArtists.take(5).map { CardRow(it.artist, null, null) }, 5),
+                b = RowSection(resources.getString(AppR.string.poster_top_songs), computed.topSongs.take(5).map { CardRow(it.song.title, null, null) }, 5),
                 facts = listOfNotNull(
-                    Fact(resources.getString(AppR.string.share_card_days_label), numbers.format(insights.daysListened), null),
                     computed.topGenres.firstOrNull()?.let { Fact(resources.getString(AppR.string.share_card_top_genre), it.genre, null) },
                     peak?.let { Fact(resources.getString(AppR.string.share_card_peak_hour), it, null) },
-                    Fact(resources.getString(AppR.string.share_card_plays_label), numbers.format(plays), null)
+                    Fact(resources.getString(AppR.string.share_card_days_label), numbers.format(insights.daysListened), null)
                 )
             ),
             song = topSong?.song

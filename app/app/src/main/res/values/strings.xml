@@ -1605,7 +1605,6 @@
     <string name="share_card_top_artist">The artist you kept coming back to</string>
     <string name="share_card_top_song">The song you couldn\'t skip</string>
     <string name="share_card_top_album">The album you lived in</string>
-    <string name="share_card_busiest_month">Your busiest month</string>
     <string name="share_card_peak_hour">Your hour</string>
     <string name="share_card_artists">Artists you played</string>
     <string name="share_card_on_repeat">On repeat in %1$s</string>
@@ -1621,13 +1620,22 @@
         <item quantity="one">That\'s %1$s full day, back to back</item>
         <item quantity="other">That\'s %1$s full days, back to back</item>
     </plurals>
-    <string name="share_card_most_in">%1$s was your busiest month</string>
-    <string name="share_card_share">%1$d%% of your listening</string>
-    <string name="share_card_first_of_artists">Out of %1$s artists</string>
-    <string name="share_card_first_of_songs">Out of %1$s songs</string>
-    <string name="share_card_first_of_albums">Out of %1$s albums</string>
+    <string name="share_card_first_of_artists">#1 of %1$s artists</string>
+    <string name="share_card_first_of_songs">#1 of %1$s songs</string>
+    <string name="share_card_first_of_albums">#1 of %1$s albums</string>
     <string name="share_card_days_label">Days with music</string>
-    <string name="share_card_plays_label">Plays</string>
+    <string name="share_card_highlights">The highlights</string>
+    <string name="share_card_busiest_day">Your biggest day</string>
+    <string name="share_card_longest_streak">Longest streak</string>
+    <string name="share_card_new_artists">New artists found</string>
+    <string name="share_card_busiest_unit">your busiest month</string>
+    <string name="share_card_month_minutes">%1$s of music in it</string>
+    <string name="share_card_hour_unit">is when you listen most</string>
+    <string name="share_card_stat_minutes">minutes</string>
+    <string name="share_card_stat_plays">plays</string>
+    <string name="share_card_stat_share">of your listening</string>
+    <string name="share_card_percent">%1$s%%</string>
+    <string name="rewind_short_title">Rewind ’%1$02d</string>
     <string name="rewind_intro_title">Your %1$d,
 rewound.</string>
     <string name="rewind_ready_title">Your %1$d Rewind is ready</string>
@@ -1636,14 +1644,6 @@ rewound.</string>
     <string name="rewind_intro_label">Cassette Rewind</string>
     <string name="rewind_watch_again">Watch again</string>
     <string name="share_card_pick">Pick a card to share</string>
-    <plurals name="share_card_longest_run">
-        <item quantity="one">Longest streak %1$d day</item>
-        <item quantity="other">Longest streak %1$d days in a row</item>
-    </plurals>
-    <plurals name="share_card_hidden">
-        <item quantity="one">%1$d left out</item>
-        <item quantity="other">%1$d left out</item>
-    </plurals>
     <string name="share_card_mute">Mute the song</string>
     <string name="share_card_unmute">Play the song</string>
     <string name="stats_pick_days_hint">Tap the first day, then the last.</string>
