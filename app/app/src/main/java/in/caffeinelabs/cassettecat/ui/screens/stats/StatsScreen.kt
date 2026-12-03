@@ -683,7 +683,7 @@ fun StatsScreen(
     val sharedWhole = if (recordFromRewind) sharedRewind else allTime?.let { RecordPeriod.AllTime to it }
     if (showShareSheet && sharedWhole != null) {
         val (sharedPeriod, sharedRecord) = sharedWhole
-        val header = cards.header(sharedPeriod, (sharedPeriod as? RecordPeriod.Days)?.let { daysLabel(it) })
+        val header = cards.label(sharedPeriod, (sharedPeriod as? RecordPeriod.Days)?.let { daysLabel(it) })
         // A month or days have no year's months to show, so their rhythm is by hour.
         val chartYear = when (sharedPeriod) {
             RecordPeriod.AllTime -> availableYears.firstOrNull()
@@ -727,7 +727,7 @@ fun StatsScreen(
             DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
                 .format(Instant.ofEpochMilli(milestone.reachedAtMs).atZone(ZoneId.systemDefault()))
         )
-        val header = cards.header(
+        val header = cards.label(
             if (currentTab == StatsTab.REWIND && shownPeriod is RecordPeriod.Year) shownPeriod else RecordPeriod.AllTime,
             null
         )
@@ -747,7 +747,7 @@ fun StatsScreen(
     if (sharing != null && listSource != null) {
         val (list, _, byMinutes) = sharing
         val (sharedPeriod, listRecord) = listSource
-        val header = cards.header(sharedPeriod, (sharedPeriod as? RecordPeriod.Days)?.let { daysLabel(it) })
+        val header = cards.label(sharedPeriod, (sharedPeriod as? RecordPeriod.Days)?.let { daysLabel(it) })
         // The chart shows the year picked in Rewind, or the latest year on the Overview.
         val chartYear = sharedPeriod.year ?: availableYears.first()
         val weekOf = stringResource(
@@ -767,11 +767,11 @@ fun StatsScreen(
             cardsFor = { minutes ->
                 listOf(
                     when (list) {
-                        StatsList.WEEK -> cards.week(header, thisWeek, weekOf)
+                        StatsList.WEEK -> cards.week(weekOf.uppercase(locale), thisWeek)
                         // Ranked from the month's full counts, kept totals and dated plays together, as the chart is;
                         // a song not in the library is named from a listen of it.
                         StatsList.MONTHS -> cards.months(
-                            cards.header(RecordPeriod.Year(chartYear), null),
+                            cards.label(RecordPeriod.Year(chartYear), null),
                             chartYear,
                             monthlyStats,
                             { id -> allSongsById[id]?.let { it.title to it.artist } ?: listens.firstOrNull { it.statsSongId == id }?.let { it.title to it.artist } },

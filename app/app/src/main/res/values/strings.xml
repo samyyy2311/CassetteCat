@@ -1597,6 +1597,17 @@
     <string name="stats_see_all_history">See all</string>
     <string name="stats_period_pick_days">Pick dates</string>
     <string name="share_card_unit_days">DAYS</string>
+    <string name="share_card_rewind_label">CASSETTE REWIND · %1$d</string>
+    <string name="share_card_side_a">Side A · artists</string>
+    <string name="share_card_side_b">Side B · songs</string>
+    <string name="share_card_top_genre">TOP GENRE</string>
+    <string name="share_card_top_moments">Top moments</string>
+    <string name="share_card_top_artist">TOP ARTIST</string>
+    <string name="share_card_top_song">TOP SONG</string>
+    <string name="share_card_top_album">TOP ALBUM</string>
+    <string name="share_card_busiest_month">BUSIEST MONTH</string>
+    <string name="share_card_on_repeat">%1$s ON REPEAT</string>
+    <string name="share_card_most_played">MOST PLAYED</string>
     <string name="share_card_unit_plays">PLAYS</string>
     <string name="share_card_plays_footer">%1$s PLAYS</string>
     <plurals name="share_card_longest_run">
