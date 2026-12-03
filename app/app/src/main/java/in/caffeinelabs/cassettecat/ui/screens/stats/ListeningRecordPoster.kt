@@ -105,9 +105,9 @@ internal data class CardArt(val song: Song? = null, val artist: String? = null) 
 }
 
 /**
- * A card to share. Every card has the period on a label tab, its colours taken from its [art], and CASSETTECAT at the
- * foot, and differs in its [body]. One piece of art fills the top of a story, or four make a grid; with none, the body
- * starts under the tab. [song] plays while the card is shown in the share screen.
+ * A story card to share. Every card has its period as a heading, its colours taken from its [art], and the cat at the
+ * foot, and differs in its [body]. One piece of art fills the top, or four make a grid; with none, the body starts under
+ * the heading. [song] plays while the card is shown.
  */
 internal data class RecordCard(
     val label: String,
@@ -117,15 +117,21 @@ internal data class RecordCard(
     val song: Song? = null
 )
 
-/** A number on the tape counter, with what it counts. */
+/** A number, large, with what it counts. */
 internal data class CardCounter(val value: Long, val unit: String, val caption: String?)
 
 internal sealed interface CardBody {
-    /** Two lists side by side, as a tape's two sides, under a counter, with one more fact under them. */
-    data class Sides(val counter: CardCounter, val a: RowSection, val b: RowSection, val extraLabel: String?, val extraValue: String?) : CardBody
+    /** A number and two lists side by side under it. */
+    data class Sides(val counter: CardCounter, val a: RowSection, val b: RowSection) : CardBody
 
-    /** A ranked list with pictures, under a counter. */
+    /** A ranked list with pictures, under a number. */
     data class Rows(val counter: CardCounter, val section: RowSection) : CardBody
+
+    /** A ranked list of names alone, with their counts. */
+    data class Names(val section: RowSection) : CardBody
+
+    /** One thing, large: what it is, its name, and a line or two about it. */
+    data class Spotlight(val eyebrow: String, val name: String, val lines: List<String>) : CardBody
 
     /** Highlights in a grid: what each is, what it was, and how much. */
     data class Facts(val facts: List<Fact>) : CardBody
@@ -151,9 +157,10 @@ internal data class CardRow(val title: String, val detail: String?, val value: S
     val key: String get() = "$title\u0000${detail.orEmpty()}"
 }
 
-internal enum class CardSize(val width: Int, val height: Int) { STORY(1080, 1920), SQUARE(1080, 1080) }
+private const val CARD_WIDTH = 1080
+private const val CARD_HEIGHT = 1920
 
-/** Where a drawn row sits on the card, in its pixels, so a tap on the preview can hide it. */
+/** Where a drawn row sits on the card, in its pixels, so a long press on it can hide it. */
 internal data class RowHit(val key: String, val left: Float, val top: Float, val right: Float, val bottom: Float)
 
 /** A card's colours: a deep panel of its art's colour, a soft accent of it for what stands out, and quieter tones. */
@@ -164,15 +171,16 @@ private fun coloursFrom(bitmap: Bitmap?): CardColours {
     val hsl = FloatArray(3)
     ColorUtils.colorToHSL(palette?.accentColor?.toArgb() ?: RecordRed.toArgb(), hsl)
     val hue = hsl[0]
-    val saturation = if (palette?.isMonochrome == true) 0.04f else hsl[1].coerceIn(0.32f, 0.6f)
+    val mono = palette?.isMonochrome == true
+    val saturation = if (mono) 0.04f else hsl[1].coerceIn(0.45f, 0.8f)
     fun tone(s: Float, l: Float) = ColorUtils.HSLToColor(floatArrayOf(hue, s, l))
     return CardColours(
-        panel = tone(saturation * 0.65f, 0.13f),
-        accent = tone(saturation, 0.80f),
-        text = tone(saturation * 0.25f, 0.95f),
-        muted = tone(saturation * 0.3f, 0.68f),
-        line = tone(saturation * 0.5f, 0.22f),
-        dim = tone(saturation * 0.45f, 0.33f)
+        panel = tone(saturation, if (mono) 0.16f else 0.28f),
+        accent = tone(if (mono) 0.04f else 0.9f, 0.84f),
+        text = tone(0.2f, 0.97f),
+        muted = tone(saturation * 0.4f, 0.8f),
+        line = tone(saturation, if (mono) 0.24f else 0.36f),
+        dim = tone(saturation * 0.8f, if (mono) 0.34f else 0.46f)
     )
 }
 
@@ -183,23 +191,22 @@ private const val STORY_TOP = 250f
 private const val STORY_BOTTOM = 340f
 
 private class CardPaints(type: CanvasTypefaces, val colours: CardColours) {
-    private val monoFace = type.ibmPlexMono
     private val boldFace = type.spaceGroteskBold
+    private val mediumFace = type.spaceGroteskMedium
     private val bodyFace = type.ibmPlexSans
-    fun mono(size: Float, color: Int = colours.muted) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = monoFace; textSize = size; this.color = color }
+    fun label(size: Float, color: Int = colours.muted) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = mediumFace; textSize = size; this.color = color }
     fun bold(size: Float, color: Int = colours.text) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = boldFace; textSize = size; this.color = color }
     fun body(size: Float, color: Int = colours.muted) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = bodyFace; textSize = size; this.color = color }
 }
 
-/** Draws [card] at [size] with [pictures] by art key, leaving out the rows whose keys are in [hidden]. */
+/** Draws [card] with [pictures] by art key, leaving out the rows whose keys are in [hidden]. */
 internal fun drawRecordCard(
     context: Context,
     card: RecordCard,
-    size: CardSize,
     pictures: Map<String, Bitmap?>,
     hidden: Set<String>
 ): Pair<Bitmap, List<RowHit>> {
-    val bitmap = createBitmap(size.width, size.height)
+    val bitmap = createBitmap(CARD_WIDTH, CARD_HEIGHT)
     val canvas = Canvas(bitmap)
     val lead = card.art.firstOrNull()?.let { pictures[it.key] } ?: (card.body as? CardBody.Meters)?.repeat?.art?.let { pictures[it.key] }
     val paints = CardPaints(loadCanvasTypefaces(context), coloursFrom(lead))
@@ -207,62 +214,42 @@ internal fun drawRecordCard(
     val logo = BitmapFactory.decodeResource(context.resources, AppR.drawable.cat_black_cassette)
     val hits = mutableListOf<RowHit>()
     canvas.drawColor(paints.colours.panel)
-    val width = size.width.toFloat()
-    val right = width - MARGIN
-
-    if (size == CardSize.STORY) {
-        val bottom = size.height - STORY_BOTTOM
-        val contentTop = if (card.art.isNotEmpty()) {
-            val artBottom = artHeight(card.body)
-            drawArt(canvas, card.art, pictures, RectF(0f, 0f, width, artBottom), tape, paints.colours, corner = 0f)
-            drawTab(canvas, card.label, MARGIN, artBottom - 44f, paints)
-            artBottom + 96f
-        } else {
-            drawTab(canvas, card.label, MARGIN, STORY_TOP, paints)
-            STORY_TOP + 150f
-        }
-        drawBody(canvas, card.body, MARGIN, contentTop, right, bottom - 140f, story = true, paints, pictures, hidden, tape, hits)
-        drawFooter(canvas, logo, card.footer, MARGIN, right, bottom, paints)
+    val right = CARD_WIDTH - MARGIN
+    val bottom = CARD_HEIGHT - STORY_BOTTOM
+    val contentTop = if (card.art.isNotEmpty()) {
+        val artBottom = artHeight(card.body)
+        drawArt(canvas, card.art, pictures, RectF(0f, 0f, CARD_WIDTH.toFloat(), artBottom), tape, paints.colours, corner = 0f)
+        drawHeading(canvas, card.label, MARGIN, artBottom + 80f, right, paints)
+        artBottom + 120f
     } else {
-        val bottom = size.height - MARGIN
-        if (card.art.isNotEmpty()) {
-            val artRight = width * 0.46f
-            drawArt(canvas, card.art, pictures, RectF(0f, 0f, artRight, size.height.toFloat()), tape, paints.colours, corner = 0f)
-            drawTab(canvas, card.label, 48f, bottom - 80f, paints, maxWidth = artRight - 96f)
-            val left = artRight + 56f
-            drawBody(canvas, card.body, left, MARGIN, right, bottom - 120f, story = false, paints, pictures, hidden, tape, hits)
-            drawFooter(canvas, logo, card.footer, left, right, bottom, paints)
-        } else {
-            drawTab(canvas, card.label, MARGIN, MARGIN, paints)
-            drawBody(canvas, card.body, MARGIN, MARGIN + 130f, right, bottom - 120f, story = false, paints, pictures, hidden, tape, hits)
-            drawFooter(canvas, logo, card.footer, MARGIN, right, bottom, paints)
-        }
+        drawHeading(canvas, card.label, MARGIN, STORY_TOP + 50f, right, paints)
+        STORY_TOP + 100f
     }
+    drawBody(canvas, card.body, MARGIN, contentTop, right, bottom - 140f, paints, pictures, hidden, tape, hits)
+    drawFooter(canvas, logo, card.footer, MARGIN, right, bottom, paints)
     return bitmap to hits
 }
 
-// How far a story's art reaches down, leaving its body the room it needs below.
+// How far a card's art reaches down, leaving its body the room it needs below.
 private fun artHeight(body: CardBody): Float = when (body) {
-    is CardBody.Sides -> 820f
-    is CardBody.Rows -> 700f
-    is CardBody.Facts -> 900f
-    else -> 860f
+    is CardBody.Sides -> 660f
+    is CardBody.Rows -> 600f
+    is CardBody.Spotlight -> 1000f
+    is CardBody.Facts -> 820f
+    else -> 760f
 }
 
-// The period on a label tab, as on a cassette's spine: the card's accent, with the panel's colour for the words.
-private fun drawTab(canvas: Canvas, text: String, left: Float, top: Float, paints: CardPaints, maxWidth: Float = Float.MAX_VALUE) {
-    val paint = paints.mono(36f, paints.colours.panel)
-    val label = truncateText(paint, text, maxWidth - 56f)
-    val width = paint.measureText(label) + 56f
-    canvas.drawRoundRect(RectF(left, top, left + width, top + 84f), 12f, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = paints.colours.accent })
-    canvas.drawText(label, left + 28f, top + 56f, paint)
+// The period the card covers, as a heading in its accent.
+private fun drawHeading(canvas: Canvas, text: String, left: Float, baseline: Float, right: Float, paints: CardPaints) {
+    val paint = paints.bold(46f, paints.colours.accent)
+    canvas.drawText(truncateText(paint, text, right - left), left, baseline, paint)
 }
 
 // The cat with its cassette, and one more fact across from it.
 private fun drawFooter(canvas: Canvas, logo: Bitmap?, footer: String, left: Float, right: Float, bottom: Float, paints: CardPaints) {
-    val size = 104f
-    logo?.let { canvas.drawBitmap(it, null, RectF(left - 8f, bottom - size, left - 8f + size, bottom), Paint(Paint.FILTER_BITMAP_FLAG)) }
-    canvas.drawText(footer, right, bottom - 34f, paints.mono(32f).apply { textAlign = Paint.Align.RIGHT })
+    val size = 96f
+    logo?.let { canvas.drawBitmap(it, null, RectF(left - 6f, bottom - size, left - 6f + size, bottom), Paint(Paint.FILTER_BITMAP_FLAG)) }
+    canvas.drawText(footer, right, bottom - 34f, paints.label(34f).apply { textAlign = Paint.Align.RIGHT })
 }
 
 private fun drawBody(
@@ -272,7 +259,6 @@ private fun drawBody(
     top: Float,
     right: Float,
     bottom: Float,
-    story: Boolean,
     paints: CardPaints,
     pictures: Map<String, Bitmap?>,
     hidden: Set<String>,
@@ -282,52 +268,58 @@ private fun drawBody(
     val colours = paints.colours
     when (body) {
         is CardBody.Sides -> {
-            val y = drawCounter(canvas, body.counter, left, top, story, paints)
-            if (story) {
-                val column = (right - left - 48f) / 2f
-                drawNameList(canvas, body.a, left, y, left + column, bottom, paints, hidden, hits)
-                drawNameList(canvas, body.b, left + column + 48f, y, right, bottom, paints, hidden, hits)
-            } else {
-                drawNameList(canvas, body.a, left, y, right, bottom, paints, hidden, hits)
-            }
+            val y = drawCounter(canvas, body.counter, left, top, paints)
+            val column = (right - left - 48f) / 2f
+            drawNameList(canvas, body.a, left, y, left + column, bottom, paints, hidden, hits)
+            drawNameList(canvas, body.b, left + column + 48f, y, right, bottom, paints, hidden, hits)
         }
         is CardBody.Rows -> {
-            val y = drawCounter(canvas, body.counter, left, top, story, paints)
-            if (story) drawPictureList(canvas, body.section, left, y, right, bottom, paints, pictures, hidden, tape, hits)
-            else drawNameList(canvas, body.section, left, y, right, bottom, paints, hidden, hits, values = true)
+            val y = drawCounter(canvas, body.counter, left, top, paints)
+            drawPictureList(canvas, body.section, left, y, right, bottom, paints, pictures, hidden, tape, hits)
+        }
+        is CardBody.Names -> drawNameList(canvas, body.section, left, top + 20f, right, bottom, paints, hidden, hits, values = true)
+        is CardBody.Spotlight -> {
+            canvas.drawText(body.eyebrow, left, top + 40f, paints.label(38f))
+            // The name as large as fits the width, down to a size that still reads as a headline.
+            val name = paints.bold(120f)
+            while (name.measureText(body.name) > right - left && name.textSize > 72f) name.textSize -= 4f
+            canvas.drawText(truncateText(name, body.name, right - left), left, top + 40f + name.textSize * 1.05f, name)
+            var y = top + 40f + name.textSize * 1.05f + 70f
+            body.lines.forEach { line ->
+                canvas.drawText(truncateText(paints.bold(44f, colours.accent), line, right - left), left, y, paints.bold(44f, colours.accent))
+                y += 62f
+            }
         }
         is CardBody.Facts -> {
-            val columns = if (story) 2 else 1
-            val cell = (right - left - 48f * (columns - 1)) / columns
-            val rowHeight = if (story) ((bottom - top) / 2f).coerceAtMost(260f) else ((bottom - top) / body.facts.size).coerceAtMost(200f)
-            val valueSize = if (story) 64f else 50f
+            val cell = (right - left - 48f) / 2f
+            val rowHeight = ((bottom - top) / 2f).coerceAtMost(260f)
             body.facts.forEachIndexed { index, fact ->
-                val x = left + (index % columns) * (cell + 48f)
-                val y = top + (index / columns) * rowHeight
-                canvas.drawText(fact.label, x, y + 32f, paints.mono(30f))
-                val value = paints.bold(valueSize, colours.accent)
-                canvas.drawText(truncateText(value, fact.value, cell), x, y + 32f + valueSize * 1.15f, value)
-                fact.detail?.let { canvas.drawText(truncateText(paints.body(34f), it, cell), x, y + 32f + valueSize * 1.15f + 52f, paints.body(34f)) }
+                val x = left + (index % 2) * (cell + 48f)
+                val y = top + (index / 2) * rowHeight
+                canvas.drawText(fact.label, x, y + 32f, paints.label(32f))
+                val value = paints.bold(64f, colours.accent)
+                canvas.drawText(truncateText(value, fact.value, cell), x, y + 32f + 74f, value)
+                fact.detail?.let { canvas.drawText(truncateText(paints.body(34f), it, cell), x, y + 32f + 74f + 52f, paints.body(34f)) }
             }
         }
         is CardBody.Meters -> {
-            var y = drawCounter(canvas, body.counter, left, top, true, paints)
-            val meterHeight = if (story) 460f else 260f
+            var y = drawCounter(canvas, body.counter, left, top, paints)
+            val meterHeight = (bottom - y - 330f).coerceIn(240f, 460f)
             drawMeters(canvas, body.values, body.labels, left, y, right, meterHeight, paints)
             y += meterHeight + 110f
             val repeat = body.repeat
-            if (repeat != null && body.repeatLabel != null && y + 150f < bottom) {
+            if (repeat != null && body.repeatLabel != null && y + 150f <= bottom + 140f) {
                 val thumb = 150f
                 drawCropped(canvas, tape, repeat.art?.let { pictures[it.key] }, RectF(left, y, left + thumb, y + thumb), 16f, colours)
                 val textLeft = left + thumb + 36f
-                canvas.drawText(body.repeatLabel, textLeft, y + 46f, paints.mono(30f))
+                canvas.drawText(body.repeatLabel, textLeft, y + 46f, paints.label(32f))
                 val name = paints.bold(56f, colours.accent)
                 canvas.drawText(truncateText(name, repeat.title, right - textLeft), textLeft, y + 112f, name)
                 repeat.detail?.let { canvas.drawText(truncateText(paints.body(34f), it, right - textLeft), textLeft, y + 158f, paints.body(34f)) }
             }
         }
         is CardBody.Progress -> {
-            val y = drawCounter(canvas, body.counter, left, top, true, paints)
+            val y = drawCounter(canvas, body.counter, left, top, paints)
             val segments = 20
             val gap = 10f
             val segmentWidth = (right - left - gap * (segments - 1)) / segments
@@ -343,29 +335,18 @@ private fun drawBody(
     }
 }
 
-// The tape counter, large, with its unit and caption; a square's narrow column shows the number plainly. Returns where
-// what follows starts.
-private fun drawCounter(canvas: Canvas, counter: CardCounter, left: Float, top: Float, story: Boolean, paints: CardPaints): Float {
-    val colours = paints.colours
-    val unit = paints.mono(38f, colours.accent)
-    if (!story) {
-        val number = paints.bold(96f, colours.accent)
-        val text = NumberFormat.getIntegerInstance().format(counter.value)
-        canvas.drawText(text, left, top + 86f, number)
-        canvas.drawText(counter.unit, left + number.measureText(text) + 16f, top + 86f, unit)
-        counter.caption?.let { canvas.drawText(it, left, top + 140f, paints.body(32f)) }
-        return top + if (counter.caption != null) 200f else 150f
-    }
-    val digit = 112f
-    val height = digit * 1.36f
-    val width = drawTapeCounter(canvas, counter.value, left, top, digit, paints)
-    canvas.drawText(counter.unit, left + width + 22f, top + height - 12f, unit)
-    var y = top + height
+// The number, very large, with what it counts under it. Returns where what follows starts.
+private fun drawCounter(canvas: Canvas, counter: CardCounter, left: Float, top: Float, paints: CardPaints): Float {
+    val number = paints.bold(168f, paints.colours.text)
+    var y = top + 168f * 0.86f
+    canvas.drawText(NumberFormat.getIntegerInstance().format(counter.value), left, y, number)
+    y += 64f
+    canvas.drawText(counter.unit, left, y, paints.bold(44f, paints.colours.accent))
     counter.caption?.let {
-        canvas.drawText(truncateText(paints.body(36f), it, canvas.width - left - MARGIN), left, y + 62f, paints.body(36f))
-        y += 62f
+        y += 52f
+        canvas.drawText(truncateText(paints.body(34f), it, canvas.width - left - MARGIN), left, y, paints.body(34f))
     }
-    return y + 80f
+    return y + 72f
 }
 
 // Ranked names, large, in a column under their title. Returns where the list ends.
@@ -382,13 +363,15 @@ private fun drawNameList(
     values: Boolean = false
 ): Float {
     val colours = paints.colours
-    canvas.drawText(section.title, left, top + 30f, paints.mono(30f))
+    canvas.drawText(section.title, left, top + 30f, paints.label(30f))
     var y = top + 56f
-    val rows = section.rows.filter { it.key !in hidden }.take(section.shown)
-    val rowHeight = ((bottom - y) / rows.size.coerceAtLeast(1)).coerceIn(64f, 92f)
+    // Only as many rows as fit above the foot, so a long list never runs into it.
+    val fit = ((bottom - y) / 64f).toInt().coerceAtLeast(1)
+    val rows = section.rows.filter { it.key !in hidden }.take(minOf(section.shown, fit))
+    val rowHeight = ((bottom - y) / rows.size.coerceAtLeast(1)).coerceIn(64f, 88f)
     val rank = paints.bold(42f, colours.accent)
     val name = paints.bold(46f)
-    val value = paints.mono(30f).apply { textAlign = Paint.Align.RIGHT }
+    val value = paints.label(30f).apply { textAlign = Paint.Align.RIGHT }
     rows.forEachIndexed { index, row ->
         val baseline = y + rowHeight * 0.68f
         canvas.drawText("${index + 1}", left, baseline, rank)
@@ -416,15 +399,16 @@ private fun drawPictureList(
     hits: MutableList<RowHit>
 ) {
     val colours = paints.colours
-    canvas.drawText(section.title, left, top + 30f, paints.mono(30f))
-    val rows = section.rows.filter { it.key !in hidden }.take(section.shown)
+    canvas.drawText(section.title, left, top + 30f, paints.label(30f))
     val listTop = top + 60f
+    val fit = ((bottom - listTop) / 80f).toInt().coerceAtLeast(1)
+    val rows = section.rows.filter { it.key !in hidden }.take(minOf(section.shown, fit))
     val rowHeight = ((bottom - listTop) / rows.size.coerceAtLeast(1)).coerceIn(80f, 124f)
     val thumb = rowHeight * 0.74f
     val rank = paints.bold(42f)
     val name = paints.bold(46f)
     val detail = paints.body(32f)
-    val value = paints.mono(32f).apply { textAlign = Paint.Align.RIGHT }
+    val value = paints.label(32f).apply { textAlign = Paint.Align.RIGHT }
     rows.forEachIndexed { index, row ->
         val y = listTop + index * rowHeight
         val middle = y + rowHeight / 2f
@@ -469,7 +453,7 @@ private fun drawMeters(canvas: Canvas, values: List<Long>, labels: List<String>,
     }
     // The first, the busiest and the last are labelled, so the strip reads at a glance without crowding.
     listOf(0, hot, values.lastIndex).distinct().filter { it in labels.indices }.forEach { column ->
-        val label = paints.mono(30f, if (column == hot) colours.accent else colours.muted).apply {
+        val label = paints.label(30f, if (column == hot) colours.accent else colours.muted).apply {
             textAlign = when (column) {
                 0 -> Paint.Align.LEFT
                 values.lastIndex -> Paint.Align.RIGHT
@@ -483,30 +467,6 @@ private fun drawMeters(canvas: Canvas, values: List<Long>, labels: List<String>,
         }
         canvas.drawText(labels[column], x, top + height + 50f, label)
     }
-}
-
-// A number as a tape counter from [left]: one window with a hairline between its digits, in the card's colours, with
-// the leading zeros dimmed. Returns the counter's width.
-private fun drawTapeCounter(canvas: Canvas, value: Long, left: Float, top: Float, digitWidth: Float, paints: CardPaints): Float {
-    val colours = paints.colours
-    val digits = value.toString().padStart(4, '0')
-    val firstSignificant = digits.indexOfFirst { it != '0' }.takeIf { it >= 0 } ?: (digits.length - 1)
-    val height = digitWidth * 1.36f
-    val width = digits.length * digitWidth
-    val window = RectF(left, top, left + width, top + height)
-    canvas.drawRoundRect(window, 16f, 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ColorUtils.blendARGB(colours.panel, android.graphics.Color.BLACK, 0.35f) })
-    canvas.drawRoundRect(window, 16f, 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f; color = colours.dim })
-    val divider = Paint().apply { color = colours.line; strokeWidth = 3f }
-    for (index in 1 until digits.length) {
-        canvas.drawLine(left + index * digitWidth, top, left + index * digitWidth, top + height, divider)
-    }
-    val digitPaint = paints.mono(height * 0.66f).apply { textAlign = Paint.Align.CENTER }
-    digits.forEachIndexed { index, digit ->
-        digitPaint.color = if (index < firstSignificant) colours.dim else colours.accent
-        val baseline = top + height / 2f - (digitPaint.descent() + digitPaint.ascent()) / 2f
-        canvas.drawText(digit.toString(), left + index * digitWidth + digitWidth / 2f, baseline, digitPaint)
-    }
-    return width
 }
 
 // One piece of art filling [area], or four as a two-by-two grid.
@@ -574,7 +534,7 @@ private const val CARD_MS = 7_000
 /**
  * The cards full screen, as a story: a segment for each across the top filling as it shows, a tap on the right or a
  * swipe for the next and on the left for the one before, moving on by itself and holding while pressed. A long press on
- * a row leaves it out. Each card's song plays; story or square, plays or minutes where they rank, and where to send or
+ * a row leaves it out. Each card's song plays; plays or minutes where they rank, and where to send or
  * save it are along the foot. [cardsFor] gives the cards ranked by minutes or by plays.
  */
 @Composable
@@ -588,7 +548,6 @@ internal fun RecordCardSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var size by rememberSaveable { mutableStateOf(CardSize.STORY) }
     var byMinutes by rememberSaveable { mutableStateOf(initialByMinutes) }
     var hidden by remember { mutableStateOf(emptySet<String>()) }
     var sharing by remember { mutableStateOf(false) }
@@ -638,8 +597,8 @@ internal fun RecordCardSheet(
         Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
                 val card = cards[page]
-                val drawing by produceState<Pair<Bitmap, List<RowHit>>?>(null, card, size, pictures, hidden) {
-                    value = withContext(Dispatchers.Default) { drawRecordCard(context, card, size, pictures, hidden) }
+                val drawing by produceState<Pair<Bitmap, List<RowHit>>?>(null, card, pictures, hidden) {
+                    value = withContext(Dispatchers.Default) { drawRecordCard(context, card, pictures, hidden) }
                 }
                 SideEffect { drawing?.let { if (drawn[page] !== it) drawn = drawn + (page to it) } }
                 BoxWithConstraints(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -734,13 +693,7 @@ internal fun RecordCardSheet(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
-                    ChoiceChips(
-                        listOf(stringResource(AppR.string.share_card_story), stringResource(AppR.string.share_card_square)),
-                        selected = size.ordinal,
-                        onSelect = { size = CardSize.entries[it] }
-                    )
                     if (rankable) {
-                        Spacer(Modifier.size(12.dp))
                         ChoiceChips(
                             listOf(stringResource(AppR.string.stats_rank_plays), stringResource(AppR.string.stats_rank_minutes)),
                             selected = if (byMinutes) 1 else 0,

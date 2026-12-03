@@ -767,7 +767,7 @@ fun StatsScreen(
             cardsFor = { minutes ->
                 listOf(
                     when (list) {
-                        StatsList.WEEK -> cards.week(weekOf.uppercase(locale), thisWeek)
+                        StatsList.WEEK -> cards.week(weekOf, thisWeek)
                         // Ranked from the month's full counts, kept totals and dated plays together, as the chart is;
                         // a song not in the library is named from a listen of it.
                         StatsList.MONTHS -> cards.months(
