@@ -49,8 +49,8 @@ internal class RecordCards(private val resources: Resources, private val locale:
             art = listOfNotNull(topArtist?.let { CardArt(artist = it.artist) } ?: topSong?.let { CardArt(song = it.song) }),
             body = CardBody.Sides(
                 counter = CardCounter(minutes, unitMinutes(), resources.getString(AppR.string.stats_time_total)),
-                a = RowSection(side(AppR.string.share_card_side_a), computed.topArtists.take(10).map { CardRow(it.artist, null, null, CardArt(artist = it.artist)) }, 5),
-                b = RowSection(side(AppR.string.share_card_side_b), computed.topSongs.take(10).map { CardRow(it.song.title, it.song.artist, null, CardArt(song = it.song)) }, 5),
+                a = RowSection(side(AppR.string.poster_top_artists), computed.topArtists.take(10).map { CardRow(it.artist, null, null, CardArt(artist = it.artist)) }, 5),
+                b = RowSection(side(AppR.string.poster_top_songs), computed.topSongs.take(10).map { CardRow(it.song.title, it.song.artist, null, CardArt(song = it.song)) }, 5),
                 extraLabel = resources.getString(AppR.string.share_card_top_genre),
                 extraValue = computed.topGenres.firstOrNull()?.genre
             ),
@@ -64,7 +64,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
 
         val moments = RecordCard(
             label = label,
-            footer = resources.getString(AppR.string.share_card_top_moments).uppercase(locale),
+            footer = playsFooter(plays),
             art = listOfNotNull(
                 topArtist?.let { CardArt(artist = it.artist) },
                 topSong?.let { CardArt(song = it.song) },

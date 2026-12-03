@@ -1598,10 +1598,7 @@
     <string name="stats_period_pick_days">Pick dates</string>
     <string name="share_card_unit_days">DAYS</string>
     <string name="share_card_rewind_label">CASSETTE REWIND · %1$d</string>
-    <string name="share_card_side_a">Side A · artists</string>
-    <string name="share_card_side_b">Side B · songs</string>
     <string name="share_card_top_genre">TOP GENRE</string>
-    <string name="share_card_top_moments">Top moments</string>
     <string name="share_card_top_artist">TOP ARTIST</string>
     <string name="share_card_top_song">TOP SONG</string>
     <string name="share_card_top_album">TOP ALBUM</string>
