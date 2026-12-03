@@ -139,6 +139,9 @@ import `in`.caffeinelabs.cassettecat.ui.screens.settings.PrivacyScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.ScrobbleSettingsScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.SettingsScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.StatsScreen
+import java.time.LocalDate
+import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.RewindReadySheet
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.DefaultStartScreen
@@ -410,6 +413,18 @@ fun MainShell(
     // Offered once per version; Settings keeps showing the update after "Later".
     var updatePrompt by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
     var whatsNew by remember { mutableStateOf(emptyList<ReleaseSection>()) }
+    // On New Year's Eve the year's Rewind is offered once, if there's any listening in it.
+    var rewindOffer by remember { mutableStateOf<Int?>(null) }
+    var rewindToOpen by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(Unit) {
+        val today = LocalDate.now()
+        if (today.monthValue == 12 && today.dayOfMonth == 31 && preferences.listeningStatsEnabled &&
+            appPreferencesRepository.rewindOfferedYear() != today.year &&
+            ListeningStatsRepository(context).monthlyStats.first().any { (month, stats) -> month.startsWith("${today.year}-") && stats.listeningMs > 0 }
+        ) {
+            rewindOffer = today.year
+        }
+    }
     LaunchedEffect(Unit) {
         whatsNew = unseenReleaseNotes(context, BuildConfig.VERSION_NAME)
         if (BuildConfig.UPDATE_CHECKS && ServiceSettingsRepository(context).settings.first().isEnabled(ExternalService.GITHUB_UPDATES)) {
@@ -1037,7 +1052,9 @@ fun MainShell(
                             onNavigateToArtist = { artist -> navController.navigate(MainRoute.artistDetail(artist)) },
                             onNavigateToAlbum = { albumId -> navController.navigate(MainRoute.albumDetail(albumId)) },
                             onNavigateToPlaylist = { playlistId -> navController.navigate(MainRoute.playlistDetail(playlistId)) },
-                            listBottomPadding = contentPadding.calculateBottomPadding()
+                            listBottomPadding = contentPadding.calculateBottomPadding(),
+                            openRewindOf = rewindToOpen,
+                            onRewindOpened = { rewindToOpen = null }
                         )
                     }
                     composable(
@@ -1105,6 +1122,22 @@ fun MainShell(
                     }
                 )
             }
+        }
+
+        rewindOffer?.let { year ->
+            fun close() {
+                rewindOffer = null
+                scope.launch { appPreferencesRepository.setRewindOfferedYear(year) }
+            }
+            RewindReadySheet(
+                year = year,
+                onOpen = {
+                    close()
+                    rewindToOpen = year
+                    if (MainRoute.STATS in visibleTabRoutes) navigateToTab(MainRoute.STATS) else navController.navigate(MainRoute.STATS) { launchSingleTop = true }
+                },
+                onDismiss = ::close
+            )
         }
 
         if (whatsNew.isNotEmpty()) {

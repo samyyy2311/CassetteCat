@@ -70,6 +70,7 @@ private val WIFI_ONLY_DOWNLOADS = booleanPreferencesKey("wifi_only_downloads")
 private val LISTENING_STATS_ENABLED = booleanPreferencesKey("listening_stats_enabled")
 private val DEFAULT_START_SCREEN = stringPreferencesKey("default_start_screen")
 private val LAST_OPENED_ROUTE = stringPreferencesKey("last_opened_route")
+private val REWIND_OFFERED_YEAR = intPreferencesKey("rewind_offered_year")
 private val RESUME_QUEUE_ON_LAUNCH = booleanPreferencesKey("resume_queue_on_launch")
 private val REPLAY_GAIN_ENABLED = booleanPreferencesKey("replay_gain_enabled")
 private val PAUSE_ON_DISCONNECT = booleanPreferencesKey("pause_on_disconnect")
@@ -584,6 +585,13 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun setLastOpenedRoute(route: String) {
         context.appPreferencesDataStore.edit { it[LAST_OPENED_ROUTE] = route }
+    }
+
+    /** The last year whose Rewind was offered when the app opened on New Year's Eve. */
+    suspend fun rewindOfferedYear(): Int? = context.appPreferencesDataStore.data.first()[REWIND_OFFERED_YEAR]
+
+    suspend fun setRewindOfferedYear(year: Int) {
+        context.appPreferencesDataStore.edit { it[REWIND_OFFERED_YEAR] = year }
     }
 
     suspend fun setResumeQueueOnLaunch(enabled: Boolean) {

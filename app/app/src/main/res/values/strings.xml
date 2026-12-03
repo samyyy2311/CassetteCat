@@ -1597,26 +1597,49 @@
     <string name="stats_see_all_history">See all</string>
     <string name="stats_period_pick_days">Pick dates</string>
     <string name="share_card_unit_days">days with music</string>
-    <string name="share_card_unit_minutes">minutes listened</string>
+    <string name="share_card_unit_minutes">minutes of music</string>
     <string name="share_card_unit_plays">plays</string>
-    <string name="share_card_year_label">Your %1$d</string>
-    <string name="share_card_top_genre">Top genre</string>
-    <string name="share_card_top_genres">Top genres</string>
-    <string name="share_card_top_artist">Your top artist</string>
-    <string name="share_card_top_song">Your top song</string>
-    <string name="share_card_top_album">Your top album</string>
-    <string name="share_card_busiest_month">Busiest month</string>
-    <string name="share_card_peak_hour">Peak hour</string>
-    <string name="share_card_artists">Artists</string>
-    <string name="share_card_songs">Songs</string>
+    <string name="share_card_year_label">Cassette Rewind %1$d</string>
+    <string name="share_card_top_genre">Your sound</string>
+    <string name="share_card_top_genres">Your genres, ranked</string>
+    <string name="share_card_top_artist">The artist you kept coming back to</string>
+    <string name="share_card_top_song">The song you couldn\'t skip</string>
+    <string name="share_card_top_album">The album you lived in</string>
+    <string name="share_card_busiest_month">Your busiest month</string>
+    <string name="share_card_peak_hour">Your hour</string>
+    <string name="share_card_artists">Artists you played</string>
     <string name="share_card_on_repeat">On repeat in %1$s</string>
-    <string name="share_card_most_played">Most played</string>
-    <string name="share_card_plays_footer">%1$s plays</string>
-    <plurals name="share_card_longest_run">
-        <item quantity="one">Longest run %1$d day</item>
-        <item quantity="other">Longest run %1$d days</item>
+    <plurals name="share_card_minutes">
+        <item quantity="one">%1$s minute</item>
+        <item quantity="other">%1$s minutes</item>
     </plurals>
-    <string name="share_card_hide_hint">Press and hold a row to leave it out</string>
+    <plurals name="share_card_plays">
+        <item quantity="one">%1$s play</item>
+        <item quantity="other">%1$s plays</item>
+    </plurals>
+    <plurals name="share_card_days_of_music">
+        <item quantity="one">That\'s %1$s full day, back to back</item>
+        <item quantity="other">That\'s %1$s full days, back to back</item>
+    </plurals>
+    <string name="share_card_most_in">%1$s was your busiest month</string>
+    <string name="share_card_share">%1$d%% of your listening</string>
+    <string name="share_card_first_of_artists">Out of %1$s artists</string>
+    <string name="share_card_first_of_songs">Out of %1$s songs</string>
+    <string name="share_card_first_of_albums">Out of %1$s albums</string>
+    <string name="share_card_days_label">Days with music</string>
+    <string name="share_card_plays_label">Plays</string>
+    <string name="rewind_intro_title">Your %1$d,
+rewound.</string>
+    <string name="rewind_ready_title">Your %1$d Rewind is ready</string>
+    <string name="rewind_ready_detail">The year\'s top artists, songs and albums, a card at a time, with the music playing.</string>
+    <string name="rewind_ready_open">Open Rewind</string>
+    <string name="rewind_intro_label">Cassette Rewind</string>
+    <string name="rewind_watch_again">Watch again</string>
+    <string name="share_card_pick">Pick a card to share</string>
+    <plurals name="share_card_longest_run">
+        <item quantity="one">Longest streak %1$d day</item>
+        <item quantity="other">Longest streak %1$d days in a row</item>
+    </plurals>
     <plurals name="share_card_hidden">
         <item quantity="one">%1$d left out</item>
         <item quantity="other">%1$d left out</item>
@@ -1677,8 +1700,7 @@
     </plurals>
     <string name="stats_listening_clock">WHEN YOU LISTEN</string>
     <string name="stats_listening_peak">Mostly around %1$s</string>
-    <string name="stats_year_card_title">Your %1$d on one card</string>
-    <string name="stats_year_card_detail">Minutes, top artists, songs and albums</string>
+    <string name="stats_play_rewind">Play your %1$d Rewind</string>
     <string name="stats_compared_with">COMPARED WITH %1$d</string>
     <string name="stats_plays_label">Plays</string>
     <string name="stats_top_artist">Top artist</string>

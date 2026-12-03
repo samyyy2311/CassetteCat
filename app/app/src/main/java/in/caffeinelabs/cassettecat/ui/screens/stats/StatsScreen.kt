@@ -167,7 +167,10 @@ fun StatsScreen(
     onNavigateToAlbum: (String) -> Unit,
     onNavigateToPlaylist: (String) -> Unit,
     modifier: Modifier = Modifier,
-    listBottomPadding: Dp = 0.dp
+    listBottomPadding: Dp = 0.dp,
+    // A year whose Rewind story opens as soon as the record is read, once.
+    openRewindOf: Int? = null,
+    onRewindOpened: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -198,6 +201,8 @@ fun StatsScreen(
     val historyImporter = rememberHistoryImporter(allSongsById.values)
 
     var showShareSheet by remember { mutableStateOf(false) }
+    // Rewind played through as a show, rather than opened straight to sharing.
+    var playingShow by remember { mutableStateOf(false) }
     // Whether it came from Rewind is kept with it, as the tab can change during a swipe before the tap is handled.
     var recordFromRewind by remember { mutableStateOf(false) }
     var milestoneToShare by remember { mutableStateOf<Milestone?>(null) }
@@ -306,6 +311,14 @@ fun StatsScreen(
             showTab(StatsTab.OVERVIEW)
         }
     }
+    LaunchedEffect(openRewindOf, availableYears) {
+        val year = openRewindOf?.takeIf { it in availableYears } ?: return@LaunchedEffect
+        showRewind(RecordPeriod.Year(year))
+        pagerState.scrollToPage(StatsTab.REWIND.ordinal)
+        recordFromRewind = true
+        playingShow = true
+        onRewindOpened()
+    }
     // Added after the page's own, so they close the pages over it first.
     AppBackHandler(enabled = milestonesPage != null) { milestonesPage = null }
     AppBackHandler(enabled = historyOpen) { historyOpen = false }
@@ -357,6 +370,18 @@ fun StatsScreen(
                     iconRes = R.drawable.lucide_ic_folder_input,
                     contentDescription = stringResource(AppR.string.stats_import),
                     onClick = historyImporter.start
+                )
+            }
+            // A year's Rewind plays through as a show.
+            val rewindYear = (ready?.first as? RecordPeriod.Year)?.year
+            if (currentTab == StatsTab.REWIND && rewindYear != null && ready.second.stats.listeningMs > 0) {
+                PressDepthIconButton(
+                    iconRes = R.drawable.lucide_ic_play,
+                    contentDescription = stringResource(AppR.string.stats_play_rewind, rewindYear),
+                    onClick = {
+                        recordFromRewind = true
+                        playingShow = true
+                    }
                 )
             }
             // Rewind shares its period, once it's worked out; the top lists' tabs their list; the Overview, the record.
@@ -585,14 +610,6 @@ fun StatsScreen(
                                     }
                                 }
                                 if (shownPeriod is RecordPeriod.Year && year != null) {
-                                    if (isYearOver(year)) {
-                                        item {
-                                            YearCardPrompt(year) {
-                                                recordFromRewind = true
-                                                showShareSheet = true
-                                            }
-                                        }
-                                    }
                                     val extras = yearExtras?.takeIf { it.year == year }
                                     extras?.lastYear?.takeIf { it.stats.listeningMs > 0 }?.let { lastYear ->
                                         item {
@@ -681,7 +698,7 @@ fun StatsScreen(
     // Rewind shares the period picked once it's worked out, so the last one's figures never go out under its name.
     val sharedRewind = ready
     val sharedWhole = if (recordFromRewind) sharedRewind else allTime?.let { RecordPeriod.AllTime to it }
-    if (showShareSheet && sharedWhole != null) {
+    if ((showShareSheet || playingShow) && sharedWhole != null) {
         val (sharedPeriod, sharedRecord) = sharedWhole
         val header = cards.label(sharedPeriod, (sharedPeriod as? RecordPeriod.Days)?.let { daysLabel(it) })
         // A month or days have no year's months to show, so their rhythm is by hour.
@@ -696,7 +713,12 @@ fun StatsScreen(
             rankable = false,
             initialByMinutes = false,
             playback = playbackViewModel,
-            onDismiss = { showShareSheet = false }
+            onDismiss = {
+                showShareSheet = false
+                playingShow = false
+            },
+            show = playingShow,
+            showTitle = (sharedPeriod as? RecordPeriod.Year)?.let { stringResource(AppR.string.rewind_intro_title, it.year) } ?: header
         )
     }
     AnimatedVisibility(

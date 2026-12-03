@@ -1,6 +1,13 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
 import androidx.compose.foundation.background
+import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -36,12 +43,10 @@ import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import `in`.caffeinelabs.cassettecat.ui.components.ArtistImage
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
-import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.Month
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -188,33 +193,39 @@ internal fun ListeningClock(hourlyMs: List<Long>) {
     }
 }
 
-/** Offered once a year is over, or in its December: the whole year on one card. */
+/** Offered once on New Year's Eve, when the app opens: the year's Rewind, ready to play through. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun YearCardPrompt(year: Int, onShare: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .padding(horizontal = 24.dp)
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .tapScale(onShare)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically
+internal fun RewindReadySheet(year: Int, onOpen: () -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(AppR.string.stats_year_card_title, year), style = MaterialTheme.typography.titleMedium)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)
+        ) {
+            Image(painter = painterResource(AppR.drawable.cat_black_cassette), contentDescription = null, modifier = Modifier.size(112.dp))
+            Spacer(Modifier.height(16.dp))
+            Text(stringResource(AppR.string.rewind_ready_title, year), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
             Text(
-                stringResource(AppR.string.stats_year_card_detail),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                stringResource(AppR.string.rewind_ready_detail),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
+            Spacer(Modifier.height(24.dp))
+            Button(onClick = hapticClick(onOpen), modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(AppR.string.rewind_ready_open))
+            }
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(AppR.string.action_later))
+            }
         }
-        Icon(painter = painterResource(R.drawable.lucide_ic_share_2), contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
     }
-    Spacer(Modifier.height(24.dp))
 }
-
-internal fun isYearOver(year: Int, today: LocalDate = LocalDate.now()) = year < today.year || today.month == Month.DECEMBER
 
 /** This year beside the one before, as meters for time, plays and the longest run of days, and each year's top artist. */
 @Composable

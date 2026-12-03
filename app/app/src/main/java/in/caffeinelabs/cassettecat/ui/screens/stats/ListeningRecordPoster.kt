@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
 import android.graphics.BitmapFactory
@@ -21,6 +22,9 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.LinearGradient
+import android.graphics.Path
+import android.graphics.Picture
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
@@ -72,6 +76,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -97,6 +104,41 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.blur
+import androidx.compose.animation.Crossfade
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
+import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
+import `in`.caffeinelabs.cassettecat.ui.theme.SilkscreenFontFamily
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.border
+import androidx.compose.animation.animateColorAsState
+import kotlin.math.abs
+import androidx.compose.runtime.mutableStateMapOf
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
+import androidx.compose.ui.graphics.Brush
 import kotlinx.coroutines.withContext
 
 /** A song's artwork or an artist's photo, for a card's art or a row's picture. */
@@ -105,16 +147,16 @@ internal data class CardArt(val song: Song? = null, val artist: String? = null) 
 }
 
 /**
- * A story card to share. Every card has its period as a heading, its colours taken from its [art], and the cat at the
- * foot, and differs in its [body]. One piece of art fills the top, or four make a grid; with none, the body starts under
- * the heading. [song] plays while the card is shown.
+ * A story card to share. Every card has the cat and its period, [label], at the foot, and differs in its [body]. Its
+ * colour is the [tone]'th of a set, so a set of cards runs through them, or else taken from its [art]. [song] plays while
+ * the card is shown.
  */
 internal data class RecordCard(
     val label: String,
-    val footer: String,
     val art: List<CardArt>,
     val body: CardBody,
-    val song: Song? = null
+    val song: Song? = null,
+    val tone: Int = -1
 )
 
 /** A number, large, with what it counts. */
@@ -123,6 +165,9 @@ internal data class CardCounter(val value: Long, val unit: String, val caption: 
 internal sealed interface CardBody {
     /** A number and two lists side by side under it. */
     data class Sides(val counter: CardCounter, val a: RowSection, val b: RowSection) : CardBody
+
+    /** Everything at once, to share on its own: the number, both top lists, and a few facts along the foot. */
+    data class Summary(val counter: CardCounter, val a: RowSection, val b: RowSection, val facts: List<Fact>) : CardBody
 
     /** A ranked list with pictures, under a number. */
     data class Rows(val counter: CardCounter, val section: RowSection) : CardBody
@@ -136,11 +181,12 @@ internal sealed interface CardBody {
     /** Highlights in a grid: what each is, what it was, and how much. */
     data class Facts(val facts: List<Fact>) : CardBody
 
-    /** A meter per value, the largest lit, with the song on repeat in the busiest stretch. */
+    /** A chart of [values], the largest marked with [peak], with the song on repeat in the busiest stretch. */
     data class Meters(
         val counter: CardCounter,
         val values: List<Long>,
         val labels: List<String>,
+        val peak: String?,
         val repeatLabel: String?,
         val repeat: CardRow?
     ) : CardBody
@@ -164,15 +210,37 @@ private const val CARD_HEIGHT = 1920
 internal data class RowHit(val key: String, val left: Float, val top: Float, val right: Float, val bottom: Float)
 
 /** A card's colours: a deep panel of its art's colour, a soft accent of it for what stands out, and quieter tones. */
-private class CardColours(val panel: Int, val accent: Int, val text: Int, val muted: Int, val line: Int, val dim: Int)
+private class CardColours(
+    val panel: Int,
+    val accent: Int,
+    val text: Int,
+    val muted: Int,
+    val line: Int,
+    val dim: Int,
+    private val hue: Float
+) {
+    /** The [index]'th tile's colour: the card's hue turned a step either way, so tiles side by side differ. */
+    fun tile(index: Int): Int {
+        val turn = listOf(0f, 28f, -32f, 56f, -60f, 84f, -88f)[index % 7]
+        return ColorUtils.HSLToColor(floatArrayOf((hue + turn + 360f) % 360f, 0.5f, 0.33f))
+    }
+}
 
-private fun coloursFrom(bitmap: Bitmap?): CardColours {
-    val palette = bitmap?.let(::extractArtworkAtmospherePalette)
+// Hues for a set of cards, in an order that keeps neighbours apart: ember, teal, plum, amber, ink, forest, crimson,
+// indigo, magenta.
+private val TONES = listOf(16f, 178f, 296f, 38f, 220f, 146f, 352f, 252f, 322f)
+
+private fun coloursFrom(bitmap: Bitmap?, tone: Int = -1): CardColours {
+    val palette = if (tone < 0) bitmap?.let(::extractArtworkAtmospherePalette) else null
     val hsl = FloatArray(3)
     ColorUtils.colorToHSL(palette?.accentColor?.toArgb() ?: RecordRed.toArgb(), hsl)
-    val hue = hsl[0]
+    val hue = if (tone >= 0) TONES[tone % TONES.size] else hsl[0]
     val mono = palette?.isMonochrome == true
-    val saturation = if (mono) 0.04f else hsl[1].coerceIn(0.45f, 0.8f)
+    val saturation = when {
+        tone >= 0 -> 0.6f
+        mono -> 0.04f
+        else -> hsl[1].coerceIn(0.45f, 0.8f)
+    }
     fun tone(s: Float, l: Float) = ColorUtils.HSLToColor(floatArrayOf(hue, s, l))
     return CardColours(
         panel = tone(saturation, if (mono) 0.16f else 0.28f),
@@ -180,76 +248,228 @@ private fun coloursFrom(bitmap: Bitmap?): CardColours {
         text = tone(0.2f, 0.97f),
         muted = tone(saturation * 0.4f, 0.8f),
         line = tone(saturation, if (mono) 0.24f else 0.36f),
-        dim = tone(saturation * 0.8f, if (mono) 0.34f else 0.46f)
+        dim = tone(saturation * 0.8f, if (mono) 0.34f else 0.46f),
+        hue = hue
     )
 }
 
 private const val MARGIN = 80f
 
-// Instagram's story buttons cover the top and bottom of a story, so words keep clear of them; art can run behind.
-private const val STORY_TOP = 250f
-private const val STORY_BOTTOM = 340f
+// A story's buttons cover its top and bottom, as do the viewer's, so words keep clear of them; art can run behind.
+private const val SAFE_TOP = 250f
+private const val SAFE_BOTTOM = 280f
+
+// The least of a full-width picture that shows above a card's words.
+private const val MIN_PHOTO = 560f
 
 private class CardPaints(type: CanvasTypefaces, val colours: CardColours) {
     private val boldFace = type.spaceGroteskBold
     private val mediumFace = type.spaceGroteskMedium
     private val bodyFace = type.ibmPlexSans
+    private val lightFace = type.spaceGroteskLight
+    private val pixelFace = type.silkscreen
     fun label(size: Float, color: Int = colours.muted) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = mediumFace; textSize = size; this.color = color }
     fun bold(size: Float, color: Int = colours.text) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = boldFace; textSize = size; this.color = color }
     fun body(size: Float, color: Int = colours.muted) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = bodyFace; textSize = size; this.color = color }
+    fun light(size: Float, color: Int = colours.text) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = lightFace; textSize = size; this.color = color }
+    fun pixel(size: Float, color: Int = colours.accent) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = pixelFace; textSize = size; this.color = color }
 }
 
-/** Draws [card] with [pictures] by art key, leaving out the rows whose keys are in [hidden]. */
+/**
+ * Draws [card] with [pictures] by art key, leaving out the rows whose keys are in [hidden], at [height] for the screen
+ * or a story's. Its words are measured first, so the whole card sits balanced in whatever height it's drawn at: a photo
+ * across the top grows to meet them, and anything else is centred with them.
+ */
 internal fun drawRecordCard(
     context: Context,
     card: RecordCard,
     pictures: Map<String, Bitmap?>,
-    hidden: Set<String>
+    hidden: Set<String>,
+    height: Int = CARD_HEIGHT
 ): Pair<Bitmap, List<RowHit>> {
-    val bitmap = createBitmap(CARD_WIDTH, CARD_HEIGHT)
+    val bitmap = createBitmap(CARD_WIDTH, height)
     val canvas = Canvas(bitmap)
-    val lead = card.art.firstOrNull()?.let { pictures[it.key] } ?: (card.body as? CardBody.Meters)?.repeat?.art?.let { pictures[it.key] }
-    val paints = CardPaints(loadCanvasTypefaces(context), coloursFrom(lead))
+    val lead = card.art.firstNotNullOfOrNull { pictures[it.key] }
+        ?: (card.body as? CardBody.Meters)?.repeat?.art?.let { pictures[it.key] }
+        ?: card.song?.let { pictures[CardArt(song = it).key] }
+    val paints = CardPaints(loadCanvasTypefaces(context), coloursFrom(lead, card.tone))
     val tape = ContextCompat.getDrawable(context, R.drawable.lucide_ic_cassette_tape)?.mutate()
     val logo = BitmapFactory.decodeResource(context.resources, AppR.drawable.cat_black_cassette)
+    val wash = lead?.let { washOf(it, height) }
+    drawBackdrop(canvas, wash, paints.colours, card.label.hashCode())
+
+    val top = SAFE_TOP
+    val bottom = height - SAFE_BOTTOM
+    val art = card.art
+    val spotlight = card.body is CardBody.Spotlight
+    val strip = card.body is CardBody.Facts && art.size >= 4
+    val tile = (CARD_WIDTH - 2 * MARGIN - 3 * 16f) / 4f
+    var framed = spotlight || strip
+    val photo = art.isNotEmpty() && !framed && card.body !is CardBody.Summary
+    // Framed art takes up to this much; the words get the rest.
+    val frameMax = if (spotlight) 800f else 720f
+    val frameMin = 300f
     val hits = mutableListOf<RowHit>()
-    canvas.drawColor(paints.colours.panel)
-    val right = CARD_WIDTH - MARGIN
-    val bottom = CARD_HEIGHT - STORY_BOTTOM
-    val contentTop = if (card.art.isNotEmpty()) {
-        val artBottom = artHeight(card.body)
-        drawArt(canvas, card.art, pictures, RectF(0f, 0f, CARD_WIDTH.toFloat(), artBottom), tape, paints.colours, corner = 0f)
-        drawHeading(canvas, card.label, MARGIN, artBottom + 80f, right, paints)
-        artBottom + 120f
-    } else {
-        drawHeading(canvas, card.label, MARGIN, STORY_TOP + 50f, right, paints)
-        STORY_TOP + 100f
+    var words = Picture()
+    fun record(room: Float): Float {
+        hits.clear()
+        words = Picture()
+        return drawWords(words.beginRecording(CARD_WIDTH, room.toInt()), card, room, paints, logo, pictures, hidden, tape, hits)
+            .also { words.endRecording() }
     }
-    drawBody(canvas, card.body, MARGIN, contentTop, right, bottom - 140f, paints, pictures, hidden, tape, hits)
-    drawFooter(canvas, logo, card.footer, MARGIN, right, bottom, paints)
-    return bitmap to hits
+    var wordsHeight = record(if (photo) bottom - MIN_PHOTO else bottom - top)
+    // Where the words leave too little room for framed art, a grid of covers gives way to them; one picture on its own
+    // is the point of its card, so the words make room for it instead.
+    if (framed && bottom - top - 60f - wordsHeight < if (strip) tile else frameMin) {
+        if (spotlight) wordsHeight = record(bottom - top - 60f - frameMin) else framed = false
+    }
+
+    val wordsTop = when {
+        photo -> {
+            val wordsTop = (bottom - wordsHeight).coerceAtLeast(MIN_PHOTO)
+            val photoBottom = wordsTop - 30f
+            drawArt(canvas, card.art, pictures, RectF(0f, 0f, CARD_WIDTH.toFloat(), photoBottom), tape, paints.colours, corner = 0f)
+            // The ground rises at the sides, so the photo ends in a curve rather than a straight cut.
+            val edge = Path().apply {
+                moveTo(0f, photoBottom - 90f)
+                quadTo(CARD_WIDTH / 2f, photoBottom + 90f, CARD_WIDTH.toFloat(), photoBottom - 90f)
+                lineTo(CARD_WIDTH.toFloat(), photoBottom + 100f)
+                lineTo(0f, photoBottom + 100f)
+                close()
+            }
+            canvas.save()
+            canvas.clipPath(edge)
+            drawBackdrop(canvas, wash, paints.colours, card.label.hashCode())
+            canvas.restore()
+            wordsTop
+        }
+        framed -> {
+            val size = if (strip) tile else (bottom - top - 60f - wordsHeight).coerceIn(frameMin, frameMax)
+            val start = top + (bottom - top - size - 60f - wordsHeight).coerceAtLeast(0f) / 2f
+            val left = (CARD_WIDTH - size) / 2f
+            val area = RectF(left, start, left + size, start + size)
+            if (card.body is CardBody.Spotlight) {
+                // One thing on its own is cut out of the ground: an artist round, a cover square.
+                val corner = if (card.art.first().artist != null) size / 2f else 32f
+                drawCropped(canvas, tape, pictures[card.art.first().key], area, corner, paints.colours)
+            } else {
+                // The covers side by side across the card.
+                art.take(4).forEachIndexed { index, piece ->
+                    val x = MARGIN + index * (tile + 16f)
+                    drawCropped(canvas, tape, pictures[piece.key], RectF(x, start, x + tile, start + tile), 20f, paints.colours)
+                }
+            }
+            start + size + 60f
+        }
+        else -> top + (bottom - top - wordsHeight).coerceAtLeast(0f) / 2f
+    }
+    canvas.save()
+    canvas.translate(0f, wordsTop)
+    canvas.drawPicture(words)
+    canvas.restore()
+    return bitmap to hits.map { it.copy(top = it.top + wordsTop, bottom = it.bottom + wordsTop) }
 }
 
-// How far a card's art reaches down, leaving its body the room it needs below.
-private fun artHeight(body: CardBody): Float = when (body) {
-    is CardBody.Sides -> 660f
-    is CardBody.Rows -> 600f
-    is CardBody.Spotlight -> 1000f
-    is CardBody.Facts -> 820f
-    else -> 760f
+// The heading, the body and the foot, from the top of [canvas] down, in no more than [room]. Returns their height.
+private fun drawWords(
+    canvas: Canvas,
+    card: RecordCard,
+    room: Float,
+    paints: CardPaints,
+    logo: Bitmap?,
+    pictures: Map<String, Bitmap?>,
+    hidden: Set<String>,
+    tape: Drawable?,
+    hits: MutableList<RowHit>
+): Float {
+    val right = CARD_WIDTH - MARGIN
+    val footerHeight = 96f + 70f
+    val bodyEnd = drawBody(canvas, card.body, MARGIN, 0f, right, room - footerHeight, paints, pictures, hidden, tape, hits)
+    val footerBottom = bodyEnd + footerHeight
+    drawFooter(canvas, logo, card.label, MARGIN, right, footerBottom, paints)
+    return footerBottom
 }
 
-// The period the card covers, as a heading in its accent.
-private fun drawHeading(canvas: Canvas, text: String, left: Float, baseline: Float, right: Float, paints: CardPaints) {
-    val paint = paints.bold(46f, paints.colours.accent)
-    canvas.drawText(truncateText(paint, text, right - left), left, baseline, paint)
+/** The ground the cards stand on, from [art], at [height]: for a page shown with them. */
+internal fun drawRecordBackdrop(art: Bitmap?, height: Int): Bitmap {
+    val bitmap = createBitmap(CARD_WIDTH, height)
+    drawBackdrop(Canvas(bitmap), art?.let { washOf(it, height) }, coloursFrom(art), seed = height)
+    return bitmap
 }
 
-// The cat with its cassette, and one more fact across from it.
-private fun drawFooter(canvas: Canvas, logo: Bitmap?, footer: String, left: Float, right: Float, bottom: Float, paints: CardPaints) {
+// The card's art as a soft wash of its colours: cropped to the card's shape, shrunk, blurred and stretched back.
+private fun washOf(art: Bitmap, height: Int): Bitmap {
+    val aspect = CARD_WIDTH.toFloat() / height
+    val cropWidth = minOf(art.width, (art.height * aspect).toInt()).coerceAtLeast(1)
+    val cropHeight = minOf(art.height, (cropWidth / aspect).toInt()).coerceAtLeast(1)
+    val cropped = Bitmap.createBitmap(art, (art.width - cropWidth) / 2, (art.height - cropHeight) / 2, cropWidth, cropHeight)
+    val width = 24
+    val small = cropped.scale(width, (width / aspect).toInt().coerceAtLeast(1)).copy(Bitmap.Config.ARGB_8888, true)
+    val pixels = IntArray(small.width * small.height)
+    small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
+    // A few box blurs either way come close to a gaussian; at this size they cost nothing.
+    repeat(3) {
+        boxBlur(pixels, small.width, small.height, horizontal = true)
+        boxBlur(pixels, small.width, small.height, horizontal = false)
+    }
+    small.setPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
+    return small
+}
+
+private fun boxBlur(pixels: IntArray, width: Int, height: Int, horizontal: Boolean, radius: Int = 2) {
+    val source = pixels.copyOf()
+    val (lines, length) = if (horizontal) height to width else width to height
+    for (line in 0 until lines) {
+        for (position in 0 until length) {
+            var red = 0
+            var green = 0
+            var blue = 0
+            var count = 0
+            for (step in -radius..radius) {
+                val at = (position + step).coerceIn(0, length - 1)
+                val pixel = source[if (horizontal) line * width + at else at * width + line]
+                red += (pixel shr 16) and 0xFF
+                green += (pixel shr 8) and 0xFF
+                blue += pixel and 0xFF
+                count++
+            }
+            pixels[if (horizontal) line * width + position else position * width + line] =
+                (0xFF shl 24) or ((red / count) shl 16) or ((green / count) shl 8) or (blue / count)
+        }
+    }
+}
+
+// The wash darkened under the card's own colour, then faint grooves like a record's, turning off one corner, and a fine
+// grain, so the ground has depth without competing with what's on it. No art leaves the plain colour under the grooves.
+private fun drawBackdrop(canvas: Canvas, wash: Bitmap?, colours: CardColours, seed: Int) {
+    canvas.drawColor(colours.panel)
+    wash?.let {
+        canvas.drawBitmap(it, null, RectF(0f, 0f, canvas.width.toFloat(), canvas.height.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
+        canvas.drawColor(ColorUtils.setAlphaComponent(colours.panel, 0xB4))
+    }
+    val grooves = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+        color = 0x0DFFFFFF
+    }
+    val centreX = canvas.width * 0.92f
+    val centreY = canvas.height * 0.84f
+    var radius = 120f
+    while (radius < canvas.height) {
+        canvas.drawCircle(centreX, centreY, radius, grooves)
+        radius += 18f
+    }
+    val random = java.util.Random(seed.toLong())
+    val grain = FloatArray(16_000) { index -> random.nextFloat() * if (index % 2 == 0) canvas.width else canvas.height }
+    canvas.drawPoints(grain, Paint().apply { color = 0x12FFFFFF; strokeWidth = 2f })
+}
+
+// The cat with its cassette, and the period across from it, the same at the foot of every card.
+private fun drawFooter(canvas: Canvas, logo: Bitmap?, period: String, left: Float, right: Float, bottom: Float, paints: CardPaints) {
     val size = 96f
     logo?.let { canvas.drawBitmap(it, null, RectF(left - 6f, bottom - size, left - 6f + size, bottom), Paint(Paint.FILTER_BITMAP_FLAG)) }
-    canvas.drawText(footer, right, bottom - 34f, paints.label(34f).apply { textAlign = Paint.Align.RIGHT })
+    val text = paints.pixel(30f).apply { textAlign = Paint.Align.RIGHT }
+    canvas.drawText(truncateText(text, period, right - left - size - 24f), right, bottom - 36f, text)
 }
 
 private fun drawBody(
@@ -264,14 +484,81 @@ private fun drawBody(
     hidden: Set<String>,
     tape: Drawable?,
     hits: MutableList<RowHit>
-) {
+): Float {
     val colours = paints.colours
-    when (body) {
+    return when (body) {
         is CardBody.Sides -> {
             val y = drawCounter(canvas, body.counter, left, top, paints)
             val column = (right - left - 48f) / 2f
-            drawNameList(canvas, body.a, left, y, left + column, bottom, paints, hidden, hits)
-            drawNameList(canvas, body.b, left + column + 48f, y, right, bottom, paints, hidden, hits)
+            maxOf(
+                drawNameList(canvas, body.a, left, y, left + column, bottom, paints, hidden, hits),
+                drawNameList(canvas, body.b, left + column + 48f, y, right, bottom, paints, hidden, hits)
+            )
+        }
+        is CardBody.Summary -> {
+            val gap = 20f
+            val width = right - left
+            val corner = 28f
+            fun tileAt(rect: RectF, colour: Int) = canvas.drawRoundRect(rect, corner, corner, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colour })
+            var y = top
+
+            // The top artist's photo with their name across its foot, and minutes and days beside it.
+            val rowOne = 480f
+            val photo = RectF(left, y, left + (width - gap) * 0.6f, y + rowOne)
+            tileAt(photo, colours.tile(1))
+            body.a.rows.firstOrNull { it.key !in hidden }?.let { first ->
+                first.art?.let { pictures[it.key] }?.let { drawCropped(canvas, tape, it, photo, corner, colours) }
+                // A shade at the foot of the photo keeps the name readable over any picture.
+                val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(0f, photo.bottom - 240f, 0f, photo.bottom, 0x00000000, 0xB4000000.toInt(), Shader.TileMode.CLAMP)
+                }
+                canvas.drawRoundRect(photo, corner, corner, shade)
+                canvas.drawText(body.a.title, photo.left + 28f, photo.bottom - 96f, paints.label(28f, colours.text))
+                val name = paints.bold(52f)
+                while (name.measureText(first.title) > photo.width() - 56f && name.textSize > 36f) name.textSize -= 2f
+                canvas.drawText(truncateText(name, first.title, photo.width() - 56f), photo.left + 28f, photo.bottom - 38f, name)
+                hits += RowHit(first.key, photo.left, photo.top, photo.right, photo.bottom)
+            }
+            val side = RectF(photo.right + gap, y, right, y + (rowOne - gap) / 2f)
+            tileAt(side, colours.accent)
+            val minutes = paints.light(110f, colours.panel)
+            val minutesText = NumberFormat.getIntegerInstance().format(body.counter.value)
+            while (minutes.measureText(minutesText) > side.width() - 48f && minutes.textSize > 48f) minutes.textSize -= 4f
+            canvas.drawText(minutesText, side.left + 24f, side.top + 40f + minutes.textSize * 0.78f, minutes)
+            canvas.drawText(truncateText(paints.label(28f, colours.panel), body.counter.unit, side.width() - 48f), side.left + 24f, side.bottom - 28f, paints.label(28f, colours.panel))
+            body.facts.firstOrNull()?.let { days ->
+                val tileRect = RectF(side.left, side.bottom + gap, right, y + rowOne)
+                tileAt(tileRect, colours.tile(2))
+                canvas.drawText(days.value, tileRect.left + 24f, tileRect.top + 104f, paints.bold(80f))
+                canvas.drawText(truncateText(paints.label(28f, colours.text), days.label, tileRect.width() - 48f), tileRect.left + 24f, tileRect.bottom - 28f, paints.label(28f, colours.text))
+            }
+            y += rowOne + gap
+
+            // Both top lists, each in a tile of its own.
+            val rowTwo = 460f
+            val half = (width - gap) / 2f
+            listOf(body.a to left, body.b to left + half + gap).forEachIndexed { index, (section, x) ->
+                tileAt(RectF(x, y, x + half, y + rowTwo), colours.tile(3 + index))
+                drawSmallPictureList(canvas, section, x + 24f, y + 18f, x + half - 24f, y + rowTwo - 8f, paints, pictures, hidden, tape, hits)
+            }
+            y += rowTwo + gap
+
+            // The rest, small, side by side.
+            val small = body.facts.drop(1)
+            if (small.isNotEmpty()) {
+                val rowThree = 190f
+                val cell = (width - gap * (small.size - 1)) / small.size
+                small.forEachIndexed { index, fact ->
+                    val x = left + index * (cell + gap)
+                    tileAt(RectF(x, y, x + cell, y + rowThree), colours.tile(5 + index))
+                    canvas.drawText(truncateText(paints.label(26f, colours.text), fact.label, cell - 40f), x + 20f, y + 52f, paints.label(26f, colours.text))
+                    val value = paints.bold(48f, colours.accent)
+                    while (value.measureText(fact.value) > cell - 40f && value.textSize > 28f) value.textSize -= 2f
+                    canvas.drawText(truncateText(value, fact.value, cell - 40f), x + 20f, y + 138f, value)
+                }
+                y += rowThree
+            }
+            y
         }
         is CardBody.Rows -> {
             val y = drawCounter(canvas, body.counter, left, top, paints)
@@ -289,26 +576,38 @@ private fun drawBody(
                 canvas.drawText(truncateText(paints.bold(44f, colours.accent), line, right - left), left, y, paints.bold(44f, colours.accent))
                 y += 62f
             }
+            y - 40f
         }
         is CardBody.Facts -> {
-            val cell = (right - left - 48f) / 2f
-            val rowHeight = ((bottom - top) / 2f).coerceAtMost(260f)
+            var y = top
+            val rule = Paint().apply { color = colours.line; strokeWidth = 2f }
             body.facts.forEachIndexed { index, fact ->
-                val x = left + (index % 2) * (cell + 48f)
-                val y = top + (index / 2) * rowHeight
-                canvas.drawText(fact.label, x, y + 32f, paints.label(32f))
-                val value = paints.bold(64f, colours.accent)
-                canvas.drawText(truncateText(value, fact.value, cell), x, y + 32f + 74f, value)
-                fact.detail?.let { canvas.drawText(truncateText(paints.body(34f), it, cell), x, y + 32f + 74f + 52f, paints.body(34f)) }
+                if (index > 0) canvas.drawLine(left, y, right, y, rule)
+                y += 28f
+                canvas.drawText(fact.label, left, y + 30f, paints.label(30f))
+                val detail = paints.body(32f).apply { textAlign = Paint.Align.RIGHT }
+                val detailWidth = fact.detail?.let { detail.measureText(it) + 32f } ?: 0f
+                val value = paints.bold(76f, colours.accent)
+                while (value.measureText(fact.value) > right - left - detailWidth && value.textSize > 44f) value.textSize -= 2f
+                canvas.drawText(truncateText(value, fact.value, right - left - detailWidth), left, y + 30f + 84f, value)
+                fact.detail?.let { canvas.drawText(it, right, y + 30f + 84f, detail) }
+                y += 30f + 84f + 30f
             }
+            y
         }
         is CardBody.Meters -> {
             var y = drawCounter(canvas, body.counter, left, top, paints)
-            val meterHeight = (bottom - y - 330f).coerceIn(240f, 460f)
-            drawMeters(canvas, body.values, body.labels, left, y, right, meterHeight, paints)
-            y += meterHeight + 110f
+            val repeatRoom = if (body.repeat != null) 260f else 0f
+            val meterHeight = (bottom - y - 80f - repeatRoom).coerceIn(240f, 460f)
+            if (body.values.size > 12) {
+                drawCurve(canvas, body.values, body.labels, body.peak, left, y, right, meterHeight, paints)
+            } else {
+                drawMeters(canvas, body.values, body.labels, body.peak, left, y, right, meterHeight, paints)
+            }
+            y += meterHeight + 80f
             val repeat = body.repeat
-            if (repeat != null && body.repeatLabel != null && y + 150f <= bottom + 140f) {
+            if (repeat != null && body.repeatLabel != null) {
+                y += 30f
                 val thumb = 150f
                 drawCropped(canvas, tape, repeat.art?.let { pictures[it.key] }, RectF(left, y, left + thumb, y + thumb), 16f, colours)
                 val textLeft = left + thumb + 36f
@@ -316,7 +615,9 @@ private fun drawBody(
                 val name = paints.bold(56f, colours.accent)
                 canvas.drawText(truncateText(name, repeat.title, right - textLeft), textLeft, y + 112f, name)
                 repeat.detail?.let { canvas.drawText(truncateText(paints.body(34f), it, right - textLeft), textLeft, y + 158f, paints.body(34f)) }
+                y += 150f
             }
+            y
         }
         is CardBody.Progress -> {
             val y = drawCounter(canvas, body.counter, left, top, paints)
@@ -331,14 +632,15 @@ private fun drawBody(
                 canvas.drawRoundRect(RectF(x, y, x + segmentWidth, y + 48f), 8f, 8f, paint)
             }
             canvas.drawText(body.label, left, y + 130f, paints.body(38f))
+            y + 140f
         }
     }
 }
 
 // The number, very large, with what it counts under it. Returns where what follows starts.
 private fun drawCounter(canvas: Canvas, counter: CardCounter, left: Float, top: Float, paints: CardPaints): Float {
-    val number = paints.bold(168f, paints.colours.text)
-    var y = top + 168f * 0.86f
+    val number = paints.light(210f)
+    var y = top + 210f * 0.82f
     canvas.drawText(NumberFormat.getIntegerInstance().format(counter.value), left, y, number)
     y += 64f
     canvas.drawText(counter.unit, left, y, paints.bold(44f, paints.colours.accent))
@@ -369,14 +671,15 @@ private fun drawNameList(
     val fit = ((bottom - y) / 64f).toInt().coerceAtLeast(1)
     val rows = section.rows.filter { it.key !in hidden }.take(minOf(section.shown, fit))
     val rowHeight = ((bottom - y) / rows.size.coerceAtLeast(1)).coerceIn(64f, 88f)
-    val rank = paints.bold(42f, colours.accent)
+    // Ranks are right-aligned in their own column, so a two-digit rank never runs into its name.
+    val rank = paints.bold(40f, colours.accent).apply { textAlign = Paint.Align.RIGHT }
     val name = paints.bold(46f)
     val value = paints.label(30f).apply { textAlign = Paint.Align.RIGHT }
     rows.forEachIndexed { index, row ->
         val baseline = y + rowHeight * 0.68f
-        canvas.drawText("${index + 1}", left, baseline, rank)
+        canvas.drawText("${index + 1}", left + 46f, baseline, rank)
         val valueWidth = if (values) row.value?.let { value.measureText(it) + 20f } ?: 0f else 0f
-        canvas.drawText(truncateText(name, row.title, right - left - 52f - valueWidth), left + 52f, baseline, name)
+        canvas.drawText(truncateText(name, row.title, right - left - 70f - valueWidth), left + 70f, baseline, name)
         if (values) row.value?.let { canvas.drawText(it, right, baseline, value) }
         hits += RowHit(row.key, left, y, right, y + rowHeight)
         y += rowHeight
@@ -397,7 +700,7 @@ private fun drawPictureList(
     hidden: Set<String>,
     tape: Drawable?,
     hits: MutableList<RowHit>
-) {
+): Float {
     val colours = paints.colours
     canvas.drawText(section.title, left, top + 30f, paints.label(30f))
     val listTop = top + 60f
@@ -405,7 +708,7 @@ private fun drawPictureList(
     val rows = section.rows.filter { it.key !in hidden }.take(minOf(section.shown, fit))
     val rowHeight = ((bottom - listTop) / rows.size.coerceAtLeast(1)).coerceIn(80f, 124f)
     val thumb = rowHeight * 0.74f
-    val rank = paints.bold(42f)
+    val rank = paints.bold(40f, colours.accent).apply { textAlign = Paint.Align.RIGHT }
     val name = paints.bold(46f)
     val detail = paints.body(32f)
     val value = paints.label(32f).apply { textAlign = Paint.Align.RIGHT }
@@ -413,7 +716,7 @@ private fun drawPictureList(
         val y = listTop + index * rowHeight
         val middle = y + rowHeight / 2f
         rank.color = if (index < 3) colours.accent else colours.muted
-        canvas.drawText("${index + 1}", left, middle + 15f, rank)
+        canvas.drawText("${index + 1}", left + 46f, middle + 13f, rank)
         val pictureLeft = left + 64f
         drawCropped(
             canvas, tape, row.art?.let { pictures[it.key] },
@@ -432,40 +735,126 @@ private fun drawPictureList(
         row.value?.let { canvas.drawText(it, right, middle + 12f, value) }
         hits += RowHit(row.key, left, y, right, y + rowHeight)
     }
+    return listTop + rows.size * rowHeight
 }
 
-private fun drawMeters(canvas: Canvas, values: List<Long>, labels: List<String>, left: Float, top: Float, right: Float, height: Float, paints: CardPaints) {
+// A short ranked list with small pictures, for a column. Returns where it ends.
+private fun drawSmallPictureList(
+    canvas: Canvas,
+    section: RowSection,
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+    paints: CardPaints,
+    pictures: Map<String, Bitmap?>,
+    hidden: Set<String>,
+    tape: Drawable?,
+    hits: MutableList<RowHit>
+): Float {
+    val colours = paints.colours
+    canvas.drawText(section.title, left, top + 30f, paints.label(30f))
+    val listTop = top + 56f
+    val rowHeight = 92f
+    val rows = section.rows.filter { it.key !in hidden }.take(minOf(section.shown, ((bottom - listTop) / rowHeight).toInt().coerceAtLeast(1)))
+    val thumb = 68f
+    val name = paints.bold(36f)
+    val detail = paints.body(26f)
+    rows.forEachIndexed { index, row ->
+        val y = listTop + index * rowHeight
+        val middle = y + rowHeight / 2f
+        drawCropped(
+            canvas, tape, row.art?.let { pictures[it.key] },
+            RectF(left, middle - thumb / 2f, left + thumb, middle + thumb / 2f),
+            if (section.round) thumb / 2f else 10f, colours
+        )
+        val textLeft = left + thumb + 20f
+        val title = "${index + 1}  ${row.title}"
+        if (row.detail != null) {
+            canvas.drawText(truncateText(name, title, right - textLeft), textLeft, middle - 4f, name)
+            canvas.drawText(truncateText(detail, row.detail, right - textLeft), textLeft, middle + 30f, detail)
+        } else {
+            canvas.drawText(truncateText(name, title, right - textLeft), textLeft, middle + 13f, name)
+        }
+        hits += RowHit(row.key, left, y, right, y + rowHeight)
+    }
+    return listTop + rows.size * rowHeight
+}
+
+// A bar a value with every label under it, the largest in the accent with [peak] over it.
+private fun drawMeters(canvas: Canvas, values: List<Long>, labels: List<String>, peak: String?, left: Float, top: Float, right: Float, height: Float, paints: CardPaints) {
     val colours = paints.colours
     val most = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
     val hot = values.indexOf(most).takeIf { values.any { it > 0 } } ?: -1
-    val gap = if (values.size > 12) 6f else 12f
+    val gap = 12f
     val width = (right - left - gap * (values.size - 1)) / values.size
+    val barsTop = top + 70f
+    val barsHeight = height - 70f
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     values.forEachIndexed { column, value ->
         val x = left + column * (width + gap)
-        val barHeight = if (value > 0) (value.toFloat() / most * height).coerceAtLeast(width) else width / 2f
+        val barHeight = if (value > 0) (value.toFloat() / most * barsHeight).coerceAtLeast(width) else width / 2f
         paint.color = when {
             value == 0L -> colours.line
             column == hot -> colours.accent
             else -> colours.dim
         }
-        canvas.drawRoundRect(RectF(x, top + height - barHeight, x + width, top + height), width / 3f, width / 3f, paint)
+        canvas.drawRoundRect(RectF(x, barsTop + barsHeight - barHeight, x + width, barsTop + barsHeight), width / 3f, width / 3f, paint)
+        labels.getOrNull(column)?.let {
+            val label = paints.pixel(24f, if (column == hot) colours.accent else colours.muted).apply { textAlign = Paint.Align.CENTER }
+            canvas.drawText(it.take(1), x + width / 2f, barsTop + barsHeight + 46f, label)
+        }
+        if (column == hot && peak != null) {
+            val text = paints.bold(34f, colours.accent).apply { textAlign = Paint.Align.CENTER }
+            val centre = (x + width / 2f).coerceIn(left + text.measureText(peak) / 2f, right - text.measureText(peak) / 2f)
+            canvas.drawText(peak, centre, barsTop + barsHeight - barHeight - 22f, text)
+        }
     }
-    // The first, the busiest and the last are labelled, so the strip reads at a glance without crowding.
-    listOf(0, hot, values.lastIndex).distinct().filter { it in labels.indices }.forEach { column ->
-        val label = paints.label(30f, if (column == hot) colours.accent else colours.muted).apply {
-            textAlign = when (column) {
-                0 -> Paint.Align.LEFT
-                values.lastIndex -> Paint.Align.RIGHT
-                else -> Paint.Align.CENTER
-            }
+}
+
+// The values as a filled curve, for the hours of a day: a dot and [peak] on the highest, and a few hours marked under it.
+private fun drawCurve(canvas: Canvas, values: List<Long>, labels: List<String>, peak: String?, left: Float, top: Float, right: Float, height: Float, paints: CardPaints) {
+    val colours = paints.colours
+    val most = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+    val hot = values.indexOf(most).takeIf { values.any { it > 0 } } ?: -1
+    val chartTop = top + 70f
+    val base = top + height
+    val step = (right - left) / (values.size - 1)
+    val points = values.mapIndexed { index, value -> left + index * step to base - value.toFloat() / most * (base - chartTop) }
+    val line = Path().apply {
+        moveTo(points[0].first, points[0].second)
+        // Through the middle of each pair, so the curve passes near every hour without overshooting.
+        for (index in 1 until points.size) {
+            val (px, py) = points[index - 1]
+            val (x, y) = points[index]
+            cubicTo((px + x) / 2f, py, (px + x) / 2f, y, x, y)
         }
-        val x = when (column) {
-            0 -> left
-            values.lastIndex -> right
-            else -> left + column * (width + gap) + width / 2f
+    }
+    val area = Path(line).apply {
+        lineTo(right, base)
+        lineTo(left, base)
+        close()
+    }
+    canvas.drawPath(area, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colours.dim })
+    canvas.drawPath(line, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 6f
+        strokeJoin = Paint.Join.ROUND
+        color = colours.accent
+    })
+    canvas.drawLine(left, base, right, base, Paint().apply { color = colours.line; strokeWidth = 2f })
+    if (hot >= 0) {
+        val (x, y) = points[hot]
+        canvas.drawCircle(x, y, 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colours.panel })
+        canvas.drawCircle(x, y, 11f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colours.accent })
+        peak?.let {
+            val text = paints.bold(34f, colours.accent).apply { textAlign = Paint.Align.CENTER }
+            canvas.drawText(it, x.coerceIn(left + text.measureText(it) / 2f, right - text.measureText(it) / 2f), y - 34f, text)
         }
-        canvas.drawText(labels[column], x, top + height + 50f, label)
+    }
+    listOf(0, 6, 12, 18).filter { it in labels.indices }.forEach { index ->
+        val label = paints.pixel(24f, colours.muted).apply { textAlign = if (index == 0) Paint.Align.LEFT else Paint.Align.CENTER }
+        canvas.drawText(labels[index], points[index].first, base + 46f, label)
     }
 }
 
@@ -475,7 +864,7 @@ private fun drawArt(canvas: Canvas, art: List<CardArt>, pictures: Map<String, Bi
         drawCropped(canvas, tape, pictures[art.first().key], area, corner, colours)
         return
     }
-    val gap = 6f
+    val gap = if (corner > 0f) 16f else 6f
     val width = (area.width() - gap) / 2f
     val height = (area.height() - gap) / 2f
     art.take(4).forEachIndexed { index, piece ->
@@ -509,6 +898,8 @@ private fun drawCropped(canvas: Canvas, tape: Drawable?, bitmap: Bitmap?, rect: 
     }
 }
 
+private fun Bitmap.isBlank(): Boolean = ColorUtils.calculateLuminance(scale(1, 1).getPixel(0, 0)) < 0.005
+
 private fun truncateText(paint: Paint, text: String, maxWidth: Float): String {
     if (paint.measureText(text) <= maxWidth) return text
     var truncated = text
@@ -523,19 +914,23 @@ private fun RecordCard.artKeys(): Pair<List<CardArt>, List<CardArt>> {
     val small = when (val body = body) {
         is CardBody.Sides -> body.a.rows + body.b.rows
         is CardBody.Rows -> body.section.rows
+        is CardBody.Summary -> body.a.rows.take(body.a.shown) + body.b.rows.take(body.b.shown)
         is CardBody.Meters -> listOfNotNull(body.repeat)
         else -> emptyList()
-    }.mapNotNull { it.art }
+    }.mapNotNull { it.art } + listOfNotNull(song?.let { CardArt(song = it) })
     return art to small
 }
 
 private const val CARD_MS = 7_000
 
+private enum class SheetStage { INTRO, STORY, END }
+
 /**
- * The cards full screen, as a story: a segment for each across the top filling as it shows, a tap on the right or a
- * swipe for the next and on the left for the one before, moving on by itself and holding while pressed. A long press on
- * a row leaves it out. Each card's song plays; plays or minutes where they rank, and where to send or
- * save it are along the foot. [cardsFor] gives the cards ranked by minutes or by plays.
+ * Cards to share, full screen. As a [show], it opens on a title page, plays the cards through as a story (a segment
+ * each across the top, a tap on the right or a swipe for the next and on the left for the one before, moving on by
+ * itself and holding while pressed) and ends on every card side by side, with where to send or save the one picked.
+ * Otherwise it opens on that last page straight away. A long press on a row leaves it out. Each card's song plays.
+ * [cardsFor] gives the cards ranked by minutes or by plays, where [rankable].
  */
 @Composable
 internal fun RecordCardSheet(
@@ -544,7 +939,9 @@ internal fun RecordCardSheet(
     rankable: Boolean,
     initialByMinutes: Boolean,
     playback: PlaybackViewModel,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    show: Boolean = false,
+    showTitle: String = title
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -553,20 +950,30 @@ internal fun RecordCardSheet(
     var sharing by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf(false) }
     val cards = remember(byMinutes) { cardsFor(byMinutes) }
+    var stage by rememberSaveable { mutableStateOf(if (show && cards.size > 1) SheetStage.INTRO else SheetStage.END) }
     val pager = rememberPagerState { cards.size }
-    val shownCard = cards.getOrNull(pager.currentPage)
+    val picker = rememberPagerState { cards.size }
 
-    // Large art at full size, the rest as thumbnails.
-    val pictures by produceState(emptyMap<String, Bitmap?>(), cards) {
-        val (large, small) = cards.map { it.artKeys() }.let { all -> all.flatMap { it.first } to all.flatMap { it.second } }
+    // Every picture is loaded, all at once, before any card is drawn, so no card shows a gap where its art goes. Large
+    // art at full size, the rest as thumbnails.
+    val pictures by produceState<Map<String, Bitmap?>?>(null, cards) {
+        val (large, small) = cards.map { it.artKeys() }.let { all -> all.flatMap { it.first }.distinctBy { it.key } to all.flatMap { it.second }.distinctBy { it.key } }
+        // An artist photo that comes back all black is a missing one, and is left out like one.
         suspend fun load(art: CardArt, thumbnail: Boolean): Bitmap? =
-            art.artist?.let { loadArtistPicture(context, it, thumbnail = thumbnail) } ?: art.song?.let { loadSongArtwork(context, it, thumbnail = thumbnail) }
-        val loaded = mutableMapOf<String, Bitmap?>()
-        large.distinctBy { it.key }.forEach { loaded[it.key] = load(it, thumbnail = false) }
-        small.distinctBy { it.key }.filter { it.key !in loaded }.forEach { loaded[it.key] = load(it, thumbnail = true) }
-        value = loaded
+            art.artist?.let { artist -> loadArtistPicture(context, artist, thumbnail = thumbnail)?.takeUnless { it.isBlank() } }
+                ?: art.song?.let { loadSongArtwork(context, it, thumbnail = thumbnail) }
+        value = coroutineScope {
+            val largeKeys = large.map { it.key }.toSet()
+            (large.map { art -> async { art.key to load(art, thumbnail = false) } } +
+                small.filter { it.key !in largeKeys }.map { art -> async { art.key to load(art, thumbnail = true) } }).awaitAll().toMap()
+        }
     }
-    val muted = cardSoundtrack(shownCard?.song, playback)
+    val playing = when (stage) {
+        SheetStage.INTRO -> cards.firstOrNull()
+        SheetStage.STORY -> cards.getOrNull(pager.currentPage)
+        SheetStage.END -> cards.getOrNull(picker.currentPage)
+    }
+    val muted = cardSoundtrack(playing?.song.takeIf { pictures != null }, playback, paused = held)
 
     var saving by remember { mutableStateOf<Bitmap?>(null) }
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
@@ -579,160 +986,434 @@ internal fun RecordCardSheet(
         }
     }
 
-    // Each card fills its segment over a few seconds and then moves on, holding while pressed or sharing.
-    val progress = remember { Animatable(0f) }
-    var progressPage by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(pager.currentPage, held, sharing) {
-        if (progressPage != pager.currentPage) {
-            progress.snapTo(0f)
-            progressPage = pager.currentPage
+    // The story's cards as tall as the screen at its width, so they fill it; the last page's at a story's shape, half
+    // size, as they're shown smaller. All are drawn ahead, nearest the one in view first, so moving between them never
+    // waits; a card drawn again keeps its last drawing until the new one is ready.
+    val window = LocalWindowInfo.current.containerSize
+    val viewHeight = if (window.width > 0) maxOf(CARD_HEIGHT, CARD_WIDTH * window.height / window.width) else CARD_HEIGHT
+    val drawn = remember(cards) { mutableStateMapOf<Int, Pair<Bitmap, List<RowHit>>>() }
+    val thumbs = remember(cards) { mutableStateMapOf<Int, Pair<Bitmap, List<RowHit>>>() }
+    LaunchedEffect(cards, pictures, hidden, viewHeight) {
+        val loaded = pictures ?: return@LaunchedEffect
+        val from = if (stage == SheetStage.END) picker.currentPage else pager.currentPage
+        cards.indices.sortedBy { abs(it - from) }.forEach { page ->
+            if (show) drawn[page] = withContext(Dispatchers.Default) { drawRecordCard(context, cards[page], loaded, hidden, viewHeight) }
+            thumbs[page] = withContext(Dispatchers.Default) {
+                val (story, hits) = drawRecordCard(context, cards[page], loaded, hidden)
+                story.scale(CARD_WIDTH / 2, CARD_HEIGHT / 2) to hits.map { RowHit(it.key, it.left / 2f, it.top / 2f, it.right / 2f, it.bottom / 2f) }
+            }
         }
-        if (held || sharing) return@LaunchedEffect
-        progress.animateTo(1f, tween(((1f - progress.value) * CARD_MS).toInt(), easing = LinearEasing))
-        if (pager.currentPage < cards.lastIndex) pager.animateScrollToPage(pager.currentPage + 1)
     }
 
-    var drawn by remember { mutableStateOf<Map<Int, Pair<Bitmap, List<RowHit>>>>(emptyMap()) }
+    // Each card fills its segment over a few seconds and then moves on, holding while pressed; the last moves on to the
+    // page to share from. Keyed on the settled page: the current page changes halfway through a scroll, which would
+    // cancel the scroll and leave two cards showing.
+    val progress = remember { Animatable(0f) }
+    var progressPage by remember { mutableIntStateOf(-1) }
+    val settledDrawn = drawn[pager.settledPage] != null
+    fun finishShow() {
+        stage = SheetStage.END
+        scope.launch { picker.scrollToPage(cards.lastIndex) }
+    }
+    LaunchedEffect(stage, pager.settledPage, held, settledDrawn) {
+        val page = pager.settledPage
+        if (progressPage != page) {
+            progress.snapTo(0f)
+            progressPage = page
+        }
+        if (stage != SheetStage.STORY || held || !settledDrawn) return@LaunchedEffect
+        progress.animateTo(1f, tween(((1f - progress.value) * CARD_MS).toInt(), easing = LinearEasing))
+        if (page < cards.lastIndex) pager.animateScrollToPage(page + 1) else finishShow()
+    }
+
+    // Holding a card a moment clears the controls off it, as a quick tap shouldn't flash them.
+    var clear by remember { mutableStateOf(false) }
+    LaunchedEffect(held) {
+        if (held) delay(250)
+        clear = held
+    }
+    val controls by animateFloatAsState(if (clear) 0f else 1f, label = "controls")
+    val groundOf = { drawing: Pair<Bitmap, List<RowHit>>? -> drawing?.first?.let { Color(it.getPixel(4, it.height - 4)) } }
+    val ground by animateColorAsState(
+        when (stage) {
+            SheetStage.INTRO -> groundOf(thumbs[0])
+            SheetStage.STORY -> groundOf(drawn[pager.currentPage])
+            SheetStage.END -> groundOf(thumbs[picker.currentPage])
+        } ?: Color.Black,
+        label = "ground"
+    )
+
+    // The title page shows the covers of the songs in the set, on a ground from the first of them.
+    val introCovers = remember(pictures) {
+        pictures.orEmpty().filterKeys { it.startsWith("song:") }.values.filterNotNull().distinct().take(12)
+    }
+    val introBackdrop by produceState<Bitmap?>(null, pictures, viewHeight) {
+        if (pictures == null || !show) return@produceState
+        value = withContext(Dispatchers.Default) { drawRecordBackdrop(introCovers.firstOrNull(), viewHeight) }
+    }
+
+    val topControls: @Composable () -> Unit = {
+        PressDepthIconButton(
+            iconRes = if (muted.value) R.drawable.lucide_ic_volume_x else R.drawable.lucide_ic_volume_2,
+            contentDescription = stringResource(if (muted.value) AppR.string.share_card_unmute else AppR.string.share_card_mute),
+            tint = Color.White,
+            onClick = { muted.value = !muted.value }
+        )
+        PressDepthIconButton(
+            iconRes = R.drawable.lucide_ic_x,
+            contentDescription = stringResource(AppR.string.close),
+            tint = Color.White,
+            onClick = onDismiss
+        )
+    }
+
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-                val card = cards[page]
-                val drawing by produceState<Pair<Bitmap, List<RowHit>>?>(null, card, pictures, hidden) {
-                    value = withContext(Dispatchers.Default) { drawRecordCard(context, card, pictures, hidden) }
-                }
-                SideEffect { drawing?.let { if (drawn[page] !== it) drawn = drawn + (page to it) } }
-                BoxWithConstraints(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    val shown = drawing
-                    if (shown == null) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(32.dp))
-                    } else {
-                        Image(
-                            bitmap = shown.first.asImageBitmap(),
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize().pointerInput(shown, cards.size) {
-                                // Where the card sits once fitted to the screen, to find the row under a long press.
-                                fun cardPoint(offset: Offset): Offset {
-                                    val scale = minOf(this.size.width / shown.first.width.toFloat(), this.size.height / shown.first.height.toFloat())
-                                    val left = (this.size.width - shown.first.width * scale) / 2f
-                                    val top = (this.size.height - shown.first.height * scale) / 2f
-                                    return Offset((offset.x - left) / scale, (offset.y - top) / scale)
-                                }
-                                detectTapGestures(
-                                    onPress = {
-                                        held = true
-                                        tryAwaitRelease()
-                                        held = false
-                                    },
-                                    onTap = { offset ->
-                                        val next = if (offset.x < this.size.width / 3f) pager.currentPage - 1 else pager.currentPage + 1
-                                        if (next in cards.indices) scope.launch { pager.animateScrollToPage(next) }
-                                    },
-                                    onLongPress = { offset ->
-                                        val point = cardPoint(offset)
-                                        shown.second.firstOrNull { point.x in it.left..it.right && point.y in it.top..it.bottom }?.let { hidden = hidden + it.key }
+        Box(modifier = Modifier.fillMaxSize().background(ground)) {
+            when (stage) {
+                SheetStage.INTRO -> RewindIntro(
+                    heading = showTitle,
+                    covers = introCovers,
+                    backdrop = introBackdrop,
+                    controls = topControls,
+                    onStart = { stage = SheetStage.STORY }
+                )
+                SheetStage.STORY -> {
+                    HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+                        val shown = drawn[page]
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            if (shown == null) {
+                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(32.dp))
+                            } else {
+                                Image(
+                                    bitmap = shown.first.asImageBitmap(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.FillWidth,
+                                    alignment = Alignment.TopCenter,
+                                    modifier = Modifier.fillMaxSize().pointerInput(shown, cards.size) {
+                                        detectTapGestures(
+                                            onPress = {
+                                                held = true
+                                                tryAwaitRelease()
+                                                held = false
+                                            },
+                                            onTap = { offset ->
+                                                val next = if (offset.x < size.width / 3f) pager.currentPage - 1 else pager.currentPage + 1
+                                                when {
+                                                    next in cards.indices -> scope.launch { pager.animateScrollToPage(next) }
+                                                    next > cards.lastIndex -> finishShow()
+                                                }
+                                            },
+                                            onLongPress = { offset ->
+                                                // The card's own pixels under the press, to find the row there.
+                                                val scale = size.width / shown.first.width.toFloat()
+                                                val x = offset.x / scale
+                                                val y = offset.y / scale
+                                                shown.second.firstOrNull { x in it.left..it.right && y in it.top..it.bottom }?.let { hidden = hidden + it.key }
+                                            }
+                                        )
                                     }
                                 )
+                            }
+                        }
+                    }
+                    // A shade under the controls keeps them readable over light art.
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .alpha(controls)
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent)))
+                            .statusBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                            cards.indices.forEach { index ->
+                                val filled = when {
+                                    index < pager.settledPage -> 1f
+                                    index == pager.settledPage -> if (progressPage == index) progress.value else 0f
+                                    else -> 0f
+                                }
+                                Box(modifier = Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.3f))) {
+                                    Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(filled).background(Color.White))
+                                }
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Text(title, style = MaterialTheme.typography.titleSmall, color = Color.White, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                            topControls()
+                        }
+                    }
+                }
+                SheetStage.END -> Box(modifier = Modifier.fillMaxSize()) {
+                // The picked card's own art, blurred and darkened, behind everything, changing as another is picked.
+                Crossfade(targetState = thumbs[picker.currentPage]?.first, label = "behind") { behind ->
+                    if (behind != null) {
+                        Image(
+                            bitmap = behind.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().blur(48.dp).drawWithContent {
+                                drawContent()
+                                drawRect(Color.Black.copy(alpha = 0.35f))
                             }
                         )
                     }
                 }
-            }
-
-            Column(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                    cards.indices.forEach { index ->
-                        val filled = when {
-                            index < pager.currentPage -> 1f
-                            index == pager.currentPage -> progress.value
-                            else -> 0f
-                        }
-                        Box(modifier = Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.3f))) {
-                            Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(filled).background(Color.White))
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text(title, style = MaterialTheme.typography.titleSmall, color = Color.White, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                    PressDepthIconButton(
-                        iconRes = if (muted.value) R.drawable.lucide_ic_volume_x else R.drawable.lucide_ic_volume_2,
-                        contentDescription = stringResource(if (muted.value) AppR.string.share_card_unmute else AppR.string.share_card_mute),
-                        tint = Color.White,
-                        onClick = { muted.value = !muted.value }
-                    )
-                    PressDepthIconButton(
-                        iconRes = R.drawable.lucide_ic_x,
-                        contentDescription = stringResource(AppR.string.close),
-                        tint = Color.White,
-                        onClick = onDismiss
-                    )
-                }
-            }
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(32.dp)) {
-                    if (hidden.isEmpty()) {
-                        Text(stringResource(AppR.string.share_card_hide_hint), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
-                    } else {
-                        Text(pluralStringResource(AppR.plurals.share_card_hidden, hidden.size, hidden.size), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
-                        Spacer(Modifier.size(12.dp))
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(vertical = 8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                         Text(
-                            stringResource(AppR.string.queue_undo),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.padding(8.dp).pointerInput(Unit) { detectTapGestures { hidden = emptySet() } }
+                            stringResource(AppR.string.rewind_intro_label),
+                            fontFamily = SilkscreenFontFamily,
+                            fontSize = 14.sp,
+                            color = Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier.weight(1f).padding(start = 8.dp)
                         )
+                        topControls()
                     }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        if (cards.size > 1) stringResource(AppR.string.share_card_pick) else title,
+                        fontFamily = SpaceGroteskFontFamily,
+                        fontWeight = FontWeight.Light,
+                        fontSize = 34.sp,
+                        color = Color.White,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                    HorizontalPager(
+                        state = picker,
+                        contentPadding = PaddingValues(horizontal = if (cards.size > 1) 64.dp else 40.dp),
+                        pageSpacing = 12.dp,
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp)
+                    ) { page ->
+                        val thumb = thumbs[page]
+                        // The cards either side sit back a little, so the one picked stands out.
+                        val away = abs((picker.currentPage - page) + picker.currentPageOffsetFraction).coerceAtMost(1f)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
+                                val scale = 1f - 0.12f * away
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = 1f - 0.4f * away
+                            }
+                        ) {
+                            if (thumb == null) {
+                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(32.dp))
+                            } else {
+                                Image(
+                                    bitmap = thumb.first.asImageBitmap(),
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .aspectRatio(CARD_WIDTH / CARD_HEIGHT.toFloat())
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .pointerInput(thumb) {
+                                            detectTapGestures(onLongPress = { offset ->
+                                                val scale = size.width / thumb.first.width.toFloat()
+                                                val x = offset.x / scale
+                                                val y = offset.y / scale
+                                                thumb.second.firstOrNull { x in it.left..it.right && y in it.top..it.bottom }?.let { hidden = hidden + it.key }
+                                            })
+                                        }
+                                )
+                            }
+                        }
+                    }
+                    if (cards.size > 1) {
+                        // A dot in each card's own colour; the picked one longer.
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            cards.indices.forEach { index ->
+                                val colour = thumbs[index]?.first?.let { Color(it.getPixel(it.width / 2, it.height - 4)) } ?: Color.White
+                                val picked = index == picker.currentPage
+                                Box(
+                                    modifier = Modifier
+                                        .height(8.dp)
+                                        .width(if (picked) 24.dp else 8.dp)
+                                        .clip(CircleShape)
+                                        .background(colour.copy(alpha = if (picked) 1f else 0.7f))
+                                        .border(1.dp, Color.White.copy(alpha = if (picked) 0.9f else 0.3f), CircleShape)
+                                )
+                            }
+                        }
+                    }
+                    if (hidden.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(40.dp)) {
+                            Text(pluralStringResource(AppR.plurals.share_card_hidden, hidden.size, hidden.size), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
+                            TextButton(onClick = { hidden = emptySet() }) { Text(stringResource(AppR.string.queue_undo), color = Color.White) }
+                        }
+                    }
                     if (rankable) {
+                        Spacer(Modifier.height(8.dp))
                         ChoiceChips(
                             listOf(stringResource(AppR.string.stats_rank_plays), stringResource(AppR.string.stats_rank_minutes)),
                             selected = if (byMinutes) 1 else 0,
                             onSelect = { byMinutes = it == 1 }
                         )
                     }
-                }
-                Spacer(Modifier.height(12.dp))
-                val current = drawn[pager.currentPage]?.first
-                // Ready once the card is drawn, and one share at a time, so a second tap can't open a second chooser.
-                val ready = current != null && !sharing
-                Row(
-                    modifier = Modifier.fillMaxWidth().alpha(if (ready) 1f else 0.4f),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ShareImageActions { target ->
-                        if (current != null && !sharing) {
-                            sharing = true
-                            scope.launch {
-                                try {
-                                    shareImage(context, current, "$title ${shownCard?.label.orEmpty()}", target)
-                                } finally {
-                                    sharing = false
+                    Spacer(Modifier.height(16.dp))
+                    val card = cards.getOrNull(picker.currentPage)
+                    // Ready once the card is drawn, and one share at a time, so a second tap can't open a second chooser.
+                    val ready = thumbs[picker.currentPage] != null && !sharing
+                    // What goes out is drawn again at a story's full size.
+                    suspend fun story(): Bitmap? {
+                        val loaded = pictures ?: return null
+                        card ?: return null
+                        return withContext(Dispatchers.Default) { drawRecordCard(context, card, loaded, hidden).first }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).alpha(if (ready) 1f else 0.4f),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ShareImageActions { target ->
+                            if (ready) {
+                                sharing = true
+                                scope.launch {
+                                    try {
+                                        story()?.let { shareImage(context, it, "$title ${card?.label.orEmpty()}", target) }
+                                    } finally {
+                                        sharing = false
+                                    }
                                 }
                             }
                         }
-                    }
-                    ShareActionPill(
-                        iconRes = R.drawable.lucide_ic_download,
-                        label = stringResource(AppR.string.action_save),
-                        iconTint = Color.White,
-                        onClick = {
-                            if (current != null) {
-                                saving = current
-                                saveLauncher.launch("CassetteCat_${shownCard?.label.orEmpty().filter { it.isLetterOrDigit() }}.png")
+                        ShareActionPill(
+                            iconRes = R.drawable.lucide_ic_download,
+                            label = stringResource(AppR.string.action_save),
+                            iconTint = Color.White,
+                            onClick = {
+                                if (ready) {
+                                    scope.launch {
+                                        saving = story() ?: return@launch
+                                        saveLauncher.launch("CassetteCat_${card?.label.orEmpty().filter { it.isLetterOrDigit() }}.png")
+                                    }
+                                }
                             }
+                        )
+                    }
+                    if (show && cards.size > 1) {
+                        TextButton(
+                            onClick = {
+                                stage = SheetStage.STORY
+                                scope.launch { pager.scrollToPage(0) }
+                            },
+                            modifier = Modifier.padding(top = 8.dp)
+                        ) {
+                            Icon(painter = painterResource(R.drawable.lucide_ic_rotate_ccw), contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(AppR.string.rewind_watch_again), color = Color.White)
                         }
+                    }
+                }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The show's title page: a wall of the year's covers drifting past, tilted, fading into the ground, with the title and a
+ * button to play under it. A tap anywhere starts. Loading until the ground is drawn.
+ */
+@Composable
+private fun RewindIntro(heading: String, covers: List<Bitmap>, backdrop: Bitmap?, controls: @Composable () -> Unit, onStart: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize().pointerInput(backdrop != null) { if (backdrop != null) detectTapGestures { onStart() } }) {
+        if (backdrop == null) {
+            CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center).size(32.dp))
+        } else {
+            Image(bitmap = backdrop.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Column(modifier = Modifier.fillMaxSize()) {
+                CoverWall(covers, Modifier.fillMaxWidth().weight(1f))
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp)) {
+                    Text(
+                        stringResource(AppR.string.rewind_intro_label),
+                        fontFamily = SilkscreenFontFamily,
+                        fontSize = 16.sp,
+                        color = Color.White.copy(alpha = 0.8f)
                     )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        heading,
+                        fontFamily = SpaceGroteskFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 52.sp,
+                        lineHeight = 56.sp,
+                        color = Color.White
+                    )
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .navigationBarsPadding()
+                        .padding(top = 40.dp, bottom = 48.dp)
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                ) {
+                    Icon(painter = painterResource(R.drawable.lucide_ic_play), contentDescription = null, tint = Color.Black, modifier = Modifier.size(30.dp))
+                }
+            }
+        }
+        Row(
+            horizontalArrangement = Arrangement.End,
+            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
+        ) { controls() }
+    }
+}
+
+// Rows of covers sliding past, each the other way to the one above, tilted a little and fading out at the foot.
+@Composable
+private fun CoverWall(covers: List<Bitmap>, modifier: Modifier) {
+    if (covers.isEmpty()) {
+        Spacer(modifier)
+        return
+    }
+    val drift = rememberInfiniteTransition(label = "wall")
+    val shift by drift.animateFloat(0f, 1f, infiniteRepeatable(tween(40_000, easing = LinearEasing)), label = "shift")
+    val coverSize = 128.dp
+    val gap = 10.dp
+    val density = LocalDensity.current
+    Box(
+        modifier = modifier
+            .clipToBounds()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height * 0.55f, endY = size.height),
+                    blendMode = BlendMode.DstIn
+                )
+            }
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(gap),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .graphicsLayer {
+                    rotationZ = -8f
+                    scaleX = 1.2f
+                    scaleY = 1.2f
+                }
+        ) {
+            repeat(4) { row ->
+                // Each row its own turn of the covers, repeated so its slide loops without a seam.
+                val rowCovers = List(6) { covers[(row * 3 + it) % covers.size] }
+                val span = with(density) { (coverSize + gap).toPx() } * rowCovers.size
+                val offset = if (row % 2 == 0) -shift * span else (shift - 1f) * span
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                    modifier = Modifier.wrapContentWidth(unbounded = true, align = Alignment.Start).offset { IntOffset(offset.roundToInt(), 0) }
+                ) {
+                    (rowCovers + rowCovers).forEach { cover ->
+                        Image(
+                            bitmap = cover.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(coverSize).clip(RoundedCornerShape(14.dp))
+                        )
+                    }
                 }
             }
         }
@@ -748,7 +1429,7 @@ private const val FADE_STEPS = 12
  * remembered for next time.
  */
 @Composable
-private fun cardSoundtrack(song: Song?, playback: PlaybackViewModel): MutableState<Boolean> {
+private fun cardSoundtrack(song: Song?, playback: PlaybackViewModel, paused: Boolean): MutableState<Boolean> {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("share_cards", Context.MODE_PRIVATE) }
     val muted = remember { mutableStateOf(prefs.getBoolean("muted", false)) }
@@ -764,6 +1445,11 @@ private fun cardSoundtrack(song: Song?, playback: PlaybackViewModel): MutableSta
             player.release()
             if (pausedPlayback) playback.togglePlayPause()
         }
+    }
+    // Quiet while a card is held or the app is in the background, and back where it was after.
+    LifecycleResumeEffect(player, paused) {
+        if (player.mediaItemCount > 0 && !muted.value && !paused) player.play()
+        onPauseOrDispose { player.pause() }
     }
     LaunchedEffect(song?.id, muted.value) {
         prefs.edit { putBoolean("muted", muted.value) }
