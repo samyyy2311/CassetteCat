@@ -226,9 +226,9 @@ private const val CARD_HEIGHT = 1920
 /** A card's colours: a deep panel of its art's colour, a soft accent of it for what stands out, and quieter tones. */
 private class CardColours(val panel: Int, val accent: Int, val text: Int, val muted: Int, val line: Int, val dim: Int)
 
-// Hues for a set of cards, in an order that keeps neighbours apart: indigo, ocean, plum, amber, ink, forest, crimson,
+// Hues for a set of cards, in an order that keeps neighbours apart: violet, ocean, rose, indigo, forest, ink, crimson,
 // leaf, magenta.
-private val TONES = listOf(252f, 192f, 296f, 38f, 220f, 146f, 352f, 110f, 322f)
+private val TONES = listOf(262f, 192f, 338f, 252f, 146f, 220f, 352f, 110f, 322f)
 
 private fun coloursFrom(bitmap: Bitmap?, tone: Int = -1): CardColours {
     val palette = if (tone < 0) bitmap?.let(::extractArtworkAtmospherePalette) else null
