@@ -102,7 +102,7 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _outcome.value = try {
                 val (listens, offer) = withContext(Dispatchers.IO) { read(uris, songs) }
-                _playlistOffer.value = offer.takeIf { it.count > 0 }
+                _playlistOffer.value = offer.takeIf { it.playlists.isNotEmpty() }
                 if (listens.isEmpty()) {
                     if (_playlistOffer.value == null) ImportOutcome.NothingFound else null
                 } else {
@@ -159,7 +159,7 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
         val matched = playlists.map { playlist ->
             Playlist(name = playlist.name, songIds = playlist.songs.mapNotNull { (title, artist) -> findSong(title, artist)?.id })
         }
-        return import.listens() to PlaylistOffer(matched, playlists.sumOf { it.songs.size })
+        return import.listens() to PlaylistOffer(matched, playlists.sumOf { it.listed })
     }
 }
 
@@ -205,11 +205,13 @@ internal fun rememberHistoryImporter(songs: Collection<Song>, viewModel: History
     playlistOffer?.let { offer ->
         val format = NumberFormat.getIntegerInstance()
         AppDialog(
-            title = pluralStringResource(AppR.plurals.stats_import_playlists_title, offer.count, offer.count),
+            title = pluralStringResource(AppR.plurals.stats_import_playlists_title, offer.playlists.size, offer.playlists.size),
             message = stringResource(AppR.string.stats_import_playlists_message, format.format(offer.songsFound), format.format(offer.songsTotal)),
             onDismiss = viewModel::declinePlaylists,
             dismissLabel = stringResource(AppR.string.action_skip),
             confirmLabel = stringResource(AppR.string.stats_import_playlists_confirm),
+            // None of their songs are in the library, so there's nothing to add.
+            confirmEnabled = offer.count > 0,
             onConfirm = viewModel::importPlaylists
         )
     }

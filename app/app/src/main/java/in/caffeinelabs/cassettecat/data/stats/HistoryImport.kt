@@ -53,7 +53,7 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
 
     /** The playlists the files hold, in order, each song as its title and artist. Apple's list songs by library id. */
     fun playlists(): List<ImportedPlaylist> = found.playlists + found.applePlaylists.map { (name, ids) ->
-        ImportedPlaylist(name, ids.mapNotNull(found.appleTracks::get))
+        ImportedPlaylist(name, ids.mapNotNull(found.appleTracks::get), listed = ids.size)
     }
 
     /**
@@ -460,7 +460,8 @@ private val SANE_NUMBERS = -999_999_999_999_999L..999_999_999_999_999L
 
 private val SPOTIFY_PLAYLISTS = Regex("playlist\\d*\\.json")
 
-data class ImportedPlaylist(val name: String, val songs: List<Pair<String, String>>)
+/** A playlist as a service lists it: its [songs] by title and artist, of [listed], counting songs that couldn't be read. */
+data class ImportedPlaylist(val name: String, val songs: List<Pair<String, String>>, val listed: Int = songs.size)
 
 /** A time as written in exports: ISO with a zone, or plain date and time, which they give in UTC. */
 internal fun parseTime(text: String): Long? {

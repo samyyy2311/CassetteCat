@@ -108,9 +108,12 @@ internal sealed interface RecordPeriod {
     }
 }
 
-/** Ranked by listening time when [byMinutes], keeping the play order among equal times; otherwise as given, by plays. */
-internal fun <T> List<T>.rankedBy(byMinutes: Boolean, listeningMs: (T) -> Long): List<T> =
-    if (byMinutes) sortedByDescending(listeningMs) else this
+/**
+ * Ranked by listening time when [byMinutes], keeping the play order among equal times; otherwise as given, by plays,
+ * leaving out what was listened to without a counted play.
+ */
+internal fun <T> List<T>.rankedBy(byMinutes: Boolean, plays: (T) -> Int, listeningMs: (T) -> Long): List<T> =
+    if (byMinutes) sortedByDescending(listeningMs) else filter { plays(it) > 0 }
 
 /**
  * Totals and full rankings for the months in [months], with [listens] from the same months. Plays count songs in the
@@ -125,7 +128,10 @@ internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen
     }
     val stats = MonthlyStats(counts, months.sumOf { it.listeningMs }, listeningMs)
 
-    val playedSongs = counts.mapNotNull { (id, count) -> songsById[id]?.let { SongStat(it, count, listeningMs[id] ?: 0L) } }
+    // A song listened to without finishing a counted play still has its time, so it ranks by minutes.
+    val playedSongs = (counts.keys + listeningMs.keys).mapNotNull { id ->
+        songsById[id]?.let { SongStat(it, counts[id] ?: 0, listeningMs[id] ?: 0L) }
+    }
     val listensOutsideLibrary = listens.filter { it.songId == null || it.songId !in songsById }
 
     val topArtists = (playedSongs.flatMap { stat ->
@@ -133,7 +139,7 @@ internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen
     } + listensOutsideLibrary.flatMap { listen -> listen.artist.splitArtists().map { ArtistStat(it, if (listen.counted) 1 else 0, listen.ms) } })
         .groupBy { it.artist }
         .map { (artist, entries) -> ArtistStat(artist, entries.sumOf { it.playCount }, entries.sumOf { it.listeningMs }) }
-        .filter { it.playCount > 0 }
+        .filter { it.playCount > 0 || it.listeningMs > 0 }
         .sortedWith(compareByDescending<ArtistStat> { it.playCount }.thenByDescending { it.listeningMs })
 
     val topAlbums = playedSongs.groupBy { it.song.albumId }
@@ -157,7 +163,7 @@ internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen
             val name = entries.groupBy { it.genre.trim() }.maxBy { (_, same) -> same.sumOf { it.playCount } }.key
             GenreStat(name, entries.sumOf { it.playCount }, entries.sumOf { it.listeningMs })
         }
-        .filter { it.playCount > 0 }
+        .filter { it.playCount > 0 || it.listeningMs > 0 }
         .sortedWith(compareByDescending<GenreStat> { it.playCount }.thenByDescending { it.listeningMs })
 
     val history = listens.filter { it.counted }.sortedByDescending { it.at }

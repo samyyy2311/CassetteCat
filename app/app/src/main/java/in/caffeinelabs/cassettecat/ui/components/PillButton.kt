@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -19,6 +18,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
+import `in`.caffeinelabs.cassettecat.ui.theme.AppShapes
 
 enum class PillStyle { PLAIN, ACCENT, DESTRUCTIVE }
 
@@ -42,7 +42,7 @@ fun PillButton(
     OutlinedButton(
         onClick = hapticClick(onClick),
         enabled = enabled && !loading,
-        shape = RoundedCornerShape(100.dp),
+        shape = AppShapes.pill,
         border = if (style == PillStyle.PLAIN) {
             BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
         } else {

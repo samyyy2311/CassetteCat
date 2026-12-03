@@ -1596,6 +1596,10 @@
     <string name="stats_recently_played">RECENTLY PLAYED</string>
     <string name="stats_see_all_history">See all</string>
     <string name="stats_period_pick_days">Pick dates</string>
+    <string name="stats_calendar_previous_month">Previous month</string>
+    <string name="stats_calendar_next_month">Next month</string>
+    <string name="stats_calendar_previous_year">Previous year</string>
+    <string name="stats_calendar_next_year">Next year</string>
     <string name="stats_pick_days_hint">Tap the first day, then the last.</string>
     <string name="stats_rewind_year_desc">Show %1$d</string>
     <string name="stats_rank_plays">Plays</string>
@@ -1750,6 +1754,7 @@
     <string name="stats_recorded_days">RECORDED // %1$s</string>
     <string name="stats_recorded_rewind">CASSETTE REWIND // ANNUAL RECAP %1$d</string>
     <string name="stats_recorded_month">RECORDED // %1$s %2$d</string>
+    <string name="stats_time_under_minute">Under a minute of listening</string>
     <string name="stats_time_none">No listening time has been recorded yet.</string>
     <string name="stats_time_total">Total listening time</string>
     <string name="stats_time_year">Total listening time for %1$d</string>
