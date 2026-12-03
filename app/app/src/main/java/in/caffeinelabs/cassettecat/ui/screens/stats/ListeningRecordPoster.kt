@@ -118,7 +118,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.draw.blur
 import androidx.compose.animation.Crossfade
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1292,11 +1291,13 @@ internal fun RecordCardSheet(
                 // The picked card's own art, blurred and darkened, behind everything, changing as another is picked.
                 Crossfade(targetState = thumbs[picker.currentPage], label = "behind") { behind ->
                     if (behind != null) {
+                        // The same wash the cards are drawn on, blurred in code, as Compose's blur needs Android 12.
+                        val wash = remember(behind) { washOf(behind, CARD_HEIGHT).asImageBitmap() }
                         Image(
-                            bitmap = behind.asImageBitmap(),
+                            bitmap = wash,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().blur(48.dp).drawWithContent {
+                            modifier = Modifier.fillMaxSize().drawWithContent {
                                 drawContent()
                                 drawRect(Color.Black.copy(alpha = 0.35f))
                             }
