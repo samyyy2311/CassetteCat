@@ -47,6 +47,7 @@ import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -125,19 +126,28 @@ internal fun weekStart(locale: Locale, today: LocalDate = LocalDate.now()): Loca
 
 internal class NewArtist(val artist: String, val firstListenAt: Long, val plays: Int)
 
-/** What a year adds next to its own record: the artists first heard in it and the year before, to compare with. */
-internal class YearExtras(val year: Int, val newArtists: List<NewArtist>, val lastYear: PeriodRecord?)
+/**
+ * What a year or a month of Rewind adds next to its own record: the artists first heard in it, and for a year the one
+ * before, to compare with.
+ */
+internal class RewindExtras(val period: RecordPeriod, val newArtists: List<NewArtist>, val lastYear: PeriodRecord?)
 
 /**
- * Artists first played in [year], most played first. Artists of songs in months kept only as totals, from before the
- * listening log, count as heard before.
+ * Artists first played in the months [from] up to [until], most played first. Artists of songs in months kept only as
+ * totals, from before the listening log, count as heard before.
  */
-internal fun newArtistsIn(year: Int, listens: List<Listen>, monthlyStats: Map<String, MonthlyStats>, songsById: Map<String, Song>): List<NewArtist> {
+internal fun newArtistsIn(
+    from: YearMonth,
+    until: YearMonth,
+    listens: List<Listen>,
+    monthlyStats: Map<String, MonthlyStats>,
+    songsById: Map<String, Song>
+): List<NewArtist> {
     val zone = ZoneId.systemDefault()
-    val start = LocalDate.of(year, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
-    val end = LocalDate.of(year + 1, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val start = from.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val end = until.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
     val heardBefore = HashSet<String>()
-    monthlyStats.filterKeys { it < "$year" }.values.forEach { month ->
+    monthlyStats.filterKeys { it < from.toString() }.values.forEach { month ->
         month.songPlayCounts.keys.forEach { id -> songsById[id]?.let { heardBefore += it.artist.splitArtists() } }
     }
     // A skip isn't hearing an artist; a month's kept total is, as it only counts plays.

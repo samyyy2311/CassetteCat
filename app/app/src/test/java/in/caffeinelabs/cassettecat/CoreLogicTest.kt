@@ -69,6 +69,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.HistoryImport
 import `in`.caffeinelabs.cassettecat.data.stats.csvRows
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.genreKey
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.librarySongFinder
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.newArtistsIn
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
@@ -89,6 +90,8 @@ import java.io.StringReader
 import kotlin.random.Random
 import `in`.caffeinelabs.cassettecat.data.stats.identity
 import java.time.Instant
+import java.time.YearMonth
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -384,6 +387,22 @@ class CoreLogicTest {
 
         assertEquals(null, stats.songPlayCounts["a"])
         assertEquals(20_000L, stats.listeningMs)
+    }
+
+    @Test
+    fun aMonthsNewArtistsLeaveOutThoseHeardInEarlierMonths() {
+        fun at(month: YearMonth) = month.atDay(10).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val january = YearMonth.of(2027, 1)
+        val february = january.plusMonths(1)
+        val listens = listOf(
+            Listen(at = at(january), title = "One", artist = "Ann", ms = 60_000),
+            Listen(at = at(february), title = "Two", artist = "Ann", ms = 60_000),
+            Listen(at = at(february), title = "Three", artist = "Bo", ms = 60_000),
+            Listen(at = at(february.plusMonths(1)), title = "Four", artist = "Cy", ms = 60_000)
+        )
+
+        assertEquals(listOf("Bo"), newArtistsIn(february, february.plusMonths(1), listens, emptyMap(), emptyMap()).map { it.artist })
+        assertEquals(setOf("Ann", "Bo"), newArtistsIn(january, february.plusMonths(1), listens, emptyMap(), emptyMap()).map { it.artist }.toSet())
     }
 
     @Test

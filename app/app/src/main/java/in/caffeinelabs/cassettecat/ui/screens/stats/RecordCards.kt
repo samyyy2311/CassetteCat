@@ -23,7 +23,11 @@ internal class RecordCards(private val resources: Resources, private val locale:
     fun label(period: RecordPeriod, days: String?): String = when (period) {
         RecordPeriod.AllTime -> resources.getString(AppR.string.stats_all_time)
         is RecordPeriod.Year -> resources.getString(AppR.string.share_card_year_label, period.year % 100)
-        is RecordPeriod.InMonth -> "${period.month.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)} ${period.month.year}"
+        is RecordPeriod.InMonth -> resources.getString(
+            AppR.string.share_card_month_label,
+            period.month.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale),
+            period.month.year % 100
+        )
         is RecordPeriod.Days -> days.orEmpty()
     }
 
