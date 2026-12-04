@@ -353,7 +353,7 @@ fun MainShell(
         preferences.navTabOrder.filterNot { it in preferences.hiddenNavTabs }
     }
     val visibleTabRoutes = remember(visibleNavTabs) { visibleNavTabs.map { it.route() } }
-    var initialTabHandled by remember { mutableStateOf(false) }
+    var initialTabHandled by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (!initialTabHandled) {
             initialTabHandled = true
@@ -681,7 +681,7 @@ fun MainShell(
                         MainRoute.ARTIST_DETAIL,
                         arguments = listOf(navArgument("artist") { type = NavType.StringType })
                     ) { entry ->
-                        val artist = Uri.decode(entry.arguments?.getString("artist").orEmpty())
+                        val artist = entry.arguments?.getString("artist").orEmpty()
                         ArtistDetailScreen(
                             artist = artist,
                             libraryViewModel = libraryViewModel,
@@ -696,7 +696,7 @@ fun MainShell(
                         MainRoute.ALBUM_DETAIL,
                         arguments = listOf(navArgument("albumId") { type = NavType.StringType })
                     ) { entry ->
-                        val albumId = Uri.decode(entry.arguments?.getString("albumId").orEmpty())
+                        val albumId = entry.arguments?.getString("albumId").orEmpty()
                         AlbumDetailScreen(
                             albumId = albumId,
                             libraryViewModel = libraryViewModel,
@@ -712,7 +712,7 @@ fun MainShell(
                         MainRoute.GENRE_DETAIL,
                         arguments = listOf(navArgument("genre") { type = NavType.StringType })
                     ) { entry ->
-                        val genre = Uri.decode(entry.arguments?.getString("genre").orEmpty())
+                        val genre = entry.arguments?.getString("genre").orEmpty()
                         GenreDetailScreen(
                             genre = genre,
                             libraryViewModel = libraryViewModel,
@@ -726,7 +726,7 @@ fun MainShell(
                         MainRoute.FOLDER_DETAIL,
                         arguments = listOf(navArgument("folderPath") { type = NavType.StringType })
                     ) { entry ->
-                        val folderPath = Uri.decode(entry.arguments?.getString("folderPath").orEmpty())
+                        val folderPath = entry.arguments?.getString("folderPath").orEmpty()
                         FolderDetailScreen(
                             folderPath = folderPath,
                             libraryViewModel = libraryViewModel,
@@ -741,7 +741,7 @@ fun MainShell(
                         MainRoute.PLAYLIST_DETAIL,
                         arguments = listOf(navArgument("playlistId") { type = NavType.StringType })
                     ) { entry ->
-                        val playlistId = Uri.decode(entry.arguments?.getString("playlistId").orEmpty())
+                        val playlistId = entry.arguments?.getString("playlistId").orEmpty()
                         PlaylistDetailScreen(
                             playlistId = playlistId,
                             libraryViewModel = libraryViewModel,

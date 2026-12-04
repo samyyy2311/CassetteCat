@@ -226,8 +226,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private val queueSaves = Mutex()
 
     init {
-        repository.onQueueExhausted = { viewModelScope.launch { maybeAutoplay() } }
-        repository.onQueueLowWatermark = { viewModelScope.launch { maybeAutoplay() } }
+        repository.onQueueExhausted = { viewModelScope.launch { maybeAutoplay(queueEnded = true) } }
+        // Nearing the end only tops the queue up, so a paused or just-restored queue stays where it is.
+        repository.onQueueLowWatermark = { viewModelScope.launch { maybeAutoplay(queueEnded = false) } }
         connection = viewModelScope.launch {
             repository.connect()
         }
@@ -577,32 +578,34 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         _sleepTimerEndMs.value = SystemClock.elapsedRealtime() + effectiveDurationMs
         sleepTimerJob = viewModelScope.launch {
             var fadeStarted = false
-            var initialVol = 0f
             try {
-                val fadeMs = if (fadeOut) (fadeSeconds * 1000L).coerceAtMost(effectiveDurationMs / 2) else 0L
-                val preFadeMs = (effectiveDurationMs - fadeMs).coerceAtLeast(0L)
+                var remainingMs = effectiveDurationMs
+                // Waiting for the song to finish moves the end to wherever the song playing then finishes.
+                if (finishTrack && durationMs != -1L) {
+                    delay(effectiveDurationMs)
+                    remainingMs = (localState.value.durationMs - _positionMs.value).coerceAtLeast(1_000L)
+                    _sleepTimerEndMs.value = SystemClock.elapsedRealtime() + remainingMs
+                }
+                val fadeMs = if (fadeOut) (fadeSeconds * 1000L).coerceAtMost(remainingMs / 2) else 0L
+                val preFadeMs = (remainingMs - fadeMs).coerceAtLeast(0L)
                 if (preFadeMs > 0) {
                     delay(preFadeMs)
                 }
                 if (fadeOut && fadeMs > 0) {
                     sleepFading = true
                     repository.setVolumeOverrideActive(true)
-                    initialVol = repository.getVolume()
                     fadeStarted = true
                     val steps = 20
                     val stepDelay = fadeMs / steps
                     for (i in 1..steps) {
                         delay(stepDelay)
-                        val factor = 1f - (i.toFloat() / steps.toFloat())
-                        repository.setVolume(initialVol * factor)
+                        repository.setFadeFraction(1f - (i.toFloat() / steps.toFloat()))
                     }
-                    if (localState.value.isPlaying) togglePlayPause()
-                } else {
-                    if (localState.value.isPlaying) togglePlayPause()
                 }
+                if (localState.value.isPlaying) togglePlayPause()
             } finally {
                 if (fadeStarted) {
-                    repository.setVolume(initialVol)
+                    repository.setFadeFraction(1f)
                     repository.setVolumeOverrideActive(false)
                     sleepFading = false
                 }
@@ -875,7 +878,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val pos = _positionMs.value
         val fadeIn = (pos.toFloat() / fadeMs).coerceIn(0f, 1f)
         val fadeOut = ((dur - pos).toFloat() / fadeMs).coerceIn(0f, 1f)
-        repository.setCrossfadeFraction(minOf(fadeIn, fadeOut))
+        repository.setFadeFraction(minOf(fadeIn, fadeOut))
     }
 
     private fun stopTicker() {
@@ -906,20 +909,20 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     private var autoplayInFlight = false
 
-    private suspend fun maybeAutoplay() {
+    private suspend fun maybeAutoplay(queueEnded: Boolean) {
         if (autoplayInFlight) return
         if (!appPreferences.value.autoplayEnabled) return
         if (listeningRoom.value.role != ListeningRoomRole.NONE) return
         if (localState.value.upNext.size > 1) return
         autoplayInFlight = true
         try {
-            performAutoplay()
+            performAutoplay(queueEnded)
         } finally {
             autoplayInFlight = false
         }
     }
 
-    private suspend fun performAutoplay() {
+    private suspend fun performAutoplay(queueEnded: Boolean) {
         val seed = localState.value.currentSong
         val queueIds = localState.value.upNext.map { it.id }.toSet()
         val skippedIds = repository.skipTracker.skippedSongIds()
@@ -962,7 +965,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         if (picks.isNotEmpty()) {
             val state = localState.value
             val isActivelyPlayingOrPreparing = state.currentSong != null && (state.isPlaying || state.playWhenReady || state.isBuffering)
-            if (isActivelyPlayingOrPreparing) {
+            if (!queueEnded || isActivelyPlayingOrPreparing) {
                 repository.addToEndOfQueue(picks)
             } else {
                 repository.continueWithAutoplay(picks)

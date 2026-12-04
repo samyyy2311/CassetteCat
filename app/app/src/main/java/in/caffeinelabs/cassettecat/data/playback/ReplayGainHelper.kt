@@ -45,14 +45,16 @@ fun extractReplayGain(tracks: Tracks): ReplayGain? {
 
 private fun parseGainDb(raw: String): Float? = raw.replace(GAIN_SUFFIX_REGEX, "").trim().toFloatOrNull()
 
+// Capped at 1 because Media3 rejects a player volume above 1. Lifting a quiet song would need a limiter,
+// so positive gain only ever cancels out a tag that turns a song down; the equalizer's Preamp Gain boosts.
 fun ReplayGain?.volumeMultiplier(replayGainEnabled: Boolean = true, preAmpDb: Int = 0): Float {
     if (!replayGainEnabled) {
         if (preAmpDb == 0) return 1f
-        return 10.0.pow(preAmpDb / 20.0).toFloat().coerceIn(0.1f, 3f)
+        return 10.0.pow(preAmpDb / 20.0).toFloat().coerceIn(0.1f, 1f)
     }
     val rawGainDb = this?.trackGainDb ?: this?.albumGainDb
     val gainDb = if (rawGainDb != null) (rawGainDb + preAmpDb) else preAmpDb.toFloat()
     val linear = 10.0.pow(gainDb / 20.0).toFloat()
-    val peak = this?.trackPeak?.takeIf { it > 0f } ?: return linear.coerceIn(0.1f, 3f)
-    return (if (linear * peak > 1f) 1f / peak else linear).coerceIn(0.1f, 3f)
+    val peak = this?.trackPeak?.takeIf { it > 0f } ?: return linear.coerceIn(0.1f, 1f)
+    return (if (linear * peak > 1f) 1f / peak else linear).coerceIn(0.1f, 1f)
 }

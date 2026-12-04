@@ -5,6 +5,7 @@ package `in`.caffeinelabs.cassettecat.data.playback
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
@@ -75,7 +76,9 @@ class PlaybackRepository(private val context: Context) {
 
     suspend fun connect() {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        controller = MediaController.Builder(context, token).buildAsync().awaitController(context)
+        controller = MediaController.Builder(context, token)
+            .setConnectionHints(Bundle().apply { putBoolean(PlaybackService.QUEUE_OWNER_HINT, true) })
+            .buildAsync().awaitController(context)
         // Tracks already reported before the app connected belong to the song playing now.
         tracksSongId = controller?.currentMediaItem?.mediaId
         controller?.addListener(object : Player.Listener {
@@ -194,10 +197,12 @@ class PlaybackRepository(private val context: Context) {
         }
 
         currentQueue = finalQueue
-        queueGeneration++
+        val generation = ++queueGeneration
         shuffleEnabled = shuffle
         resetHistoryTracking(finalQueue.getOrNull(targetIndex))
         val mediaItems = withContext(Dispatchers.Default) { finalQueue.map { it.toMediaItem(context) } }
+        // A queue started while these were mapped replaces this one.
+        if (generation != queueGeneration) return
         controller?.apply {
             shuffleModeEnabled = shuffle
             setMediaItems(mediaItems, targetIndex, startPositionMs)
@@ -232,9 +237,10 @@ class PlaybackRepository(private val context: Context) {
     suspend fun restoreQueue(songs: List<Song>, startIndex: Int, positionMs: Long) {
         if (songs.isEmpty() || controller?.currentMediaItem != null) return
         currentQueue = songs
-        queueGeneration++
+        val generation = ++queueGeneration
         originalQueue = songs
         val mediaItems = withContext(Dispatchers.Default) { songs.map { it.toMediaItem(context) } }
+        if (generation != queueGeneration) return
         controller?.apply {
             setMediaItems(mediaItems, startIndex.coerceIn(0, mediaItems.size - 1), positionMs)
             prepare()
@@ -250,10 +256,11 @@ class PlaybackRepository(private val context: Context) {
         var catchUp = 0f
         if (!sameQueue) {
             currentQueue = songs
-            queueGeneration++
+            val generation = ++queueGeneration
             originalQueue = songs
             shuffleEnabled = false
             val mediaItems = withContext(Dispatchers.Default) { songs.map { it.toMediaItem(context) } }
+            if (generation != queueGeneration) return
             val prepareStartedAtMs = SystemClock.elapsedRealtime()
             c.setMediaItems(mediaItems, 0, positionMs.coerceAtLeast(0L))
             c.prepare()
@@ -386,23 +393,15 @@ class PlaybackRepository(private val context: Context) {
         controller?.playbackParameters = androidx.media3.common.PlaybackParameters(currentSpeed, currentPitch)
     }
 
-    fun setVolume(volume: Float) {
-        controller?.volume = (volume.coerceIn(0f, 1f) * volumeLimitMultiplier)
-    }
-
     // Prevents an in-flight replay-gain recalculation (from a track change racing
     // a sleep-timer fade) from clobbering the fade with a jump in volume.
     fun setVolumeOverrideActive(active: Boolean) {
         volumeOverrideActive = active
     }
 
-    fun getVolume(): Float {
-        return controller?.volume ?: 1f
-    }
-
-    // Single-player crossfade approximation: fades in/out around track boundaries
-    // rather than true overlapping playback. fraction is 1f mid-track, 0f at the edges.
-    fun setCrossfadeFraction(fraction: Float) {
+    // A share of the song's own volume, after ReplayGain and the Volume Limit: for the crossfade approximation, which
+    // fades in and out around track boundaries rather than overlapping songs, and the sleep timer's fade.
+    fun setFadeFraction(fraction: Float) {
         controller?.volume = replayGainVolume * volumeLimitMultiplier * fraction.coerceIn(0f, 1f)
     }
 

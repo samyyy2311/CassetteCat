@@ -28,9 +28,7 @@ import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.backup.BackupRepository
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 fun RestoreBackupScreen(onContinue: () -> Unit, modifier: Modifier = Modifier) {
@@ -46,12 +44,7 @@ fun RestoreBackupScreen(onContinue: () -> Unit, modifier: Modifier = Modifier) {
             isRestoring = true
             scope.launch {
                 try {
-                    val result = withContext(Dispatchers.IO) {
-                        val text = runCatching {
-                            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                        }.getOrNull()
-                        text?.let { backupRepository.restoreBackup(it) }
-                    }
+                    val result = backupRepository.readBackup(uri)?.let { backupRepository.restoreBackup(it) }
                     if (result?.isSuccess == true) onContinue() else failureMessage = restoreFailedMessage
                 } finally {
                     isRestoring = false

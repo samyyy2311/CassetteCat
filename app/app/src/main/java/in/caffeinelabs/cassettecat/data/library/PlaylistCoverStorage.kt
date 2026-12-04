@@ -6,6 +6,7 @@ import android.net.Uri
 import `in`.caffeinelabs.cassettecat.data.streaming.decodeSampledBitmap
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -34,8 +35,10 @@ class PlaylistCoverStorage(private val context: Context) {
         File(path).delete()
     }
 
+    // Hashed because a restored backup's id could hold a path or characters no file name can.
     private fun coverFile(playlistId: String): File {
         val dir = File(context.filesDir, "playlist_covers").apply { mkdirs() }
-        return File(dir, "$playlistId.jpg")
+        val digest = MessageDigest.getInstance("SHA-256").digest(playlistId.toByteArray())
+        return File(dir, digest.joinToString("") { "%02x".format(it) } + ".jpg")
     }
 }

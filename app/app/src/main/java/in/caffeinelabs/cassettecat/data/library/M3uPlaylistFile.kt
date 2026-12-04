@@ -1,7 +1,5 @@
 package `in`.caffeinelabs.cassettecat.data.library
 
-import java.io.File
-
 data class M3uEntry(val title: String?, val artist: String?, val path: String)
 
 // Local songs only: streaming URLs contain transient credentials.
@@ -26,9 +24,10 @@ fun parseM3u(text: String): List<M3uEntry> {
         when {
             line.startsWith("#EXTINF:") -> {
                 val meta = line.substringAfter(",", "")
+                // "Artist - Title", or the title alone.
                 val parts = meta.split(" - ", limit = 2)
-                pendingArtist = parts.getOrNull(0)?.trim()?.ifEmpty { null }
-                pendingTitle = parts.getOrNull(1)?.trim()?.ifEmpty { null }
+                pendingArtist = parts.takeIf { it.size == 2 }?.first()?.trim()?.ifEmpty { null }
+                pendingTitle = parts.last().trim().ifEmpty { null }
             }
             line.isEmpty() || line.startsWith("#") -> Unit
             else -> {
@@ -44,10 +43,10 @@ fun parseM3u(text: String): List<M3uEntry> {
 // Match by filename first to handle differing path prefixes, then by title and artist.
 fun List<Song>.matchM3uEntries(entries: List<M3uEntry>): List<String> {
     val byFileName = filter { it.source == MusicSource.Local && it.filePath != null }
-        .associateBy { File(it.filePath!!).name }
+        .associateBy { fileName(it.filePath!!) }
 
     return entries.mapNotNull { entry ->
-        byFileName[File(entry.path).name]?.id
+        byFileName[fileName(entry.path)]?.id
             ?: entry.title?.let { title ->
                 find {
                     it.title.equals(title, ignoreCase = true) &&
@@ -56,3 +55,6 @@ fun List<Song>.matchM3uEntries(entries: List<M3uEntry>): List<String> {
             }
     }
 }
+
+// A playlist made on Windows separates folders with backslashes.
+private fun fileName(path: String): String = path.substringAfterLast('/').substringAfterLast('\\')
