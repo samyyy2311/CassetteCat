@@ -11,6 +11,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 // SimpleCache must only be opened once per process for a directory.
 @UnstableApi
@@ -31,12 +32,17 @@ object DownloadCache {
 
 // Server stream URLs rotate auth salts; key on the item ID so cached audio persists across sessions.
 @UnstableApi
-val StreamCacheKeyFactory = CacheKeyFactory { dataSpec ->
-    val uri = dataSpec.uri
-    uri.getQueryParameter("id")?.let { "subsonic:$it" }
-        ?: uri.pathSegments.let { segments ->
-            val audioIndex = segments.indexOf("Audio")
-            if (audioIndex >= 0) segments.getOrNull(audioIndex + 1)?.let { "jellyfin:$it" } else null
-        }
-        ?: uri.toString()
+val StreamCacheKeyFactory = CacheKeyFactory { dataSpec -> streamCacheKey(dataSpec.uri.toString()) }
+
+// Only a server's own stream URL is keyed by its song: a computer's stream or a station's URL can carry an id
+// that names something else, and sharing a key would play one in place of the other.
+internal fun streamCacheKey(url: String): String {
+    val parsed = url.toHttpUrlOrNull() ?: return url
+    val path = parsed.encodedPath
+    val segments = parsed.pathSegments
+    return when {
+        path.endsWith("/rest/stream.view") -> parsed.queryParameter("id")?.let { "subsonic:$it" }
+        path.contains("/Audio/") && path.endsWith("/universal") -> segments.getOrNull(segments.indexOf("Audio") + 1)?.let { "jellyfin:$it" }
+        else -> null
+    } ?: url
 }
