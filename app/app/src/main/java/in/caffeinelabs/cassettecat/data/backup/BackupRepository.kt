@@ -54,7 +54,9 @@ class BackupRepository(private val context: Context) {
                 songIds = playlist.songIds,
                 coverType = playlist.coverType,
                 coverValue = playlist.coverValue,
-                coverImageBase64 = coverImageBase64
+                coverImageBase64 = coverImageBase64,
+                isSmart = playlist.isSmart,
+                smartCriteria = playlist.smartCriteria
             )
         }
 
@@ -124,7 +126,9 @@ class BackupRepository(private val context: Context) {
                     name = backupPlaylist.name,
                     songIds = backupPlaylist.songIds,
                     coverType = if (coverValue == null) PlaylistCoverType.NONE else backupPlaylist.coverType,
-                    coverValue = coverValue
+                    coverValue = coverValue,
+                    isSmart = backupPlaylist.isSmart,
+                    smartCriteria = backupPlaylist.smartCriteria
                 )
             }
             playlistRepository.restore(restoredPlaylists)
