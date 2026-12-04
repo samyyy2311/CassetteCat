@@ -70,6 +70,8 @@ import `in`.caffeinelabs.cassettecat.data.stats.statsSongId
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
 import `in`.caffeinelabs.cassettecat.ui.components.LoadingBar
 import `in`.caffeinelabs.cassettecat.ui.components.PillButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryUiState
@@ -144,6 +146,9 @@ private fun recordFor(
         periodRecord(monthlyStats.filterKeys { it.startsWith(prefix) }.values, listens.filter { it.monthKey.startsWith(prefix) }, songsById)
     }
 }
+
+// Below an hour there are too few songs for the cards to say much.
+private const val MIN_REWIND_MS = 60 * 60_000L
 
 @Composable
 private fun periodTitle(period: RecordPeriod): String {
@@ -383,6 +388,19 @@ fun StatsScreen(
                     onClick = historyImporter.start
                 )
             }
+            // A year or a month plays through as a show once the one picked is worked out, and has enough listening to fill it.
+            if (currentTab == StatsTab.REWIND && showName != null && ready != null && ready.second.stats.listeningMs >= MIN_REWIND_MS) {
+                val playLabel = stringResource(AppR.string.stats_play_rewind, showName)
+                PillButton(
+                    text = stringResource(AppR.string.stats_tab_rewind),
+                    onClick = {
+                        recordFromRewind = true
+                        playingShow = true
+                    },
+                    iconRes = R.drawable.lucide_ic_play,
+                    modifier = Modifier.padding(horizontal = 8.dp).semantics { contentDescription = playLabel }
+                )
+            }
             // Rewind shares its period, once it's worked out; the top lists' tabs their list; the Overview, the record.
             val shared = if (currentTab == StatsTab.REWIND) ready?.second else allTime
             if (shared != null && shared.stats.listeningMs > 0) {
@@ -597,20 +615,6 @@ fun StatsScreen(
                                         daysLabel = (shownPeriod as? RecordPeriod.Days)?.let { daysLabel(it) }
                                     )
                                     Spacer(Modifier.height(16.dp))
-                                    // A year or a month plays through as a show, once the one picked is worked out.
-                                    if (showName != null && record.stats.listeningMs > 0) {
-                                        PillButton(
-                                            text = stringResource(AppR.string.stats_play_rewind, showName),
-                                            onClick = {
-                                                recordFromRewind = true
-                                                playingShow = true
-                                            },
-                                            enabled = ready != null,
-                                            iconRes = R.drawable.lucide_ic_play,
-                                            modifier = Modifier.padding(horizontal = 24.dp)
-                                        )
-                                        Spacer(Modifier.height(24.dp))
-                                    }
                                     // Days picked can cross years, so they have no year's chart of their own.
                                     if (year != null) {
                                         MonthlyListeningChart(
