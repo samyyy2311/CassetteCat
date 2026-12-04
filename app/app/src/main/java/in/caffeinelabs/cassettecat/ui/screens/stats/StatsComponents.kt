@@ -190,7 +190,7 @@ private fun SelectorChip(label: String, selected: Boolean, onClick: () -> Unit) 
 
 /**
  * Rewind's year, stepped through with arrows over [years] (newest first), and a calendar for picking days instead. With
- * days picked, their dates show in the year's place and either arrow goes back to the latest year.
+ * days picked, their dates show in the year's place and either arrow goes back to the latest year. [play] ends the row.
  */
 @Composable
 internal fun RewindYears(
@@ -198,7 +198,8 @@ internal fun RewindYears(
     period: RecordPeriod,
     daysLabel: String?,
     onSelect: (RecordPeriod) -> Unit,
-    onPickDays: () -> Unit
+    onPickDays: () -> Unit,
+    play:@Composable () -> Unit = {}
 ) {
     val index = years.indexOf(period.year)
     val older = if (index >= 0) years.getOrNull(index + 1) else years.first()
@@ -230,13 +231,14 @@ internal fun RewindYears(
             onClick = { newer?.let { onSelect(RecordPeriod.Year(it)) } },
             enabled = newer != null
         )
-        Spacer(Modifier.weight(1f))
         PressDepthIconButton(
             iconRes = R.drawable.lucide_ic_calendar_days,
             contentDescription = stringResource(AppR.string.stats_period_pick_days),
             tint = if (period is RecordPeriod.Days) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
             onClick = onPickDays
         )
+        Spacer(Modifier.weight(1f))
+        play()
     }
 }
 
