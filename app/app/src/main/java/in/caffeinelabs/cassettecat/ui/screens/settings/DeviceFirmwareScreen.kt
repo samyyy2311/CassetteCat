@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +96,9 @@ fun DeviceFirmwareScreen(
 
     LaunchedEffect(Unit) { runCheck() }
 
+    // A file picked but not confirmed goes when the screen does; confirming hands it to the upload first.
+    DisposableEffect(Unit) { onDispose { pendingLocalFile?.delete() } }
+
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val pick = ++latestPick
@@ -117,7 +121,7 @@ fun DeviceFirmwareScreen(
                     pendingLocalFile?.delete()
                     pendingLocalFile = cacheFile
                     kept = true
-                } else if (!copied) {
+                } else if (!copied && pick == latestPick) {
                     resultMessage = updateFailedMessage
                 }
             } finally {
