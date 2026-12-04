@@ -70,6 +70,9 @@ import `in`.caffeinelabs.cassettecat.data.stats.csvRows
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.genreKey
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.librarySongFinder
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.newArtistsIn
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.RecordPeriod
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.dueRewind
+import java.time.LocalDate
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
@@ -387,6 +390,16 @@ class CoreLogicTest {
 
         assertEquals(null, stats.songPlayCounts["a"])
         assertEquals(20_000L, stats.listeningMs)
+    }
+
+    @Test
+    fun theYearsRewindIsDueThroughJanuaryAndAMonthsForTwoWeeksFromThe2nd() {
+        assertEquals(RecordPeriod.Year(2026), dueRewind(LocalDate.of(2026, 12, 31)))
+        assertEquals(RecordPeriod.Year(2026), dueRewind(LocalDate.of(2027, 1, 10)))
+        assertEquals(RecordPeriod.InMonth(YearMonth.of(2027, 1)), dueRewind(LocalDate.of(2027, 2, 2)))
+        assertEquals(RecordPeriod.InMonth(YearMonth.of(2026, 11)), dueRewind(LocalDate.of(2026, 12, 15)))
+        assertNull(dueRewind(LocalDate.of(2027, 2, 1)))
+        assertNull(dueRewind(LocalDate.of(2027, 2, 16)))
     }
 
     @Test

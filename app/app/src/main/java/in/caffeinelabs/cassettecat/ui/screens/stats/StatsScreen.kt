@@ -147,9 +147,6 @@ private fun recordFor(
     }
 }
 
-// Below an hour there are too few songs for the cards to say much.
-private const val MIN_REWIND_MS = 60 * 60_000L
-
 @Composable
 private fun periodTitle(period: RecordPeriod): String {
     val locale = LocalLocale.current.platformLocale
@@ -174,8 +171,8 @@ fun StatsScreen(
     onNavigateToPlaylist: (String) -> Unit,
     modifier: Modifier = Modifier,
     listBottomPadding: Dp = 0.dp,
-    // A year whose Rewind story opens as soon as the record is read, once.
-    openRewindOf: Int? = null,
+    // A year or a month, by its key, whose Rewind story opens as soon as the record is read, once.
+    openRewindOf: String? = null,
     onRewindOpened: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -217,7 +214,6 @@ fun StatsScreen(
     var historyOpen by remember { mutableStateOf(false) }
     var recentOpen by rememberSaveable { mutableStateOf(false) }
     var pickingDays by remember { mutableStateOf(false) }
-    val playlistTitleTemplate = stringResource(AppR.string.stats_playlist_title)
     val locale = LocalLocale.current.platformLocale
 
     val availableMonths = remember(monthlyStats) {
@@ -329,8 +325,8 @@ fun StatsScreen(
         }
     }
     LaunchedEffect(openRewindOf, availableYears) {
-        val year = openRewindOf?.takeIf { it in availableYears } ?: return@LaunchedEffect
-        showRewind(RecordPeriod.Year(year))
+        val period = openRewindOf?.let(RecordPeriod::of)?.takeIf { it.year in availableYears } ?: return@LaunchedEffect
+        showRewind(period)
         pagerState.scrollToPage(StatsTab.REWIND.ordinal)
         recordFromRewind = true
         playingShow = true
@@ -664,16 +660,7 @@ fun StatsScreen(
                                 } else {
                                     null
                                 }
-                                val playlistName = when (shownPeriod) {
-                                    is RecordPeriod.Year -> resources.getString(AppR.string.stats_rewind_title, shownPeriod.year)
-                                    is RecordPeriod.InMonth -> String.format(
-                                        locale,
-                                        playlistTitleTemplate,
-                                        shownPeriod.month.month.getDisplayName(TextStyle.FULL, locale),
-                                        shownPeriod.month.year
-                                    )
-                                    else -> null
-                                }
+                                val playlistName = rewindPlaylistName(shownPeriod, resources, locale)
                                 statsSections(
                                     computed = record.computed.summary(),
                                     totalPlays = record.stats.songPlayCounts.values.sum(),
@@ -691,7 +678,7 @@ fun StatsScreen(
                                         {
                                             // Like sharing, saving waits for the period picked, so the last one's songs aren't saved under its name.
                                             if (ready?.first == shownPeriod) {
-                                                val songIds = record.computed.topSongs.filter { it.playCount > 0 }.take(25).map { it.song.id }
+                                                val songIds = record.rewindPlaylistSongIds()
                                                 playlistViewModel.create(name) { playlist: Playlist ->
                                                     playlistViewModel.addSongs(playlist.id, songIds)
                                                     onNavigateToPlaylist(playlist.id)
