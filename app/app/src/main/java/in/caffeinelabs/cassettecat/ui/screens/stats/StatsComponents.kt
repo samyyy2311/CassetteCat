@@ -231,13 +231,13 @@ internal fun RewindYears(
             onClick = { newer?.let { onSelect(RecordPeriod.Year(it)) } },
             enabled = newer != null
         )
+        Spacer(Modifier.weight(1f))
         PressDepthIconButton(
             iconRes = R.drawable.lucide_ic_calendar_days,
             contentDescription = stringResource(AppR.string.stats_period_pick_days),
             tint = if (period is RecordPeriod.Days) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
             onClick = onPickDays
         )
-        Spacer(Modifier.weight(1f))
         play()
     }
 }
