@@ -10,12 +10,14 @@ import java.io.BufferedReader
 import java.io.InputStream
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.Request
 
@@ -31,6 +33,8 @@ class RoomAudioServer(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var serverSocket: ServerSocket? = null
     private val connections = Semaphore(MAX_LISTENING_ROOM_GUESTS)
+    // Closed on stop(), as a relay blocked on a guest's socket doesn't notice the scope being cancelled.
+    private val openSockets = ConcurrentHashMap.newKeySet<Socket>()
 
     fun start(): Int {
         val server = ServerSocket(0)
@@ -41,10 +45,12 @@ class RoomAudioServer(
                 if (!connections.tryAcquire()) {
                     runCatching { socket.close() }
                 } else {
+                    openSockets += socket
                     scope.launch {
                         try {
                             runCatching { handleRequest(socket) }
                         } finally {
+                            openSockets -= socket
                             connections.release()
                         }
                     }
@@ -58,11 +64,18 @@ class RoomAudioServer(
         runCatching { serverSocket?.close() }
         serverSocket = null
         scope.cancel()
+        openSockets.forEach { runCatching { it.close() } }
     }
 
     private fun handleRequest(socket: Socket) {
         socket.use {
             socket.soTimeout = SOCKET_TIMEOUT_MS
+            // The read timeout restarts with every byte, so a client sending its request a byte at a time would hold
+            // one of the few connections for as long as it liked.
+            val requestDeadline = scope.launch {
+                delay(SOCKET_TIMEOUT_MS.toLong())
+                runCatching { socket.close() }
+            }
             val reader = socket.getInputStream().bufferedReader()
             val requestLine = reader.readLineBounded(MAX_HTTP_LINE_LENGTH) ?: return
             val query = parseQuery(requestLine)
@@ -71,6 +84,7 @@ class RoomAudioServer(
                 return
             }
             val rangeStart = readRangeStart(reader)
+            requestDeadline.cancel()
             val output = BufferedOutputStream(socket.getOutputStream())
             val queue = queueProvider()
             val song = resolveSong(queue, query)
@@ -166,12 +180,17 @@ class RoomAudioServer(
                 return
             }
             val partial = response.code == 206
+            val contentLength = body.contentLength().takeIf { it >= 0 }
             writeHeaders(
                 output,
                 code = if (partial) 206 else 200,
                 message = if (partial) "Partial Content" else "OK",
-                contentLength = body.contentLength().takeIf { it >= 0 },
-                contentType = response.header("Content-Type") ?: "audio/mpeg"
+                contentLength = contentLength,
+                contentType = response.header("Content-Type") ?: "audio/mpeg",
+                // The range asked for runs to the end, so the whole size, which a 206 has to give, follows from either.
+                totalSize = response.header("Content-Range")?.substringAfter('/')?.toLongOrNull()
+                    ?: contentLength?.let { rangeStart + it },
+                rangeStart = rangeStart
             )
             body.byteStream().use { copyStream(it, output) }
         } ?: writeHeaders(output, 502, "Bad Gateway", contentLength = null, contentType = "text/plain")
