@@ -389,7 +389,9 @@ fun StatsScreen(
                 )
             }
             // Rewind shares its period, once it's worked out; the top lists' tabs their list; the Overview, the record.
-            val shared = if (currentTab == StatsTab.REWIND) ready?.second else allTime
+            // While the next period is worked out the button stays, as the record under it does, and a tap opens the sheet
+            // once it's ready.
+            val shared = if (currentTab == StatsTab.REWIND) shown?.second else allTime
             if (shared != null && shared.stats.listeningMs > 0) {
                 PressDepthIconButton(
                     iconRes = R.drawable.lucide_ic_share_2,
@@ -570,9 +572,9 @@ fun StatsScreen(
                                     daysLabel = (rewindPeriod as? RecordPeriod.Days)?.let { daysLabel(it) },
                                     onSelect = ::showRewind,
                                     play = {
-                                        // A year or a month plays through as a show once the one picked is worked out,
-                                        // and has enough listening to fill it.
-                                        if (showName != null && ready != null && ready.second.stats.listeningMs >= MIN_REWIND_MS) {
+                                        // A year or a month with enough listening to fill it plays through as a show. Like
+                                        // sharing, it stays while the next period is worked out and plays that one once ready.
+                                        if (showName != null && shown != null && shown.second.stats.listeningMs >= MIN_REWIND_MS) {
                                             val playLabel = stringResource(AppR.string.stats_play_rewind, showName)
                                             PillButton(
                                                 text = stringResource(AppR.string.stats_play_recap),
