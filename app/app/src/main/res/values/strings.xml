@@ -1601,6 +1601,7 @@
     <string name="share_card_unit_minutes">minutes of music</string>
     <string name="share_card_unit_plays">plays</string>
     <string name="share_card_year_label">Cassette Rewind ’%1$02d</string>
+    <string name="share_card_month_label">Cassette Rewind · %1$s ’%2$02d</string>
     <string name="share_card_top_genre">Your sound</string>
     <string name="share_card_top_genres">Your genres, ranked</string>
     <string name="share_card_top_artist">The artist you kept coming back to</string>
@@ -1637,7 +1638,8 @@
     <string name="share_card_stat_share">of your listening</string>
     <string name="share_card_percent">%1$s%%</string>
     <string name="rewind_short_title">Rewind ’%1$02d</string>
-    <string name="rewind_intro_title">Your %1$d,\nrewound.</string>
+    <string name="rewind_month_short_title">Rewind · %1$s ’%2$02d</string>
+    <string name="rewind_intro_title">Your %1$s,\nrewound.</string>
     <string name="rewind_ready_title">Your %1$d Rewind is ready</string>
     <string name="rewind_ready_detail">The year\'s top artists, songs and albums, a card at a time, with the music playing.</string>
     <string name="rewind_ready_open">Open Rewind</string>
@@ -1706,11 +1708,12 @@
     </plurals>
     <string name="stats_listening_clock">WHEN YOU LISTEN</string>
     <string name="stats_listening_peak">Mostly around %1$s</string>
-    <string name="stats_play_rewind">Play your %1$d Rewind</string>
+    <string name="stats_play_rewind">Play your %1$s Rewind</string>
     <string name="stats_compared_with">COMPARED WITH %1$d</string>
     <string name="stats_plays_label">Plays</string>
     <string name="stats_top_artist">Top artist</string>
     <string name="stats_new_this_year">NEW THIS YEAR</string>
+    <string name="stats_new_this_month">NEW THIS MONTH</string>
     <plurals name="stats_new_artists_count">
         <item quantity="one">%1$d artist you hadn\'t played before</item>
         <item quantity="other">%1$d artists you hadn\'t played before</item>
@@ -1802,7 +1805,7 @@
     <string name="stats_recorded_all_time">RECORDED // ALL TIME</string>
     <string name="stats_recorded_days">RECORDED // %1$s</string>
     <string name="stats_recorded_rewind">CASSETTE REWIND // ANNUAL RECAP %1$d</string>
-    <string name="stats_recorded_month">RECORDED // %1$s %2$d</string>
+    <string name="stats_recorded_month">CASSETTE REWIND // MONTHLY RECAP %1$s %2$d</string>
     <string name="stats_time_under_minute">Under a minute of listening</string>
     <string name="stats_time_none">No listening time has been recorded yet.</string>
     <string name="stats_time_total">Total listening time</string>
