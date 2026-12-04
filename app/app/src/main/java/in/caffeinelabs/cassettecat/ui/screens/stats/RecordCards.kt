@@ -305,7 +305,8 @@ internal class RecordCards(private val resources: Resources, private val locale:
             art = emptyList(),
             body = CardBody.Rows(
                 CardCounter(minutes.sum() / 60_000, resources.getString(AppR.string.share_card_unit_minutes), null),
-                RowSection(resources.getString(AppR.string.poster_top_songs_by_month), rows, shown = 12)
+                // In the year's order, so not numbered as a ranking.
+                RowSection(resources.getString(AppR.string.poster_top_songs_by_month), rows, shown = 12, ranked = false)
             ),
             song = rows.firstNotNullOfOrNull { it.art?.song }
         )

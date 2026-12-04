@@ -211,7 +211,8 @@ internal fun RewindYears(
             iconRes = R.drawable.lucide_ic_chevron_left,
             contentDescription = older?.let { stringResource(AppR.string.stats_rewind_year_desc, it) },
             tint = if (older != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
-            onClick = { older?.let { onSelect(RecordPeriod.Year(it)) } }
+            onClick = { older?.let { onSelect(RecordPeriod.Year(it)) } },
+            enabled = older != null
         )
         Text(
             if (period is RecordPeriod.Days && daysLabel != null) daysLabel else period.year?.toString().orEmpty(),
@@ -226,7 +227,8 @@ internal fun RewindYears(
             iconRes = R.drawable.lucide_ic_chevron_right,
             contentDescription = newer?.let { stringResource(AppR.string.stats_rewind_year_desc, it) },
             tint = if (newer != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
-            onClick = { newer?.let { onSelect(RecordPeriod.Year(it)) } }
+            onClick = { newer?.let { onSelect(RecordPeriod.Year(it)) } },
+            enabled = newer != null
         )
         Spacer(Modifier.weight(1f))
         PressDepthIconButton(

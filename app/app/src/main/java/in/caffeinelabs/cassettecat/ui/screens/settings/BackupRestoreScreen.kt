@@ -34,8 +34,8 @@ import `in`.caffeinelabs.cassettecat.data.stats.writeListensCsv
 import `in`.caffeinelabs.cassettecat.data.stats.writeListensJsonl
 import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
 import android.net.Uri
-import java.io.IOException
 import java.io.Writer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -234,9 +234,9 @@ class ListeningExportViewModel(application: Application) : AndroidViewModel(appl
                 withContext(Dispatchers.IO) {
                     getApplication<Application>().contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { write(listens, it) } != null
                 }
-            } catch (e: IOException) {
-                false
-            } catch (e: SecurityException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 false
             }
         }

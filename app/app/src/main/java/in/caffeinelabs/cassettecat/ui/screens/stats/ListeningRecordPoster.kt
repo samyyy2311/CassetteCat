@@ -226,7 +226,7 @@ internal enum class CoverLayout { FAN, MOSAIC }
 
 internal data class Fact(val label: String, val value: String, val detail: String?, val art: CardArt? = null)
 
-internal data class RowSection(val title: String, val rows: List<CardRow>, val shown: Int, val round: Boolean = false)
+internal data class RowSection(val title: String, val rows: List<CardRow>, val shown: Int, val round: Boolean = false, val ranked: Boolean = true)
 
 internal data class CardRow(val title: String, val detail: String?, val value: String?, val art: CardArt? = null)
 
@@ -771,7 +771,7 @@ private fun drawPictureList(
         val y = listTop + index * rowHeight
         val middle = y + rowHeight / 2f
         rank.color = if (index < 3) colours.accent else colours.muted
-        canvas.drawText("${index + 1}", left + 46f, middle + 13f, rank)
+        if (section.ranked) canvas.drawText("${index + 1}", left + 46f, middle + 13f, rank)
         val pictureLeft = left + 64f
         drawCropped(
             canvas, tape, row.art?.let { pictures[it.key] },
@@ -1081,7 +1081,7 @@ internal fun RecordCardSheet(
                 small.filter { it.key !in largeKeys }.map { art -> async { art.key to load(art, thumbnail = true) } }).awaitAll().toMap()
         }
     }
-    val pictures = loadedPictures?.takeIf { it.first === cards }?.second
+    val pictures = loadedPictures?.takeIf { it.first == cards }?.second
     val playing = when (stage) {
         SheetStage.INTRO -> cards.firstOrNull()
         SheetStage.STORY -> cards.getOrNull(pager.currentPage)
@@ -1608,14 +1608,15 @@ private fun cardSoundtrack(song: Song?, playback: PlaybackViewModel, paused: Boo
             .build()
             .apply { repeatMode = Player.REPEAT_MODE_ONE }
     }
-    var pausedPlayback by remember { mutableStateOf(false) }
+    // The song the cards paused, so closing them starts that one again and not one played and paused meanwhile.
+    var pausedSongId by remember { mutableStateOf<String?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val held by rememberUpdatedState(paused)
     DisposableEffect(Unit) {
         onDispose {
             player.release()
-            // Unless the song was started again meanwhile, from the notification or headphones.
-            if (pausedPlayback && !playback.playbackState.value.isPlaying) playback.togglePlayPause()
+            val state = playback.playbackState.value
+            if (pausedSongId != null && state.currentSong?.id == pausedSongId && !state.isPlaying) playback.togglePlayPause()
         }
     }
     // Quiet while a card is held or the app is in the background, and back where it was after.
@@ -1633,9 +1634,9 @@ private fun cardSoundtrack(song: Song?, playback: PlaybackViewModel, paused: Boo
         player.stop()
         val streams = song?.contentUri?.scheme?.startsWith("http") == true
         if (song == null || muted.value || (streams && blackoutActive)) return@LaunchedEffect
-        if (!pausedPlayback && playback.playbackState.value.isPlaying) {
+        if (pausedSongId == null && playback.playbackState.value.isPlaying) {
+            pausedSongId = playback.playbackState.value.currentSong?.id
             playback.pause()
-            pausedPlayback = true
         }
         player.setMediaItem(MediaItem.fromUri(song.contentUri))
         player.prepare()

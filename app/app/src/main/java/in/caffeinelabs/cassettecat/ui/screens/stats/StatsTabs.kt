@@ -184,7 +184,7 @@ internal fun MonthComputed.summary() = copy(
     topSongs = topSongs.filter { it.playCount > 0 },
     topArtists = topArtists.filter { it.playCount > 0 }.take(10),
     topAlbums = topAlbums.filter { it.playCount > 0 }.take(10),
-    topGenres = topGenres.take(5)
+    topGenres = topGenres.filter { it.playCount > 0 }.take(5)
 )
 
 private const val CHART_SEGMENTS = 12

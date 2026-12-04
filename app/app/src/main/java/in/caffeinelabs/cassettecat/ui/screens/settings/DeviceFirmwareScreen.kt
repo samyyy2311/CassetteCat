@@ -96,21 +96,28 @@ fun DeviceFirmwareScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             // A file of its own, so a second pick made while this one copies can't write into it.
-            val copied = withContext(Dispatchers.IO) {
-                runCatching { File.createTempFile("ota_upload", ".bin", context.cacheDir) }.getOrNull()?.let { cacheFile ->
-                    val opened = runCatching {
+            val cacheFile = withContext(Dispatchers.IO) {
+                runCatching { File.createTempFile("ota_upload", ".bin", context.cacheDir) }.getOrNull()
+            }
+            // Removed unless it's handed to the dialog, including when the screen is left during the copy.
+            var kept = false
+            try {
+                val copied = cacheFile != null && withContext(Dispatchers.IO) {
+                    runCatching {
                         context.contentResolver.openInputStream(uri)?.use { stream ->
                             cacheFile.outputStream().use { output -> stream.copyTo(output) }
                         } != null
                     }.getOrDefault(false)
-                    if (opened) cacheFile else null.also { cacheFile.delete() }
                 }
-            }
-            if (copied != null) {
-                pendingLocalFile?.delete()
-                pendingLocalFile = copied
-            } else {
-                resultMessage = updateFailedMessage
+                if (copied) {
+                    pendingLocalFile?.delete()
+                    pendingLocalFile = cacheFile
+                    kept = true
+                } else {
+                    resultMessage = updateFailedMessage
+                }
+            } finally {
+                if (!kept) cacheFile?.delete()
             }
         }
     }

@@ -129,7 +129,9 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 PlaylistRepository(getApplication()).import(offer.playlists)
                 _outcome.value = ImportOutcome.PlaylistsAdded(offer.count)
-            } catch (e: IOException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 // Storage was full or couldn't be written: nothing was saved, so the same offer can be taken again.
                 if (_playlistOffer.value == null) _playlistOffer.value = offer
             }
@@ -205,7 +207,7 @@ internal fun rememberHistoryImporter(songs: Collection<Song>, viewModel: History
     playlistOffer?.let { offer ->
         val format = NumberFormat.getIntegerInstance()
         AppDialog(
-            title = pluralStringResource(AppR.plurals.stats_import_playlists_title, offer.playlists.size, offer.playlists.size),
+            title = pluralStringResource(AppR.plurals.stats_import_playlists_title, offer.count, offer.count),
             message = stringResource(AppR.string.stats_import_playlists_message, format.format(offer.songsFound), format.format(offer.songsTotal)),
             onDismiss = viewModel::declinePlaylists,
             dismissLabel = stringResource(AppR.string.action_skip),

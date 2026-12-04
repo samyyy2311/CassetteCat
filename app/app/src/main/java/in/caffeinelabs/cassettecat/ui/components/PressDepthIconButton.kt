@@ -32,7 +32,8 @@ fun PressDepthIconButton(
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     boxSize: Dp = 48.dp,
-    iconSize: Dp = 24.dp
+    iconSize: Dp = 24.dp,
+    enabled: Boolean = true
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -45,11 +46,17 @@ fun PressDepthIconButton(
     Box(
         modifier = modifier
             .size(boxSize)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = hapticClick(onClick)
+            .then(
+                if (enabled) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = hapticClick(onClick)
+                    )
+                } else {
+                    Modifier
+                }
             ),
         contentAlignment = Alignment.Center
     ) {

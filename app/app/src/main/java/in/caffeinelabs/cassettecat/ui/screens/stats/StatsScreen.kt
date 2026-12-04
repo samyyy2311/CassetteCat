@@ -667,7 +667,7 @@ fun StatsScreen(
                                         {
                                             // Like sharing, saving waits for the period picked, so the last one's songs aren't saved under its name.
                                             if (ready?.first == shownPeriod) {
-                                                val songIds = record.computed.topSongs.take(25).map { it.song.id }
+                                                val songIds = record.computed.topSongs.filter { it.playCount > 0 }.take(25).map { it.song.id }
                                                 playlistViewModel.create(name) { playlist: Playlist ->
                                                     playlistViewModel.addSongs(playlist.id, songIds)
                                                     onNavigateToPlaylist(playlist.id)
