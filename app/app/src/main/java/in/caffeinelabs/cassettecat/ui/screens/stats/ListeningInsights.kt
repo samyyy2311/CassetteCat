@@ -50,6 +50,8 @@ import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import android.content.res.Resources
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
@@ -123,6 +125,33 @@ internal fun periodInsights(listens: List<Listen>): PeriodInsights {
 
 internal fun weekStart(locale: Locale, today: LocalDate = LocalDate.now()): LocalDate =
     today.with(TemporalAdjusters.previousOrSame(WeekFields.of(locale).firstDayOfWeek))
+
+// Below an hour there are too few songs for a Rewind's cards to say much.
+internal const val MIN_REWIND_MS = 60 * 60_000L
+
+/**
+ * The Rewind offered on [today]: the year just gone from New Year's Eve to the end of January, otherwise the month just
+ * gone from the 2nd to the 15th, so its last day's listening is in.
+ */
+internal fun dueRewind(today: LocalDate): RecordPeriod? = when {
+    today.monthValue == 12 && today.dayOfMonth == 31 -> RecordPeriod.Year(today.year)
+    today.monthValue == 1 -> RecordPeriod.Year(today.year - 1)
+    today.dayOfMonth in 2..15 -> RecordPeriod.InMonth(YearMonth.from(today).minusMonths(1))
+    else -> null
+}
+
+/** A year's or a month's top songs saved as a playlist, under the same name wherever it's saved from. */
+internal fun rewindPlaylistName(period: RecordPeriod, resources: Resources, locale: Locale): String? = when (period) {
+    is RecordPeriod.Year -> resources.getString(AppR.string.stats_rewind_title, period.year)
+    is RecordPeriod.InMonth -> resources.getString(
+        AppR.string.stats_playlist_title,
+        period.month.month.getDisplayName(TextStyle.FULL, locale),
+        period.month.year
+    )
+    else -> null
+}
+
+internal fun PeriodRecord.rewindPlaylistSongIds(): List<String> = computed.topSongs.filter { it.playCount > 0 }.take(25).map { it.song.id }
 
 internal class NewArtist(val artist: String, val firstListenAt: Long, val plays: Int)
 

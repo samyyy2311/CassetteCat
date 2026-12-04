@@ -417,7 +417,12 @@ fun MainShell(
     var whatsNew by remember { mutableStateOf(emptyList<ReleaseSection>()) }
     // On New Year's Eve the year's Rewind is offered once, if there's any listening in it.
     var rewindOffer by rememberSaveable { mutableStateOf<Int?>(null) }
-    var rewindToOpen by rememberSaveable { mutableStateOf<Int?>(null) }
+    // A year or a month, by its key, whose Rewind story plays once the Listening Record opens.
+    var rewindToOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    fun openRewind(key: String) {
+        rewindToOpen = key
+        if (MainRoute.STATS in visibleTabRoutes) navigateToTab(MainRoute.STATS) else navController.navigate(MainRoute.STATS) { launchSingleTop = true }
+    }
     LaunchedEffect(Unit) {
         val today = LocalDate.now()
         // The saved setting, as the first composition only has the defaults, which have stats on.
@@ -663,6 +668,10 @@ fun MainShell(
                             onNavigateToArtist = { artist -> navController.navigate(MainRoute.artistDetail(artist)) },
                             onNavigateToDriveMode = { navController.navigate(MainRoute.DRIVE_MODE) },
                             onNavigateToScanFolders = { navController.navigate(MainRoute.MANAGE_SCAN_FOLDERS) },
+                            onOpenRewind = ::openRewind,
+                            onSaveRewindPlaylist = { name, songIds ->
+                                playlistViewModel.create(name, songIds) { playlist -> navController.navigate(MainRoute.playlistDetail(playlist.id)) }
+                            },
                             listBottomPadding = contentPadding.calculateBottomPadding()
                         )
                     }
@@ -1136,8 +1145,7 @@ fun MainShell(
                 year = year,
                 onOpen = {
                     rewindOffer = null
-                    rewindToOpen = year
-                    if (MainRoute.STATS in visibleTabRoutes) navigateToTab(MainRoute.STATS) else navController.navigate(MainRoute.STATS) { launchSingleTop = true }
+                    openRewind(year.toString())
                 },
                 onDismiss = { rewindOffer = null }
             )

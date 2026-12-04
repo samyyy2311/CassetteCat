@@ -71,6 +71,7 @@ private val LISTENING_STATS_ENABLED = booleanPreferencesKey("listening_stats_ena
 private val DEFAULT_START_SCREEN = stringPreferencesKey("default_start_screen")
 private val LAST_OPENED_ROUTE = stringPreferencesKey("last_opened_route")
 private val REWIND_OFFERED_YEAR = intPreferencesKey("rewind_offered_year")
+private val HOME_REWIND_DISMISSED = stringPreferencesKey("home_rewind_dismissed")
 private val RESUME_QUEUE_ON_LAUNCH = booleanPreferencesKey("resume_queue_on_launch")
 private val REPLAY_GAIN_ENABLED = booleanPreferencesKey("replay_gain_enabled")
 private val PAUSE_ON_DISCONNECT = booleanPreferencesKey("pause_on_disconnect")
@@ -595,6 +596,13 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun setRewindOfferedYear(year: Int) {
         context.appPreferencesDataStore.edit { it[REWIND_OFFERED_YEAR] = year }
+    }
+
+    /** The year or month, by its key, whose Rewind was dismissed from Home; the next one shows again. */
+    suspend fun homeRewindDismissed(): String? = context.appPreferencesDataStore.data.first()[HOME_REWIND_DISMISSED]
+
+    suspend fun setHomeRewindDismissed(key: String) {
+        context.appPreferencesDataStore.edit { it[HOME_REWIND_DISMISSED] = key }
     }
 
     suspend fun setResumeQueueOnLaunch(enabled: Boolean) {

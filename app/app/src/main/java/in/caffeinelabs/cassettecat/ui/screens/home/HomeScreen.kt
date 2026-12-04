@@ -75,6 +75,21 @@ import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import java.util.Calendar
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.platform.LocalLocale
+import `in`.caffeinelabs.cassettecat.ui.components.PillButton
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.MIN_REWIND_MS
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.RecordPeriod
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.dueRewind
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.periodRecord
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.rewindPlaylistName
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.rewindPlaylistSongIds
+import java.time.LocalDate
+import java.time.format.TextStyle
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,6 +102,9 @@ fun HomeScreen(
     onNavigateToArtist: (String) -> Unit = {},
     onNavigateToDriveMode: () -> Unit = {},
     onNavigateToScanFolders: (() -> Unit)? = null,
+    // A year or a month, by its key, to play the Rewind story of.
+    onOpenRewind: (String) -> Unit = {},
+    onSaveRewindPlaylist: (name: String, songIds: List<String>) -> Unit = { _, _ -> },
     listBottomPadding: Dp = 0.dp
 ) {
     val playbackState by playbackViewModel.playbackState.collectAsStateWithLifecycle()
@@ -94,6 +112,8 @@ fun HomeScreen(
     val monthlyStats by playbackViewModel.monthlyStats.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
+    val locale = LocalLocale.current.platformLocale
+    val scope = rememberCoroutineScope()
     val appPreferencesRepository = remember { AppPreferencesRepository(context) }
     val preferences by appPreferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = AppPreferences())
 
@@ -136,6 +156,17 @@ fun HomeScreen(
             .sortedByDescending { it.value }
             .take(10)
             .mapNotNull { songsById[it.key] }
+    }
+
+    // Null until read, so a dismissed Rewind doesn't show for a moment first.
+    var dismissedRewind by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { dismissedRewind = appPreferencesRepository.homeRewindDismissed().orEmpty() }
+    val rewind = remember(allSongs, monthlyStats, preferences.listeningStatsEnabled, dismissedRewind) {
+        val period = dueRewind(LocalDate.now())
+        if (period == null || !preferences.listeningStatsEnabled || dismissedRewind == null || dismissedRewind == period.key) return@remember null
+        val prefix = if (period is RecordPeriod.InMonth) period.month.toString() else "${period.year}-"
+        val record = periodRecord(monthlyStats.filterKeys { it.startsWith(prefix) }.values, emptyList(), allSongs.associateBy { it.id })
+        (period to record).takeIf { record.stats.listeningMs >= MIN_REWIND_MS && record.computed.topSongs.any { it.playCount > 0 } }
     }
 
     val recentlyAdded = remember(allSongs) {
@@ -246,6 +277,53 @@ fun HomeScreen(
                         }
                     }
                     item { Spacer(Modifier.height(32.dp)) }
+                }
+                rewind?.let { (period, record) ->
+                    item(key = "home_rewind") {
+                        val songs = record.computed.topSongs.filter { it.playCount > 0 }.take(10).map { it.song }
+                        val name = when (period) {
+                            is RecordPeriod.InMonth -> period.month.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
+                            else -> period.year.toString()
+                        }
+                        HomeSongSection(
+                            title = stringResource(AppR.string.home_rewind_title, name),
+                            subtitle = stringResource(
+                                if (period is RecordPeriod.InMonth) AppR.string.home_rewind_month_desc else AppR.string.home_rewind_year_desc
+                            ),
+                            songs = songs,
+                            onSongClick = { play(songs, it) },
+                            onPlay = { playAll(songs, shuffle = false) },
+                            onShuffle = { playAll(songs, shuffle = true) }
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        FlowRow(
+                            modifier = Modifier.padding(horizontal = 24.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PillButton(
+                                text = stringResource(AppR.string.stats_play_rewind_button),
+                                onClick = { onOpenRewind(period.key) },
+                                iconRes = R.drawable.lucide_ic_play
+                            )
+                            rewindPlaylistName(period, context.resources, locale)?.let { playlistName ->
+                                PillButton(
+                                    text = stringResource(AppR.string.stats_save_as_playlist),
+                                    onClick = { onSaveRewindPlaylist(playlistName, record.rewindPlaylistSongIds()) },
+                                    style = PillStyle.PLAIN,
+                                    iconRes = R.drawable.lucide_ic_list_plus
+                                )
+                            }
+                            PillButton(
+                                text = stringResource(AppR.string.action_dismiss),
+                                onClick = {
+                                    dismissedRewind = period.key
+                                    scope.launch { appPreferencesRepository.setHomeRewindDismissed(period.key) }
+                                },
+                                style = PillStyle.PLAIN
+                            )
+                        }
+                        Spacer(Modifier.height(32.dp))
+                    }
                 }
                 preferences.homeSectionOrder.forEach { section ->
                         val songs = when (section) {
