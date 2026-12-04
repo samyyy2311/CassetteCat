@@ -40,7 +40,7 @@ fun writeListensJsonl(listens: List<Listen>, out: Writer) {
                 if (listen.album.isNotBlank()) put("release_name", listen.album)
                 putJsonObject("additional_info") {
                     put("duration_played_ms", listen.ms)
-                    put("submission_client", "CassetteCat")
+                    put("submission_client", OWN_EXPORT_CLIENT)
                 }
             }
         }
@@ -51,6 +51,8 @@ fun writeListensJsonl(listens: List<Listen>, out: Writer) {
 
 // Names come from imported files, and a spreadsheet would run one starting like a formula; the apostrophe keeps it text.
 private fun asText(name: String): String = if (name.firstOrNull() in FORMULA_STARTS) "'$name" else name
+
+internal const val OWN_EXPORT_CLIENT = "CassetteCat"
 
 private val FORMULA_STARTS = setOf('=', '+', '-', '@', '\t', '\r')
 

@@ -917,6 +917,13 @@ class CoreLogicTest {
         val back = HistoryImport { _, _ -> null }.apply { add("listens.jsonl", jsonl.byteInputStream()) }.listens()
         assertEquals(listOf(imported.at, logged.at - logged.ms), back.map { it.at })
         assertEquals(listOf(180_000L, 200_000L), back.map { it.ms })
+        // Read back into the same log, the export adds nothing, though its time is the logged play's start cut to the second.
+        assertEquals(0, HistoryImport.withoutRepeats(back, all).size)
+        val loggedMidSecond = logged.copy(at = logged.at + 400L)
+        assertEquals(0, HistoryImport.withoutRepeats(back, listOf(imported, loggedMidSecond)).size)
+        // Another app's scrobble starting just as a logged play did is still a play of its own.
+        val elsewhere = back.map { it.copy(ownExport = false) }
+        assertEquals(1, HistoryImport.withoutRepeats(elsewhere, listOf(imported, logged)).size)
     }
 
     @Test
