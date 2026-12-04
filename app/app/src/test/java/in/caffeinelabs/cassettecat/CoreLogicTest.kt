@@ -92,6 +92,22 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import `in`.caffeinelabs.cassettecat.data.library.parseM3u
+import `in`.caffeinelabs.cassettecat.data.library.matchM3uEntries
+import `in`.caffeinelabs.cassettecat.data.library.FolderFilterConfig
+import `in`.caffeinelabs.cassettecat.data.library.FolderFilterMode
+import `in`.caffeinelabs.cassettecat.data.library.matchesFolderFilter
+import `in`.caffeinelabs.cassettecat.data.download.streamCacheKey
+import `in`.caffeinelabs.cassettecat.data.device.remoteSyncPath
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import `in`.caffeinelabs.cassettecat.data.backup.BackupPlaylist
+import `in`.caffeinelabs.cassettecat.data.library.PlaylistCoverType
+import `in`.caffeinelabs.cassettecat.data.library.SmartPlaylistCriteria
+import `in`.caffeinelabs.cassettecat.data.library.SmartRuleType
+import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
+import `in`.caffeinelabs.cassettecat.data.playback.ReplayGain
+import `in`.caffeinelabs.cassettecat.data.playback.volumeMultiplier
 
 class CoreLogicTest {
     @Test
@@ -896,6 +912,72 @@ class CoreLogicTest {
         assertEquals(genreKey("R&B/Soul"), genreKey("RnB"))
         assertNotEquals(genreKey("Soul"), genreKey("R&B"))
         assertNotEquals(genreKey("Pop"), genreKey("Rap"))
+    }
+
+    @Test
+    fun replayGainNeverAsksThePlayerForMoreThanFullVolume() {
+        assertEquals(1f, null.volumeMultiplier(replayGainEnabled = false, preAmpDb = 6), 0f)
+        assertEquals(1f, ReplayGain(trackGainDb = 4f, trackPeak = 0.5f, albumGainDb = null).volumeMultiplier(preAmpDb = 6), 0f)
+        assertEquals(0.5f, ReplayGain(trackGainDb = -12f, trackPeak = null, albumGainDb = null).volumeMultiplier(preAmpDb = 6), 0.01f)
+    }
+
+    @Test
+    fun backupsKeepSmartPlaylistsSmartAndOlderBackupsStillRead() {
+        val smart = BackupPlaylist(
+            id = "p", name = "Recent", songIds = emptyList(), coverType = PlaylistCoverType.NONE, coverValue = null,
+            isSmart = true, smartCriteria = SmartPlaylistCriteria(listOf(SmartRuleType.RECENTLY_ADDED), maxSongs = 50)
+        )
+        assertEquals(smart, sharedJson.decodeFromString<BackupPlaylist>(sharedJson.encodeToString(smart)))
+
+        val older = sharedJson.decodeFromString<BackupPlaylist>(
+            """{"id":"p","name":"Mix","songIds":["a"],"coverType":"NONE","coverValue":null}"""
+        )
+        assertFalse(older.isSmart)
+        assertNull(older.smartCriteria)
+    }
+
+    @Test
+    fun syncPathsStayInsideTheirFoldersOnTheDevice() {
+        assertEquals("AC_DC/Back in Black/01 Hells Bells.mp3", remoteSyncPath(testSong("1", artist = "AC/DC").copy(album = "Back in Black"), "01 Hells Bells.mp3"))
+        assertEquals("_/What_ Why/a_b.flac", remoteSyncPath(testSong("2", artist = "..").copy(album = "What? Why."), "a:b.flac"))
+    }
+
+    @Test
+    fun onlyServerStreamsShareTheirSongsCacheKey() {
+        assertEquals("subsonic:42", streamCacheKey("https://music.example/navidrome/rest/stream.view?id=42&u=me&t=abc&s=salt"))
+        assertEquals("jellyfin:abc", streamCacheKey("https://jf.example/Audio/abc/universal?api_key=k"))
+        val computer = "http://192.168.1.5:8080/stream?id=42&code=123456"
+        assertEquals(computer, streamCacheKey(computer))
+        val station = "https://radio.example/listen?id=42"
+        assertEquals(station, streamCacheKey(station))
+    }
+
+    @Test
+    fun serverAddressesMatchHowRequestsWriteThem() {
+        assertEquals("http://music.lan", ServerAddresses.normalizedBase("http://Music.LAN:80/"))
+        assertEquals("https://music.example.com/navidrome", ServerAddresses.normalizedBase("https://music.example.com:443/navidrome/"))
+        assertEquals("http://192.168.1.5:4533", ServerAddresses.normalizedBase("http://192.168.1.5:4533"))
+        assertEquals("", ServerAddresses.normalizedBase(""))
+        assertTrue(ServerAddresses.startsWithBase("http://music.lan/rest/stream.view?id=1", "HTTP://Music.lan"))
+    }
+
+    @Test
+    fun folderFiltersStopAtTheFoldersEdge() {
+        val onlyMusic = FolderFilterConfig(FolderFilterMode.WHITELIST, setOf("/storage/emulated/0/Music"))
+        assertTrue("/storage/emulated/0/Music/a.mp3".matchesFolderFilter(onlyMusic))
+        assertFalse("/storage/emulated/0/Music_Podcasts/a.mp3".matchesFolderFilter(onlyMusic))
+        val noPodcasts = FolderFilterConfig(FolderFilterMode.BLACKLIST, setOf("/storage/emulated/0/Podcasts/"))
+        assertFalse("/storage/emulated/0/Podcasts/b.mp3".matchesFolderFilter(noPodcasts))
+        assertTrue("/storage/emulated/0/Podcasts Old/b.mp3".matchesFolderFilter(noPodcasts))
+    }
+
+    @Test
+    fun m3uPlaylistsFromWindowsAndTitleOnlyLinesStillMatch() {
+        val entries = parseM3u("#EXTM3U\n#EXTINF:200,Only Title\nC:\\Music\\Someone\\track.mp3\n#EXTINF:180,Someone - Named\n/sdcard/x.mp3\n")
+        assertEquals(listOf(null, "Someone"), entries.map { it.artist })
+        assertEquals(listOf("Only Title", "Named"), entries.map { it.title })
+        val song = testSong("s1").copy(filePath = "/storage/emulated/0/Music/track.mp3")
+        assertEquals(listOf("s1"), listOf(song).matchM3uEntries(entries.take(1)))
     }
 
     private fun testSong(
