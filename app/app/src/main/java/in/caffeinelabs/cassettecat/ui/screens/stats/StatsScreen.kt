@@ -128,7 +128,7 @@ private data class ListToShare(val list: StatsList, val rewind: RecordPeriod? = 
  * The record for [period]. Days picked count only single listens, as a month's kept total from before they were kept
  * has no days of its own.
  */
-private fun recordFor(
+internal fun recordFor(
     period: RecordPeriod,
     monthlyStats: Map<String, MonthlyStats>,
     listens: List<Listen>,
@@ -287,11 +287,7 @@ fun StatsScreen(
     val thisWeek = loadedThisWeek?.second.orEmpty()
     val rewindExtras by produceState<RewindExtras?>(null, loadedMonthlyStats, loadedListens, allSongsById, shownPeriod) {
         if (loadedMonthlyStats == null || loadedListens == null) return@produceState
-        val months = when (shownPeriod) {
-            is RecordPeriod.Year -> YearMonth.of(shownPeriod.year, 1) to YearMonth.of(shownPeriod.year + 1, 1)
-            is RecordPeriod.InMonth -> shownPeriod.month to shownPeriod.month.plusMonths(1)
-            else -> return@produceState
-        }
+        val months = shownPeriod?.monthSpan() ?: return@produceState
         value = withContext(Dispatchers.Default) {
             val previous = "${months.first.year - 1}-"
             val previousMonths = if (shownPeriod is RecordPeriod.Year) monthlyStats.filterKeys { it.startsWith(previous) } else emptyMap()
@@ -732,16 +728,8 @@ fun StatsScreen(
         // Worked out apart from the record, so they can arrive after the sheet opens.
         val newArtists = rewindExtras?.takeIf { it.period == sharedPeriod }?.newArtists
         RecordCardSheet(
-            title = when (sharedPeriod) {
-                is RecordPeriod.Year -> stringResource(AppR.string.rewind_short_title, sharedPeriod.year % 100)
-                is RecordPeriod.InMonth -> stringResource(
-                    AppR.string.rewind_month_short_title,
-                    sharedPeriod.month.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale),
-                    sharedPeriod.month.year % 100
-                )
-                else -> stringResource(if (recordFromRewind) AppR.string.stats_share_rewind else AppR.string.stats_share_record)
-            },
-            cardsFor = { cards.overview(header, sharedRecord, chartYear, monthlyStats, allSongsById, newArtists) },
+            title = rewindTitle(sharedPeriod) ?: stringResource(if (recordFromRewind) AppR.string.stats_share_rewind else AppR.string.stats_share_record),
+            cardsFor = { cards.overview(header, sharedRecord, chartYear, monthlyStats, allSongsById, newArtists, opening = sharedPeriod) },
             cardsKey = newArtists,
             rankable = false,
             initialByMinutes = false,
@@ -752,14 +740,7 @@ fun StatsScreen(
             },
             show = playingShow && !unplayable,
             wall = sharedRecord.computed.topAlbums.take(24).map { CardArt(song = it.artSong) },
-            showTitle = when (sharedPeriod) {
-                is RecordPeriod.Year -> stringResource(AppR.string.rewind_intro_title, sharedPeriod.year.toString())
-                is RecordPeriod.InMonth -> stringResource(
-                    AppR.string.rewind_intro_title,
-                    sharedPeriod.month.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
-                )
-                else -> header
-            }
+            showTitle = rewindIntro(sharedPeriod) ?: header
         )
     }
     AnimatedVisibility(
