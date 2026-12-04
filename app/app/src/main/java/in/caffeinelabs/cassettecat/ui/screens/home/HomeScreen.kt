@@ -80,6 +80,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalLocale
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.MIN_REWIND_MS
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.RecordPeriod
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.RewindShow
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.dueRewind
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.periodRecord
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.rewindPlaylistName
@@ -104,8 +105,6 @@ fun HomeScreen(
     onNavigateToArtist: (String) -> Unit = {},
     onNavigateToDriveMode: () -> Unit = {},
     onNavigateToScanFolders: (() -> Unit)? = null,
-    // A year or a month, by its key, to play the Rewind story of.
-    onOpenRewind: (String) -> Unit = {},
     onSaveRewindPlaylist: (name: String, songIds: List<String>) -> Unit = { _, _ -> },
     listBottomPadding: Dp = 0.dp
 ) {
@@ -160,6 +159,7 @@ fun HomeScreen(
             .mapNotNull { songsById[it.key] }
     }
 
+    var playingRewind by remember { mutableStateOf<RecordPeriod?>(null) }
     // Null until read, so a dismissed Rewind doesn't show for a moment first.
     var dismissedRewind by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { dismissedRewind = appPreferencesRepository.homeRewindDismissed().orEmpty() }
@@ -280,7 +280,7 @@ fun HomeScreen(
                             subtitle = pluralStringResource(AppR.plurals.home_rewind_minutes, minutes, NumberFormat.getIntegerInstance(locale).format(minutes)),
                             iconRes = R.drawable.lucide_ic_play,
                             iconDescription = stringResource(AppR.string.stats_play_rewind, name),
-                            onClick = { onOpenRewind(period.key) },
+                            onClick = { playingRewind = period },
                             onDismiss = {
                                 dismissedRewind = period.key
                                 scope.launch { appPreferencesRepository.setHomeRewindDismissed(period.key) }
@@ -385,6 +385,9 @@ fun HomeScreen(
                 }
             }
         }
+    }
+    playingRewind?.let { period ->
+        RewindShow(period, remember(allSongs) { allSongs.associateBy { it.id } }, playbackViewModel, onDismiss = { playingRewind = null })
     }
 }
 

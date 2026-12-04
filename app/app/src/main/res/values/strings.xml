@@ -1607,6 +1607,16 @@
     <string name="share_card_unit_minutes">minutes of music</string>
     <string name="share_card_unit_plays">plays</string>
     <string name="share_card_year_label">Cassette Rewind ’%1$02d</string>
+    <string name="share_card_minutes_in">minutes in %1$s</string>
+    <string name="share_card_listened_for">You listened for</string>
+    <plurals name="share_card_hours_a_day">
+        <item quantity="one">About %1$s hour a day</item>
+        <item quantity="other">About %1$s hours a day</item>
+    </plurals>
+    <plurals name="share_card_minutes_a_day">
+        <item quantity="one">About %1$s minute a day</item>
+        <item quantity="other">About %1$s minutes a day</item>
+    </plurals>
     <string name="share_card_month_label">Cassette Rewind · %1$s ’%2$02d</string>
     <string name="share_card_top_genre">Your sound</string>
     <string name="share_card_top_genres">Your genres, ranked</string>

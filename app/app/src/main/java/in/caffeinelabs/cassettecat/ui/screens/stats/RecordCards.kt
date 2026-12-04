@@ -7,6 +7,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.Month
 import java.time.YearMonth
@@ -16,6 +17,9 @@ import java.util.Locale
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 
 /** Builds the share cards from the record, with the same words the Listening Record uses for the same things. */
+// The minutes a day each quicker run of the opening card's tape starts at.
+private val TAPE_PACES = listOf(0L, 15L, 45L, 90L, 180L)
+
 internal class RecordCards(private val resources: Resources, private val locale: Locale) {
     private val numbers = NumberFormat.getIntegerInstance(locale)
 
@@ -42,7 +46,10 @@ internal class RecordCards(private val resources: Resources, private val locale:
         chartYear: Int?,
         monthlyStats: Map<String, MonthlyStats>,
         songsById: Map<String, Song>,
-        newArtists: List<NewArtist>? = null
+        newArtists: List<NewArtist>? = null,
+        // A year or a month opens on its minutes alone, with how much they come to a day.
+        opening: RecordPeriod? = null,
+        today: LocalDate = LocalDate.now()
     ): List<RecordCard> {
         val computed = record.computed
         val insights = record.insights
@@ -82,17 +89,41 @@ internal class RecordCards(private val resources: Resources, private val locale:
 
         // The period's top albums open it, four together or the top song's alone, leaving the top artist to their own card.
         val openingCovers = computed.topAlbums.filter { it.playCount > 0 }.take(4).map { CardArt(song = it.artSong) }
+        val daysCaption = (minutes / 1440).toInt().takeIf { it > 0 }?.let { resources.getQuantityString(AppR.plurals.share_card_days_of_music, it, numbers.format(it)) }
+        // The days so far of a year or a month, so one still going is judged by the days it's had.
+        val (span, daysSoFar) = when (opening) {
+            is RecordPeriod.Year -> opening.year.toString() to
+                (minOf(today, LocalDate.of(opening.year, 12, 31)).dayOfYear)
+            is RecordPeriod.InMonth -> opening.month.month.getDisplayName(TextStyle.FULL_STANDALONE, locale) to
+                (if (YearMonth.from(today) == opening.month) today.dayOfMonth else opening.month.lengthOfMonth())
+            else -> null to 0
+        }
+        val perDay = minutes / daysSoFar.coerceAtLeast(1)
+        val pace = if (span != null) TAPE_PACES.indexOfLast { perDay >= it } else null
         val cards = mutableListOf<RecordCard>()
         cards += RecordCard(
             label = label,
-            art = if (openingCovers.size == 4) openingCovers else listOfNotNull(topSong?.let { CardArt(song = it.song) }),
-            body = CardBody.Total(
-                CardCounter(
-                    minutes,
-                    resources.getString(AppR.string.share_card_unit_minutes),
-                    (minutes / 1440).toInt().takeIf { it > 0 }?.let { resources.getQuantityString(AppR.plurals.share_card_days_of_music, it, numbers.format(it)) }
+            art = when {
+                pace != null -> emptyList()
+                openingCovers.size == 4 -> openingCovers
+                else -> listOfNotNull(topSong?.let { CardArt(song = it.song) })
+            },
+            body = if (span != null && pace != null) {
+                // Hours from an hour a day, to the nearest one; minutes under that.
+                val hours = ((perDay + 30) / 60).toInt()
+                val aDay = if (perDay >= 60) {
+                    resources.getQuantityString(AppR.plurals.share_card_hours_a_day, hours, numbers.format(hours))
+                } else {
+                    resources.getQuantityString(AppR.plurals.share_card_minutes_a_day, perDay.toInt(), numbers.format(perDay))
+                }
+                CardBody.Total(
+                    CardCounter(minutes, resources.getString(AppR.string.share_card_minutes_in, span), aDay),
+                    eyebrow = resources.getString(AppR.string.share_card_listened_for),
+                    tape = pace
                 )
-            ),
+            } else {
+                CardBody.Total(CardCounter(minutes, resources.getString(AppR.string.share_card_unit_minutes), daysCaption))
+            },
             song = nextSong()
         )
         topArtist?.let { artist ->

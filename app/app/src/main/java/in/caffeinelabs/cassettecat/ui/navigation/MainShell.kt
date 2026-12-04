@@ -668,7 +668,6 @@ fun MainShell(
                             onNavigateToArtist = { artist -> navController.navigate(MainRoute.artistDetail(artist)) },
                             onNavigateToDriveMode = { navController.navigate(MainRoute.DRIVE_MODE) },
                             onNavigateToScanFolders = { navController.navigate(MainRoute.MANAGE_SCAN_FOLDERS) },
-                            onOpenRewind = ::openRewind,
                             onSaveRewindPlaylist = { name, songIds ->
                                 playlistViewModel.create(name, songIds) { playlist -> navController.navigate(MainRoute.playlistDetail(playlist.id)) }
                             },

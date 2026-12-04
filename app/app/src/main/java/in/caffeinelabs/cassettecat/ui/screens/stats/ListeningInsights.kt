@@ -28,6 +28,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
+import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -149,6 +159,72 @@ internal fun rewindPlaylistName(period: RecordPeriod, resources: Resources, loca
         period.month.year
     )
     else -> null
+}
+
+/** The months a year or a month covers, from its first up to the one after its last; none for any other period. */
+internal fun RecordPeriod.monthSpan(): Pair<YearMonth, YearMonth>? = when (this) {
+    is RecordPeriod.Year -> YearMonth.of(year, 1) to YearMonth.of(year + 1, 1)
+    is RecordPeriod.InMonth -> month to month.plusMonths(1)
+    else -> null
+}
+
+/** A year's or a month's Rewind as the sheet over its story names it. */
+@Composable
+internal fun rewindTitle(period: RecordPeriod): String? {
+    val locale = LocalLocale.current.platformLocale
+    return when (period) {
+        is RecordPeriod.Year -> stringResource(AppR.string.rewind_short_title, period.year % 100)
+        is RecordPeriod.InMonth -> stringResource(
+            AppR.string.rewind_month_short_title,
+            period.month.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale),
+            period.month.year % 100
+        )
+        else -> null
+    }
+}
+
+/** A year's or a month's Rewind as its story's first page names it. */
+@Composable
+internal fun rewindIntro(period: RecordPeriod): String? {
+    val locale = LocalLocale.current.platformLocale
+    return when (period) {
+        is RecordPeriod.Year -> stringResource(AppR.string.rewind_intro_title, period.year.toString())
+        is RecordPeriod.InMonth -> stringResource(AppR.string.rewind_intro_title, period.month.month.getDisplayName(TextStyle.FULL_STANDALONE, locale))
+        else -> null
+    }
+}
+
+/** A year's or a month's Rewind played as a story over the page it's opened from, once its record is read. */
+@Composable
+internal fun RewindShow(period: RecordPeriod, songsById: Map<String, Song>, playback: PlaybackViewModel, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val locale = LocalLocale.current.platformLocale
+    val repository = remember { ListeningStatsRepository(context) }
+    val monthlyStats by repository.monthlyStats.collectAsStateWithLifecycle(initialValue = null)
+    val listens by repository.listens.collectAsStateWithLifecycle(initialValue = null)
+    val loaded by produceState<Pair<PeriodRecord, List<NewArtist>>?>(null, monthlyStats, listens, songsById) {
+        val stats = monthlyStats ?: return@produceState
+        val all = listens ?: return@produceState
+        val months = period.monthSpan() ?: return@produceState
+        value = withContext(Dispatchers.Default) {
+            recordFor(period, stats, all, songsById) to newArtistsIn(months.first, months.second, all, stats, songsById)
+        }
+    }
+    val (record, newArtists) = loaded ?: return
+    val cards = remember(resources, locale) { RecordCards(resources, locale) }
+    val label = cards.label(period, null)
+    RecordCardSheet(
+        title = rewindTitle(period) ?: label,
+        cardsFor = { cards.overview(label, record, (period as? RecordPeriod.Year)?.year, monthlyStats.orEmpty(), songsById, newArtists, opening = period) },
+        rankable = false,
+        initialByMinutes = false,
+        playback = playback,
+        onDismiss = onDismiss,
+        show = true,
+        wall = record.computed.topAlbums.take(24).map { CardArt(song = it.artSong) },
+        showTitle = rewindIntro(period) ?: label
+    )
 }
 
 internal fun PeriodRecord.rewindPlaylistSongIds(): List<String> = computed.topSongs.filter { it.playCount > 0 }.take(25).map { it.song.id }
