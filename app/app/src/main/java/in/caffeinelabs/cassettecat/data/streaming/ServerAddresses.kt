@@ -154,9 +154,10 @@ object ServerAddresses {
         }
     }
 
-    // The base must end where a path, query or nothing begins, so :4533 isn't taken for :45330.
+    // The base must end where a path, query or nothing begins, so :4533 isn't taken for :45330. Both are written by
+    // [normalizedBase] or OkHttp, so the host's case already agrees, and a path's case is the server's to tell apart.
     internal fun startsWithBase(url: String, base: String): Boolean =
-        url.startsWith(base, ignoreCase = true) && (url.length == base.length || url[base.length] in "/?#")
+        url.startsWith(base) && (url.length == base.length || url[base.length] in "/?#")
 
     // Written the way requests write it, with the host in lower case and no default port, so an address typed as
     // http://Music.lan:80 still matches the requests made for it.

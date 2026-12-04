@@ -1033,7 +1033,8 @@ class CoreLogicTest {
         assertEquals("https://music.example.com/navidrome", ServerAddresses.normalizedBase("https://music.example.com:443/navidrome/"))
         assertEquals("http://192.168.1.5:4533", ServerAddresses.normalizedBase("http://192.168.1.5:4533"))
         assertEquals("", ServerAddresses.normalizedBase(""))
-        assertTrue(ServerAddresses.startsWithBase("http://music.lan/rest/stream.view?id=1", "HTTP://Music.lan"))
+        assertTrue(ServerAddresses.startsWithBase("http://music.lan/rest/stream.view?id=1", ServerAddresses.normalizedBase("HTTP://Music.lan")))
+        assertFalse(ServerAddresses.startsWithBase("https://music.example.com/Navidrome/rest", "https://music.example.com/navidrome"))
     }
 
     @Test
