@@ -1067,8 +1067,13 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
             unshuffledIds = items.map { it.mediaId }
             upcoming.shuffled()
         } else {
-            val position = unshuffledIds.withIndex().associate { it.value to it.index }
-            upcoming.sortedBy { position[it.mediaId] ?: Int.MAX_VALUE }.also { unshuffledIds = emptyList() }
+            // A song queued twice goes back to each of its places, so its copies are told apart by how many came before.
+            val positions = unshuffledIds.withIndex().groupBy({ it.value }, { it.index })
+            val seen = mutableMapOf<String, Int>()
+            upcoming.sortedBy { item ->
+                val copy = seen.merge(item.mediaId, 1, Int::plus)!! - 1
+                positions[item.mediaId]?.getOrNull(copy) ?: Int.MAX_VALUE
+            }.also { unshuffledIds = emptyList() }
         }
         replaceMediaItems(index + 1, items.size, reordered)
     }

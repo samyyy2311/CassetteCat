@@ -373,7 +373,7 @@ fun StatsScreen(
             }
             // A year's Rewind plays through as a show.
             val rewindYear = (ready?.first as? RecordPeriod.Year)?.year
-            if (currentTab == StatsTab.REWIND && rewindYear != null && ready.second.stats.listeningMs > 0) {
+            if (currentTab == StatsTab.REWIND && ready != null && rewindYear != null && ready.second.stats.listeningMs > 0) {
                 PressDepthIconButton(
                     iconRes = R.drawable.lucide_ic_play,
                     contentDescription = stringResource(AppR.string.stats_play_rewind, rewindYear),

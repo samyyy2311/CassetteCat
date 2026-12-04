@@ -73,7 +73,8 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         val attempt = pendingAttempt ?: return
         viewModelScope.launch {
             certificatePinRepository.pin(untrusted.host, untrusted.fingerprint)
-            runAttempt(attempt)
+            // Not if the dialog was dismissed or another server was tried while the pin was saved.
+            if (pendingAttempt === attempt) runAttempt(attempt)
         }
     }
 

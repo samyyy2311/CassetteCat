@@ -523,6 +523,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     }
     private var sleepTimerJob: Job? = null
     private var sleepFading = false
+    private var crossfadeFraction = 1f
     private val _sleepTimerEndMs = MutableStateFlow<Long?>(null)
     val sleepTimerEndMs: StateFlow<Long?> = _sleepTimerEndMs.asStateFlow()
 
@@ -597,9 +598,11 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                     fadeStarted = true
                     val steps = 20
                     val stepDelay = fadeMs / steps
+                    // From wherever a crossfade had the volume, so it doesn't jump back up first.
+                    val start = crossfadeFraction
                     for (i in 1..steps) {
                         delay(stepDelay)
-                        repository.setFadeFraction(1f - (i.toFloat() / steps.toFloat()))
+                        repository.setFadeFraction(start * (1f - (i.toFloat() / steps.toFloat())))
                     }
                 }
                 if (localState.value.isPlaying) togglePlayPause()
@@ -878,7 +881,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val pos = _positionMs.value
         val fadeIn = (pos.toFloat() / fadeMs).coerceIn(0f, 1f)
         val fadeOut = ((dur - pos).toFloat() / fadeMs).coerceIn(0f, 1f)
-        repository.setFadeFraction(minOf(fadeIn, fadeOut))
+        crossfadeFraction = minOf(fadeIn, fadeOut)
+        repository.setFadeFraction(crossfadeFraction)
     }
 
     private fun stopTicker() {

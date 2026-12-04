@@ -23,11 +23,17 @@ private data class SyncSongMetadata(val path: String, val title: String, val art
 private val FAT_UNSAFE = Regex("""[\x00-\x1f<>:"/\\|?*]""")
 
 // The device keeps songs on a FAT card, so each part has to be one file name there: no separators, no characters
-// FAT refuses, and no trailing dots or spaces, which also rules out "..".
-internal fun remoteSyncPath(song: Song, fileName: String): String =
-    listOf(song.artist, song.album, fileName).joinToString("/") { part ->
-        part.replace(FAT_UNSAFE, "_").trimEnd('.', ' ').ifEmpty { "_" }
-    }
+// FAT refuses, and no trailing dots or spaces, which also rules out "..". Names that clean up the same, as AC/DC and
+// AC_DC do, would share a file, so a changed name carries a mark of the original, kept before the file's extension.
+internal fun remoteSyncPath(song: Song, fileName: String): String {
+    val extension = fileName.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+    return listOf(fatName(song.artist), fatName(song.album), fatName(fileName.removeSuffix(extension)) + extension).joinToString("/")
+}
+
+private fun fatName(name: String): String {
+    val safe = name.replace(FAT_UNSAFE, "_").trimEnd('.', ' ').ifEmpty { "_" }
+    return if (safe == name) safe else "$safe~${Integer.toHexString(name.hashCode())}"
+}
 
 @Serializable
 private data class SyncUploadResponse(val ok: Boolean, val error: String? = null)

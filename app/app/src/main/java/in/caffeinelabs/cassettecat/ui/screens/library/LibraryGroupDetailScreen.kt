@@ -571,12 +571,14 @@ private fun CatalogPlaybackActions(
             size = 56.dp,
             tint = MaterialTheme.colorScheme.tertiary,
             accented = true,
+            contentDescription = stringResource(AppR.string.library_play),
             onClick = onPlay
         )
         TransportButton(
             iconRes = R.drawable.lucide_ic_shuffle,
             size = 56.dp,
             tint = MaterialTheme.colorScheme.onSurface,
+            contentDescription = stringResource(AppR.string.now_playing_shuffle),
             onClick = onShuffle
         )
         if (onToggleLike != null) {

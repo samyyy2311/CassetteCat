@@ -1404,11 +1404,7 @@ internal fun RecordCardSheet(
                     }
                     if (rankable) {
                         Spacer(Modifier.height(8.dp))
-                        ChoiceChips(
-                            listOf(stringResource(AppR.string.stats_rank_plays), stringResource(AppR.string.stats_rank_minutes)),
-                            selected = if (byMinutes) 1 else 0,
-                            onSelect = { byMinutes = it == 1 }
-                        )
+                        RankSwitch(byMinutes, Modifier) { byMinutes = it }
                     }
                     Spacer(Modifier.height(16.dp))
                     val card = cards.getOrNull(picker.currentPage)

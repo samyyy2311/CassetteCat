@@ -944,6 +944,9 @@ class CoreLogicTest {
         // Another app's scrobble starting just as a logged play did is still a play of its own.
         val elsewhere = back.map { it.copy(ownExport = false) }
         assertEquals(1, HistoryImport.withoutRepeats(elsewhere, listOf(imported, logged)).size)
+        // A play of a song with no artist comes back from this app's export.
+        val noArtist = java.io.StringWriter().also { writeListensJsonl(listOf(logged.copy(artist = "")), it) }.toString()
+        assertEquals(1, HistoryImport { _, _ -> null }.apply { add("listens.jsonl", noArtist.byteInputStream()) }.listens().size)
     }
 
     @Test
@@ -1017,8 +1020,12 @@ class CoreLogicTest {
 
     @Test
     fun syncPathsStayInsideTheirFoldersOnTheDevice() {
-        assertEquals("AC_DC/Back in Black/01 Hells Bells.mp3", remoteSyncPath(testSong("1", artist = "AC/DC").copy(album = "Back in Black"), "01 Hells Bells.mp3"))
-        assertEquals("_/What_ Why/a_b.flac", remoteSyncPath(testSong("2", artist = "..").copy(album = "What? Why."), "a:b.flac"))
+        assertEquals("Queen/Jazz/01 Mustapha.mp3", remoteSyncPath(testSong("0", artist = "Queen").copy(album = "Jazz"), "01 Mustapha.mp3"))
+        val acdc = remoteSyncPath(testSong("1", artist = "AC/DC").copy(album = "Back in Black"), "01 Hells Bells.mp3")
+        assertTrue(acdc, Regex("AC_DC~[0-9a-f]+/Back in Black/01 Hells Bells.mp3").matches(acdc))
+        assertNotEquals(acdc, remoteSyncPath(testSong("1", artist = "AC_DC").copy(album = "Back in Black"), "01 Hells Bells.mp3"))
+        val odd = remoteSyncPath(testSong("2", artist = "..").copy(album = "What? Why."), "a:b.flac")
+        assertTrue(odd, Regex("_~[0-9a-f]+/What_ Why~[0-9a-f]+/a_b~[0-9a-f]+[.]flac").matches(odd))
     }
 
     @Test
@@ -1058,6 +1065,9 @@ class CoreLogicTest {
         assertEquals(listOf("Only Title", "Named"), entries.map { it.title })
         val song = testSong("s1").copy(filePath = "/storage/emulated/0/Music/track.mp3")
         assertEquals(listOf("s1"), listOf(song).matchM3uEntries(entries.take(1)))
+        // Two files of one name: a plain line's full path picks between them.
+        val other = testSong("s2").copy(filePath = "/storage/emulated/0/Other/track.mp3")
+        assertEquals(listOf("s2"), listOf(song, other).matchM3uEntries(parseM3u("/storage/emulated/0/Other/track.mp3\n")))
     }
 
     private fun testSong(

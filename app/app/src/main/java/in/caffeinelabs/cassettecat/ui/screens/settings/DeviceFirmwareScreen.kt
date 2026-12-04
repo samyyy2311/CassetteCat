@@ -97,15 +97,21 @@ fun DeviceFirmwareScreen(
         scope.launch {
             // A file of its own, so a second pick made while this one copies can't write into it.
             val copied = withContext(Dispatchers.IO) {
-                runCatching {
-                    val cacheFile = File.createTempFile("ota_upload", ".bin", context.cacheDir)
-                    val opened = context.contentResolver.openInputStream(uri)?.use { stream ->
-                        cacheFile.outputStream().use { output -> stream.copyTo(output) }
-                    } != null
+                runCatching { File.createTempFile("ota_upload", ".bin", context.cacheDir) }.getOrNull()?.let { cacheFile ->
+                    val opened = runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            cacheFile.outputStream().use { output -> stream.copyTo(output) }
+                        } != null
+                    }.getOrDefault(false)
                     if (opened) cacheFile else null.also { cacheFile.delete() }
-                }.getOrNull()
+                }
             }
-            if (copied != null) pendingLocalFile = copied else resultMessage = updateFailedMessage
+            if (copied != null) {
+                pendingLocalFile?.delete()
+                pendingLocalFile = copied
+            } else {
+                resultMessage = updateFailedMessage
+            }
         }
     }
 
@@ -245,6 +251,8 @@ fun DeviceFirmwareScreen(
             onDismiss = { pendingRemoteUpdate = null },
             dismissLabel = stringResource(AppR.string.action_cancel),
             confirmLabel = stringResource(AppR.string.action_update),
+            // One update at a time: the other one may have started while this dialog was open.
+            confirmEnabled = !isBusy,
             onConfirm = {
                 pendingRemoteUpdate = null
                 isBusy = true
@@ -260,14 +268,19 @@ fun DeviceFirmwareScreen(
         AppDialog(
             title = stringResource(AppR.string.device_firmware_local_confirm_title),
             message = stringResource(AppR.string.device_firmware_local_confirm_message, file.name),
-            onDismiss = { pendingLocalFile = null },
+            onDismiss = {
+                file.delete()
+                pendingLocalFile = null
+            },
             dismissLabel = stringResource(AppR.string.action_cancel),
             confirmLabel = stringResource(AppR.string.action_update),
             confirmStyle = PillStyle.DESTRUCTIVE,
+            confirmEnabled = !isBusy,
             onConfirm = {
                 pendingLocalFile = null
                 isBusy = true
                 pairingViewModel.uploadFirmware(file) { ok ->
+                    file.delete()
                     isBusy = false
                     resultMessage = if (ok) localUpdateDoneMessage else updateFailedMessage
                 }

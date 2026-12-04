@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.compositionLocalOf
@@ -149,7 +151,7 @@ internal fun RecentlyPlayedHeader(open: Boolean, onToggle: () -> Unit) {
     val turn by animateFloatAsState(if (open) 180f else 0f, tween(200), label = "recentChevron")
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().tapScale(onToggle).padding(horizontal = 24.dp)
+        modifier = Modifier.fillMaxWidth().tapScale(onToggle).heightIn(min = 48.dp).padding(horizontal = 24.dp)
     ) {
         Text(
             stringResource(AppR.string.stats_recently_played),
@@ -177,6 +179,7 @@ private fun SelectorChip(label: String, selected: Boolean, onClick: () -> Unit) 
         color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(6.dp))
             .then(if (selected) Modifier.border(1.dp, MaterialTheme.colorScheme.tertiary, RoundedCornerShape(6.dp)) else Modifier)
             .tapScale(onClick)
@@ -208,8 +211,7 @@ internal fun RewindYears(
             iconRes = R.drawable.lucide_ic_chevron_left,
             contentDescription = older?.let { stringResource(AppR.string.stats_rewind_year_desc, it) },
             tint = if (older != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
-            onClick = { older?.let { onSelect(RecordPeriod.Year(it)) } },
-            boxSize = 40.dp
+            onClick = { older?.let { onSelect(RecordPeriod.Year(it)) } }
         )
         Text(
             if (period is RecordPeriod.Days && daysLabel != null) daysLabel else period.year?.toString().orEmpty(),
@@ -224,8 +226,7 @@ internal fun RewindYears(
             iconRes = R.drawable.lucide_ic_chevron_right,
             contentDescription = newer?.let { stringResource(AppR.string.stats_rewind_year_desc, it) },
             tint = if (newer != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
-            onClick = { newer?.let { onSelect(RecordPeriod.Year(it)) } },
-            boxSize = 40.dp
+            onClick = { newer?.let { onSelect(RecordPeriod.Year(it)) } }
         )
         Spacer(Modifier.weight(1f))
         PressDepthIconButton(
@@ -255,7 +256,11 @@ internal fun MonthRow(year: Int, months: List<YearMonth>, selected: YearMonth?, 
 
 @Composable
 private fun MonthTab(label: String, selected: Boolean, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.tapScale(onClick)) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.tapScale(onClick).heightIn(min = 48.dp)
+    ) {
         Text(
             label,
             style = MaterialTheme.typography.bodyMedium,
@@ -281,12 +286,16 @@ internal fun ChoiceChips(labels: List<String>, selected: Int, onSelect: (Int) ->
 
 /** Ranks the top lists by plays or by listening time, which suits long tracks better. */
 @Composable
-internal fun RankSwitch(byMinutes: Boolean, onChange: (Boolean) -> Unit) {
+internal fun RankSwitch(
+    byMinutes: Boolean,
+    modifier: Modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 4.dp),
+    onChange: (Boolean) -> Unit
+) {
     ChoiceChips(
         labels = listOf(stringResource(AppR.string.stats_rank_plays), stringResource(AppR.string.stats_rank_minutes)),
         selected = if (byMinutes) 1 else 0,
         onSelect = { onChange(it == 1) },
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 4.dp)
+        modifier = modifier
     )
 }
 

@@ -415,8 +415,8 @@ fun MainShell(
     var updatePrompt by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
     var whatsNew by remember { mutableStateOf(emptyList<ReleaseSection>()) }
     // On New Year's Eve the year's Rewind is offered once, if there's any listening in it.
-    var rewindOffer by remember { mutableStateOf<Int?>(null) }
-    var rewindToOpen by remember { mutableStateOf<Int?>(null) }
+    var rewindOffer by rememberSaveable { mutableStateOf<Int?>(null) }
+    var rewindToOpen by rememberSaveable { mutableStateOf<Int?>(null) }
     LaunchedEffect(Unit) {
         val today = LocalDate.now()
         // The saved setting, as the first composition only has the defaults, which have stats on.

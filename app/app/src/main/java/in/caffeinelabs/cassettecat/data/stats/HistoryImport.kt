@@ -244,14 +244,15 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
     // A scrobble was already a play; how long it lasted is only known when the scrobbler sent it.
     private fun scrobble(record: JsonObject): Listen? {
         val metadata = record["track_metadata"] as? JsonObject ?: return null
-        val title = metadata.text("track_name") ?: return null
-        val artist = metadata.text("artist_name") ?: return null
-        val at = record.long("listened_at")?.times(1000) ?: return null
         val info = metadata["additional_info"] as? JsonObject
+        // This app's own export keeps a play of a song without an artist, as the record it came from does.
+        val ownExport = info?.text("submission_client") == OWN_EXPORT_CLIENT
+        val title = metadata.text("track_name") ?: return null
+        val artist = metadata.text("artist_name") ?: "".takeIf { ownExport } ?: return null
+        val at = record.long("listened_at")?.times(1000) ?: return null
         val ms = info?.long("duration_played_ms") ?: info?.long("duration_played")?.times(1000)
             ?: info?.long("duration_ms") ?: info?.long("duration")?.times(1000)
-        return counted(at, title, artist, metadata.text("release_name"), ms)
-            ?.copy(ownExport = info?.text("submission_client") == OWN_EXPORT_CLIENT)
+        return counted(at, title, artist, metadata.text("release_name"), ms, ownExport)
     }
 
     // YouTube's watch history lists what was played on YouTube Music, by the artist's channel, but not for how long.
@@ -330,8 +331,8 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
     }
 
     // A play the service already counted; without its length, the library's length of the song stands in.
-    private fun counted(at: Long, title: String, artist: String, album: String?, ms: Long?): Listen? {
-        if (title.isBlank() || artist.isBlank()) return null
+    private fun counted(at: Long, title: String, artist: String, album: String?, ms: Long?, ownExport: Boolean = false): Listen? {
+        if (title.isBlank() || (artist.isBlank() && !ownExport)) return null
         val song = findSong(title, artist)
         return Listen(
             at = at,
@@ -342,7 +343,8 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             ms = ms ?: song?.durationMs ?: 0L,
             songId = song?.id,
             counted = true,
-            imported = true
+            imported = true,
+            ownExport = ownExport
         )
     }
 
