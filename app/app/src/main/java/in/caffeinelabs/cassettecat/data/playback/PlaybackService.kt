@@ -138,24 +138,14 @@ class PlaybackService : MediaLibraryService() {
     private var lastShakeSkipTime: Long = 0L
     private var lastWaveSkipTime: Long = 0L
     private var sequentialNavigationPlayer: SequentialNavigationPlayer? = null
+    private val queueOwners = mutableSetOf<MediaSession.ControllerInfo>()
     private var desktopSession: MediaSession? = null
 
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            // The player fades out before it pauses and puts its volume back only once paused.
             if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && isPauseOnDisconnectEnabled) {
-                val p = mediaSession?.player ?: return
-                if (!p.isPlaying && !p.playWhenReady) return
-                serviceScope.launch(Dispatchers.Main) {
-                    val origVol = p.volume
-                    val steps = 5
-                    val delayMs = 50L
-                    for (i in 1..steps) {
-                        delay(delayMs)
-                        p.volume = (origVol * (1f - i.toFloat() / steps)).coerceAtLeast(0f)
-                    }
-                    p.pause()
-                    p.volume = origVol
-                }
+                mediaSession?.player?.pause()
             }
         }
     }
