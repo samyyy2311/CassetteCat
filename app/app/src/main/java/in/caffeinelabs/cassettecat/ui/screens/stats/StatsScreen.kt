@@ -118,8 +118,8 @@ internal class KeptRecords : ViewModel() {
     var thisWeek: Pair<LocalDate, List<SongStat>>? = null
 }
 
-/** Where a shared list was picked, and whether its tab ranked it by listening time. */
-private data class ListToShare(val list: StatsList, val fromRewind: Boolean, val byMinutes: Boolean = false)
+/** A list to share, the Rewind period it was picked in or null for the whole record, and whether it's ranked by time. */
+private data class ListToShare(val list: StatsList, val rewind: RecordPeriod? = null, val byMinutes: Boolean = false)
 
 /**
  * The record for [period]. Days picked count only single listens, as a month's kept total from before they were kept
@@ -367,9 +367,9 @@ fun StatsScreen(
                     contentDescription = stringResource(AppR.string.action_share),
                     onClick = {
                         when (currentTab) {
-                            StatsTab.TRACKS -> listToShare = ListToShare(StatsList.SONGS, fromRewind = false, byMinutes = rankByMinutes)
-                            StatsTab.ARTISTS -> listToShare = ListToShare(StatsList.ARTISTS, fromRewind = false, byMinutes = rankByMinutes)
-                            StatsTab.ALBUMS -> listToShare = ListToShare(StatsList.ALBUMS, fromRewind = false, byMinutes = rankByMinutes)
+                            StatsTab.TRACKS -> listToShare = ListToShare(StatsList.SONGS, byMinutes = rankByMinutes)
+                            StatsTab.ARTISTS -> listToShare = ListToShare(StatsList.ARTISTS, byMinutes = rankByMinutes)
+                            StatsTab.ALBUMS -> listToShare = ListToShare(StatsList.ALBUMS, byMinutes = rankByMinutes)
                             else -> {
                                 recordFromRewind = currentTab == StatsTab.REWIND
                                 showShareSheet = true
@@ -462,12 +462,12 @@ fun StatsScreen(
                                         showRewind(RecordPeriod.InMonth(month))
                                         showTab(StatsTab.REWIND)
                                     },
-                                    onShare = { listToShare = ListToShare(StatsList.MONTHS, fromRewind = false) }
+                                    onShare = { listToShare = ListToShare(StatsList.MONTHS) }
                                 )
                                 Spacer(Modifier.height(32.dp))
                             }
                             if (thisWeek.isNotEmpty()) {
-                                item { SectionHeader(stringResource(AppR.string.stats_this_week)) { listToShare = ListToShare(StatsList.WEEK, fromRewind = false) } }
+                                item { SectionHeader(stringResource(AppR.string.stats_this_week)) { listToShare = ListToShare(StatsList.WEEK) } }
                                 itemsIndexed(thisWeek, key = { _, stat -> "week:${stat.song.id}" }) { index, stat ->
                                     StatSongRow(rank = index + 1, song = stat.song, count = stat.playCount, onClick = { playStat(thisWeek, stat) })
                                 }
@@ -490,7 +490,7 @@ fun StatsScreen(
                                     showTab(StatsTab.TRACKS)
                                 },
                                 onOpenMilestones = { milestonesPage = MilestonesPageData(milestonesTitle, allTimePeriod, allTimeMilestones, allTimeTotals) },
-                                onShareList = { listToShare = ListToShare(it, fromRewind = false) },
+                                onShareList = { listToShare = ListToShare(it) },
                                 onSavePlaylist = null,
                                 hourlyMs = allTime.insights.hourlyMs
                             )
@@ -583,7 +583,7 @@ fun StatsScreen(
                                                 showRewind(if (month == shownMonth) RecordPeriod.Year(month.year) else RecordPeriod.InMonth(month))
                                             },
                                             // Only once the year picked is the one on screen, so another year never goes out under its name.
-                                            onShare = { if (ready?.first == shownPeriod) listToShare = ListToShare(StatsList.MONTHS, fromRewind = true) }
+                                            onShare = { ready?.first?.takeIf { it == shownPeriod }?.let { listToShare = ListToShare(StatsList.MONTHS, rewind = it) } }
                                         )
                                         Spacer(Modifier.height(32.dp))
                                     }
@@ -648,7 +648,7 @@ fun StatsScreen(
                                     onOpenMilestones = {
                                         milestonesPage = MilestonesPageData(milestonesTitle, shownTitle.uppercase(locale), rewindMilestones, rewindTotals)
                                     },
-                                    onShareList = { if (ready?.first == shownPeriod) listToShare = ListToShare(it, fromRewind = true) },
+                                    onShareList = { list -> ready?.first?.takeIf { it == shownPeriod }?.let { listToShare = ListToShare(list, rewind = it) } },
                                     onSavePlaylist = playlistName?.let { name ->
                                         {
                                             val songIds = record.computed.topSongs.take(25).map { it.song.id }
@@ -734,10 +734,12 @@ fun StatsScreen(
             onDismiss = { milestoneToShare = null }
         )
     }
+    // A Rewind list stays the period it was picked in; picking another closes it.
+    LaunchedEffect(rewindPeriod) { if (listToShare?.rewind.let { it != null && it != rewindPeriod }) listToShare = null }
     val sharing = listToShare
-    val listSource = if (sharing?.fromRewind == true) sharedRewind else allTime?.let { RecordPeriod.AllTime to it }
+    val listSource = if (sharing?.rewind != null) sharedRewind?.takeIf { it.first == sharing.rewind } else allTime?.let { RecordPeriod.AllTime to it }
     if (sharing != null && listSource != null) {
-        val (list, fromRewind, byMinutes) = sharing
+        val (list, rewind, byMinutes) = sharing
         val (sharedPeriod, listRecord) = listSource
         // The chart shows the year picked in Rewind, or the latest year on the Overview.
         val chartYear = sharedPeriod.year ?: availableYears.first()
@@ -775,7 +777,7 @@ fun StatsScreen(
             }
         }
         ListShareSheet(
-            headerTitle = stringResource(if (fromRewind) AppR.string.poster_rewind else AppR.string.stats_listening_record),
+            headerTitle = stringResource(if (rewind != null) AppR.string.poster_rewind else AppR.string.stats_listening_record),
             title = stringResource(
                 when (list) {
                     StatsList.ARTISTS -> AppR.string.poster_top_artists
