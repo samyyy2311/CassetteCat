@@ -347,6 +347,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
     private fun playsText(plays: Int) = resources.getQuantityString(AppR.plurals.share_card_plays, plays, numbers.format(plays))
 
     private fun minutesText(ms: Long): String {
+        if (ms in 1 until 60_000) return resources.getString(AppR.string.stats_under_a_minute)
         val minutes = ms / 60_000
         return resources.getQuantityString(AppR.plurals.share_card_minutes, minutes.toInt(), numbers.format(minutes))
     }

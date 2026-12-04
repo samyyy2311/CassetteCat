@@ -1021,7 +1021,7 @@ private fun AddCustomStationDialog(onAdd: (String, String) -> Unit, onDismiss: (
             value = url,
             onValueChange = { url = it },
             label = { Text(stringResource(AppR.string.radio_stream_url)) },
-            placeholder = { Text("https://stream.example.com/live") },
+            placeholder = { Text(stringResource(AppR.string.radio_stream_url_placeholder)) },
             singleLine = true,
             isError = url.isNotBlank() && !isUrlValid,
             supportingText = {

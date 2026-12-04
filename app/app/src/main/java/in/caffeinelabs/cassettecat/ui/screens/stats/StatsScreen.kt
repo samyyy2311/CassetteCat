@@ -273,7 +273,7 @@ fun StatsScreen(
         val start = weekOf.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         value = withContext(Dispatchers.Default) {
             val week = listens.filter { it.at >= start }
-            weekOf to periodRecord(monthlyStatsOf(week, emptyMap()).values, week, allSongsById).computed.topSongs.take(5)
+            weekOf to periodRecord(monthlyStatsOf(week, emptyMap()).values, week, allSongsById).computed.topSongs.filter { it.playCount > 0 }.take(5)
         }.also { kept.thisWeek = it }
     }
     val thisWeek = loadedThisWeek?.second.orEmpty()

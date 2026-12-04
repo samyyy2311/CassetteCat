@@ -402,7 +402,8 @@ private fun CalendarStepper(
             tint = if (canGoBack) active else faint,
             boxSize = 36.dp,
             iconSize = 18.dp,
-            onClick = { if (canGoBack) onBack() }
+            onClick = { if (canGoBack) onBack() },
+            enabled = canGoBack
         )
         Text(
             label,
@@ -416,7 +417,8 @@ private fun CalendarStepper(
             tint = if (canGoOn) active else faint,
             boxSize = 36.dp,
             iconSize = 18.dp,
-            onClick = { if (canGoOn) onOn() }
+            onClick = { if (canGoOn) onOn() },
+            enabled = canGoOn
         )
     }
 }

@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,6 +70,8 @@ fun DeviceFirmwareScreen(
     var checkState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Checking) }
     var pendingRemoteUpdate by remember { mutableStateOf<FirmwareUpdateInfo?>(null) }
     var pendingLocalFile by remember { mutableStateOf<File?>(null) }
+    // Only the latest pick reaches the dialog, if two copies are running.
+    var latestPick by remember { mutableIntStateOf(0) }
     var isBusy by remember { mutableStateOf(false) }
     var resultMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -94,6 +97,7 @@ fun DeviceFirmwareScreen(
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val pick = ++latestPick
         scope.launch {
             // A file of its own, so a second pick made while this one copies can't write into it.
             val cacheFile = withContext(Dispatchers.IO) {
@@ -109,11 +113,11 @@ fun DeviceFirmwareScreen(
                         } != null
                     }.getOrDefault(false)
                 }
-                if (copied) {
+                if (copied && pick == latestPick) {
                     pendingLocalFile?.delete()
                     pendingLocalFile = cacheFile
                     kept = true
-                } else {
+                } else if (!copied) {
                     resultMessage = updateFailedMessage
                 }
             } finally {
