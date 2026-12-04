@@ -603,9 +603,17 @@ class PlaybackService : MediaLibraryService() {
                     ).build()
                 )
             }
+            if (controller.connectionHints.getBoolean(QUEUE_OWNER_HINT)) {
+                queueOwners += controller
+                sequentialNavigationPlayer?.appOwnsQueue = true
+            }
             return result
                 .setCustomLayout(buildCustomLayout(session.player, isFav, session.player.shuffleModeEnabled))
                 .build()
+        }
+
+        override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
+            if (queueOwners.remove(controller)) sequentialNavigationPlayer?.appOwnsQueue = queueOwners.isNotEmpty()
         }
 
         // Android sends headset buttons to this app's session that matches whether the phone is playing audio,
@@ -885,6 +893,8 @@ class PlaybackService : MediaLibraryService() {
         private const val DESKTOP_SESSION_ID = "desktop"
         const val ACTION_CUSTOM_FAVORITE = "in.caffeinelabs.cassettecat.action.CUSTOM_FAVORITE"
         const val ACTION_CUSTOM_SHUFFLE = "in.caffeinelabs.cassettecat.action.CUSTOM_SHUFFLE"
+        // Marks the app's own controller, which shuffles the queue itself while it's connected.
+        const val QUEUE_OWNER_HINT = "in.caffeinelabs.cassettecat.QUEUE_OWNER"
     }
 }
 
@@ -952,8 +962,12 @@ private const val FADE_STEPS = 10
 
 private class SequentialNavigationPlayer(player: Player, private val scope: CoroutineScope) : ForwardingPlayer(player) {
     var autoplayEnabled: Boolean = false
+    // While the app is open it shuffles the queue with what it knows of the listening; otherwise, as when shuffle is
+    // pressed on the widget or notification, the songs to come are shuffled here.
+    var appOwnsQueue: Boolean = false
     private val listeners = CopyOnWriteArraySet<Player.Listener>()
     private var internalShuffleModeEnabled: Boolean = false
+    private var unshuffledIds: List<String> = emptyList()
     private var baseVolume = 1f
     private var fadeMultiplier = 1f
     private var fadeJob: Job? = null
@@ -1038,8 +1052,25 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
     override fun setShuffleModeEnabled(shuffleModeEnabled: Boolean) {
         if (internalShuffleModeEnabled != shuffleModeEnabled) {
             internalShuffleModeEnabled = shuffleModeEnabled
+            if (!appOwnsQueue) reorderUpcoming(shuffleModeEnabled)
             listeners.forEach { it.onShuffleModeEnabledChanged(shuffleModeEnabled) }
         }
+    }
+
+    // Turning shuffle off puts the songs still to come back in the order they had before it was turned on.
+    private fun reorderUpcoming(shuffle: Boolean) {
+        val index = currentMediaItemIndex
+        if (index == C.INDEX_UNSET) return
+        val items = (0 until mediaItemCount).map(::getMediaItemAt)
+        val upcoming = items.drop(index + 1)
+        val reordered = if (shuffle) {
+            unshuffledIds = items.map { it.mediaId }
+            upcoming.shuffled()
+        } else {
+            val position = unshuffledIds.withIndex().associate { it.value to it.index }
+            upcoming.sortedBy { position[it.mediaId] ?: Int.MAX_VALUE }
+        }
+        replaceMediaItems(index + 1, items.size, reordered)
     }
 
     override fun hasNextMediaItem(): Boolean {

@@ -5,6 +5,7 @@ package `in`.caffeinelabs.cassettecat.data.playback
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
@@ -75,7 +76,9 @@ class PlaybackRepository(private val context: Context) {
 
     suspend fun connect() {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        controller = MediaController.Builder(context, token).buildAsync().awaitController(context)
+        controller = MediaController.Builder(context, token)
+            .setConnectionHints(Bundle().apply { putBoolean(PlaybackService.QUEUE_OWNER_HINT, true) })
+            .buildAsync().awaitController(context)
         // Tracks already reported before the app connected belong to the song playing now.
         tracksSongId = controller?.currentMediaItem?.mediaId
         controller?.addListener(object : Player.Listener {
