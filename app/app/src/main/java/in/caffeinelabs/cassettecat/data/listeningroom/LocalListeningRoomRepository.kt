@@ -146,6 +146,7 @@ class LocalListeningRoomRepository(context: Context) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val hostGuests = CopyOnWriteArrayList<HostGuest>()
     private val guestSlots = java.util.concurrent.Semaphore(MAX_LISTENING_ROOM_GUESTS)
+    // Filled from NsdManager's callback threads, so every use holds its lock.
     private val discovered = linkedMapOf<String, NearbyListeningRoom>()
     private val rng = SecureRandom()
 
@@ -155,6 +156,9 @@ class LocalListeningRoomRepository(context: Context) {
     val snapshots: SharedFlow<RoomSnapshot> = _snapshots.asSharedFlow()
 
     private var serverSocket: ServerSocket? = null
+    // Runs for as long as the room is open, so a second tap on Start can't open another room alongside it.
+    private var hostJob: Job? = null
+    private var noJoinTimeoutJob: Job? = null
     private var hostRegistration: NsdManager.RegistrationListener? = null
     private var discoveryListener: NsdManager.DiscoveryListener? = null
     private var discoveryJob: Job? = null
@@ -185,9 +189,9 @@ class LocalListeningRoomRepository(context: Context) {
     }
 
     fun startRoom(queueProvider: () -> List<Song>) {
-        if (_state.value.role != ListeningRoomRole.NONE) return
+        if (_state.value.role != ListeningRoomRole.NONE || hostJob?.isActive == true) return
         stopDiscovery()
-        scope.launch {
+        hostJob = scope.launch {
             if (ServiceSettingsRepository(appContext).settings.first().offlineBlackoutMode) {
                 _state.value = _state.value.copy(notice = appContext.getString(R.string.listening_room_blackout_disabled))
                 return@launch
@@ -209,7 +213,7 @@ class LocalListeningRoomRepository(context: Context) {
                     hostAddress = ip?.let { "$it:${server.localPort}#$code" },
                     participantCount = 0
                 )
-                scope.launch {
+                noJoinTimeoutJob = scope.launch {
                     delay(NO_JOIN_TIMEOUT_MS)
                     if (_state.value.role == ListeningRoomRole.HOST && _state.value.participantCount == 0) {
                         stopRoom(appContext.getString(R.string.listening_room_nobody_joined))
@@ -247,15 +251,20 @@ class LocalListeningRoomRepository(context: Context) {
                             roomCode = info.attributes["room"]?.toString(Charsets.UTF_8).orEmpty()
                         )
                         if (room.roomCode.isBlank()) return
-                        discovered[room.id] = room
-                        _state.value = _state.value.copy(nearbyRooms = discovered.values.toList(), notice = null)
+                        val rooms = synchronized(discovered) {
+                            discovered[room.id] = room
+                            discovered.values.toList()
+                        }
+                        _state.value = _state.value.copy(nearbyRooms = rooms, notice = null)
                     }
                 })
             }
             override fun onServiceLost(serviceInfo: NsdServiceInfo) {
-                val current = discovered.filterValues { it.name == serviceInfo.serviceName }.keys
-                current.forEach(discovered::remove)
-                _state.value = _state.value.copy(nearbyRooms = discovered.values.toList())
+                val rooms = synchronized(discovered) {
+                    discovered.values.removeAll { it.name == serviceInfo.serviceName }
+                    discovered.values.toList()
+                }
+                _state.value = _state.value.copy(nearbyRooms = rooms)
             }
             override fun onDiscoveryStopped(serviceType: String) = Unit
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
@@ -481,7 +490,8 @@ class LocalListeningRoomRepository(context: Context) {
         guestSocket = null
         serverSocket?.let { runCatching { it.close() } }
         serverSocket = null
-        discovered.clear()
+        noJoinTimeoutJob?.cancel()
+        noJoinTimeoutJob = null
         _state.value = ListeningRoomState(notice = notice)
     }
 
@@ -490,7 +500,7 @@ class LocalListeningRoomRepository(context: Context) {
         discoveryJob = null
         discoveryListener?.let { listener -> runCatching { nsdManager.stopServiceDiscovery(listener) } }
         discoveryListener = null
-        discovered.clear()
+        synchronized(discovered) { discovered.clear() }
     }
 
     fun release() {
