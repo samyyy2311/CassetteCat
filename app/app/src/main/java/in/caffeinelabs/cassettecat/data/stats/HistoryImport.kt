@@ -251,6 +251,7 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         val ms = info?.long("duration_played_ms") ?: info?.long("duration_played")?.times(1000)
             ?: info?.long("duration_ms") ?: info?.long("duration")?.times(1000)
         return counted(at, title, artist, metadata.text("release_name"), ms)
+            ?.copy(ownExport = info?.text("submission_client") == OWN_EXPORT_CLIENT)
     }
 
     // YouTube's watch history lists what was played on YouTube Music, by the artist's channel, but not for how long.
@@ -384,11 +385,14 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             imported.sortedBy { it.at }.forEach { listen ->
                 val keys = keys(listen)
                 // Past its first moments, so the play of the same song just before it is never inside it. A play inside a
-                // logged skip is the listen the skip turned into, so it's kept.
+                // logged skip is the listen the skip turned into, so it's kept. This app's own export gives the logged
+                // play's start, cut to the second, so there it's the play starting within that second.
                 val inLoggedPlay = keys.any { key ->
                     val spans = logged[key] ?: return@any false
-                    spans.subMap(listen.at, true, listen.at + (longest[key] ?: 0L), true).any { (end, span) ->
-                        listen.at >= span.start + minOf((end - span.start) / 4, SAME_PLAY_MS) && (span.counted || !listen.counted)
+                    spans.subMap(listen.at, true, listen.at + (longest[key] ?: 0L) + 1_000L, true).any { (end, span) ->
+                        val inside = if (listen.ownExport) span.start - listen.at in 0 until 1_000L
+                            else listen.at >= span.start + minOf((end - span.start) / 4, SAME_PLAY_MS)
+                        inside && (span.counted || !listen.counted)
                     }
                 }
                 if (inLoggedPlay) return@forEach

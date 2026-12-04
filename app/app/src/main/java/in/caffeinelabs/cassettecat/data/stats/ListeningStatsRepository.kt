@@ -29,6 +29,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 private val Context.statsDataStore by preferencesDataStore(name = "listening_stats")
 private val STATS_KEY = stringPreferencesKey("stats_json")
@@ -109,7 +110,9 @@ data class Listen(
     /** Set only on a month's total for a song from before single listens were kept, sent to the computer. */
     val plays: Int? = null,
     /** Set on a listen read from a download, which is timed when it began rather than when it ended. */
-    val imported: Boolean = false
+    val imported: Boolean = false,
+    /** Set, while importing, on a play read back from this app's own export, which starts when the logged play did. */
+    @Transient val ownExport: Boolean = false
 )
 
 val Listen.statsSongId: String get() = songId ?: "song:" + songMatchKey(title, artist)
