@@ -116,8 +116,15 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 } else {
                     resources.getQuantityString(AppR.plurals.share_card_minutes_a_day, perDay.toInt(), numbers.format(perDay))
                 }
+                // The share of all the hours it's had, from a whole percent.
+                val share = (minutes * 100 / (daysSoFar.coerceAtLeast(1) * 1440L)).toInt()
+                val lines = listOfNotNull(
+                    aDay,
+                    share.takeIf { it >= 1 }?.let { resources.getString(AppR.string.share_card_share_of_hours, numbers.format(it), span) },
+                    daysCaption
+                )
                 CardBody.Total(
-                    CardCounter(minutes, resources.getString(AppR.string.share_card_minutes_in, span), aDay),
+                    CardCounter(minutes, resources.getString(AppR.string.share_card_minutes_in, span), lines.joinToString("\n")),
                     eyebrow = resources.getString(AppR.string.share_card_listened_for),
                     tape = pace
                 )

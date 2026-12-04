@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.LinearEasing
-import kotlin.math.roundToLong
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
 import android.graphics.BitmapFactory
 import android.graphics.Bitmap
@@ -185,13 +183,8 @@ internal data class CardCounter(
     val value: Long,
     val unit: String,
     val caption: String?,
-    val headline: String? = null,
-    // Room kept for the number, which is drawn over the card counting up.
-    val hidden: Boolean = false
+    val headline: String? = null
 )
-
-/** Where a hidden number goes on its card and how it's written, and where the card's words start and end. */
-internal class LiveSpot(val x: Float, val baseline: Float, val paint: TextPaint, val wordsTop: Float, val wordsBottom: Float)
 
 internal sealed interface CardBody {
     /**
@@ -352,16 +345,11 @@ private fun leadPicture(card: RecordCard, pictures: Map<String, Bitmap?>): Bitma
         ?: (card.body as? CardBody.Meters)?.repeat?.art?.let { pictures[it.key] }
         ?: card.song?.let { pictures[CardArt(song = it).key] }
 
-/**
- * A card's tape running and its number counted up as far as [count], over the card drawn without them at the size it's
- * shown, where [spot] says.
- */
+/** A card's tape running past its [words], from their top to their bottom, over the card drawn without it. */
 @Composable
-private fun LiveTotal(card: RecordCard, pictures: Map<String, Bitmap?>, spot: LiveSpot, count: Float, modifier: Modifier) {
-    val body = card.body as? CardBody.Total ?: return
-    val pace = body.tape ?: return
+private fun RunningTape(card: RecordCard, pictures: Map<String, Bitmap?>, words: ClosedFloatingPointRange<Float>, modifier: Modifier) {
+    val pace = (card.body as? CardBody.Total)?.tape ?: return
     val colours = remember(card, pictures) { coloursFrom(leadPicture(card, pictures), card.tone) }
-    val format = remember { NumberFormat.getIntegerInstance() }
     val seconds by produceState(0f) {
         val start = withFrameNanos { it }
         while (true) withFrameNanos { value = (it - start) / 1_000_000_000f }
@@ -372,8 +360,7 @@ private fun LiveTotal(card: RecordCard, pictures: Map<String, Bitmap?>, spot: Li
             val native = canvas.nativeCanvas
             native.save()
             native.scale(scale, scale)
-            drawTapeLines(native, colours, spot.wordsTop, spot.wordsBottom, pace, seconds)
-            native.drawText(format.format((body.counter.value * count).roundToLong()), spot.x, spot.baseline, spot.paint)
+            drawTapeLines(native, colours, words.start, words.endInclusive, pace, seconds)
             native.restore()
         }
     }
@@ -384,20 +371,15 @@ internal fun drawRecordCard(
     card: RecordCard,
     pictures: Map<String, Bitmap?>,
     height: Int = CARD_HEIGHT,
-    // Set where a card's tape and number are drawn over it as they move: they're left off, and where they go is handed
-    // here.
-    live: ((LiveSpot) -> Unit)? = null
+    // Set where a card's tape is drawn over it as it runs: it's left off, and where the words it runs past are is
+    // handed here.
+    runningTape: ((ClosedFloatingPointRange<Float>) -> Unit)? = null
 ): Bitmap {
     val bitmap = createBitmap(CARD_WIDTH, height)
     val canvas = Canvas(bitmap)
     val lead = leadPicture(card, pictures)
     val paints = CardPaints(loadCanvasTypefaces(context), coloursFrom(lead, card.tone))
-    val taped = card.body as? CardBody.Total
-    val pace = taped?.tape
-    // With the number drawn over the card, the words keep its room but leave it out.
-    val wordsCard = if (live != null && taped != null && pace != null) {
-        card.copy(body = taped.copy(counter = taped.counter.copy(hidden = true)))
-    } else card
+    val pace = (card.body as? CardBody.Total)?.tape
     val tape = ContextCompat.getDrawable(context, R.drawable.lucide_ic_cassette_tape)?.mutate()
     val logo = BitmapFactory.decodeResource(context.resources, AppR.drawable.cat_black_cassette)
     val wash = lead?.let { washOf(it, height) }
@@ -418,7 +400,7 @@ internal fun drawRecordCard(
     var words = Picture()
     fun record(room: Float): Float {
         words = Picture()
-        return drawWords(words.beginRecording(CARD_WIDTH, room.toInt()), wordsCard, room, paints, pictures, tape)
+        return drawWords(words.beginRecording(CARD_WIDTH, room.toInt()), card, room, paints, pictures, tape)
             .also { words.endRecording() }
     }
     var wordsHeight = record(if (photo) bottom - MIN_PHOTO else bottom - top)
@@ -429,12 +411,10 @@ internal fun drawRecordCard(
     }
 
     val wordsTop = when {
-        pace != null && taped != null -> {
+        pace != null -> {
             val wordsTop = top + (bottom - top - wordsHeight) / 2f
-            if (live == null) drawTapeLines(canvas, paints.colours, wordsTop, wordsTop + wordsHeight, pace, 0f)
-            val number = counterPaint(taped.counter, paints, CARD_WIDTH - 2 * MARGIN)
-            val baseline = wordsTop + (if (taped.eyebrow != null) EYEBROW_HEIGHT else 0f) + number.textSize * 0.82f
-            live?.invoke(LiveSpot(MARGIN, baseline, number, wordsTop, wordsTop + wordsHeight))
+            if (runningTape == null) drawTapeLines(canvas, paints.colours, wordsTop, wordsTop + wordsHeight, pace, 0f)
+            runningTape?.invoke(wordsTop..wordsTop + wordsHeight)
             wordsTop
         }
         photo -> {
@@ -792,23 +772,19 @@ private fun drawBody(
 }
 
 // The number, very large, with what it counts under it. Returns where what follows starts.
-private fun counterText(counter: CardCounter) = counter.headline ?: NumberFormat.getIntegerInstance().format(counter.value)
-
-// A word as the headline can be wider than a number, so it shrinks to fit.
-private fun counterPaint(counter: CardCounter, paints: CardPaints, room: Float): TextPaint = paints.light(210f).apply {
-    while (measureText(counterText(counter)) > room && textSize > 96f) textSize -= 6f
-}
-
 private fun drawCounter(canvas: Canvas, counter: CardCounter, left: Float, top: Float, paints: CardPaints): Float {
-    val text = counterText(counter)
-    val number = counterPaint(counter, paints, canvas.width - left - MARGIN)
+    val number = paints.light(210f)
+    val text = counter.headline ?: NumberFormat.getIntegerInstance().format(counter.value)
+    // A word as the headline can be wider than a number, so it shrinks to fit.
+    while (number.measureText(text) > canvas.width - left - MARGIN && number.textSize > 96f) number.textSize -= 6f
     var y = top + number.textSize * 0.82f
-    if (!counter.hidden) canvas.drawText(text, left, y, number)
+    canvas.drawText(text, left, y, number)
     // Clear of any letter reaching below the line, as in "pm" or "September".
     val below = Rect().also { number.getTextBounds(text, 0, text.length, it) }.bottom
     y += 64f + below
     canvas.drawText(counter.unit, left, y, paints.bold(44f, paints.colours.accent))
-    counter.caption?.let {
+    // A caption can run to a few lines, one under another.
+    counter.caption?.lines()?.forEach {
         y += 52f
         canvas.drawText(truncateText(paints.body(34f), it, canvas.width - left - MARGIN), left, y, paints.body(34f))
     }
@@ -1135,7 +1111,6 @@ private fun RecordCard.artKeys(): Pair<List<CardArt>, List<CardArt>> {
 }
 
 private const val CARD_MS = 7_000
-private const val COUNT_MS = 5_000
 
 private enum class SheetStage { INTRO, STORY, END }
 
@@ -1227,7 +1202,7 @@ internal fun RecordCardSheet(
     val window = LocalWindowInfo.current.containerSize
     val viewHeight = if (window.width > 0) maxOf(CARD_HEIGHT, CARD_WIDTH * window.height / window.width) else CARD_HEIGHT
     val drawn = remember(cards) { mutableStateMapOf<Int, Bitmap>() }
-    val liveSpots = remember(cards) { mutableStateMapOf<Int, LiveSpot>() }
+    val tapeWords = remember(cards) { mutableStateMapOf<Int, ClosedFloatingPointRange<Float>>() }
     val thumbs = remember(cards) { mutableStateMapOf<Int, Bitmap>() }
     LaunchedEffect(cards, pictures, viewHeight, pager.currentPage) {
         val loaded = pictures ?: return@LaunchedEffect
@@ -1236,9 +1211,9 @@ internal fun RecordCardSheet(
         val near = (pager.currentPage - 1)..(pager.currentPage + 1)
         drawn.keys.filter { it !in near }.forEach { drawn.remove(it) }
         near.filter { it in cards.indices && it !in drawn }.sortedBy { abs(it - pager.currentPage) }.forEach { page ->
-            var spot: LiveSpot? = null
-            drawn[page] = withContext(Dispatchers.Default) { drawRecordCard(context, cards[page], loaded, viewHeight, live = { spot = it }) }
-            spot?.let { liveSpots[page] = it }
+            var words: ClosedFloatingPointRange<Float>? = null
+            drawn[page] = withContext(Dispatchers.Default) { drawRecordCard(context, cards[page], loaded, viewHeight, runningTape = { words = it }) }
+            words?.let { tapeWords[page] = it }
         }
     }
     LaunchedEffect(cards, pictures) {
@@ -1399,20 +1374,13 @@ internal fun RecordCardSheet(
                                         )
                                     }
                                 )
-                                liveSpots[page]?.let { spot ->
-                                    // Counted up slowly once the card is in place, easing to a stop well before it moves on.
-                                    val count = remember(page) { Animatable(0f) }
-                                    val settled = page == pager.settledPage
-                                    LaunchedEffect(settled) {
-                                        if (settled) count.animateTo(1f, tween(COUNT_MS, easing = FastOutSlowInEasing))
-                                    }
-                                    LiveTotal(
+                                tapeWords[page]?.let { words ->
+                                    RunningTape(
                                         cards[page],
                                         pictures.orEmpty(),
-                                        spot,
-                                        count.value,
+                                        words,
                                         Modifier.fillMaxSize().graphicsLayer {
-                                            val drift = if (settled && progressPage == page) progress.value else 0f
+                                            val drift = if (page == pager.settledPage && progressPage == page) progress.value else 0f
                                             scaleX = 1f + 0.04f * drift
                                             scaleY = 1f + 0.04f * drift
                                         }

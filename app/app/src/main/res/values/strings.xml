@@ -1609,6 +1609,8 @@
     <string name="share_card_year_label">Cassette Rewind ’%1$02d</string>
     <string name="share_card_minutes_in">minutes in %1$s</string>
     <string name="share_card_listened_for">You listened for</string>
+    <!-- The share of every hour in the year or month so far that had music playing, such as "16% of October’s hours". -->
+    <string name="share_card_share_of_hours">%1$s%% of %2$s’s hours</string>
     <plurals name="share_card_hours_a_day">
         <item quantity="one">About %1$s hour a day</item>
         <item quantity="other">About %1$s hours a day</item>
