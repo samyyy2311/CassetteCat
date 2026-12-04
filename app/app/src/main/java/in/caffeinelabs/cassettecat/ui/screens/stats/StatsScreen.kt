@@ -388,19 +388,6 @@ fun StatsScreen(
                     onClick = historyImporter.start
                 )
             }
-            // A year or a month plays through as a show once the one picked is worked out, and has enough listening to fill it.
-            if (currentTab == StatsTab.REWIND && showName != null && ready != null && ready.second.stats.listeningMs >= MIN_REWIND_MS) {
-                val playLabel = stringResource(AppR.string.stats_play_rewind, showName)
-                PillButton(
-                    text = stringResource(AppR.string.stats_tab_rewind),
-                    onClick = {
-                        recordFromRewind = true
-                        playingShow = true
-                    },
-                    iconRes = R.drawable.lucide_ic_play,
-                    modifier = Modifier.padding(horizontal = 8.dp).semantics { contentDescription = playLabel }
-                )
-            }
             // Rewind shares its period, once it's worked out; the top lists' tabs their list; the Overview, the record.
             val shared = if (currentTab == StatsTab.REWIND) ready?.second else allTime
             if (shared != null && shared.stats.listeningMs > 0) {
@@ -582,7 +569,23 @@ fun StatsScreen(
                                     period = rewindPeriod,
                                     daysLabel = (rewindPeriod as? RecordPeriod.Days)?.let { daysLabel(it) },
                                     onSelect = ::showRewind,
-                                    onPickDays = { pickingDays = true }
+                                    onPickDays = { pickingDays = true },
+                                    play = {
+                                        // A year or a month plays through as a show once the one picked is worked out,
+                                        // and has enough listening to fill it.
+                                        if (showName != null && ready != null && ready.second.stats.listeningMs >= MIN_REWIND_MS) {
+                                            val playLabel = stringResource(AppR.string.stats_play_rewind, showName)
+                                            PillButton(
+                                                text = stringResource(AppR.string.stats_tab_rewind),
+                                                onClick = {
+                                                    recordFromRewind = true
+                                                    playingShow = true
+                                                },
+                                                iconRes = R.drawable.lucide_ic_play,
+                                                modifier = Modifier.padding(end = 12.dp).semantics { contentDescription = playLabel }
+                                            )
+                                        }
+                                    }
                                 )
                                 rewindPeriod.year?.let { pickedYear ->
                                     Spacer(Modifier.height(4.dp))
