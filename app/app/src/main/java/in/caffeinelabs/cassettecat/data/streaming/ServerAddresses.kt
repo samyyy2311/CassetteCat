@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
@@ -99,8 +100,8 @@ object ServerAddresses {
         val answered = mutableMapOf<StreamingProtocol, String?>()
         servers = StreamingProtocol.entries.mapNotNull { protocol ->
             val config = repository.config(protocol).first()
-            val home = config.serverUrl.trimEnd('/')
-            val away = config.awayUrl.trimEnd('/')
+            val home = normalizedBase(config.serverUrl)
+            val away = normalizedBase(config.awayUrl)
             if (!config.connected || home.isBlank()) return@mapNotNull null
             val found = byHomeNetworkFirst(listOfNotNull(home, away.ifBlank { null })).firstOrNull { answers(protocol, it) }
             answered[protocol] = found
@@ -153,9 +154,14 @@ object ServerAddresses {
         }
     }
 
-    // The base must end where a path, query or nothing begins, so :4533 isn't taken for :45330.
+    // The base must end where a path, query or nothing begins, so :4533 isn't taken for :45330. Both are written by
+    // [normalizedBase] or OkHttp, so the host's case already agrees, and a path's case is the server's to tell apart.
     internal fun startsWithBase(url: String, base: String): Boolean =
         url.startsWith(base) && (url.length == base.length || url[base.length] in "/?#")
+
+    // Written the way requests write it, with the host in lower case and no default port, so an address typed as
+    // http://Music.lan:80 still matches the requests made for it.
+    internal fun normalizedBase(url: String): String = (url.trim().toHttpUrlOrNull()?.toString() ?: url).trimEnd('/')
 
     private fun hostOf(url: String): String {
         val afterScheme = url.substringAfter("://")

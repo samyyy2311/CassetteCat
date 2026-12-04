@@ -2,6 +2,7 @@ package `in`.caffeinelabs.cassettecat.data.backup
 
 import `in`.caffeinelabs.cassettecat.data.library.FolderFilterConfig
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistCoverType
+import `in`.caffeinelabs.cassettecat.data.library.SmartPlaylistCriteria
 import `in`.caffeinelabs.cassettecat.data.playback.EqualizerLevels
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettings
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
@@ -123,5 +124,7 @@ data class BackupPlaylist(
     val coverType: PlaylistCoverType,
     val coverValue: String?,
     // only set when coverType == IMAGE; base64 of the downscaled JPEG
-    val coverImageBase64: String? = null
+    val coverImageBase64: String? = null,
+    val isSmart: Boolean = false,
+    val smartCriteria: SmartPlaylistCriteria? = null
 )

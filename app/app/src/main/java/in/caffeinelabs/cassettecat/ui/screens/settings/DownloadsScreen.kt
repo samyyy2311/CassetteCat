@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -24,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.exoplayer.offline.Download
 import com.composables.icons.lucide.R
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.download.DEFAULT_MAX_CACHE_BYTES
 import `in`.caffeinelabs.cassettecat.data.download.DOWNLOAD_CACHE_LIMIT_OPTIONS_MB
@@ -297,51 +297,32 @@ fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modi
     }
 
     if (showRemoveAllConfirm) {
-        AlertDialog(
-            onDismissRequest = { showRemoveAllConfirm = false },
-            title = { Text(stringResource(AppR.string.downloads_remove_all_title)) },
-            text = { Text(stringResource(AppR.string.downloads_remove_all_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showRemoveAllConfirm = false
-                    completed.forEach { (song, _) -> downloadRepository.remove(song.id) }
-                }) {
-                    Text(stringResource(AppR.string.downloads_remove_all_action), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRemoveAllConfirm = false }) {
-                    Text(stringResource(AppR.string.action_cancel))
-                }
+        AppDialog(
+            title = stringResource(AppR.string.downloads_remove_all_title),
+            message = stringResource(AppR.string.downloads_remove_all_message),
+            onDismiss = { showRemoveAllConfirm = false },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.downloads_remove_all_action),
+            confirmStyle = PillStyle.DESTRUCTIVE,
+            onConfirm = {
+                showRemoveAllConfirm = false
+                completed.forEach { (song, _) -> downloadRepository.remove(song.id) }
             }
         )
     }
 
     if (showRemoveOldestConfirm) {
         val oldest = completed.minByOrNull { (_, download) -> download.updateTimeMs }
-        AlertDialog(
-            onDismissRequest = { showRemoveOldestConfirm = false },
-            title = { Text(stringResource(AppR.string.downloads_remove_oldest_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        AppR.string.downloads_remove_oldest_message,
-                        oldest?.first?.title.orEmpty()
-                    )
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    oldest?.let { (song, _) -> downloadRepository.remove(song.id) }
-                    showRemoveOldestConfirm = false
-                }) {
-                    Text(stringResource(AppR.string.action_remove), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRemoveOldestConfirm = false }) {
-                    Text(stringResource(AppR.string.action_cancel))
-                }
+        AppDialog(
+            title = stringResource(AppR.string.downloads_remove_oldest_title),
+            message = stringResource(AppR.string.downloads_remove_oldest_message, oldest?.first?.title.orEmpty()),
+            onDismiss = { showRemoveOldestConfirm = false },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.action_remove),
+            confirmStyle = PillStyle.DESTRUCTIVE,
+            onConfirm = {
+                oldest?.let { (song, _) -> downloadRepository.remove(song.id) }
+                showRemoveOldestConfirm = false
             }
         )
     }

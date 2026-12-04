@@ -62,7 +62,8 @@ val sharedJson: Json = Json { ignoreUnknownKeys = true }
 
 suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
     enqueue(object : Callback {
-        override fun onResponse(call: Call, response: Response) = cont.resume(response)
+        // A response that arrives once the caller has given up is closed, or its connection is never freed.
+        override fun onResponse(call: Call, response: Response) = cont.resume(response) { _, _, _ -> response.close() }
         override fun onFailure(call: Call, e: IOException) {
             if (!cont.isCancelled) cont.resumeWithException(e)
         }

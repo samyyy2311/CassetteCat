@@ -70,11 +70,50 @@ internal enum class StatsTab(val labelRes: Int) {
     TRACKS(AppR.string.stats_tab_tracks),
     ARTISTS(AppR.string.stats_tab_artists),
     ALBUMS(AppR.string.stats_tab_albums),
-    HISTORY(AppR.string.stats_tab_history),
     REWIND(AppR.string.stats_tab_rewind)
 }
 
 internal data class PeriodRecord(val stats: MonthlyStats, val computed: MonthComputed, val insights: PeriodInsights)
+
+/**
+ * What the record shows: all of it, a year, a month of one, or the days from [Days.from] to [Days.to], both included.
+ * Every tab follows it.
+ */
+internal sealed interface RecordPeriod {
+    data object AllTime : RecordPeriod
+    data class Year(override val year: Int) : RecordPeriod
+    data class InMonth(val month: YearMonth) : RecordPeriod
+    data class Days(val from: LocalDate, val to: LocalDate) : RecordPeriod
+
+    val year: Int?
+        get() = (this as? InMonth)?.month?.year
+
+    /** Kept as text, so the choice survives the page being recreated. */
+    val key: String
+        get() = when (this) {
+            AllTime -> "all"
+            is Year -> year.toString()
+            is InMonth -> month.toString()
+            is Days -> "$from/$to"
+        }
+
+    companion object {
+        fun of(key: String): RecordPeriod = runCatching {
+            when {
+                '/' in key -> Days(LocalDate.parse(key.substringBefore('/')), LocalDate.parse(key.substringAfter('/')))
+                '-' in key -> InMonth(YearMonth.parse(key))
+                else -> key.toIntOrNull()?.let(::Year) ?: AllTime
+            }
+        }.getOrDefault(AllTime)
+    }
+}
+
+/**
+ * Ranked by listening time when [byMinutes], keeping the play order among equal times; otherwise as given, by plays,
+ * leaving out what was listened to without a counted play.
+ */
+internal fun <T> List<T>.rankedBy(byMinutes: Boolean, plays: (T) -> Int, listeningMs: (T) -> Long): List<T> =
+    if (byMinutes) sortedByDescending(listeningMs) else filter { plays(it) > 0 }
 
 /**
  * Totals and full rankings for the months in [months], with [listens] from the same months. Plays count songs in the
@@ -89,7 +128,10 @@ internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen
     }
     val stats = MonthlyStats(counts, months.sumOf { it.listeningMs }, listeningMs)
 
-    val playedSongs = counts.mapNotNull { (id, count) -> songsById[id]?.let { SongStat(it, count, listeningMs[id] ?: 0L) } }
+    // A song listened to without finishing a counted play still has its time, so it ranks by minutes.
+    val playedSongs = (counts.keys + listeningMs.keys).mapNotNull { id ->
+        songsById[id]?.let { SongStat(it, counts[id] ?: 0, listeningMs[id] ?: 0L) }
+    }
     val listensOutsideLibrary = listens.filter { it.songId == null || it.songId !in songsById }
 
     val topArtists = (playedSongs.flatMap { stat ->
@@ -97,7 +139,7 @@ internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen
     } + listensOutsideLibrary.flatMap { listen -> listen.artist.splitArtists().map { ArtistStat(it, if (listen.counted) 1 else 0, listen.ms) } })
         .groupBy { it.artist }
         .map { (artist, entries) -> ArtistStat(artist, entries.sumOf { it.playCount }, entries.sumOf { it.listeningMs }) }
-        .filter { it.playCount > 0 }
+        .filter { it.playCount > 0 || it.listeningMs > 0 }
         .sortedWith(compareByDescending<ArtistStat> { it.playCount }.thenByDescending { it.listeningMs })
 
     val topAlbums = playedSongs.groupBy { it.song.albumId }
@@ -121,7 +163,7 @@ internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen
             val name = entries.groupBy { it.genre.trim() }.maxBy { (_, same) -> same.sumOf { it.playCount } }.key
             GenreStat(name, entries.sumOf { it.playCount }, entries.sumOf { it.listeningMs })
         }
-        .filter { it.playCount > 0 }
+        .filter { it.playCount > 0 || it.listeningMs > 0 }
         .sortedWith(compareByDescending<GenreStat> { it.playCount }.thenByDescending { it.listeningMs })
 
     val history = listens.filter { it.counted }.sortedByDescending { it.at }
@@ -137,10 +179,12 @@ private val GENRE_FAMILIES = mapOf(
 internal fun genreKey(genre: String): String =
     genre.lowercase().filter { it.isLetterOrDigit() }.let { GENRE_FAMILIES[it] ?: it }
 
+// The Overview ranks by plays, so time heard without a counted play isn't listed there.
 internal fun MonthComputed.summary() = copy(
-    topArtists = topArtists.take(10),
-    topAlbums = topAlbums.take(10),
-    topGenres = topGenres.take(5)
+    topSongs = topSongs.filter { it.playCount > 0 },
+    topArtists = topArtists.filter { it.playCount > 0 }.take(10),
+    topAlbums = topAlbums.filter { it.playCount > 0 }.take(10),
+    topGenres = topGenres.filter { it.playCount > 0 }.take(5)
 )
 
 private const val CHART_SEGMENTS = 12
@@ -272,7 +316,9 @@ internal fun StatRankRow(
     playCount: Int,
     onClick: () -> Unit,
     art: @Composable (Modifier) -> Unit,
-    artShape: RoundedCornerShape = RoundedCornerShape(6.dp)
+    artShape: RoundedCornerShape = RoundedCornerShape(6.dp),
+    // Given when the list is ranked by time, which the row then shows instead of plays.
+    listeningMs: Long? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().tapScale(onClick).padding(horizontal = 24.dp, vertical = 10.dp),
@@ -294,7 +340,7 @@ internal fun StatRankRow(
         }
         Spacer(Modifier.width(12.dp))
         Text(
-            pluralStringResource(AppR.plurals.stats_plays, playCount, playCount),
+            listeningMs?.let { formatRecordedMinutes(it).orEmpty() } ?: pluralStringResource(AppR.plurals.stats_plays, playCount, playCount),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -302,8 +348,15 @@ internal fun StatRankRow(
 }
 
 @Composable
-internal fun TopTracksTab(songs: List<SongStat>, onPlay: (SongStat) -> Unit, listBottomPadding: Dp) {
-    LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
+internal fun TopTracksTab(
+    songs: List<SongStat>,
+    onPlay: (SongStat) -> Unit,
+    byMinutes: Boolean,
+    header: @Composable () -> Unit,
+    listBottomPadding: Dp
+) {
+    LazyColumn(contentPadding = PaddingValues(bottom = listBottomPadding + 24.dp)) {
+        item(key = "header") { header() }
         itemsIndexed(songs.take(TOP_LIST_SIZE), key = { _, stat -> stat.song.id }) { index, stat ->
             StatRankRow(
                 rank = index + 1,
@@ -311,15 +364,23 @@ internal fun TopTracksTab(songs: List<SongStat>, onPlay: (SongStat) -> Unit, lis
                 detail = stat.song.artist,
                 playCount = stat.playCount,
                 onClick = { onPlay(stat) },
-                art = { modifier -> AlbumArt(song = stat.song, modifier = modifier) }
+                art = { modifier -> AlbumArt(song = stat.song, modifier = modifier) },
+                listeningMs = stat.listeningMs.takeIf { byMinutes }
             )
         }
     }
 }
 
 @Composable
-internal fun TopArtistsTab(artists: List<ArtistStat>, onOpen: (String) -> Unit, listBottomPadding: Dp) {
-    LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
+internal fun TopArtistsTab(
+    artists: List<ArtistStat>,
+    onOpen: (String) -> Unit,
+    byMinutes: Boolean,
+    header: @Composable () -> Unit,
+    listBottomPadding: Dp
+) {
+    LazyColumn(contentPadding = PaddingValues(bottom = listBottomPadding + 24.dp)) {
+        item(key = "header") { header() }
         itemsIndexed(artists.take(TOP_LIST_SIZE), key = { _, stat -> "artist:${stat.artist}" }) { index, stat ->
             StatRankRow(
                 rank = index + 1,
@@ -328,15 +389,23 @@ internal fun TopArtistsTab(artists: List<ArtistStat>, onOpen: (String) -> Unit, 
                 playCount = stat.playCount,
                 onClick = { onOpen(stat.artist) },
                 art = { modifier -> ArtistImage(artist = stat.artist, modifier = modifier) },
-                artShape = RoundedCornerShape(24.dp)
+                artShape = RoundedCornerShape(24.dp),
+                listeningMs = stat.listeningMs.takeIf { byMinutes }
             )
         }
     }
 }
 
 @Composable
-internal fun TopAlbumsTab(albums: List<AlbumStat>, onOpen: (String) -> Unit, listBottomPadding: Dp) {
-    LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
+internal fun TopAlbumsTab(
+    albums: List<AlbumStat>,
+    onOpen: (String) -> Unit,
+    byMinutes: Boolean,
+    header: @Composable () -> Unit,
+    listBottomPadding: Dp
+) {
+    LazyColumn(contentPadding = PaddingValues(bottom = listBottomPadding + 24.dp)) {
+        item(key = "header") { header() }
         itemsIndexed(albums.take(TOP_LIST_SIZE), key = { _, stat -> "album:${stat.albumId}" }) { index, stat ->
             StatRankRow(
                 rank = index + 1,
@@ -344,14 +413,15 @@ internal fun TopAlbumsTab(albums: List<AlbumStat>, onOpen: (String) -> Unit, lis
                 detail = stat.artSong.artist,
                 playCount = stat.playCount,
                 onClick = { onOpen(stat.albumId) },
-                art = { modifier -> AlbumArt(song = stat.artSong, modifier = modifier) }
+                art = { modifier -> AlbumArt(song = stat.artSong, modifier = modifier) },
+                listeningMs = stat.listeningMs.takeIf { byMinutes }
             )
         }
     }
 }
 
 @Composable
-internal fun HistoryTab(listens: List<Listen>, onPlay: (Listen) -> Unit, listBottomPadding: Dp) {
+internal fun HistoryTab(listens: List<Listen>, onPlay: (Listen) -> (() -> Unit)?, listBottomPadding: Dp) {
     val locale = LocalLocale.current.platformLocale
     val time = DateTimeFormatter.ofPattern("HH:mm", locale)
     val day = DateTimeFormatter.ofPattern("EEE, MMM d", locale)
@@ -373,7 +443,7 @@ internal fun HistoryTab(listens: List<Listen>, onPlay: (Listen) -> Unit, listBot
                 item(key = "day:$date") { SectionHeader(label) }
             }
             item(key = "listen:$index:${listen.at}") {
-                StatTextRow(title = listen.title, detail = listen.artist, trailing = time.format(at), onClick = { onPlay(listen) })
+                StatTextRow(title = listen.title, detail = listen.artist, trailing = time.format(at), onClick = onPlay(listen))
             }
         }
     }

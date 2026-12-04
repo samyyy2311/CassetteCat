@@ -63,10 +63,13 @@ class SongDownloadRepository private constructor(private val context: Context) {
                 .map { it.offlineBlackoutMode }
                 .distinctUntilChanged()
                 .collect { offline ->
-                    if (offline) {
-                        DownloadService.sendPauseDownloads(context, SongDownloadService::class.java, false)
-                    } else {
-                        DownloadService.sendResumeDownloads(context, SongDownloadService::class.java, false)
+                    // Starting the service is refused while the app is in the background, as in download() and remove().
+                    runCatching {
+                        if (offline) {
+                            DownloadService.sendPauseDownloads(context, SongDownloadService::class.java, false)
+                        } else {
+                            DownloadService.sendResumeDownloads(context, SongDownloadService::class.java, false)
+                        }
                     }
                 }
         }

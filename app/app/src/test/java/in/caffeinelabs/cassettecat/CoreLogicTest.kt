@@ -2,7 +2,11 @@ package `in`.caffeinelabs.cassettecat
 
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
+import `in`.caffeinelabs.cassettecat.data.library.withImported
 import `in`.caffeinelabs.cassettecat.data.library.withRestored
+import `in`.caffeinelabs.cassettecat.data.stats.ImportedPlaylist
+import `in`.caffeinelabs.cassettecat.data.stats.writeListensCsv
+import `in`.caffeinelabs.cassettecat.data.stats.writeListensJsonl
 import `in`.caffeinelabs.cassettecat.data.playback.lyricsText
 import `in`.caffeinelabs.cassettecat.data.scrobble.AudioscrobblerClient
 import `in`.caffeinelabs.cassettecat.data.scrobble.ListenBrainzClient
@@ -92,6 +96,22 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import `in`.caffeinelabs.cassettecat.data.library.parseM3u
+import `in`.caffeinelabs.cassettecat.data.library.matchM3uEntries
+import `in`.caffeinelabs.cassettecat.data.library.FolderFilterConfig
+import `in`.caffeinelabs.cassettecat.data.library.FolderFilterMode
+import `in`.caffeinelabs.cassettecat.data.library.matchesFolderFilter
+import `in`.caffeinelabs.cassettecat.data.download.streamCacheKey
+import `in`.caffeinelabs.cassettecat.data.device.remoteSyncPath
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import `in`.caffeinelabs.cassettecat.data.backup.BackupPlaylist
+import `in`.caffeinelabs.cassettecat.data.library.PlaylistCoverType
+import `in`.caffeinelabs.cassettecat.data.library.SmartPlaylistCriteria
+import `in`.caffeinelabs.cassettecat.data.library.SmartRuleType
+import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
+import `in`.caffeinelabs.cassettecat.data.playback.ReplayGain
+import `in`.caffeinelabs.cassettecat.data.playback.volumeMultiplier
 
 class CoreLogicTest {
     @Test
@@ -875,6 +895,84 @@ class CoreLogicTest {
     }
 
     @Test
+    fun importedPlaylistsAddToSameNamedOnesWithoutLosingSongs() {
+        val mine = Playlist(id = "a", name = "Mix", songIds = listOf("s1", "s9"))
+        val smart = Playlist(id = "b", name = "Recent", isSmart = true)
+        val imported = listOf(
+            Playlist(name = "Mix", songIds = listOf("s2", "s1")),
+            Playlist(name = "Mix", songIds = listOf("s3")),
+            Playlist(name = "Recent", songIds = listOf("s4")),
+            Playlist(name = "Empty")
+        )
+        val merged = withImported(listOf(mine, smart), imported)
+        assertEquals(listOf("Mix", "Recent", "Mix", "Recent"), merged.map { it.name })
+        assertEquals(listOf("s1", "s9", "s2"), merged[0].songIds)
+        assertEquals(listOf("s3"), merged[2].songIds)
+        assertEquals(merged.map { it.songIds }, withImported(merged, imported).map { it.songIds })
+    }
+
+    @Test
+    fun exportedRecordGivesStartTimesAndReadsBack() {
+        val logged = Listen(at = 1_700_000_200_000L, title = "Hey, \"You\"", artist = "Someone", album = "A", ms = 200_000L)
+        val imported = Listen(at = 1_600_000_000_000L, title = "Old", artist = "Someone", ms = 180_000L, imported = true)
+        val skip = logged.copy(at = 1_700_000_300_000L, ms = 5_000L, counted = false)
+        val monthTotal = logged.copy(plays = 4)
+        val all = listOf(logged, imported, skip, monthTotal)
+
+        val csv = java.io.StringWriter().also { writeListensCsv(all, it) }.toString().lines()
+        assertEquals("played_at,title,artist,album,duration_listened_ms,counted,imported", csv[0])
+        assertEquals("2020-09-13T12:26:40Z,Old,Someone,,180000,true,true", csv[1])
+        assertEquals("2023-11-14T22:13:20Z,\"Hey, \"\"You\"\"\",Someone,A,200000,true,false", csv[2])
+        assertEquals(5, csv.size)
+
+        val formula = Listen(at = 1_000_000L, title = "=1+1", artist = "@me", album = "-ish, ok", ms = 1_000_000L, imported = true)
+        val formulaRow = java.io.StringWriter().also { writeListensCsv(listOf(formula), it) }.toString().lines()[1]
+        assertEquals("1970-01-01T00:16:40Z,'=1+1,'@me,\"'-ish, ok\",1000000,true,true", formulaRow)
+
+        val jsonl = java.io.StringWriter().also { writeListensJsonl(all, it) }.toString()
+        val back = HistoryImport { _, _ -> null }.apply { add("listens.jsonl", jsonl.byteInputStream()) }.listens()
+        assertEquals(listOf(imported.at, logged.at - logged.ms), back.map { it.at })
+        assertEquals(listOf(180_000L, 200_000L), back.map { it.ms })
+        // Read back into the same log, the export adds nothing, though its time is the logged play's start cut to the second.
+        assertEquals(0, HistoryImport.withoutRepeats(back, all).size)
+        val loggedMidSecond = logged.copy(at = logged.at + 400L)
+        assertEquals(0, HistoryImport.withoutRepeats(back, listOf(imported, loggedMidSecond)).size)
+        // A play the computer sends over later is the one already read back from the export.
+        val playedThere = logged.copy(at = logged.at + 400L)
+        assertEquals(0, HistoryImport.withoutImportedCopies(listOf(playedThere), back).size)
+        assertEquals(1, HistoryImport.withoutImportedCopies(listOf(playedThere.copy(ms = playedThere.ms - 1_000L)), back).size)
+        // Another app's scrobble starting just as a logged play did is still a play of its own.
+        val elsewhere = back.map { it.copy(ownExport = false) }
+        assertEquals(1, HistoryImport.withoutRepeats(elsewhere, listOf(imported, logged)).size)
+        // A play of a song with no artist comes back from this app's export.
+        val noArtist = java.io.StringWriter().also { writeListensJsonl(listOf(logged.copy(artist = "")), it) }.toString()
+        assertEquals(1, HistoryImport { _, _ -> null }.apply { add("listens.jsonl", noArtist.byteInputStream()) }.listens().size)
+    }
+
+    @Test
+    fun historyImportReadsPlaylists() {
+        val import = HistoryImport { _, _ -> null }
+        import.add("Apple Music Library Tracks.json", """[
+            {"Track Identifier": 1, "Title": "Get Lucky", "Artist": "Daft Punk"},
+            {"Track Identifier": 2, "Title": "Instant Crush", "Artist": "Daft Punk"}]""".byteInputStream())
+        import.add("Apple Music Library Playlists.json", """[
+            {"Container Type": "Favorites Playlist", "Title": "Favorite Songs", "Playlist Item Identifiers": [1]},
+            {"Container Type": "Playlist", "Title": "RAM", "Playlist Item Identifiers": [2, 1, 99]}]""".byteInputStream())
+        import.add("Playlist1.json", """{"playlists": [{"name": "Road", "items": [
+            {"track": {"trackName": "Get Lucky", "artistName": "Daft Punk"}},
+            {"track": null, "episode": {"episodeName": "A podcast"}}]}]}""".byteInputStream())
+        assertEquals(
+            listOf(
+                ImportedPlaylist("Road", listOf("Get Lucky" to "Daft Punk")),
+                // Its third song isn't in the library export, but it's still one of the songs the playlist listed.
+                ImportedPlaylist("RAM", listOf("Instant Crush" to "Daft Punk", "Get Lucky" to "Daft Punk"), listed = 3)
+            ),
+            import.playlists()
+        )
+        assertTrue(import.listens().isEmpty())
+    }
+
+    @Test
     fun restoringABackupKeepsWhatWasPlayedSince() {
         val inBackup = Listen(at = 1_000L, title = "Old", artist = "Someone", ms = 200_000L)
         val importedSince = Listen(at = 2_000L, title = "Imported", artist = "Someone", ms = 200_000L, imported = true)
@@ -896,6 +994,80 @@ class CoreLogicTest {
         assertEquals(genreKey("R&B/Soul"), genreKey("RnB"))
         assertNotEquals(genreKey("Soul"), genreKey("R&B"))
         assertNotEquals(genreKey("Pop"), genreKey("Rap"))
+    }
+
+    @Test
+    fun replayGainNeverAsksThePlayerForMoreThanFullVolume() {
+        assertEquals(1f, null.volumeMultiplier(replayGainEnabled = false, preAmpDb = 6), 0f)
+        assertEquals(1f, ReplayGain(trackGainDb = 4f, trackPeak = 0.5f, albumGainDb = null).volumeMultiplier(preAmpDb = 6), 0f)
+        assertEquals(0.5f, ReplayGain(trackGainDb = -12f, trackPeak = null, albumGainDb = null).volumeMultiplier(preAmpDb = 6), 0.01f)
+    }
+
+    @Test
+    fun backupsKeepSmartPlaylistsSmartAndOlderBackupsStillRead() {
+        val smart = BackupPlaylist(
+            id = "p", name = "Recent", songIds = emptyList(), coverType = PlaylistCoverType.NONE, coverValue = null,
+            isSmart = true, smartCriteria = SmartPlaylistCriteria(listOf(SmartRuleType.RECENTLY_ADDED), maxSongs = 50)
+        )
+        assertEquals(smart, sharedJson.decodeFromString<BackupPlaylist>(sharedJson.encodeToString(smart)))
+
+        val older = sharedJson.decodeFromString<BackupPlaylist>(
+            """{"id":"p","name":"Mix","songIds":["a"],"coverType":"NONE","coverValue":null}"""
+        )
+        assertFalse(older.isSmart)
+        assertNull(older.smartCriteria)
+    }
+
+    @Test
+    fun syncPathsStayInsideTheirFoldersOnTheDevice() {
+        assertEquals("Queen/Jazz/01 Mustapha.mp3", remoteSyncPath(testSong("0", artist = "Queen").copy(album = "Jazz"), "01 Mustapha.mp3"))
+        val acdc = remoteSyncPath(testSong("1", artist = "AC/DC").copy(album = "Back in Black"), "01 Hells Bells.mp3")
+        assertTrue(acdc, Regex("AC_DC~[0-9a-f]+/Back in Black/01 Hells Bells.mp3").matches(acdc))
+        assertNotEquals(acdc, remoteSyncPath(testSong("1", artist = "AC_DC").copy(album = "Back in Black"), "01 Hells Bells.mp3"))
+        val odd = remoteSyncPath(testSong("2", artist = "..").copy(album = "What? Why."), "a:b.flac")
+        assertTrue(odd, Regex("_~[0-9a-f]+/What_ Why~[0-9a-f]+/a_b~[0-9a-f]+[.]flac").matches(odd))
+    }
+
+    @Test
+    fun onlyServerStreamsShareTheirSongsCacheKey() {
+        assertEquals("subsonic:42", streamCacheKey("https://music.example/navidrome/rest/stream.view?id=42&u=me&t=abc&s=salt"))
+        assertEquals("jellyfin:abc", streamCacheKey("https://jf.example/Audio/abc/universal?api_key=k"))
+        val computer = "http://192.168.1.5:8080/stream?id=42&code=123456"
+        assertEquals(computer, streamCacheKey(computer))
+        val station = "https://radio.example/listen?id=42"
+        assertEquals(station, streamCacheKey(station))
+    }
+
+    @Test
+    fun serverAddressesMatchHowRequestsWriteThem() {
+        assertEquals("http://music.lan", ServerAddresses.normalizedBase("http://Music.LAN:80/"))
+        assertEquals("https://music.example.com/navidrome", ServerAddresses.normalizedBase("https://music.example.com:443/navidrome/"))
+        assertEquals("http://192.168.1.5:4533", ServerAddresses.normalizedBase("http://192.168.1.5:4533"))
+        assertEquals("", ServerAddresses.normalizedBase(""))
+        assertTrue(ServerAddresses.startsWithBase("http://music.lan/rest/stream.view?id=1", ServerAddresses.normalizedBase("HTTP://Music.lan")))
+        assertFalse(ServerAddresses.startsWithBase("https://music.example.com/Navidrome/rest", "https://music.example.com/navidrome"))
+    }
+
+    @Test
+    fun folderFiltersStopAtTheFoldersEdge() {
+        val onlyMusic = FolderFilterConfig(FolderFilterMode.WHITELIST, setOf("/storage/emulated/0/Music"))
+        assertTrue("/storage/emulated/0/Music/a.mp3".matchesFolderFilter(onlyMusic))
+        assertFalse("/storage/emulated/0/Music_Podcasts/a.mp3".matchesFolderFilter(onlyMusic))
+        val noPodcasts = FolderFilterConfig(FolderFilterMode.BLACKLIST, setOf("/storage/emulated/0/Podcasts/"))
+        assertFalse("/storage/emulated/0/Podcasts/b.mp3".matchesFolderFilter(noPodcasts))
+        assertTrue("/storage/emulated/0/Podcasts Old/b.mp3".matchesFolderFilter(noPodcasts))
+    }
+
+    @Test
+    fun m3uPlaylistsFromWindowsAndTitleOnlyLinesStillMatch() {
+        val entries = parseM3u("#EXTM3U\n#EXTINF:200,Only Title\nC:\\Music\\Someone\\track.mp3\n#EXTINF:180,Someone - Named\n/sdcard/x.mp3\n")
+        assertEquals(listOf(null, "Someone"), entries.map { it.artist })
+        assertEquals(listOf("Only Title", "Named"), entries.map { it.title })
+        val song = testSong("s1").copy(filePath = "/storage/emulated/0/Music/track.mp3")
+        assertEquals(listOf("s1"), listOf(song).matchM3uEntries(entries.take(1)))
+        // Two files of one name: a plain line's full path picks between them.
+        val other = testSong("s2").copy(filePath = "/storage/emulated/0/Other/track.mp3")
+        assertEquals(listOf("s2"), listOf(song, other).matchM3uEntries(parseM3u("/storage/emulated/0/Other/track.mp3\n")))
     }
 
     private fun testSong(

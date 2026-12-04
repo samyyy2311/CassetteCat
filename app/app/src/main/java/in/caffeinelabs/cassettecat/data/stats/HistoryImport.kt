@@ -51,6 +51,11 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
 
     fun listens(): List<Listen> = found.listens()
 
+    /** The playlists the files hold, in order, each song as its title and artist. Apple's list songs by library id. */
+    fun playlists(): List<ImportedPlaylist> = found.playlists + found.applePlaylists.map { (name, ids) ->
+        ImportedPlaylist(name, ids.mapNotNull(found.appleTracks::get), listed = ids.size)
+    }
+
     /**
      * What a download holds. Apple Music keeps its plays twice: a day's plays of each song with the artist, timed to
      * the hour, and every play on its own, timed exactly but without the artist. The day's plays are counted, each
@@ -62,6 +67,9 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         val dailyRows = mutableListOf<DailyRow>()
         val exactStarts = HashMap<String, ArrayDeque<Long>>()
         val eachPlay = mutableListOf<Listen>()
+        val playlists = mutableListOf<ImportedPlaylist>()
+        val appleTracks = HashMap<Long, Pair<String, String>>()
+        val applePlaylists = mutableListOf<Pair<String, List<Long>>>()
 
         fun listens(): List<Listen> {
             if (dailyRows.isEmpty()) return listens + eachPlay
@@ -140,6 +148,8 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             (name.startsWith("streaminghistory") && "podcast" !in name && "video" !in name) ||
             name == "apple music - play history daily tracks.csv" || name == "apple music play activity.csv" ||
             name == "watch-history.json" ||
+            name == "apple music library playlists.json" || name == "apple music library tracks.json" ||
+            SPOTIFY_PLAYLISTS.matches(name) ||
             (name.endsWith(".jsonl") && "listens/" in path)
     }
 
@@ -159,7 +169,35 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             // One record a line, as in some exports; a line that isn't one stops the import rather than leave a gap.
             text.lineSequence().filter { it.isNotBlank() }.map { line -> sharedJson.parseToJsonElement(line).jsonObject }.toList()
         }
-        records.mapNotNullTo(found.listens, ::listenOf)
+        records.forEach { record ->
+            when {
+                "playlists" in record -> spotifyPlaylists(record, found)
+                "Track Identifier" in record -> record.long("Track Identifier")?.let { id ->
+                    val title = record.text("Title") ?: return@let
+                    found.appleTracks[id] = title to record.text("Artist").orEmpty()
+                }
+                // Only playlists the person made: not favourites, subscribed playlists or folders.
+                "Container Type" in record -> if (record.text("Container Type") == "Playlist") {
+                    val name = record.text("Title") ?: return@forEach
+                    val ids = (record["Playlist Item Identifiers"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.longOrNull }
+                    if (!ids.isNullOrEmpty()) found.applePlaylists += name to ids
+                }
+                else -> listenOf(record)?.let(found.listens::add)
+            }
+        }
+    }
+
+    // Spotify's account data: songs saved from elsewhere and podcast episodes have no track, so they're left out.
+    private fun spotifyPlaylists(record: JsonObject, found: Found) {
+        (record["playlists"] as? JsonArray)?.filterIsInstance<JsonObject>()?.forEach { playlist ->
+            val name = playlist.text("name") ?: return@forEach
+            val songs = (playlist["items"] as? JsonArray)?.mapNotNull { item ->
+                val track = (item as? JsonObject)?.get("track") as? JsonObject ?: return@mapNotNull null
+                val title = track.text("trackName") ?: return@mapNotNull null
+                title to track.text("artistName").orEmpty()
+            }
+            if (!songs.isNullOrEmpty()) found.playlists += ImportedPlaylist(name, songs)
+        }
     }
 
     private fun BufferedReader.peekNonBlank(): Char? {
@@ -206,13 +244,15 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
     // A scrobble was already a play; how long it lasted is only known when the scrobbler sent it.
     private fun scrobble(record: JsonObject): Listen? {
         val metadata = record["track_metadata"] as? JsonObject ?: return null
-        val title = metadata.text("track_name") ?: return null
-        val artist = metadata.text("artist_name") ?: return null
-        val at = record.long("listened_at")?.times(1000) ?: return null
         val info = metadata["additional_info"] as? JsonObject
+        // This app's own export keeps a play of a song without an artist, as the record it came from does.
+        val ownExport = info?.text("submission_client") == OWN_EXPORT_CLIENT
+        val title = metadata.text("track_name") ?: return null
+        val artist = metadata.text("artist_name") ?: "".takeIf { ownExport } ?: return null
+        val at = record.long("listened_at")?.times(1000) ?: return null
         val ms = info?.long("duration_played_ms") ?: info?.long("duration_played")?.times(1000)
             ?: info?.long("duration_ms") ?: info?.long("duration")?.times(1000)
-        return counted(at, title, artist, metadata.text("release_name"), ms)
+        return counted(at, title, artist, metadata.text("release_name"), ms, ownExport)
     }
 
     // YouTube's watch history lists what was played on YouTube Music, by the artist's channel, but not for how long.
@@ -291,8 +331,8 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
     }
 
     // A play the service already counted; without its length, the library's length of the song stands in.
-    private fun counted(at: Long, title: String, artist: String, album: String?, ms: Long?): Listen? {
-        if (title.isBlank() || artist.isBlank()) return null
+    private fun counted(at: Long, title: String, artist: String, album: String?, ms: Long?, ownExport: Boolean = false): Listen? {
+        if (title.isBlank() || (artist.isBlank() && !ownExport)) return null
         val song = findSong(title, artist)
         return Listen(
             at = at,
@@ -303,7 +343,8 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             ms = ms ?: song?.durationMs ?: 0L,
             songId = song?.id,
             counted = true,
-            imported = true
+            imported = true,
+            ownExport = ownExport
         )
     }
 
@@ -346,11 +387,14 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             imported.sortedBy { it.at }.forEach { listen ->
                 val keys = keys(listen)
                 // Past its first moments, so the play of the same song just before it is never inside it. A play inside a
-                // logged skip is the listen the skip turned into, so it's kept.
+                // logged skip is the listen the skip turned into, so it's kept. This app's own export gives the logged
+                // play's start, cut to the second, so there it's the play starting within that second.
                 val inLoggedPlay = keys.any { key ->
                     val spans = logged[key] ?: return@any false
-                    spans.subMap(listen.at, true, listen.at + (longest[key] ?: 0L), true).any { (end, span) ->
-                        listen.at >= span.start + minOf((end - span.start) / 4, SAME_PLAY_MS) && (span.counted || !listen.counted)
+                    spans.subMap(listen.at, true, listen.at + (longest[key] ?: 0L) + 1_000L, true).any { (end, span) ->
+                        val inside = if (listen.ownExport) span.start - listen.at in 0 until 1_000L
+                            else listen.at >= span.start + minOf((end - span.start) / 4, SAME_PLAY_MS)
+                        inside && (span.counted || !listen.counted)
                     }
                 }
                 if (inLoggedPlay) return@forEach
@@ -387,15 +431,25 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
 
         /**
          * [played], listens another device recorded as it played them, without the ones [existing] already holds as an
-         * import: an import timed inside the play, past its first moments, is that play, as a scrobble of it is.
+         * import: an import timed inside the play, past its first moments, is that play, as a scrobble of it is. So is
+         * one read from this app's own export, which gives the play's start, cut to the second, and its exact length.
          */
         fun withoutImportedCopies(played: List<Listen>, existing: List<Listen>): List<Listen> {
             val imported = HashMap<String, java.util.TreeSet<Long>>()
-            existing.filter { it.imported }.forEach { listen -> keys(listen).forEach { imported.getOrPut(it) { java.util.TreeSet() } += listen.at } }
+            val exported = HashSet<Triple<String, Long, Long>>()
+            existing.filter { it.imported }.forEach { listen ->
+                keys(listen).forEach {
+                    imported.getOrPut(it) { java.util.TreeSet() } += listen.at
+                    exported += Triple(it, listen.at, listen.ms)
+                }
+            }
             return played.filterNot { listen ->
                 val ms = listen.ms.coerceAtLeast(0)
                 val from = listen.at - ms + minOf(ms / 4, SAME_PLAY_MS)
-                keys(listen).any { key -> imported[key]?.subSet(from, true, listen.at, true)?.isNotEmpty() == true }
+                val exportedStart = Math.floorDiv(listen.at - ms, 1000L) * 1000L
+                keys(listen).any { key ->
+                    imported[key]?.subSet(from, true, listen.at, true)?.isNotEmpty() == true || Triple(key, exportedStart, listen.ms) in exported
+                }
             }
         }
 
@@ -419,6 +473,11 @@ private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)
     ?.takeIf { it in SANE_NUMBERS }
 
 private val SANE_NUMBERS = -999_999_999_999_999L..999_999_999_999_999L
+
+private val SPOTIFY_PLAYLISTS = Regex("playlist\\d*\\.json")
+
+/** A playlist as a service lists it: its [songs] by title and artist, of [listed], counting songs that couldn't be read. */
+data class ImportedPlaylist(val name: String, val songs: List<Pair<String, String>>, val listed: Int = songs.size)
 
 /** A time as written in exports: ISO with a zone, or plain date and time, which they give in UTC. */
 internal fun parseTime(text: String): Long? {

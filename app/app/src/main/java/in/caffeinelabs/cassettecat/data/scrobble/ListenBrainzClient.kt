@@ -88,10 +88,10 @@ class ListenBrainzClient {
 
     suspend fun submitNowPlaying(token: String, song: Song): String? = withContext(Dispatchers.IO) {
         if (token.isBlank()) return@withContext null
-        submit(token, song, listenType = "playing_now", listenedAt = null)
+        submit(token, song, listenType = "playing_now", listenedAt = null)?.problem
     }
 
-    suspend fun submitListen(token: String, song: Song, listenedAtUnixSec: Long): String? = withContext(Dispatchers.IO) {
+    suspend fun submitListen(token: String, song: Song, listenedAtUnixSec: Long): SubmitAnswer? = withContext(Dispatchers.IO) {
         if (token.isBlank()) return@withContext null
         submit(token, song, listenType = "single", listenedAt = listenedAtUnixSec)
     }
@@ -164,10 +164,13 @@ class ListenBrainzClient {
     }
 
     /**
-     * Empty when ListenBrainz took the listen, the first sentence of its reason when it refused, or null when it
-     * couldn't be reached or gave no reason.
+     * What ListenBrainz said: [problem] is empty when it took the listen and otherwise the first sentence of its reason,
+     * and [retry] is set for a token it turned down, which works again once the token is fixed.
      */
-    private fun submit(token: String, song: Song, listenType: String, listenedAt: Long?): String? = runCatching {
+    class SubmitAnswer(val problem: String, val retry: Boolean)
+
+    /** Null when ListenBrainz couldn't be reached, was busy or failed, or gave no reason. */
+    private fun submit(token: String, song: Song, listenType: String, listenedAt: Long?): SubmitAnswer? = runCatching {
         val requestBody = SubmitListenRequest(
             listenType = listenType,
             payload = listOf(
@@ -188,11 +191,13 @@ class ListenBrainzClient {
             .post(sharedJson.encodeToString(requestBody).toRequestBody(JSON_MEDIA_TYPE))
             .build()
         sharedHttpClient.newCall(request).execute().use { response ->
-            if (response.isSuccessful) return@use ""
+            if (response.isSuccessful) return@use SubmitAnswer("", retry = false)
             val reason = runCatching { sharedJson.decodeFromString<ErrorResponse>(response.body.string()).error }
                 .getOrDefault("")
             Log.w("ListenBrainz", "Refused $listenType: ${response.code} $reason")
-            reason.substringBefore(". ").takeIf { it.isNotBlank() }?.let { if (it.endsWith(".")) it else "$it." }
+            if (response.code == 429 || response.code >= 500) return@use null
+            reason.substringBefore(". ").takeIf { it.isNotBlank() }
+                ?.let { SubmitAnswer(if (it.endsWith(".")) it else "$it.", retry = response.code == 401) }
         }
     }.onFailure { Log.w("ListenBrainz", "Couldn't submit $listenType", it) }.getOrNull()
 

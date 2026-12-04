@@ -10,7 +10,9 @@ data class CanvasTypefaces(
     val spaceGroteskSemiBold: Typeface,
     val ibmPlexMono: Typeface,
     val ibmPlexSans: Typeface,
-    val spaceGroteskMedium: Typeface
+    val spaceGroteskMedium: Typeface,
+    val spaceGroteskLight: Typeface,
+    val silkscreen: Typeface
 )
 
 fun loadCanvasTypefaces(context: Context): CanvasTypefaces {
@@ -35,5 +37,13 @@ fun loadCanvasTypefaces(context: Context): CanvasTypefaces {
         ResourcesCompat.getFont(context, AppR.font.space_grotesk_medium)
     }.getOrNull() ?: Typeface.DEFAULT
 
-    return CanvasTypefaces(spaceGroteskBold, spaceGroteskSemiBold, ibmPlexMono, ibmPlexSans, spaceGroteskMedium)
+    val spaceGroteskLight = runCatching {
+        ResourcesCompat.getFont(context, AppR.font.space_grotesk_light)
+    }.getOrNull() ?: Typeface.DEFAULT
+
+    val silkscreen = runCatching {
+        ResourcesCompat.getFont(context, AppR.font.silkscreen_regular)
+    }.getOrNull() ?: Typeface.MONOSPACE
+
+    return CanvasTypefaces(spaceGroteskBold, spaceGroteskSemiBold, ibmPlexMono, ibmPlexSans, spaceGroteskMedium, spaceGroteskLight, silkscreen)
 }

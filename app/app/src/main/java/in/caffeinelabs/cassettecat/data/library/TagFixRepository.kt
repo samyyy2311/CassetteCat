@@ -1,6 +1,7 @@
 package `in`.caffeinelabs.cassettecat.data.library
 
 import android.content.Context
+import android.util.AtomicFile
 import android.util.Log
 import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
@@ -11,7 +12,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -58,7 +61,7 @@ data class TagFixState(
  * would change. It outlives the screen, and saves its state so a check survives closing the app.
  */
 class TagFixRepository private constructor(context: Context) {
-    private val file = File(context.filesDir, "tag_fixes.json")
+    private val file = AtomicFile(File(context.filesDir, "tag_fixes.json"))
     private val serviceSettings = ServiceSettingsRepository(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
@@ -125,6 +128,10 @@ class TagFixRepository private constructor(context: Context) {
 
     private suspend fun run() {
         var busyInARow = 0
+        // A lookup doesn't stop for a cancel, so by the time it answers a new check may have taken over the state;
+        // what this run learnt is then dropped rather than counted against the new check's songs.
+        val queue = _state.value.queue
+        fun record(change: (TagFixState) -> TagFixState) = update { if (it.queue === queue) change(it) else it }
         while (true) {
             val current = _state.value
             if (current.checked >= current.queue.size) break
@@ -134,19 +141,20 @@ class TagFixRepository private constructor(context: Context) {
             }
             val song = current.queue[current.checked]
             val answer = lookUp(song)
+            currentCoroutineContext().ensureActive()
             if (answer == null) {
                 busyInARow += 1
                 if (busyInARow >= BUSY_LIMIT) {
                     // Continue starts again from the first song refused in this run, so none of them is missed.
-                    update { it.copy(checked = it.checked - (busyInARow - 1), running = false, problem = TagFixProblem.BUSY) }
+                    record { it.copy(checked = it.checked - (busyInARow - 1), running = false, problem = TagFixProblem.BUSY) }
                     return
                 }
-                update { it.copy(checked = it.checked + 1) }
+                record { it.copy(checked = it.checked + 1) }
                 continue
             }
             busyInARow = 0
             val changes = answer.getOrNull()?.let { tagChanges(song.title, song.artist, song.album, song.year, it) }.orEmpty()
-            update {
+            record {
                 it.copy(
                     checked = it.checked + 1,
                     checkedBefore = it.checkedBefore + song.id,
@@ -175,14 +183,25 @@ class TagFixRepository private constructor(context: Context) {
         return null
     }
 
+    // The check and the screen both update, so saves take turns, each writing the latest state whole to a new file
+    // that's swapped in, and a crash mid-write keeps the previous copy.
     private fun update(transform: (TagFixState) -> TagFixState) {
         _state.update(transform)
-        runCatching { file.writeText(sharedJson.encodeToString(TagFixState.serializer(), _state.value)) }
-            .onFailure { Log.w("TagFix", "Couldn't save the check", it) }
+        synchronized(file) {
+            val stream = runCatching { file.startWrite() }
+                .onFailure { Log.w("TagFix", "Couldn't save the check", it) }
+                .getOrNull() ?: return
+            runCatching { stream.write(sharedJson.encodeToString(TagFixState.serializer(), _state.value).encodeToByteArray()) }
+                .onSuccess { file.finishWrite(stream) }
+                .onFailure {
+                    file.failWrite(stream)
+                    Log.w("TagFix", "Couldn't save the check", it)
+                }
+        }
     }
 
     private fun load(): TagFixState = runCatching {
-        sharedJson.decodeFromString(TagFixState.serializer(), file.readText()).copy(running = false)
+        sharedJson.decodeFromString(TagFixState.serializer(), file.readFully().decodeToString()).copy(running = false)
     }.getOrDefault(TagFixState())
 
     private fun checkable(song: Song) = song.source == MusicSource.Local && song.title.isNotBlank()

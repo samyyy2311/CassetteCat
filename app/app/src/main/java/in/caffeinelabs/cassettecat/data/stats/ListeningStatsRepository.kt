@@ -29,6 +29,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 private val Context.statsDataStore by preferencesDataStore(name = "listening_stats")
 private val STATS_KEY = stringPreferencesKey("stats_json")
@@ -109,7 +110,9 @@ data class Listen(
     /** Set only on a month's total for a song from before single listens were kept, sent to the computer. */
     val plays: Int? = null,
     /** Set on a listen read from a download, which is timed when it began rather than when it ended. */
-    val imported: Boolean = false
+    val imported: Boolean = false,
+    /** Set, while importing, on a play read back from this app's own export, which starts when the logged play did. */
+    @Transient val ownExport: Boolean = false
 )
 
 val Listen.statsSongId: String get() = songId ?: "song:" + songMatchKey(title, artist)
@@ -122,16 +125,22 @@ val Listen.monthKey: String get() = YearMonth.from(Instant.ofEpochMilli(at).atZo
 
 internal fun monthlyStatsOf(listens: List<Listen>, earlier: Map<String, MonthlyStats>): Map<String, MonthlyStats> {
     val monthly = earlier.toMutableMap()
-    listens.forEach { listen ->
-        val month = monthly.getOrDefault(listen.monthKey, MonthlyStats())
-        val id = listen.statsSongId
-        // Plays follow Apple Music, counting once most of a song is heard; listening time counts every minute, as in
-        // Apple Music Replay.
-        monthly[listen.monthKey] = month.copy(
-            songPlayCounts = if (listen.counted) month.songPlayCounts + (id to (month.songPlayCounts[id] ?: 0) + 1) else month.songPlayCounts,
-            listeningMs = month.listeningMs + listen.ms,
-            songListeningMs = month.songListeningMs + (id to (month.songListeningMs[id] ?: 0L) + listen.ms)
-        )
+    // Each month is summed into maps of its own, as adding a listen to a read-only map copies all of it, which on a
+    // record of tens of thousands of listens took seconds.
+    listens.groupBy { it.monthKey }.forEach { (key, inMonth) ->
+        val month = monthly[key] ?: MonthlyStats()
+        val plays = LinkedHashMap(month.songPlayCounts)
+        val songMs = LinkedHashMap(month.songListeningMs)
+        var ms = month.listeningMs
+        inMonth.forEach { listen ->
+            val id = listen.statsSongId
+            // Plays follow Apple Music, counting once most of a song is heard; listening time counts every minute, as
+            // in Apple Music Replay.
+            if (listen.counted) plays.merge(id, 1, Int::plus)
+            ms += listen.ms
+            songMs.merge(id, listen.ms, Long::plus)
+        }
+        monthly[key] = month.copy(songPlayCounts = plays, listeningMs = ms, songListeningMs = songMs)
     }
     return monthly
 }

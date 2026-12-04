@@ -3,6 +3,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.library
 
 import android.provider.OpenableColumns
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import `in`.caffeinelabs.cassettecat.ui.navigation.AppBackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -33,12 +34,10 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import android.widget.Toast
@@ -990,13 +989,11 @@ fun LibraryScreen(
 
     val summary = importSummary
     if (summary != null) {
-        AlertDialog(
-            onDismissRequest = { importSummary = null },
-            title = { Text(stringResource(AppR.string.library_playlist_imported)) },
-            text = { Text(pluralStringResource(AppR.plurals.library_playlist_imported_message, summary.total, summary.name, summary.matched, summary.total)) },
-            confirmButton = {
-                TextButton(onClick = { importSummary = null }) { Text(stringResource(AppR.string.action_ok)) }
-            }
+        AppDialog(
+            title = stringResource(AppR.string.library_playlist_imported),
+            message = pluralStringResource(AppR.plurals.library_playlist_imported_message, summary.total, summary.name, summary.matched, summary.total),
+            onDismiss = { importSummary = null },
+            confirmLabel = stringResource(AppR.string.action_ok)
         )
     }
 

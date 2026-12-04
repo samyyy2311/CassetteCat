@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +39,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.composables.icons.lucide.R
 import java.util.Locale
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import `in`.caffeinelabs.cassettecat.data.radio.RadioSortOrder
 import `in`.caffeinelabs.cassettecat.data.radio.RadioStation
 import `in`.caffeinelabs.cassettecat.data.radio.toSong
@@ -78,7 +77,6 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.SortDirection
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.FullOpenBottomSheet
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
-import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import `in`.caffeinelabs.cassettecat.ui.util.tapScaleSelectable
 import kotlinx.coroutines.delay
@@ -1003,42 +1001,34 @@ private fun AddCustomStationDialog(onAdd: (String, String) -> Unit, onDismiss: (
     val trimmedUrl = url.trim()
     val isUrlValid = trimmedUrl.startsWith("http://", ignoreCase = true) || trimmedUrl.startsWith("https://", ignoreCase = true)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(AppR.string.radio_add_custom_station)) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(AppR.string.radio_station_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text(stringResource(AppR.string.radio_stream_url)) },
-                    placeholder = { Text("https://stream.example.com/live") },
-                    singleLine = true,
-                    isError = url.isNotBlank() && !isUrlValid,
-                    supportingText = {
-                        if (url.isNotBlank() && !isUrlValid) Text(stringResource(AppR.string.radio_invalid_stream_url))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = name.isNotBlank() && isUrlValid,
-                onClick = hapticClick { onAdd(name.trim(), trimmedUrl) }
-            ) { Text(stringResource(AppR.string.radio_add)) }
-        },
-        dismissButton = {
-            TextButton(onClick = hapticClick(onDismiss)) { Text(stringResource(AppR.string.action_cancel)) }
-        }
-    )
+    AppDialog(
+        title = stringResource(AppR.string.radio_add_custom_station),
+        onDismiss = onDismiss,
+        dismissLabel = stringResource(AppR.string.action_cancel),
+        confirmLabel = stringResource(AppR.string.radio_add),
+        confirmEnabled = name.isNotBlank() && isUrlValid,
+        onConfirm = { onAdd(name.trim(), trimmedUrl) }
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text(stringResource(AppR.string.radio_station_name)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = url,
+            onValueChange = { url = it },
+            label = { Text(stringResource(AppR.string.radio_stream_url)) },
+            placeholder = { Text(stringResource(AppR.string.radio_stream_url_placeholder)) },
+            singleLine = true,
+            isError = url.isNotBlank() && !isUrlValid,
+            supportingText = {
+                if (url.isNotBlank() && !isUrlValid) Text(stringResource(AppR.string.radio_invalid_stream_url))
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
 

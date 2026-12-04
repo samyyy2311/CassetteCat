@@ -7,7 +7,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,22 +16,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -224,41 +217,13 @@ fun EmptyState(
         )
 
         if (actionLabel != null && onAction != null) {
-            OutlinedButton(
+            PillButton(
+                text = actionLabel,
                 onClick = onAction,
-                enabled = !actionLoading,
-                shape = RoundedCornerShape(100.dp),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.tertiary),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.tertiary
-                ),
-                modifier = Modifier
-                    .padding(top = 18.dp)
-                    .height(36.dp)
-            ) {
-                if (actionLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        color = MaterialTheme.colorScheme.tertiary,
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(Modifier.width(8.dp))
-                } else if (actionIconRes != null) {
-                    Icon(
-                        painter = painterResource(actionIconRes),
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.tertiary
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(
-                    text = actionLabel,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.tertiary
-                )
-            }
+                loading = actionLoading,
+                iconRes = actionIconRes,
+                modifier = Modifier.padding(top = 18.dp)
+            )
         }
 
         if (secondaryActionLabel != null && onSecondaryAction != null) {

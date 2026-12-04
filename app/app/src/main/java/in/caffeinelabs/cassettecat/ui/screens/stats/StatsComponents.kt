@@ -1,6 +1,8 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import kotlin.math.sin
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -26,9 +28,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -38,6 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.compositionLocalOf
@@ -76,6 +81,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
+import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.ShareSheet
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.theme.MilestoneSilver
 import `in`.caffeinelabs.cassettecat.ui.theme.MilestonePlatinum
@@ -84,6 +90,13 @@ import `in`.caffeinelabs.cassettecat.ui.theme.MilestoneDiamond
 import `in`.caffeinelabs.cassettecat.ui.theme.MilestoneBronze
 import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
+import android.text.format.DateUtils
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalContext
+import java.time.LocalDate
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import java.time.temporal.WeekFields
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.YearMonth
@@ -91,6 +104,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import java.time.format.FormatStyle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 
 internal fun formatListeningTime(minutes: Long): String = when {
     minutes >= 60 -> "%02dH %02dM".format(Locale.US, minutes / 60, minutes % 60)
@@ -129,97 +145,365 @@ internal fun SectionHeader(title: String, onShare: (() -> Unit)? = null) {
     }
 }
 
+/** A section header that folds the section under it away, with the chevron turning to show which way. */
+@Composable
+internal fun RecentlyPlayedHeader(open: Boolean, onToggle: () -> Unit) {
+    val turn by animateFloatAsState(if (open) 180f else 0f, tween(200), label = "recentChevron")
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().tapScale(onToggle).heightIn(min = 48.dp).padding(horizontal = 24.dp)
+    ) {
+        Text(
+            stringResource(AppR.string.stats_recently_played),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).padding(vertical = 8.dp)
+        )
+        Icon(
+            painter = painterResource(R.drawable.lucide_ic_chevron_down),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn }
+        )
+    }
+}
+
 /** The lists of the record that can be shared one by one. */
 internal enum class StatsList { ARTISTS, SONGS, ALBUMS, MONTHS, WEEK }
 
 @Composable
-internal fun YearSelector(years: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
-    Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-        Text(
-            "YEAR",
-            style = MaterialTheme.typography.labelLarge.copy(fontFamily = IbmPlexMonoFontFamily),
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+private fun SelectorChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        style = MaterialTheme.typography.titleSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(6.dp))
+            .then(if (selected) Modifier.border(1.dp, MaterialTheme.colorScheme.tertiary, RoundedCornerShape(6.dp)) else Modifier)
+            .tapScale(onClick)
+            .semantics { this.selected = selected }
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    )
+}
+
+/**
+ * Rewind's year, stepped through with arrows over [years] (newest first), and a calendar for picking days instead. With
+ * days picked, their dates show in the year's place and either arrow goes back to the latest year.
+ */
+@Composable
+internal fun RewindYears(
+    years: List<Int>,
+    period: RecordPeriod,
+    daysLabel: String?,
+    onSelect: (RecordPeriod) -> Unit,
+    onPickDays: () -> Unit
+) {
+    val index = years.indexOf(period.year)
+    val older = if (index >= 0) years.getOrNull(index + 1) else years.first()
+    val newer = if (index >= 0) years.getOrNull(index - 1) else years.first()
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PressDepthIconButton(
+            iconRes = R.drawable.lucide_ic_chevron_left,
+            contentDescription = older?.let { stringResource(AppR.string.stats_rewind_year_desc, it) },
+            tint = if (older != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+            onClick = { older?.let { onSelect(RecordPeriod.Year(it)) } },
+            enabled = older != null
         )
+        Text(
+            if (period is RecordPeriod.Days && daysLabel != null) daysLabel else period.year?.toString().orEmpty(),
+            style = MaterialTheme.typography.titleMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            // Shrinks before the arrows and the calendar button do, with large text on a narrow screen.
+            modifier = Modifier.weight(1f, fill = false).widthIn(min = 72.dp)
+        )
+        PressDepthIconButton(
+            iconRes = R.drawable.lucide_ic_chevron_right,
+            contentDescription = newer?.let { stringResource(AppR.string.stats_rewind_year_desc, it) },
+            tint = if (newer != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+            onClick = { newer?.let { onSelect(RecordPeriod.Year(it)) } },
+            enabled = newer != null
+        )
+        Spacer(Modifier.weight(1f))
+        PressDepthIconButton(
+            iconRes = R.drawable.lucide_ic_calendar_days,
+            contentDescription = stringResource(AppR.string.stats_period_pick_days),
+            tint = if (period is RecordPeriod.Days) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+            onClick = onPickDays
+        )
+    }
+}
+
+/** A year's months that have listens, after the year itself, for moving between them; underlined like the page's tabs. */
+@Composable
+internal fun MonthRow(year: Int, months: List<YearMonth>, selected: YearMonth?, onSelect: (RecordPeriod) -> Unit) {
+    val locale = LocalLocale.current.platformLocale
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        item { MonthTab(year.toString(), selected == null) { onSelect(RecordPeriod.Year(year)) } }
+        items(months) { month ->
+            MonthTab(month.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale), month == selected) { onSelect(RecordPeriod.InMonth(month)) }
+        }
+    }
+}
+
+@Composable
+private fun MonthTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.tapScale(onClick).heightIn(min = 48.dp)
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(4.dp))
+        Box(
+            Modifier
+                .width(16.dp)
+                .height(2.dp)
+                .background(if (selected) MaterialTheme.colorScheme.tertiary else Color.Transparent)
+        )
+    }
+}
+
+/** A choice of a few options as a row of chips, as the record's switches all are. */
+@Composable
+internal fun ChoiceChips(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.forEachIndexed { index, label -> SelectorChip(label, index == selected) { onSelect(index) } }
+    }
+}
+
+/** Ranks the top lists by plays or by listening time, which suits long tracks better. */
+@Composable
+internal fun RankSwitch(
+    byMinutes: Boolean,
+    modifier: Modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 4.dp),
+    onChange: (Boolean) -> Unit
+) {
+    ChoiceChips(
+        labels = listOf(stringResource(AppR.string.stats_rank_plays), stringResource(AppR.string.stats_rank_minutes)),
+        selected = if (byMinutes) 1 else 0,
+        onSelect = { onChange(it == 1) },
+        modifier = modifier
+    )
+}
+
+/** The days a period covers, as the locale writes a date range, with the year only when it isn't this one. */
+@Composable
+internal fun daysLabel(days: RecordPeriod.Days): String {
+    val context = LocalContext.current
+    val zone = ZoneId.systemDefault()
+    return DateUtils.formatDateRange(
+        context,
+        days.from.atStartOfDay(zone).toInstant().toEpochMilli(),
+        // Midday, as a range ending at midnight would read as ending the day before.
+        days.to.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(),
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
+    )
+}
+
+/**
+ * Picks the days a period covers, from the first day in the record to today: a month at a time, stepped by month or by
+ * year, tapping the first day and then the last. It opens on the days picked before, or on [around].
+ */
+@Composable
+internal fun PickDaysDialog(
+    first: LocalDate,
+    current: RecordPeriod.Days?,
+    around: LocalDate,
+    onPick: (RecordPeriod.Days) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val today = LocalDate.now()
+    // A first listen dated after today, as when the clock was put back, leaves only today to pick.
+    val allowed = minOf(first, today)..today
+    val firstMonth = YearMonth.from(allowed.start)
+    val lastMonth = YearMonth.from(today)
+    var shown by remember { mutableStateOf(YearMonth.from(current?.from ?: around).coerceIn(firstMonth, lastMonth)) }
+    // A saved range keeps only its days still allowed.
+    var from by remember { mutableStateOf(current?.from?.coerceIn(allowed)?.takeIf { current.to >= allowed.start }) }
+    var to by remember { mutableStateOf(current?.to?.coerceIn(allowed)?.takeIf { from != null }) }
+    val picked = from?.let { RecordPeriod.Days(it, to ?: it) }
+    val locale = LocalLocale.current.platformLocale
+    AppDialog(
+        title = stringResource(AppR.string.stats_period_pick_days),
+        message = picked?.let { daysLabel(it) } ?: stringResource(AppR.string.stats_pick_days_hint),
+        onDismiss = onDismiss,
+        dismissLabel = stringResource(AppR.string.action_cancel),
+        confirmLabel = stringResource(AppR.string.action_ok),
+        confirmEnabled = picked != null,
+        onConfirm = { picked?.let(onPick) }
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            CalendarStepper(
+                label = shown.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale),
+                backLabel = stringResource(AppR.string.stats_calendar_previous_month),
+                onLabel = stringResource(AppR.string.stats_calendar_next_month),
+                canGoBack = shown > firstMonth,
+                canGoOn = shown < lastMonth,
+                onBack = { shown = shown.minusMonths(1) },
+                onOn = { shown = shown.plusMonths(1) }
+            )
+            Spacer(Modifier.weight(1f))
+            CalendarStepper(
+                label = shown.year.toString(),
+                backLabel = stringResource(AppR.string.stats_calendar_previous_year),
+                onLabel = stringResource(AppR.string.stats_calendar_next_year),
+                canGoBack = shown.year > firstMonth.year,
+                canGoOn = shown.year < lastMonth.year,
+                onBack = { shown = shown.minusYears(1).coerceIn(firstMonth, lastMonth) },
+                onOn = { shown = shown.plusYears(1).coerceIn(firstMonth, lastMonth) }
+            )
+        }
         Spacer(Modifier.height(8.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(years) { year ->
-                val isSelected = year == selected
-                Text(
-                    year.toString(),
-                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = IbmPlexMonoFontFamily),
-                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .then(
-                            if (isSelected) Modifier.border(1.dp, MaterialTheme.colorScheme.tertiary, RoundedCornerShape(6.dp))
-                            else Modifier
-                        )
-                        .tapScale { onSelect(year) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                )
+        MonthGrid(shown, from, to, allowed, locale) { date ->
+            val start = from
+            when {
+                start == null || to != null -> {
+                    from = date
+                    to = null
+                }
+                date < start -> from = date
+                else -> to = date
             }
         }
     }
 }
 
 @Composable
-internal fun MonthTabs(
-    months: List<YearMonth>,
-    selected: YearMonth?,
-    isRewindSelected: Boolean,
-    onSelectMonth: (YearMonth) -> Unit,
-    onSelectRewind: () -> Unit
+private fun CalendarStepper(
+    label: String,
+    backLabel: String,
+    onLabel: String,
+    canGoBack: Boolean,
+    canGoOn: Boolean,
+    onBack: () -> Unit,
+    onOn: () -> Unit
 ) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        if (months.size > 1) {
-            item {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.tapScale(onSelectRewind)
-                ) {
-                    Text(
-                        "REWIND",
-                        style = if (isRewindSelected) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                        color = if (isRewindSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .width(24.dp)
-                            .height(2.dp)
-                            .background(
-                                if (isRewindSelected) MaterialTheme.colorScheme.tertiary
-                                else MaterialTheme.colorScheme.outlineVariant
-                            )
-                    )
-                }
-            }
+    val active = MaterialTheme.colorScheme.onSurfaceVariant
+    val faint = active.copy(alpha = 0.25f)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PressDepthIconButton(
+            iconRes = R.drawable.lucide_ic_chevron_left,
+            contentDescription = backLabel,
+            tint = if (canGoBack) active else faint,
+            boxSize = 36.dp,
+            iconSize = 18.dp,
+            onClick = { if (canGoBack) onBack() },
+            enabled = canGoBack
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.titleSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(min = 48.dp)
+        )
+        PressDepthIconButton(
+            iconRes = R.drawable.lucide_ic_chevron_right,
+            contentDescription = onLabel,
+            tint = if (canGoOn) active else faint,
+            boxSize = 36.dp,
+            iconSize = 18.dp,
+            onClick = { if (canGoOn) onOn() },
+            enabled = canGoOn
+        )
+    }
+}
+
+/** [month]'s days in weeks, the days from [from] to [to] shaded between their circled ends, and days outside [allowed] faded. */
+@Composable
+private fun MonthGrid(
+    month: YearMonth,
+    from: LocalDate?,
+    to: LocalDate?,
+    allowed: ClosedRange<LocalDate>,
+    locale: Locale,
+    onTap: (LocalDate) -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.tertiary
+    val band = accent.copy(alpha = 0.18f)
+    val firstDay = WeekFields.of(locale).firstDayOfWeek
+    val offset = (month.atDay(1).dayOfWeek.value - firstDay.value + 7) % 7
+    val length = month.lengthOfMonth()
+    val today = LocalDate.now()
+    val spoken = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale)
+    Row(modifier = Modifier.fillMaxWidth()) {
+        repeat(7) { column ->
+            Text(
+                firstDay.plus(column.toLong()).getDisplayName(TextStyle.NARROW_STANDALONE, locale),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f).padding(vertical = 6.dp)
+            )
         }
-        items(months.sorted()) { month ->
-            val isSelected = !isRewindSelected && month == selected
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.tapScale { onSelectMonth(month) }
-            ) {
-                Text(
-                    month.month.getDisplayName(TextStyle.SHORT, Locale.US).uppercase(Locale.US),
-                    style = if (isSelected) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(6.dp))
+    }
+    repeat((offset + length + 6) / 7) { week ->
+        Row(modifier = Modifier.fillMaxWidth()) {
+            repeat(7) { column ->
+                val day = week * 7 + column - offset + 1
+                val date = month.atDay(day.coerceIn(1, length))
+                val enabled = day in 1..length && date in allowed
+                // The whole cell is the day's target, its full column wide and 48dp tall, not only the circle.
                 Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .width(20.dp)
-                        .height(2.dp)
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.tertiary
-                            else MaterialTheme.colorScheme.outlineVariant
-                        )
-                )
+                        .weight(1f)
+                        .height(48.dp)
+                        .then(if (enabled) Modifier.tapScale { onTap(date) } else Modifier)
+                        .then(if (day in 1..length) Modifier.semantics { contentDescription = spoken.format(date) } else Modifier)
+                ) {
+                    if (day in 1..length) {
+                        val end = to ?: from
+                        val isEnd = date == from || date == end
+                        // The band runs between the ends, reaching only inward from each.
+                        if (from != null && end != null && from != end && date in from..end) {
+                            Box(
+                                Modifier
+                                    .fillMaxHeight(0.8f)
+                                    .fillMaxWidth(if (isEnd) 0.5f else 1f)
+                                    .align(if (date == from) Alignment.CenterEnd else if (date == end) Alignment.CenterStart else Alignment.Center)
+                                    .background(band)
+                            )
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    when {
+                                        isEnd -> Modifier.background(accent)
+                                        date == today -> Modifier.border(1.dp, accent, CircleShape)
+                                        else -> Modifier
+                                    }
+                                )
+                        ) {
+                            Text(
+                                day.toString(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = when {
+                                    isEnd -> MaterialTheme.colorScheme.onTertiary
+                                    !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -230,18 +514,21 @@ internal fun ListeningRecordReadout(
     month: YearMonth?,
     year: Int?,
     isRewind: Boolean,
-    listeningMinutes: Long,
+    listeningMs: Long,
     totalPlays: Int,
     uniqueSongs: Int,
     exploredSongs: Int,
     librarySize: Int,
     busiestMonth: YearMonth?,
     firstListenAt: Long?,
-    streak: RecordTileData?
+    streak: RecordTileData?,
+    // Set for days picked, which are labelled by their dates rather than a year or month.
+    daysLabel: String? = null
 ) {
     val locale = LocalLocale.current.platformLocale
     // No year is the whole record, as on the computer's Overview.
     val subtitle = when {
+        daysLabel != null -> stringResource(AppR.string.stats_recorded_days, daysLabel.uppercase(locale))
         year == null -> stringResource(AppR.string.stats_recorded_all_time)
         isRewind -> stringResource(AppR.string.stats_recorded_rewind, year)
         else -> stringResource(
@@ -250,8 +537,10 @@ internal fun ListeningRecordReadout(
             year
         )
     }
+    val listeningMinutes = listeningMs / 60_000
     val description = when {
-        listeningMinutes == 0L -> stringResource(AppR.string.stats_time_none)
+        listeningMs == 0L -> stringResource(AppR.string.stats_time_none)
+        listeningMinutes == 0L -> stringResource(AppR.string.stats_time_under_minute)
         year == null -> stringResource(AppR.string.stats_time_total)
         isRewind -> stringResource(AppR.string.stats_time_year, year)
         else -> stringResource(AppR.string.stats_time_month)
@@ -267,7 +556,7 @@ internal fun ListeningRecordReadout(
             color = MaterialTheme.colorScheme.tertiary
         )
         Spacer(Modifier.height(10.dp))
-        var inMinutes by rememberSaveable { mutableStateOf(false) }
+        var inMinutes by rememberSaveable { mutableStateOf(true) }
         val spoken = if (inMinutes) {
             pluralStringResource(AppR.plurals.stats_minutes_spoken, listeningMinutes.toInt(), listeningMinutes.toInt())
         } else {
@@ -539,26 +828,30 @@ internal fun TapeCounter(value: Long, lit: Boolean, padTo: Int = COUNTER_DIGITS,
     TapeWindows(shown.value.toLong().toString().padStart(length, '0'), lit, large = true)
 }
 
-// The counter's windows with the same raised face as the app's round buttons, a seam across each behind its digit,
-// and leading zeros dimmed.
+// The counter as one window with the same raised face as the app's round buttons: its digit wheels side by side with a
+// hairline between them, a seam across behind the digits, and leading zeros dimmed.
 @Composable
 private fun TapeWindows(digits: String, lit: Boolean, large: Boolean) {
     val firstSignificant = digits.indexOfFirst { it != '0' }.takeIf { it >= 0 } ?: (digits.length - 1)
     val shape = RoundedCornerShape(if (large) 8.dp else 5.dp)
     val face = Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainerLowest))
-    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        digits.forEachIndexed { index, digit ->
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(width = if (large) 38.dp else 20.dp, height = if (large) 54.dp else 28.dp)
-                    .shadow(if (large) 3.dp else 1.dp, shape)
-                    .clip(shape)
-                    .background(face)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            ) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)))
-                DigitText(digit, index < firstSignificant, lit, large)
+    val divider = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .height(if (large) 54.dp else 28.dp)
+            .shadow(if (large) 3.dp else 1.dp, shape)
+            .clip(shape)
+            .background(face)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+    ) {
+        Box(Modifier.matchParentSize().wrapContentHeight().height(1.dp).background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            digits.forEachIndexed { index, digit ->
+                if (index > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(divider))
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.width(if (large) 34.dp else 18.dp).fillMaxHeight()) {
+                    DigitText(digit, index < firstSignificant, lit, large)
+                }
             }
         }
     }

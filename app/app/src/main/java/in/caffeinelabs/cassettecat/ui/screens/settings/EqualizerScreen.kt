@@ -31,8 +31,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,7 +41,6 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -72,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.composables.icons.lucide.R
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.playback.AutoEqProfile
 import `in`.caffeinelabs.cassettecat.data.playback.AutoEqProfiles
@@ -405,45 +403,26 @@ fun EqualizerScreen(
 
     if (showSavePresetDialog) {
         var presetNameInput by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showSavePresetDialog = false },
-            title = { Text(stringResource(AppR.string.equalizer_save_dialog_title)) },
-            text = {
-                Column {
-                    Text(
-                        stringResource(AppR.string.equalizer_save_dialog_message),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    TextField(
-                        value = presetNameInput,
-                        onValueChange = { presetNameInput = it },
-                        placeholder = { Text(stringResource(AppR.string.equalizer_save_dialog_placeholder)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (presetNameInput.isNotBlank()) {
-                            viewModel.saveCurrentAsPreset(presetNameInput)
-                            showSavePresetDialog = false
-                        }
-                    },
-                    enabled = presetNameInput.isNotBlank()
-                ) {
-                    Text(stringResource(AppR.string.action_save))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSavePresetDialog = false }) {
-                    Text(stringResource(AppR.string.action_cancel))
-                }
+        AppDialog(
+            title = stringResource(AppR.string.equalizer_save_dialog_title),
+            message = stringResource(AppR.string.equalizer_save_dialog_message),
+            onDismiss = { showSavePresetDialog = false },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.action_save),
+            confirmEnabled = presetNameInput.isNotBlank(),
+            onConfirm = {
+                viewModel.saveCurrentAsPreset(presetNameInput)
+                showSavePresetDialog = false
             }
-        )
+        ) {
+            TextField(
+                value = presetNameInput,
+                onValueChange = { presetNameInput = it },
+                placeholder = { Text(stringResource(AppR.string.equalizer_save_dialog_placeholder)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 

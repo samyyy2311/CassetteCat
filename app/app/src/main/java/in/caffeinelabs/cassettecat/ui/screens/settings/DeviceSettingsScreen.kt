@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -25,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.device.DeviceConnectionType
 import `in`.caffeinelabs.cassettecat.data.device.DevicePairingState
@@ -204,39 +205,34 @@ fun DeviceSettingsScreen(
     }
 
     if (showRestartConfirm) {
-        AlertDialog(
-            onDismissRequest = { showRestartConfirm = false },
-            title = { Text(stringResource(AppR.string.device_settings_restart_confirm_title)) },
-            text = { Text(stringResource(AppR.string.device_settings_restart_confirm_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showRestartConfirm = false
-                    pairingViewModel.restartDevice { ok ->
-                        statusMessage = if (ok) restartingMessage else restartFailedMessage
-                    }
-                }) { Text(stringResource(AppR.string.action_restart)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRestartConfirm = false }) { Text(stringResource(AppR.string.action_cancel)) }
+        AppDialog(
+            title = stringResource(AppR.string.device_settings_restart_confirm_title),
+            message = stringResource(AppR.string.device_settings_restart_confirm_message),
+            onDismiss = { showRestartConfirm = false },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.action_restart),
+            onConfirm = {
+                showRestartConfirm = false
+                pairingViewModel.restartDevice { ok ->
+                    statusMessage = if (ok) restartingMessage else restartFailedMessage
+                }
             }
         )
     }
 
     if (showResetConfirm) {
-        AlertDialog(
-            onDismissRequest = { showResetConfirm = false },
-            title = { Text(stringResource(AppR.string.device_settings_reset_confirm_title)) },
-            text = { Text(stringResource(AppR.string.device_settings_reset_confirm_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showResetConfirm = false
-                    pairingViewModel.factoryReset { ok ->
-                        statusMessage = if (ok) resetMessage else resetFailedMessage
-                    }
-                }) { Text(stringResource(AppR.string.action_reset), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetConfirm = false }) { Text(stringResource(AppR.string.action_cancel)) }
+        AppDialog(
+            title = stringResource(AppR.string.device_settings_reset_confirm_title),
+            message = stringResource(AppR.string.device_settings_reset_confirm_message),
+            onDismiss = { showResetConfirm = false },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.action_reset),
+            confirmStyle = PillStyle.DESTRUCTIVE,
+            onConfirm = {
+                showResetConfirm = false
+                pairingViewModel.factoryReset { ok ->
+                    statusMessage = if (ok) resetMessage else resetFailedMessage
+                }
             }
         )
     }

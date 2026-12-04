@@ -306,8 +306,8 @@ internal object ScrobbleOutbox {
             val token = settings.listenBrainz.userToken.takeIf { settings.listenBrainz.enabled && it.isNotBlank() } ?: return true
             if (item.kind == OutboxItem.Kind.LOVE) return listenBrainz.sendFeedback(token, song, item.loved)
             val answer = listenBrainz.submitListen(token, song, item.listenedAtSec) ?: return false
-            if (answer != settings.listenBrainz.problem) settingsRepository.setListenBrainzProblem(answer)
-            return true
+            if (answer.problem != settings.listenBrainz.problem) settingsRepository.setListenBrainzProblem(answer.problem)
+            return !answer.retry
         }
         val account = ScrobbleAccount.entries.firstOrNull { it.id == target } ?: return true
         val config = settings.account(account)

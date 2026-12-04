@@ -138,24 +138,14 @@ class PlaybackService : MediaLibraryService() {
     private var lastShakeSkipTime: Long = 0L
     private var lastWaveSkipTime: Long = 0L
     private var sequentialNavigationPlayer: SequentialNavigationPlayer? = null
+    private val queueOwners = mutableSetOf<MediaSession.ControllerInfo>()
     private var desktopSession: MediaSession? = null
 
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            // The player fades out before it pauses and puts its volume back only once paused.
             if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && isPauseOnDisconnectEnabled) {
-                val p = mediaSession?.player ?: return
-                if (!p.isPlaying && !p.playWhenReady) return
-                serviceScope.launch(Dispatchers.Main) {
-                    val origVol = p.volume
-                    val steps = 5
-                    val delayMs = 50L
-                    for (i in 1..steps) {
-                        delay(delayMs)
-                        p.volume = (origVol * (1f - i.toFloat() / steps)).coerceAtLeast(0f)
-                    }
-                    p.pause()
-                    p.volume = origVol
-                }
+                mediaSession?.player?.pause()
             }
         }
     }
@@ -166,17 +156,7 @@ class PlaybackService : MediaLibraryService() {
         favoritesRepository = FavoritesRepository(this)
         libraryTree = MediaLibraryTree(this)
 
-        // Blackout pauses every song that isn't on the phone, so the player takes nothing from the network then,
-        // whatever started the playback; the player follows redirects itself, so no host is trusted.
-        val directFactory = ResolvingDataSource.Factory(DefaultDataSource.Factory(this)) { spec ->
-            if (spec.uri.scheme != "http" && spec.uri.scheme != "https") return@Factory spec
-            if (blackoutActive) throw IOException("Blackout mode is on")
-            // A song from your server streams from whichever of its addresses answers where you are now, at the
-            // quality chosen for the connection in use.
-            val url = spec.uri.toString()
-            val rewritten = StreamQuality.limit(ServerAddresses.rewrite(url), StreamQuality.currentKbps(this))
-            if (rewritten == url) spec else spec.withUri(Uri.parse(rewritten))
-        }
+        val directFactory = streamingDataSourceFactory(this)
         // What the cache holds is the original, so a read that runs past what's cached carries on from the original
         // too, whatever the connection has changed to meanwhile, rather than from a lower quality.
         val originalFactory = ResolvingDataSource.Factory(DefaultDataSource.Factory(this)) { spec ->
@@ -436,6 +416,9 @@ class PlaybackService : MediaLibraryService() {
             .setCustomLayout(buildCustomLayout(navigationPlayer, false, false))
             .setBitmapLoader(bitmapLoader)
             .build()
+        navigationPlayer.onUnshuffledOrder = { ids ->
+            mediaSession?.setSessionExtras(Bundle().apply { putStringArrayList(UNSHUFFLED_ORDER, ArrayList(ids)) })
+        }
 
         val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
             .setChannelName(R.string.app_name)
@@ -613,9 +596,17 @@ class PlaybackService : MediaLibraryService() {
                     ).build()
                 )
             }
+            if (controller.connectionHints.getBoolean(QUEUE_OWNER_HINT)) {
+                queueOwners += controller
+                sequentialNavigationPlayer?.appOwnsQueue = true
+            }
             return result
                 .setCustomLayout(buildCustomLayout(session.player, isFav, session.player.shuffleModeEnabled))
                 .build()
+        }
+
+        override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
+            if (queueOwners.remove(controller)) sequentialNavigationPlayer?.appOwnsQueue = queueOwners.isNotEmpty()
         }
 
         // Android sends headset buttons to this app's session that matches whether the phone is playing audio,
@@ -895,6 +886,10 @@ class PlaybackService : MediaLibraryService() {
         private const val DESKTOP_SESSION_ID = "desktop"
         const val ACTION_CUSTOM_FAVORITE = "in.caffeinelabs.cassettecat.action.CUSTOM_FAVORITE"
         const val ACTION_CUSTOM_SHUFFLE = "in.caffeinelabs.cassettecat.action.CUSTOM_SHUFFLE"
+        // Marks the app's own controller, which shuffles the queue itself while it's connected.
+        const val QUEUE_OWNER_HINT = "in.caffeinelabs.cassettecat.QUEUE_OWNER"
+        // The queue's order before the service shuffled it, so the app can turn shuffle off once it takes the queue on.
+        const val UNSHUFFLED_ORDER = "in.caffeinelabs.cassettecat.UNSHUFFLED_ORDER"
     }
 }
 
@@ -962,8 +957,17 @@ private const val FADE_STEPS = 10
 
 private class SequentialNavigationPlayer(player: Player, private val scope: CoroutineScope) : ForwardingPlayer(player) {
     var autoplayEnabled: Boolean = false
+    // While the app is open it shuffles the queue with what it knows of the listening; otherwise, as when shuffle is
+    // pressed on the widget or notification, the songs to come are shuffled here.
+    var appOwnsQueue: Boolean = false
     private val listeners = CopyOnWriteArraySet<Player.Listener>()
     private var internalShuffleModeEnabled: Boolean = false
+    private var unshuffledIds: List<String> = emptyList()
+        set(value) {
+            field = value
+            onUnshuffledOrder(value)
+        }
+    var onUnshuffledOrder: (List<String>) -> Unit = {}
     private var baseVolume = 1f
     private var fadeMultiplier = 1f
     private var fadeJob: Job? = null
@@ -1005,7 +1009,8 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
     }
 
     override fun pause() {
-        if (!isPlaying) return super.pause()
+        // Silent already, as at the end of the sleep timer's fade, so a fade would only hold off a volume set just after.
+        if (!isPlaying || baseVolume == 0f) return super.pause()
         pausing = true
         fadeTo(0f) {
             pauseNow()
@@ -1047,8 +1052,32 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
     override fun setShuffleModeEnabled(shuffleModeEnabled: Boolean) {
         if (internalShuffleModeEnabled != shuffleModeEnabled) {
             internalShuffleModeEnabled = shuffleModeEnabled
+            if (!appOwnsQueue) reorderUpcoming(shuffleModeEnabled)
             listeners.forEach { it.onShuffleModeEnabledChanged(shuffleModeEnabled) }
         }
+    }
+
+    // Turning shuffle off puts the songs still to come back in the order they had before it was turned on.
+    private fun reorderUpcoming(shuffle: Boolean) {
+        val index = currentMediaItemIndex
+        if (index == C.INDEX_UNSET) return
+        val items = (0 until mediaItemCount).map(::getMediaItemAt)
+        val upcoming = items.drop(index + 1)
+        val reordered = if (shuffle) {
+            unshuffledIds = items.map { it.mediaId }
+            upcoming.shuffled()
+        } else {
+            // A song queued twice goes back to each of its places, so its copies are told apart by how many came before,
+            // counting the ones already played.
+            val positions = unshuffledIds.withIndex().groupBy({ it.value }, { it.index })
+            val seen = items.take(index + 1).groupingBy { it.mediaId }.eachCount().toMutableMap()
+            val keys = upcoming.map { item ->
+                val copy = seen.merge(item.mediaId, 1, Int::plus)!! - 1
+                positions[item.mediaId]?.getOrNull(copy) ?: Int.MAX_VALUE
+            }
+            upcoming.indices.sortedBy { keys[it] }.map { upcoming[it] }.also { unshuffledIds = emptyList() }
+        }
+        replaceMediaItems(index + 1, items.size, reordered)
     }
 
     override fun hasNextMediaItem(): Boolean {
@@ -1212,3 +1241,17 @@ internal fun <T> resumableQueue(ids: List<String>, currentIndex: Int, found: Map
     if (items.isEmpty()) return null
     return items to ids.take(currentIndex).count { it in found }.coerceAtMost(items.lastIndex)
 }
+
+/**
+ * Reads songs the way the player does: a server song streams from whichever of its addresses answers where you are
+ * now, at the quality chosen for the connection in use. Blackout pauses every song that isn't on the phone, so nothing
+ * comes from the network then, whatever started it; redirects are followed by the player, so no host is trusted.
+ */
+internal fun streamingDataSourceFactory(context: Context): DataSource.Factory =
+    ResolvingDataSource.Factory(DefaultDataSource.Factory(context)) { spec ->
+        if (spec.uri.scheme != "http" && spec.uri.scheme != "https") return@Factory spec
+        if (blackoutActive) throw IOException("Blackout mode is on")
+        val url = spec.uri.toString()
+        val rewritten = StreamQuality.limit(ServerAddresses.rewrite(url), StreamQuality.currentKbps(context))
+        if (rewritten == url) spec else spec.withUri(Uri.parse(rewritten))
+    }

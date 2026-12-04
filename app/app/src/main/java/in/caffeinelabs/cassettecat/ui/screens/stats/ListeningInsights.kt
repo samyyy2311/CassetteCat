@@ -1,6 +1,13 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
 import androidx.compose.foundation.background
+import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -36,12 +43,10 @@ import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import `in`.caffeinelabs.cassettecat.ui.components.ArtistImage
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
-import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.Month
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -55,7 +60,15 @@ internal data class StreakRun(val first: LocalDate, val last: LocalDate) {
 }
 
 /** What a period's single listens show beyond its rankings: the hours they fall in, runs of days, artist milestones. */
-internal class PeriodInsights(val hourlyMs: List<Long>, val runs: List<StreakRun>, val artistMilestones: List<Milestone>) {
+internal class PeriodInsights(
+    val hourlyMs: List<Long>,
+    val runs: List<StreakRun>,
+    val artistMilestones: List<Milestone>,
+    val busiestDay: Pair<LocalDate, Long>? = null,
+    /** The song played longest on [busiestDay], and over the longest run of days. */
+    val busiestDaySong: String? = null,
+    val longestRunSong: String? = null
+) {
     val longestRun: StreakRun? get() = runs.maxByOrNull { it.days }
     val daysListened: Int get() = runs.sumOf { it.days }
 
@@ -69,12 +82,13 @@ internal fun periodInsights(listens: List<Listen>): PeriodInsights {
     // A month's total sent on from the computer has no time of its own, so it's left out.
     val single = listens.filter { it.plays == null }.sortedBy { it.at }
     val hourly = LongArray(24)
-    val days = sortedSetOf<LocalDate>()
+    val dailyMs = sortedMapOf<LocalDate, Long>()
     single.forEach { listen ->
         val time = Instant.ofEpochMilli(listen.at).atZone(ZoneId.systemDefault())
         hourly[time.hour] += listen.ms
-        days += time.toLocalDate()
+        dailyMs.merge(time.toLocalDate(), listen.ms, Long::plus)
     }
+    val days = dailyMs.keys
     val runs = mutableListOf<StreakRun>()
     for (day in days) {
         val last = runs.lastOrNull()
@@ -90,7 +104,20 @@ internal fun periodInsights(listens: List<Listen>): PeriodInsights {
             }
         }
     }
-    return PeriodInsights(hourly.toList(), runs, artistMilestones)
+    val busiestDay = dailyMs.maxByOrNull { it.value }?.toPair()
+    fun topSongBetween(from: LocalDate, to: LocalDate): String? = single
+        .filter { it.songId != null && Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate() in from..to }
+        .groupBy { it.songId }
+        .maxByOrNull { (_, listens) -> listens.sumOf { it.ms } }?.key
+    val longest = runs.maxByOrNull { it.days }
+    return PeriodInsights(
+        hourly.toList(),
+        runs,
+        artistMilestones,
+        busiestDay,
+        busiestDay?.let { topSongBetween(it.first, it.first) },
+        longest?.let { topSongBetween(it.first, it.last) }
+    )
 }
 
 internal fun weekStart(locale: Locale, today: LocalDate = LocalDate.now()): LocalDate =
@@ -150,6 +177,13 @@ internal fun streakTile(insights: PeriodInsights, year: Int?): RecordTileData? {
 }
 
 /** Listening time by hour of the day, with the busiest hour named and lit. */
+/** The hour listened in most, as the locale writes an hour, or null with no listening at all. */
+internal fun peakHourText(hourlyMs: List<Long>, locale: java.util.Locale): String? {
+    if (hourlyMs.none { it > 0 }) return null
+    val hours = DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "j"), locale)
+    return hours.format(LocalTime.of(hourlyMs.indexOf(hourlyMs.max()), 0))
+}
+
 @Composable
 internal fun ListeningClock(hourlyMs: List<Long>) {
     val locale = LocalLocale.current.platformLocale
@@ -157,7 +191,7 @@ internal fun ListeningClock(hourlyMs: List<Long>) {
     val peak = hourlyMs.indexOf(hourlyMs.max())
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
         Text(
-            stringResource(AppR.string.stats_listening_peak, hours.format(LocalTime.of(peak, 0))),
+            stringResource(AppR.string.stats_listening_peak, peakHourText(hourlyMs, locale).orEmpty()),
             style = MaterialTheme.typography.bodyLarge
         )
         Spacer(Modifier.height(12.dp))
@@ -181,33 +215,39 @@ internal fun ListeningClock(hourlyMs: List<Long>) {
     }
 }
 
-/** Offered once a year is over, or in its December: the whole year on one card. */
+/** Offered once on New Year's Eve, when the app opens: the year's Rewind, ready to play through. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun YearCardPrompt(year: Int, onShare: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .padding(horizontal = 24.dp)
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .tapScale(onShare)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically
+internal fun RewindReadySheet(year: Int, onOpen: () -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(AppR.string.stats_year_card_title, year), style = MaterialTheme.typography.titleMedium)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)
+        ) {
+            Image(painter = painterResource(AppR.drawable.cat_black_cassette), contentDescription = null, modifier = Modifier.size(112.dp))
+            Spacer(Modifier.height(16.dp))
+            Text(stringResource(AppR.string.rewind_ready_title, year), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
             Text(
-                stringResource(AppR.string.stats_year_card_detail),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                stringResource(AppR.string.rewind_ready_detail),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
+            Spacer(Modifier.height(24.dp))
+            Button(onClick = hapticClick(onOpen), modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(AppR.string.rewind_ready_open))
+            }
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(AppR.string.action_later))
+            }
         }
-        Icon(painter = painterResource(R.drawable.lucide_ic_share_2), contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
     }
-    Spacer(Modifier.height(24.dp))
 }
-
-internal fun isYearOver(year: Int, today: LocalDate = LocalDate.now()) = year < today.year || today.month == Month.DECEMBER
 
 /** This year beside the one before, as meters for time, plays and the longest run of days, and each year's top artist. */
 @Composable

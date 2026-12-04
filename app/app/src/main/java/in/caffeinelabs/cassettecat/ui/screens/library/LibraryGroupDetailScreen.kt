@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,6 +34,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.FullOpenBottomSheet
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -107,6 +110,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import `in`.caffeinelabs.cassettecat.ui.theme.AppShapes
 
 private val taggedSources = setOf(MusicSource.Subsonic, MusicSource.Jellyfin, MusicSource.Radio)
 
@@ -567,12 +571,14 @@ private fun CatalogPlaybackActions(
             size = 56.dp,
             tint = MaterialTheme.colorScheme.tertiary,
             accented = true,
+            contentDescription = stringResource(AppR.string.library_play),
             onClick = onPlay
         )
         TransportButton(
             iconRes = R.drawable.lucide_ic_shuffle,
             size = 56.dp,
             tint = MaterialTheme.colorScheme.onSurface,
+            contentDescription = stringResource(AppR.string.now_playing_shuffle),
             onClick = onShuffle
         )
         if (onToggleLike != null) {
@@ -1138,18 +1144,16 @@ private fun LibraryGroupDetailScreen(
             )
         }
         songPendingDelete?.let { song ->
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { songPendingDelete = null },
-                title = { Text(stringResource(AppR.string.library_delete_song_title, song.title)) },
-                text = { Text(stringResource(AppR.string.library_delete_song_message)) },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
-                        onDeleteSong?.invoke(song)
-                        songPendingDelete = null
-                    }) { Text(stringResource(AppR.string.action_delete), color = MaterialTheme.colorScheme.error) }
-                },
-                dismissButton = {
-                    androidx.compose.material3.TextButton(onClick = { songPendingDelete = null }) { Text(stringResource(AppR.string.action_cancel)) }
+            AppDialog(
+                title = stringResource(AppR.string.library_delete_song_title, song.title),
+                message = stringResource(AppR.string.library_delete_song_message),
+                onDismiss = { songPendingDelete = null },
+                dismissLabel = stringResource(AppR.string.action_cancel),
+                confirmLabel = stringResource(AppR.string.action_delete),
+                confirmStyle = PillStyle.DESTRUCTIVE,
+                onConfirm = {
+                    onDeleteSong?.invoke(song)
+                    songPendingDelete = null
                 }
             )
         }
@@ -1376,18 +1380,27 @@ private fun AlbumDetailHeader(
             )
         }
 
-        Box(
-            modifier = Modifier
-                .padding(top = 8.dp, bottom = 16.dp)
-                .size(240.dp)
-                .shadow(
-                    elevation = 16.dp,
-                    shape = RoundedCornerShape(20.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.5f),
-                    spotColor = Color.Black.copy(alpha = 0.7f)
-                )
-                .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        CollectionHero(
+            title = song.album,
+            subtitle = song.artist,
+            details = releaseDetails,
+            onPlay = onPlayAll,
+            onShuffle = onShuffleAll,
+            tag = {
+                if (song.source in taggedSources) {
+                    val sourceColor = song.source.color()
+                    Text(
+                        text = song.source.label(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily, fontSize = 10.sp),
+                        color = sourceColor,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(sourceColor.copy(alpha = 0.14f))
+                            .border(1.dp, sourceColor.copy(alpha = 0.3f), RoundedCornerShape(100.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
         ) {
             AlbumArt(
                 song = song,
@@ -1414,9 +1427,42 @@ private fun AlbumDetailHeader(
                 }
             }
         }
+    }
+}
+
+/**
+ * The top of a collection's page under its bar: the cover, the name, a line of details, and play and shuffle when
+ * there's something to play.
+ */
+@Composable
+internal fun CollectionHero(
+    title: String,
+    subtitle: String?,
+    details: String,
+    onPlay: (() -> Unit)?,
+    onShuffle: () -> Unit,
+    tag: @Composable () -> Unit = {},
+    cover: @Composable BoxScope.() -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .padding(top = 8.dp, bottom = 16.dp)
+                .size(240.dp)
+                .shadow(
+                    elevation = 16.dp,
+                    shape = AppShapes.hero,
+                    ambientColor = Color.Black.copy(alpha = 0.5f),
+                    spotColor = Color.Black.copy(alpha = 0.7f)
+                )
+                .clip(AppShapes.hero)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        ) {
+            cover()
+        }
 
         Text(
-            text = song.album,
+            text = title,
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
@@ -1424,58 +1470,45 @@ private fun AlbumDetailHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 24.dp)
         )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = song.artist,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 24.dp)
-        )
-        if (releaseDetails.isNotBlank() || song.source != MusicSource.Local) {
-            Spacer(Modifier.height(8.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (song.source in taggedSources) {
-                    val sourceColor = song.source.color()
+        if (subtitle != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 24.dp)
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tag()
+            if (details.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .clip(AppShapes.pill)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f), AppShapes.pill)
+                        .padding(horizontal = 14.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = song.source.label(),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily, fontSize = 10.sp),
-                        color = sourceColor,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(100.dp))
-                            .background(sourceColor.copy(alpha = 0.14f))
-                            .border(1.dp, sourceColor.copy(alpha = 0.3f), RoundedCornerShape(100.dp))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                        details,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-                if (releaseDetails.isNotBlank()) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(100.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f), RoundedCornerShape(100.dp))
-                            .padding(horizontal = 14.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            releaseDetails,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        CatalogPlaybackActions(
-            onPlay = onPlayAll,
-            onShuffle = onShuffleAll
-        )
+        if (onPlay != null) {
+            Spacer(Modifier.height(14.dp))
+            CatalogPlaybackActions(onPlay = onPlay, onShuffle = onShuffle)
+        }
     }
 }
 

@@ -6,6 +6,7 @@ import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
@@ -106,7 +109,9 @@ val PLAYLIST_EMOJI_OPTIONS: List<String> = listOf(
 )
 
 @Composable
-fun PlaylistCoverArt(playlist: Playlist, fallbackSong: Song?, modifier: Modifier = Modifier) {
+fun PlaylistCoverArt(playlist: Playlist, fallbackSong: Song?, modifier: Modifier = Modifier, thumbnail: Boolean = true) {
+    // The large cover at the top of a playlist's page draws everything at full size.
+    val glyphSize = if (thumbnail) 24.dp else 72.dp
     when (playlist.coverType) {
         PlaylistCoverType.IMAGE -> {
             val bitmap = rememberLocalFileCoverBitmap(playlist.coverValue)
@@ -118,7 +123,7 @@ fun PlaylistCoverArt(playlist: Playlist, fallbackSong: Song?, modifier: Modifier
                     contentScale = ContentScale.Crop
                 )
             } else {
-                DefaultPlaylistCover(modifier)
+                DefaultPlaylistCover(modifier, glyphSize)
             }
         }
 
@@ -129,34 +134,36 @@ fun PlaylistCoverArt(playlist: Playlist, fallbackSong: Song?, modifier: Modifier
                 Icon(
                     painter = painterResource(iconRes),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(glyphSize)
                 )
             }
         }
 
         PlaylistCoverType.EMOJI -> {
             Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-                Text(playlist.coverValue ?: "🎵", fontSize = 40.sp)
+                Text(playlist.coverValue ?: "🎵", fontSize = if (thumbnail) 40.sp else 120.sp)
             }
         }
 
         PlaylistCoverType.NONE -> {
             if (fallbackSong != null) {
-                AlbumArt(song = fallbackSong, modifier = modifier)
+                AlbumArt(song = fallbackSong, modifier = modifier, thumbnail = thumbnail)
             } else {
-                DefaultPlaylistCover(modifier)
+                DefaultPlaylistCover(modifier, glyphSize)
             }
         }
     }
 }
 
 @Composable
-private fun DefaultPlaylistCover(modifier: Modifier) {
+private fun DefaultPlaylistCover(modifier: Modifier, glyphSize: Dp) {
     Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
         Icon(
             painter = painterResource(R.drawable.lucide_ic_music),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(glyphSize)
         )
     }
 }

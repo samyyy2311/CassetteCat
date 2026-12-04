@@ -139,6 +139,9 @@ import `in`.caffeinelabs.cassettecat.ui.screens.settings.PrivacyScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.ScrobbleSettingsScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.SettingsScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.StatsScreen
+import java.time.LocalDate
+import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.RewindReadySheet
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.DefaultStartScreen
@@ -350,10 +353,9 @@ fun MainShell(
         preferences.navTabOrder.filterNot { it in preferences.hiddenNavTabs }
     }
     val visibleTabRoutes = remember(visibleNavTabs) { visibleNavTabs.map { it.route() } }
-    var initialTabHandled by remember { mutableStateOf(false) }
+    var initialTabHandled by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (!initialTabHandled) {
-            initialTabHandled = true
             // The composition starts with default preferences, so read the saved ones.
             val saved = appPreferencesRepository.preferences.first()
             val wantedRoute = when (saved.defaultStartScreen) {
@@ -373,6 +375,8 @@ fun MainShell(
                     launchSingleTop = true
                 }
             }
+            // Only once the tab is picked, so a shell rebuilt while the settings were read picks it again.
+            initialTabHandled = true
         }
     }
     val libraryViewModel: LibraryViewModel = viewModel()
@@ -410,6 +414,21 @@ fun MainShell(
     // Offered once per version; Settings keeps showing the update after "Later".
     var updatePrompt by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
     var whatsNew by remember { mutableStateOf(emptyList<ReleaseSection>()) }
+    // On New Year's Eve the year's Rewind is offered once, if there's any listening in it.
+    var rewindOffer by rememberSaveable { mutableStateOf<Int?>(null) }
+    var rewindToOpen by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(Unit) {
+        val today = LocalDate.now()
+        // The saved setting, as the first composition only has the defaults, which have stats on.
+        if (today.monthValue == 12 && today.dayOfMonth == 31 && appPreferencesRepository.preferences.first().listeningStatsEnabled &&
+            appPreferencesRepository.rewindOfferedYear() != today.year &&
+            ListeningStatsRepository(context).monthlyStats.first().any { (month, stats) -> month.startsWith("${today.year}-") && stats.listeningMs > 0 }
+        ) {
+            rewindOffer = today.year
+            // Saved as it's shown, so it's offered once even if the app is closed before it's answered.
+            appPreferencesRepository.setRewindOfferedYear(today.year)
+        }
+    }
     LaunchedEffect(Unit) {
         whatsNew = unseenReleaseNotes(context, BuildConfig.VERSION_NAME)
         if (BuildConfig.UPDATE_CHECKS && ServiceSettingsRepository(context).settings.first().isEnabled(ExternalService.GITHUB_UPDATES)) {
@@ -665,7 +684,7 @@ fun MainShell(
                         MainRoute.ARTIST_DETAIL,
                         arguments = listOf(navArgument("artist") { type = NavType.StringType })
                     ) { entry ->
-                        val artist = Uri.decode(entry.arguments?.getString("artist").orEmpty())
+                        val artist = entry.arguments?.getString("artist").orEmpty()
                         ArtistDetailScreen(
                             artist = artist,
                             libraryViewModel = libraryViewModel,
@@ -680,7 +699,7 @@ fun MainShell(
                         MainRoute.ALBUM_DETAIL,
                         arguments = listOf(navArgument("albumId") { type = NavType.StringType })
                     ) { entry ->
-                        val albumId = Uri.decode(entry.arguments?.getString("albumId").orEmpty())
+                        val albumId = entry.arguments?.getString("albumId").orEmpty()
                         AlbumDetailScreen(
                             albumId = albumId,
                             libraryViewModel = libraryViewModel,
@@ -696,7 +715,7 @@ fun MainShell(
                         MainRoute.GENRE_DETAIL,
                         arguments = listOf(navArgument("genre") { type = NavType.StringType })
                     ) { entry ->
-                        val genre = Uri.decode(entry.arguments?.getString("genre").orEmpty())
+                        val genre = entry.arguments?.getString("genre").orEmpty()
                         GenreDetailScreen(
                             genre = genre,
                             libraryViewModel = libraryViewModel,
@@ -710,7 +729,7 @@ fun MainShell(
                         MainRoute.FOLDER_DETAIL,
                         arguments = listOf(navArgument("folderPath") { type = NavType.StringType })
                     ) { entry ->
-                        val folderPath = Uri.decode(entry.arguments?.getString("folderPath").orEmpty())
+                        val folderPath = entry.arguments?.getString("folderPath").orEmpty()
                         FolderDetailScreen(
                             folderPath = folderPath,
                             libraryViewModel = libraryViewModel,
@@ -725,7 +744,7 @@ fun MainShell(
                         MainRoute.PLAYLIST_DETAIL,
                         arguments = listOf(navArgument("playlistId") { type = NavType.StringType })
                     ) { entry ->
-                        val playlistId = Uri.decode(entry.arguments?.getString("playlistId").orEmpty())
+                        val playlistId = entry.arguments?.getString("playlistId").orEmpty()
                         PlaylistDetailScreen(
                             playlistId = playlistId,
                             libraryViewModel = libraryViewModel,
@@ -1037,7 +1056,9 @@ fun MainShell(
                             onNavigateToArtist = { artist -> navController.navigate(MainRoute.artistDetail(artist)) },
                             onNavigateToAlbum = { albumId -> navController.navigate(MainRoute.albumDetail(albumId)) },
                             onNavigateToPlaylist = { playlistId -> navController.navigate(MainRoute.playlistDetail(playlistId)) },
-                            listBottomPadding = contentPadding.calculateBottomPadding()
+                            listBottomPadding = contentPadding.calculateBottomPadding(),
+                            openRewindOf = rewindToOpen,
+                            onRewindOpened = { rewindToOpen = null }
                         )
                     }
                     composable(
@@ -1105,6 +1126,18 @@ fun MainShell(
                     }
                 )
             }
+        }
+
+        rewindOffer?.let { year ->
+            RewindReadySheet(
+                year = year,
+                onOpen = {
+                    rewindOffer = null
+                    rewindToOpen = year
+                    if (MainRoute.STATS in visibleTabRoutes) navigateToTab(MainRoute.STATS) else navController.navigate(MainRoute.STATS) { launchSingleTop = true }
+                },
+                onDismiss = { rewindOffer = null }
+            )
         }
 
         if (whatsNew.isNotEmpty()) {

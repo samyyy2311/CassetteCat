@@ -10,11 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,12 +24,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.backup.BackupRepository
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 fun RestoreBackupScreen(onContinue: () -> Unit, modifier: Modifier = Modifier) {
@@ -47,12 +44,7 @@ fun RestoreBackupScreen(onContinue: () -> Unit, modifier: Modifier = Modifier) {
             isRestoring = true
             scope.launch {
                 try {
-                    val result = withContext(Dispatchers.IO) {
-                        val text = runCatching {
-                            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                        }.getOrNull()
-                        text?.let { backupRepository.restoreBackup(it) }
-                    }
+                    val result = backupRepository.readBackup(uri)?.let { backupRepository.restoreBackup(it) }
                     if (result?.isSuccess == true) onContinue() else failureMessage = restoreFailedMessage
                 } finally {
                     isRestoring = false
@@ -87,15 +79,11 @@ fun RestoreBackupScreen(onContinue: () -> Unit, modifier: Modifier = Modifier) {
     }
 
     failureMessage?.let { message ->
-        AlertDialog(
-            onDismissRequest = { failureMessage = null },
-            title = { Text(stringResource(AppR.string.onboarding_restore_title)) },
-            text = { Text(message) },
-            confirmButton = {
-                TextButton(onClick = { failureMessage = null }) {
-                    Text(stringResource(AppR.string.action_ok))
-                }
-            }
+        AppDialog(
+            title = stringResource(AppR.string.onboarding_restore_title),
+            message = message,
+            onDismiss = { failureMessage = null },
+            confirmLabel = stringResource(AppR.string.action_ok)
         )
     }
 }

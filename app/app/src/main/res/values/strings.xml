@@ -215,6 +215,13 @@
     <string name="backup_create_failed">Backup failed: couldn’t open the destination file.</string>
     <string name="backup_restore_success">Backup restored.</string>
     <string name="backup_restore_failed">Restore failed: the file may not be a valid CassetteCat backup.</string>
+    <string name="backup_listening_section">LISTENING RECORD</string>
+    <string name="backup_export_csv_title">Export as CSV</string>
+    <string name="backup_export_csv_subtitle">Every listen with its time, for spreadsheets</string>
+    <string name="backup_export_listenbrainz_title">Export for ListenBrainz</string>
+    <string name="backup_export_listenbrainz_subtitle">Your plays in ListenBrainz\'s listen format</string>
+    <string name="backup_export_done">Listening record exported.</string>
+    <string name="backup_export_failed">Export failed: couldn’t open the destination file.</string>
     <string name="backup_computer_section">COMPUTER</string>
     <string name="desktop_remote_waiting_for_allow">Click Allow on %1$s to connect…</string>
     <string name="desktop_remote_tap_to_connect">Tap to connect</string>
@@ -1215,6 +1222,7 @@
     <string name="radio_clear_search">Clear search</string>
     <string name="radio_station_name">Station name</string>
     <string name="radio_stream_url">Stream URL</string>
+    <string name="radio_stream_url_placeholder" translatable="false">https://stream.example.com/live</string>
     <string name="radio_invalid_stream_url">Must start with http:// or https://</string>
     <string name="radio_add">Add</string>
     <string name="radio_sort_popularity">Popularity</string>
@@ -1567,7 +1575,6 @@
     <string name="scrobbling_listenbrainz_dialog_description">Paste your ListenBrainz User Token to enable scrobbling.</string>
     <string name="scrobbling_user_token">User Token</string>
     <string name="scrobbling_get_listenbrainz_token">Get user token from ListenBrainz website</string>
-    <string name="scrobbling_token_required">Please enter a valid token</string>
     <string name="scrobbling_token_invalid">Invalid user token or network error</string>
 
     <string name="scrobbling_librefm_dialog_title">Connect Libre.fm</string>
@@ -1576,18 +1583,79 @@
     <string name="scrobbling_lastfm_dialog_description">Log in with your Last.fm account credentials.</string>
     <string name="scrobbling_username">Username</string>
     <string name="scrobbling_password">Password</string>
-    <string name="scrobbling_credentials_required">Please enter username and password</string>
     <string name="scrobbling_auth_failed">Authentication failed. Check your username and password.</string>
     <string name="scrobbling_log_in">Log In</string>
 
     <!-- Stats and Listening Record -->
     <string name="stats_listening_record">Listening Record</string>
     <string name="stats_tab_overview">Overview</string>
-    <string name="stats_tab_tracks">Top Tracks</string>
-    <string name="stats_tab_artists">Top Artists</string>
-    <string name="stats_tab_albums">Top Albums</string>
+    <string name="stats_tab_tracks">Songs</string>
+    <string name="stats_tab_artists">Artists</string>
+    <string name="stats_tab_albums">Albums</string>
     <string name="stats_tab_history">History</string>
     <string name="stats_tab_rewind">Rewind</string>
+    <string name="stats_recently_played">RECENTLY PLAYED</string>
+    <string name="stats_see_all_history">See all</string>
+    <string name="stats_period_pick_days">Pick dates</string>
+    <string name="share_card_unit_days">days with music</string>
+    <string name="share_card_unit_minutes">minutes of music</string>
+    <string name="share_card_unit_plays">plays</string>
+    <string name="share_card_year_label">Cassette Rewind ’%1$02d</string>
+    <string name="share_card_top_genre">Your sound</string>
+    <string name="share_card_top_genres">Your genres, ranked</string>
+    <string name="share_card_top_artist">The artist you kept coming back to</string>
+    <string name="share_card_top_song">The song you couldn\'t skip</string>
+    <string name="share_card_top_album">The album you lived in</string>
+    <string name="share_card_peak_hour">Your hour</string>
+    <string name="share_card_artists">Artists you played</string>
+    <string name="share_card_on_repeat">On repeat in %1$s</string>
+    <plurals name="share_card_minutes">
+        <item quantity="one">%1$s minute</item>
+        <item quantity="other">%1$s minutes</item>
+    </plurals>
+    <plurals name="share_card_plays">
+        <item quantity="one">%1$s play</item>
+        <item quantity="other">%1$s plays</item>
+    </plurals>
+    <plurals name="share_card_days_of_music">
+        <item quantity="one">That\'s %1$s full day, back to back</item>
+        <item quantity="other">That\'s %1$s full days, back to back</item>
+    </plurals>
+    <string name="share_card_first_of_artists">#1 of %1$s artists</string>
+    <string name="share_card_first_of_songs">#1 of %1$s songs</string>
+    <string name="share_card_first_of_albums">#1 of %1$s albums</string>
+    <string name="share_card_days_label">Days with music</string>
+    <string name="share_card_highlights">The highlights</string>
+    <string name="share_card_busiest_day">Your biggest day</string>
+    <string name="share_card_longest_streak">Longest streak</string>
+    <string name="share_card_new_artists">New artists found</string>
+    <string name="share_card_busiest_unit">your busiest month of %1$d</string>
+    <string name="share_card_month_minutes">%1$s of music in it</string>
+    <string name="share_card_hour_unit">is when you listen most</string>
+    <string name="share_card_stat_minutes">minutes</string>
+    <string name="share_card_stat_plays">plays</string>
+    <string name="share_card_stat_share">of your listening</string>
+    <string name="share_card_percent">%1$s%%</string>
+    <string name="rewind_short_title">Rewind ’%1$02d</string>
+    <string name="rewind_intro_title">Your %1$d,\nrewound.</string>
+    <string name="rewind_ready_title">Your %1$d Rewind is ready</string>
+    <string name="rewind_ready_detail">The year\'s top artists, songs and albums, a card at a time, with the music playing.</string>
+    <string name="rewind_ready_open">Open Rewind</string>
+    <string name="rewind_intro_label">Cassette Rewind</string>
+    <string name="rewind_watch_again">Watch again</string>
+    <string name="share_card_pick">Pick a card to share</string>
+    <string name="share_card_save_failed">Couldn\'t save the card. Check there\'s space and try again.</string>
+    <string name="rewind_start">Start Rewind</string>
+    <string name="share_card_mute">Mute the song</string>
+    <string name="share_card_unmute">Play the song</string>
+    <string name="stats_calendar_previous_month">Previous month</string>
+    <string name="stats_calendar_next_month">Next month</string>
+    <string name="stats_calendar_previous_year">Previous year</string>
+    <string name="stats_calendar_next_year">Next year</string>
+    <string name="stats_pick_days_hint">Tap the first day, then the last.</string>
+    <string name="stats_rewind_year_desc">Show %1$d</string>
+    <string name="stats_rank_plays">Plays</string>
+    <string name="stats_rank_minutes">Minutes</string>
     <string name="stats_listening_by_month">Listening in %1$d</string>
     <string name="stats_today">Today</string>
     <string name="stats_yesterday">Yesterday</string>
@@ -1638,8 +1706,7 @@
     </plurals>
     <string name="stats_listening_clock">WHEN YOU LISTEN</string>
     <string name="stats_listening_peak">Mostly around %1$s</string>
-    <string name="stats_year_card_title">Your %1$d on one card</string>
-    <string name="stats_year_card_detail">Minutes, top artists, songs and albums</string>
+    <string name="stats_play_rewind">Play your %1$d Rewind</string>
     <string name="stats_compared_with">COMPARED WITH %1$d</string>
     <string name="stats_plays_label">Plays</string>
     <string name="stats_top_artist">Top artist</string>
@@ -1701,12 +1768,20 @@
     <string name="stats_import_nothing_new">Everything in these files is already in your record</string>
     <string name="stats_import_unreadable">No listening history found in these files</string>
     <string name="stats_import_failed">Couldn\'t add these listens. Try again.</string>
+    <plurals name="stats_import_playlists_title">
+        <item quantity="one">Import %1$d playlist too?</item>
+        <item quantity="other">Import %1$d playlists too?</item>
+    </plurals>
+    <string name="stats_import_playlists_message">%1$s of their %2$s songs are in your library. Only those are added, and a playlist with the same name here gains the songs it\'s missing, unless it\'s a smart playlist.</string>
+    <string name="stats_import_playlists_confirm">Import playlists</string>
+    <plurals name="stats_import_playlists_added">
+        <item quantity="one">Imported %1$d playlist</item>
+        <item quantity="other">Imported %1$d playlists</item>
+    </plurals>
     <string name="stats_share_months">Share top songs by month</string>
     <string name="milestone_unit_minutes">minutes listened</string>
     <string name="milestone_unit_plays">songs played through</string>
     <string name="milestone_reached_on">Reached %1$s</string>
-    <string name="stats_theme_atmosphere">Atmosphere</string>
-    <string name="stats_theme_obsidian">Obsidian</string>
     <string name="milestone_listening_time">Listening time</string>
     <string name="milestone_tracks_completed">Tracks completed</string>
     <string name="milestone_of">of %1$s</string>
@@ -1725,8 +1800,10 @@
     <string name="stats_under_a_minute">&lt; 1 min</string>
     <string name="stats_minutes">%1$d min</string>
     <string name="stats_recorded_all_time">RECORDED // ALL TIME</string>
+    <string name="stats_recorded_days">RECORDED // %1$s</string>
     <string name="stats_recorded_rewind">CASSETTE REWIND // ANNUAL RECAP %1$d</string>
     <string name="stats_recorded_month">RECORDED // %1$s %2$d</string>
+    <string name="stats_time_under_minute">Under a minute of listening</string>
     <string name="stats_time_none">No listening time has been recorded yet.</string>
     <string name="stats_time_total">Total listening time</string>
     <string name="stats_time_year">Total listening time for %1$d</string>

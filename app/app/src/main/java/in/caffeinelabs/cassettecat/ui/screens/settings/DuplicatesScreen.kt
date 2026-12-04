@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
@@ -24,6 +22,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.R
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
@@ -105,23 +105,17 @@ fun DuplicatesScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, mod
     }
 
     songToDelete?.let { song ->
-        AlertDialog(
-            onDismissRequest = { songToDelete = null },
-            title = { Text(stringResource(AppR.string.duplicates_delete_title)) },
-            text = { Text(stringResource(AppR.string.duplicates_delete_message, song.filePath ?: song.title)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    songToDelete = null
-                    deleteSongFile(context, song, deleteRecoveryLauncher) { pending -> songPendingConsentRetry = pending }
-                    libraryViewModel.refresh()
-                }) {
-                    Text(stringResource(AppR.string.action_delete), color = MaterialTheme.colorScheme.tertiary)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { songToDelete = null }) {
-                    Text(stringResource(AppR.string.action_cancel))
-                }
+        AppDialog(
+            title = stringResource(AppR.string.duplicates_delete_title),
+            message = stringResource(AppR.string.duplicates_delete_message, song.filePath ?: song.title),
+            onDismiss = { songToDelete = null },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.action_delete),
+            confirmStyle = PillStyle.DESTRUCTIVE,
+            onConfirm = {
+                songToDelete = null
+                deleteSongFile(context, song, deleteRecoveryLauncher) { pending -> songPendingConsentRetry = pending }
+                libraryViewModel.refresh()
             }
         )
     }

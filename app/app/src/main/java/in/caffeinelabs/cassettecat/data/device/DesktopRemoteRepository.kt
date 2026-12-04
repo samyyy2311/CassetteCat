@@ -428,7 +428,11 @@ class DesktopRemoteRepository private constructor(context: Context) {
                 }
                 it[DESKTOP_ADDRESS] = address
                 if (name != null) it[DESKTOP_NAME] = name else it.remove(DESKTOP_NAME)
-                if (controlling != null) it[DESKTOP_ACTIVE] = controlling
+                // Pairing again, which passes controlling, connects a computer that was disconnected, as setControlling does.
+                if (controlling != null) {
+                    it[DESKTOP_ACTIVE] = controlling
+                    it.remove(DESKTOP_DISCONNECTED)
+                }
                 if (certificate != null) it[DESKTOP_CERTIFICATE] = certificate.fingerprint
             }
         }

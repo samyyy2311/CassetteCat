@@ -3,14 +3,14 @@ package `in`.caffeinelabs.cassettecat.ui.screens.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
@@ -23,17 +23,35 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.R
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.backup.BackupRepository
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
+import `in`.caffeinelabs.cassettecat.data.stats.Listen
+import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
+import `in`.caffeinelabs.cassettecat.data.stats.writeListensCsv
+import `in`.caffeinelabs.cassettecat.data.stats.writeListensJsonl
 import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
+import android.net.Uri
+import java.io.Writer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.AndroidViewModel
+import android.app.Application
 
 @Composable
 fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -60,25 +78,41 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             scope.launch {
                 val json = backupRepository.createBackup()
                 val wrote = withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } != null
+                    runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } != null }
+                        .getOrDefault(false)
                 }
                 resultMessage = if (wrote) backupCreatedMessage else backupFailedMessage
             }
         }
     }
 
+    val exportDoneMessage = stringResource(AppR.string.backup_export_done)
+    val exportFailedMessage = stringResource(AppR.string.backup_export_failed)
+    val exporter: ListeningExportViewModel = viewModel()
+    val exported by exporter.exported.collectAsStateWithLifecycle()
+    LaunchedEffect(exported) {
+        val wrote = exported ?: return@LaunchedEffect
+        resultMessage = if (wrote) exportDoneMessage else exportFailedMessage
+        exporter.exportShown()
+    }
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        uri?.let { exporter.export(it, ::writeListensCsv) }
+    }
+    // A type of its own would make some file pickers add their own extension to the name.
+    val jsonlLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        uri?.let { exporter.export(it, ::writeListensJsonl) }
+    }
+
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
-                val text = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                }
+                val text = backupRepository.readBackup(uri)
                 if (text == null) resultMessage = restoreFailedMessage else backupToRestore = text
             }
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageHeader(stringResource(AppR.string.backup_title), onBack)
 
         Text(
@@ -105,6 +139,22 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 subtitle = stringResource(AppR.string.backup_restore_subtitle),
                 iconRes = R.drawable.lucide_ic_upload,
                 onClick = { openLauncher.launch(arrayOf("*/*")) }
+            )
+        }
+
+        SettingsSection(title = stringResource(AppR.string.backup_listening_section)) {
+            val date = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+            NavigationRow(
+                title = stringResource(AppR.string.backup_export_csv_title),
+                subtitle = stringResource(AppR.string.backup_export_csv_subtitle),
+                iconRes = R.drawable.lucide_ic_file_spreadsheet,
+                onClick = { csvLauncher.launch("CassetteCat_Listening_Record_$date.csv") }
+            )
+            NavigationRow(
+                title = stringResource(AppR.string.backup_export_listenbrainz_title),
+                subtitle = stringResource(AppR.string.backup_export_listenbrainz_subtitle),
+                iconRes = R.drawable.lucide_ic_file_text,
+                onClick = { jsonlLauncher.launch("CassetteCat_Listening_Record_$date.jsonl") }
             )
         }
 
@@ -139,39 +189,60 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 
     if (backupToRestore != null) {
-        AlertDialog(
-            onDismissRequest = { backupToRestore = null },
-            title = { Text(stringResource(AppR.string.backup_restore_confirm_title)) },
-            text = { Text(stringResource(AppR.string.backup_restore_confirm_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    val text = backupToRestore
-                    backupToRestore = null
-                    if (text != null) {
-                        scope.launch {
-                            val restored = backupRepository.restoreBackup(text).isSuccess
-                            resultMessage = if (restored) restoreSuccessMessage else restoreFailedMessage
-                        }
+        AppDialog(
+            title = stringResource(AppR.string.backup_restore_confirm_title),
+            message = stringResource(AppR.string.backup_restore_confirm_message),
+            onDismiss = { backupToRestore = null },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.action_restore),
+            confirmStyle = PillStyle.DESTRUCTIVE,
+            onConfirm = {
+                val text = backupToRestore
+                backupToRestore = null
+                if (text != null) {
+                    scope.launch {
+                        val restored = backupRepository.restoreBackup(text).isSuccess
+                        resultMessage = if (restored) restoreSuccessMessage else restoreFailedMessage
                     }
-                }) {
-                    Text(stringResource(AppR.string.action_restore), color = MaterialTheme.colorScheme.error)
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { backupToRestore = null }) { Text(stringResource(AppR.string.action_cancel)) }
             }
         )
     }
 
     val message = resultMessage
     if (message != null) {
-        AlertDialog(
-            onDismissRequest = { resultMessage = null },
-            title = { Text(stringResource(AppR.string.backup_title)) },
-            text = { Text(message) },
-            confirmButton = {
-                TextButton(onClick = { resultMessage = null }) { Text(stringResource(AppR.string.action_ok)) }
-            }
+        AppDialog(
+            title = stringResource(AppR.string.backup_title),
+            message = message,
+            onDismiss = { resultMessage = null },
+            confirmLabel = stringResource(AppR.string.action_ok)
         )
+    }
+}
+
+/** Writes the listening record to a file picked on the screen, and holds whether it was written until that's shown. */
+class ListeningExportViewModel(application: Application) : AndroidViewModel(application) {
+    private val _exported = MutableStateFlow<Boolean?>(null)
+    val exported: StateFlow<Boolean?> = _exported.asStateFlow()
+
+    fun export(uri: Uri, write: (List<Listen>, Writer) -> Unit) {
+        viewModelScope.launch {
+            // A full disk or a revoked file can fail the write or its close halfway, not only the open, and reading the
+            // log for the first time can fail too.
+            _exported.value = try {
+                val listens = ListeningStatsRepository(getApplication()).listens.first()
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { write(listens, it) } != null
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+        }
+    }
+
+    fun exportShown() {
+        _exported.value = null
     }
 }

@@ -55,6 +55,8 @@ class FlipDetector(
         isListening = false
         isProximityRegistered = false
         isProximityNear = false
+        // Otherwise a phone stopped while face down reports a flip up as soon as it starts again face up.
+        isFaceDown = false
         cancelPendingFlipDown()
     }
 

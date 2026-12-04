@@ -8,7 +8,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.core.net.toUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -52,6 +50,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.composables.icons.lucide.R
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import `in`.caffeinelabs.cassettecat.ui.components.PasswordVisibilityToggle
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
@@ -221,20 +221,7 @@ fun ConnectServerScreen(
                         placeholder = "••••••••",
                         icon = R.drawable.lucide_ic_lock,
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            Icon(
-                                painter = painterResource(
-                                    if (passwordVisible) R.drawable.lucide_ic_eye_off else R.drawable.lucide_ic_eye
-                                ),
-                                contentDescription = stringResource(
-                                    if (passwordVisible) AppR.string.server_hide_password else AppR.string.server_show_password
-                                ),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clickable(onClick = hapticClick { passwordVisible = !passwordVisible })
-                            )
-                        },
+                        trailingIcon = { PasswordVisibilityToggle(passwordVisible) { passwordVisible = !passwordVisible } },
                         modifier = Modifier.semantics { contentType = ContentType.Password }
                     )
 
@@ -328,69 +315,49 @@ fun ConnectServerScreen(
 
     val untrustedCertificateState = state as? ConnectionState.UntrustedCertificate
     if (untrustedCertificateState != null) {
-        AlertDialog(
-            onDismissRequest = hapticClick { viewModel.cancelPendingConnection() },
-            title = { Text(stringResource(AppR.string.server_untrusted_certificate_title)) },
-            text = {
-                Text(stringResource(AppR.string.server_untrusted_certificate_message, untrustedCertificateState.fingerprint))
-            },
-            confirmButton = {
-                TextButton(onClick = hapticClick { viewModel.trustCertificateAndRetry() }) {
-                    Text(stringResource(AppR.string.server_trust_and_connect))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = hapticClick { viewModel.cancelPendingConnection() }) {
-                    Text(stringResource(AppR.string.action_cancel))
-                }
-            }
+        AppDialog(
+            title = stringResource(AppR.string.server_untrusted_certificate_title),
+            message = stringResource(AppR.string.server_untrusted_certificate_message, untrustedCertificateState.fingerprint),
+            onDismiss = { viewModel.cancelPendingConnection() },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.server_trust_and_connect),
+            onConfirm = { viewModel.trustCertificateAndRetry() }
         )
     }
 
     val awaitingApproval = quickConnectState as? QuickConnectState.AwaitingApproval
     if (awaitingApproval != null) {
-        AlertDialog(
-            onDismissRequest = hapticClick { viewModel.cancelQuickConnect() },
-            title = { Text(stringResource(AppR.string.server_quick_connect_title)) },
-            text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(AppR.string.server_quick_connect_instructions))
-                    Spacer(Modifier.height(16.dp))
-                    Text(awaitingApproval.code, style = MaterialTheme.typography.headlineMedium)
-                    Spacer(Modifier.height(16.dp))
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = hapticClick { viewModel.cancelQuickConnect() }) {
-                    Text(stringResource(AppR.string.action_cancel))
-                }
+        AppDialog(
+            title = stringResource(AppR.string.server_quick_connect_title),
+            message = stringResource(AppR.string.server_quick_connect_instructions),
+            onDismiss = { viewModel.cancelQuickConnect() },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = null
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Text(awaitingApproval.code, style = MaterialTheme.typography.headlineMedium)
+                Spacer(Modifier.height(16.dp))
+                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
             }
-        )
+        }
     }
 
     if (showHttpWarning) {
-        AlertDialog(
-            onDismissRequest = { showHttpWarning = false; pendingQuickConnect = false },
-            title = { Text(stringResource(AppR.string.server_http_warning_title)) },
-            text = { Text(stringResource(AppR.string.server_http_warning_message)) },
-            confirmButton = {
-                TextButton(onClick = hapticClick {
-                    showHttpWarning = false
-                    if (pendingQuickConnect) {
-                        pendingQuickConnect = false
-                        signedInWithPassword = false
-                        viewModel.startQuickConnect(normalizedServerUrl(), normalizedAwayUrl())
-                    } else {
-                        signedInWithPassword = true
-                        viewModel.connect(protocol, normalizedServerUrl(), normalizedAwayUrl(), username.trim(), password)
-                    }
-                }) { Text(stringResource(AppR.string.action_connect)) }
-            },
-            dismissButton = {
-                TextButton(onClick = hapticClick { showHttpWarning = false; pendingQuickConnect = false }) {
-                    Text(stringResource(AppR.string.action_cancel))
+        AppDialog(
+            title = stringResource(AppR.string.server_http_warning_title),
+            message = stringResource(AppR.string.server_http_warning_message),
+            onDismiss = { showHttpWarning = false; pendingQuickConnect = false },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.action_connect),
+            onConfirm = {
+                showHttpWarning = false
+                if (pendingQuickConnect) {
+                    pendingQuickConnect = false
+                    signedInWithPassword = false
+                    viewModel.startQuickConnect(normalizedServerUrl(), normalizedAwayUrl())
+                } else {
+                    signedInWithPassword = true
+                    viewModel.connect(protocol, normalizedServerUrl(), normalizedAwayUrl(), username.trim(), password)
                 }
             }
         )

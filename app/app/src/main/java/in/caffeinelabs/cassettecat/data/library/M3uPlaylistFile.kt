@@ -1,7 +1,5 @@
 package `in`.caffeinelabs.cassettecat.data.library
 
-import java.io.File
-
 data class M3uEntry(val title: String?, val artist: String?, val path: String)
 
 // Local songs only: streaming URLs contain transient credentials.
@@ -26,9 +24,10 @@ fun parseM3u(text: String): List<M3uEntry> {
         when {
             line.startsWith("#EXTINF:") -> {
                 val meta = line.substringAfter(",", "")
+                // "Artist - Title", or the title alone.
                 val parts = meta.split(" - ", limit = 2)
-                pendingArtist = parts.getOrNull(0)?.trim()?.ifEmpty { null }
-                pendingTitle = parts.getOrNull(1)?.trim()?.ifEmpty { null }
+                pendingArtist = parts.takeIf { it.size == 2 }?.first()?.trim()?.ifEmpty { null }
+                pendingTitle = parts.last().trim().ifEmpty { null }
             }
             line.isEmpty() || line.startsWith("#") -> Unit
             else -> {
@@ -41,18 +40,21 @@ fun parseM3u(text: String): List<M3uEntry> {
     return entries
 }
 
-// Match by filename first to handle differing path prefixes, then by title and artist.
+// Match by exact path, then by filename to handle differing path prefixes, then by title and artist.
 fun List<Song>.matchM3uEntries(entries: List<M3uEntry>): List<String> {
-    val byFileName = filter { it.source == MusicSource.Local && it.filePath != null }
-        .associateBy { File(it.filePath!!).name }
+    val local = filter { it.source == MusicSource.Local && it.filePath != null }
+    val byPath = local.associateBy { it.filePath!! }
+    val byFileName = local.groupBy { fileName(it.filePath!!) }
 
     return entries.mapNotNull { entry ->
-        byFileName[File(entry.path).name]?.id
-            ?: entry.title?.let { title ->
-                find {
-                    it.title.equals(title, ignoreCase = true) &&
-                        (entry.artist == null || it.artist.equals(entry.artist, ignoreCase = true))
-                }?.id
-            }
+        fun Song.isNamed(title: String) =
+            this.title.equals(title, ignoreCase = true) && (entry.artist == null || artist.equals(entry.artist, ignoreCase = true))
+        val sameFile = byFileName[fileName(entry.path)].orEmpty()
+        // Two songs can share a file name in different folders; the entry's title tells them apart.
+        val byFile = byPath[entry.path] ?: sameFile.singleOrNull() ?: entry.title?.let { title -> sameFile.find { it.isNamed(title) } }
+        (byFile ?: entry.title?.let { title -> find { it.isNamed(title) } })?.id
     }
 }
+
+// A playlist made on Windows separates folders with backslashes.
+private fun fileName(path: String): String = path.substringAfterLast('/').substringAfterLast('\\')
