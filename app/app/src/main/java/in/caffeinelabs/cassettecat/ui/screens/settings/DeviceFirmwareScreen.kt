@@ -95,15 +95,17 @@ fun DeviceFirmwareScreen(
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val cacheFile = File(context.cacheDir, "ota_upload.bin")
+            // A file of its own, so a second pick made while this one copies can't write into it.
             val copied = withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                    val cacheFile = File.createTempFile("ota_upload", ".bin", context.cacheDir)
+                    val opened = context.contentResolver.openInputStream(uri)?.use { stream ->
                         cacheFile.outputStream().use { output -> stream.copyTo(output) }
                     } != null
-                }.getOrDefault(false)
+                    if (opened) cacheFile else null.also { cacheFile.delete() }
+                }.getOrNull()
             }
-            if (copied) pendingLocalFile = cacheFile else resultMessage = updateFailedMessage
+            if (copied != null) pendingLocalFile = copied else resultMessage = updateFailedMessage
         }
     }
 

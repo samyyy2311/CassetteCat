@@ -187,9 +187,9 @@ class RoomAudioServer(
                 message = if (partial) "Partial Content" else "OK",
                 contentLength = contentLength,
                 contentType = response.header("Content-Type") ?: "audio/mpeg",
-                // The range asked for runs to the end, so the whole size, which a 206 has to give, follows from either.
-                totalSize = response.header("Content-Range")?.substringAfter('/')?.toLongOrNull()
-                    ?: contentLength?.let { rangeStart + it },
+                // The server may send less than the rest of the file, so its own range is passed on as it gave it.
+                contentRange = response.header("Content-Range"),
+                totalSize = contentLength?.let { rangeStart + it },
                 rangeStart = rangeStart
             )
             body.byteStream().use { copyStream(it, output) }
@@ -203,7 +203,8 @@ class RoomAudioServer(
         contentLength: Long?,
         contentType: String,
         totalSize: Long? = null,
-        rangeStart: Long = 0L
+        rangeStart: Long = 0L,
+        contentRange: String? = null
     ) {
         val headers = buildString {
             append("HTTP/1.1 $code $message\r\n")
@@ -211,7 +212,7 @@ class RoomAudioServer(
             append("Accept-Ranges: bytes\r\n")
             append("Connection: close\r\n")
             if (contentLength != null) append("Content-Length: $contentLength\r\n")
-            if (code == 206 && totalSize != null) append("Content-Range: bytes $rangeStart-${totalSize - 1}/$totalSize\r\n")
+            if (code == 206) (contentRange ?: totalSize?.let { "bytes $rangeStart-${it - 1}/$it" })?.let { append("Content-Range: $it\r\n") }
             if (code == 416 && totalSize != null) append("Content-Range: bytes */$totalSize\r\n")
             append("\r\n")
         }

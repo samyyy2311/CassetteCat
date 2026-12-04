@@ -225,7 +225,10 @@ class PlaybackRepository(private val context: Context) {
             songsById[item.mediaId] ?: item.toSessionSong()
         }
         currentQueue = songs
-        originalQueue = songs
+        // Shuffled by the service while the app was closed, the queue's earlier order is what shuffle off goes back to.
+        val unshuffled = c.sessionExtras.getStringArrayList(PlaybackService.UNSHUFFLED_ORDER)
+            ?.takeIf { c.shuffleModeEnabled && it.sorted() == songs.map { song -> song.id }.sorted() }
+        originalQueue = unshuffled?.let { ids -> songs.associateBy { it.id }.let { byId -> ids.map(byId::getValue) } } ?: songs
         queueGeneration++
         shuffleEnabled = c.shuffleModeEnabled
         updateState()

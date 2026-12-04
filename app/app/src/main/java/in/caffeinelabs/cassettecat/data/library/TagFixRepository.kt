@@ -128,6 +128,10 @@ class TagFixRepository private constructor(context: Context) {
 
     private suspend fun run() {
         var busyInARow = 0
+        // A lookup doesn't stop for a cancel, so by the time it answers a new check may have taken over the state;
+        // what this run learnt is then dropped rather than counted against the new check's songs.
+        val queue = _state.value.queue
+        fun record(change: (TagFixState) -> TagFixState) = update { if (it.queue === queue) change(it) else it }
         while (true) {
             val current = _state.value
             if (current.checked >= current.queue.size) break
@@ -137,21 +141,20 @@ class TagFixRepository private constructor(context: Context) {
             }
             val song = current.queue[current.checked]
             val answer = lookUp(song)
-            // The lookup doesn't stop for a cancel, and by now a new check may have taken over the state.
             currentCoroutineContext().ensureActive()
             if (answer == null) {
                 busyInARow += 1
                 if (busyInARow >= BUSY_LIMIT) {
                     // Continue starts again from the first song refused in this run, so none of them is missed.
-                    update { it.copy(checked = it.checked - (busyInARow - 1), running = false, problem = TagFixProblem.BUSY) }
+                    record { it.copy(checked = it.checked - (busyInARow - 1), running = false, problem = TagFixProblem.BUSY) }
                     return
                 }
-                update { it.copy(checked = it.checked + 1) }
+                record { it.copy(checked = it.checked + 1) }
                 continue
             }
             busyInARow = 0
             val changes = answer.getOrNull()?.let { tagChanges(song.title, song.artist, song.album, song.year, it) }.orEmpty()
-            update {
+            record {
                 it.copy(
                     checked = it.checked + 1,
                     checkedBefore = it.checkedBefore + song.id,

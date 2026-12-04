@@ -179,9 +179,11 @@ private val GENRE_FAMILIES = mapOf(
 internal fun genreKey(genre: String): String =
     genre.lowercase().filter { it.isLetterOrDigit() }.let { GENRE_FAMILIES[it] ?: it }
 
+// The Overview ranks by plays, so time heard without a counted play isn't listed there.
 internal fun MonthComputed.summary() = copy(
-    topArtists = topArtists.take(10),
-    topAlbums = topAlbums.take(10),
+    topSongs = topSongs.filter { it.playCount > 0 },
+    topArtists = topArtists.filter { it.playCount > 0 }.take(10),
+    topAlbums = topAlbums.filter { it.playCount > 0 }.take(10),
     topGenres = topGenres.take(5)
 )
 
@@ -419,7 +421,7 @@ internal fun TopAlbumsTab(
 }
 
 @Composable
-internal fun HistoryTab(listens: List<Listen>, onPlay: (Listen) -> Unit, listBottomPadding: Dp) {
+internal fun HistoryTab(listens: List<Listen>, onPlay: (Listen) -> (() -> Unit)?, listBottomPadding: Dp) {
     val locale = LocalLocale.current.platformLocale
     val time = DateTimeFormatter.ofPattern("HH:mm", locale)
     val day = DateTimeFormatter.ofPattern("EEE, MMM d", locale)
@@ -441,7 +443,7 @@ internal fun HistoryTab(listens: List<Listen>, onPlay: (Listen) -> Unit, listBot
                 item(key = "day:$date") { SectionHeader(label) }
             }
             item(key = "listen:$index:${listen.at}") {
-                StatTextRow(title = listen.title, detail = listen.artist, trailing = time.format(at), onClick = { onPlay(listen) })
+                StatTextRow(title = listen.title, detail = listen.artist, trailing = time.format(at), onClick = onPlay(listen))
             }
         }
     }

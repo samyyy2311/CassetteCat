@@ -429,15 +429,25 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
 
         /**
          * [played], listens another device recorded as it played them, without the ones [existing] already holds as an
-         * import: an import timed inside the play, past its first moments, is that play, as a scrobble of it is.
+         * import: an import timed inside the play, past its first moments, is that play, as a scrobble of it is. So is
+         * one read from this app's own export, which gives the play's start, cut to the second, and its exact length.
          */
         fun withoutImportedCopies(played: List<Listen>, existing: List<Listen>): List<Listen> {
             val imported = HashMap<String, java.util.TreeSet<Long>>()
-            existing.filter { it.imported }.forEach { listen -> keys(listen).forEach { imported.getOrPut(it) { java.util.TreeSet() } += listen.at } }
+            val exported = HashSet<Triple<String, Long, Long>>()
+            existing.filter { it.imported }.forEach { listen ->
+                keys(listen).forEach {
+                    imported.getOrPut(it) { java.util.TreeSet() } += listen.at
+                    exported += Triple(it, listen.at, listen.ms)
+                }
+            }
             return played.filterNot { listen ->
                 val ms = listen.ms.coerceAtLeast(0)
                 val from = listen.at - ms + minOf(ms / 4, SAME_PLAY_MS)
-                keys(listen).any { key -> imported[key]?.subSet(from, true, listen.at, true)?.isNotEmpty() == true }
+                val exportedStart = Math.floorDiv(listen.at - ms, 1000L) * 1000L
+                keys(listen).any { key ->
+                    imported[key]?.subSet(from, true, listen.at, true)?.isNotEmpty() == true || Triple(key, exportedStart, listen.ms) in exported
+                }
             }
         }
 

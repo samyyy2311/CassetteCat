@@ -937,6 +937,10 @@ class CoreLogicTest {
         assertEquals(0, HistoryImport.withoutRepeats(back, all).size)
         val loggedMidSecond = logged.copy(at = logged.at + 400L)
         assertEquals(0, HistoryImport.withoutRepeats(back, listOf(imported, loggedMidSecond)).size)
+        // A play the computer sends over later is the one already read back from the export.
+        val playedThere = logged.copy(at = logged.at + 400L)
+        assertEquals(0, HistoryImport.withoutImportedCopies(listOf(playedThere), back).size)
+        assertEquals(1, HistoryImport.withoutImportedCopies(listOf(playedThere.copy(ms = playedThere.ms - 1_000L)), back).size)
         // Another app's scrobble starting just as a logged play did is still a play of its own.
         val elsewhere = back.map { it.copy(ownExport = false) }
         assertEquals(1, HistoryImport.withoutRepeats(elsewhere, listOf(imported, logged)).size)

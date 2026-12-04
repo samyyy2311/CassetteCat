@@ -416,6 +416,9 @@ class PlaybackService : MediaLibraryService() {
             .setCustomLayout(buildCustomLayout(navigationPlayer, false, false))
             .setBitmapLoader(bitmapLoader)
             .build()
+        navigationPlayer.onUnshuffledOrder = { ids ->
+            mediaSession?.setSessionExtras(Bundle().apply { putStringArrayList(UNSHUFFLED_ORDER, ArrayList(ids)) })
+        }
 
         val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
             .setChannelName(R.string.app_name)
@@ -885,6 +888,8 @@ class PlaybackService : MediaLibraryService() {
         const val ACTION_CUSTOM_SHUFFLE = "in.caffeinelabs.cassettecat.action.CUSTOM_SHUFFLE"
         // Marks the app's own controller, which shuffles the queue itself while it's connected.
         const val QUEUE_OWNER_HINT = "in.caffeinelabs.cassettecat.QUEUE_OWNER"
+        // The queue's order before the service shuffled it, so the app can turn shuffle off once it takes the queue on.
+        const val UNSHUFFLED_ORDER = "in.caffeinelabs.cassettecat.UNSHUFFLED_ORDER"
     }
 }
 
@@ -958,6 +963,11 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
     private val listeners = CopyOnWriteArraySet<Player.Listener>()
     private var internalShuffleModeEnabled: Boolean = false
     private var unshuffledIds: List<String> = emptyList()
+        set(value) {
+            field = value
+            onUnshuffledOrder(value)
+        }
+    var onUnshuffledOrder: (List<String>) -> Unit = {}
     private var baseVolume = 1f
     private var fadeMultiplier = 1f
     private var fadeJob: Job? = null
@@ -1058,7 +1068,7 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
             upcoming.shuffled()
         } else {
             val position = unshuffledIds.withIndex().associate { it.value to it.index }
-            upcoming.sortedBy { position[it.mediaId] ?: Int.MAX_VALUE }
+            upcoming.sortedBy { position[it.mediaId] ?: Int.MAX_VALUE }.also { unshuffledIds = emptyList() }
         }
         replaceMediaItems(index + 1, items.size, reordered)
     }

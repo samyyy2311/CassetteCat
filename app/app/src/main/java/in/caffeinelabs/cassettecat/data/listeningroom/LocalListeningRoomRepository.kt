@@ -477,6 +477,9 @@ class LocalListeningRoomRepository(context: Context) {
     }
 
     private fun stopRoom(notice: String?) {
+        // A room still being set up would otherwise finish after this and block the next Start.
+        hostJob?.cancel()
+        hostJob = null
         stopDiscovery()
         hostRegistration?.let { listener -> runCatching { nsdManager.unregisterService(listener) } }
         hostRegistration = null

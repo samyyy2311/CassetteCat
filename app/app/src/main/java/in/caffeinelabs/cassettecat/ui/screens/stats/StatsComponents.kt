@@ -104,6 +104,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 import java.time.format.FormatStyle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 
 internal fun formatListeningTime(minutes: Long): String = when {
     minutes >= 60 -> "%02dH %02dM".format(Locale.US, minutes / 60, minutes % 60)
@@ -179,6 +180,7 @@ private fun SelectorChip(label: String, selected: Boolean, onClick: () -> Unit) 
             .clip(RoundedCornerShape(6.dp))
             .then(if (selected) Modifier.border(1.dp, MaterialTheme.colorScheme.tertiary, RoundedCornerShape(6.dp)) else Modifier)
             .tapScale(onClick)
+            .semantics { this.selected = selected }
             .padding(horizontal = 12.dp, vertical = 6.dp)
     )
 }

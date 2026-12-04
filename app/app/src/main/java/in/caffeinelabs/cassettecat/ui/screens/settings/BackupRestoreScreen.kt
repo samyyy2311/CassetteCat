@@ -227,9 +227,10 @@ class ListeningExportViewModel(application: Application) : AndroidViewModel(appl
 
     fun export(uri: Uri, write: (List<Listen>, Writer) -> Unit) {
         viewModelScope.launch {
-            val listens = ListeningStatsRepository(getApplication()).listens.first()
-            // A full disk or a revoked file can fail the write or its close halfway, not only the open.
+            // A full disk or a revoked file can fail the write or its close halfway, not only the open, and reading the
+            // log for the first time can fail too.
             _exported.value = try {
+                val listens = ListeningStatsRepository(getApplication()).listens.first()
                 withContext(Dispatchers.IO) {
                     getApplication<Application>().contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { write(listens, it) } != null
                 }

@@ -1628,7 +1628,7 @@
     <string name="share_card_busiest_day">Your biggest day</string>
     <string name="share_card_longest_streak">Longest streak</string>
     <string name="share_card_new_artists">New artists found</string>
-    <string name="share_card_busiest_unit">your busiest month</string>
+    <string name="share_card_busiest_unit">your busiest month of %1$d</string>
     <string name="share_card_month_minutes">%1$s of music in it</string>
     <string name="share_card_hour_unit">is when you listen most</string>
     <string name="share_card_stat_minutes">minutes</string>
@@ -1771,7 +1771,7 @@
         <item quantity="one">Import %1$d playlist too?</item>
         <item quantity="other">Import %1$d playlists too?</item>
     </plurals>
-    <string name="stats_import_playlists_message">%1$s of their %2$s songs are in your library. Only those are added, and a playlist with the same name here gains the songs it\'s missing.</string>
+    <string name="stats_import_playlists_message">%1$s of their %2$s songs are in your library. Only those are added, and a playlist with the same name here gains the songs it\'s missing, unless it\'s a smart playlist.</string>
     <string name="stats_import_playlists_confirm">Import playlists</string>
     <plurals name="stats_import_playlists_added">
         <item quantity="one">Imported %1$d playlist</item>

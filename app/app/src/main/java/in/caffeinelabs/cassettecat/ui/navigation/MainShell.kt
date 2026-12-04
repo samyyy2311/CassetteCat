@@ -356,7 +356,6 @@ fun MainShell(
     var initialTabHandled by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (!initialTabHandled) {
-            initialTabHandled = true
             // The composition starts with default preferences, so read the saved ones.
             val saved = appPreferencesRepository.preferences.first()
             val wantedRoute = when (saved.defaultStartScreen) {
@@ -376,6 +375,8 @@ fun MainShell(
                     launchSingleTop = true
                 }
             }
+            // Only once the tab is picked, so a shell rebuilt while the settings were read picks it again.
+            initialTabHandled = true
         }
     }
     val libraryViewModel: LibraryViewModel = viewModel()
@@ -424,6 +425,8 @@ fun MainShell(
             ListeningStatsRepository(context).monthlyStats.first().any { (month, stats) -> month.startsWith("${today.year}-") && stats.listeningMs > 0 }
         ) {
             rewindOffer = today.year
+            // Saved as it's shown, so it's offered once even if the app is closed before it's answered.
+            appPreferencesRepository.setRewindOfferedYear(today.year)
         }
     }
     LaunchedEffect(Unit) {
@@ -1126,18 +1129,14 @@ fun MainShell(
         }
 
         rewindOffer?.let { year ->
-            fun close() {
-                rewindOffer = null
-                scope.launch { appPreferencesRepository.setRewindOfferedYear(year) }
-            }
             RewindReadySheet(
                 year = year,
                 onOpen = {
-                    close()
+                    rewindOffer = null
                     rewindToOpen = year
                     if (MainRoute.STATS in visibleTabRoutes) navigateToTab(MainRoute.STATS) else navController.navigate(MainRoute.STATS) { launchSingleTop = true }
                 },
-                onDismiss = ::close
+                onDismiss = { rewindOffer = null }
             )
         }
 

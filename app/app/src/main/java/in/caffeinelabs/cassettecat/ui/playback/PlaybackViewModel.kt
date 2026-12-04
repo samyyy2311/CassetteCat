@@ -908,9 +908,14 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var autoplayInFlight = false
+    // The queue ran out while songs were being picked, so the picks have to start playing again rather than wait.
+    private var queueEndedWhilePicking = false
 
     private suspend fun maybeAutoplay(queueEnded: Boolean) {
-        if (autoplayInFlight) return
+        if (autoplayInFlight) {
+            if (queueEnded) queueEndedWhilePicking = true
+            return
+        }
         if (!appPreferences.value.autoplayEnabled) return
         if (listeningRoom.value.role != ListeningRoomRole.NONE) return
         if (localState.value.upNext.size > 1) return
@@ -919,6 +924,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             performAutoplay(queueEnded)
         } finally {
             autoplayInFlight = false
+            queueEndedWhilePicking = false
         }
     }
 
@@ -965,7 +971,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         if (picks.isNotEmpty()) {
             val state = localState.value
             val isActivelyPlayingOrPreparing = state.currentSong != null && (state.isPlaying || state.playWhenReady || state.isBuffering)
-            if (!queueEnded || isActivelyPlayingOrPreparing) {
+            if (!(queueEnded || queueEndedWhilePicking) || isActivelyPlayingOrPreparing) {
                 repository.addToEndOfQueue(picks)
             } else {
                 repository.continueWithAutoplay(picks)

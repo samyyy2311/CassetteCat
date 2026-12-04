@@ -60,6 +60,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,6 +79,8 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -145,6 +148,9 @@ import kotlinx.coroutines.async
 import androidx.compose.ui.graphics.Brush
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import android.widget.Toast
 import android.provider.DocumentsContract
@@ -1040,21 +1046,28 @@ internal fun RecordCardSheet(
     onDismiss: () -> Unit,
     show: Boolean = false,
     showTitle: String = title,
-    wall: List<CardArt> = emptyList()
+    wall: List<CardArt> = emptyList(),
+    // What else the cards are made from, so they're made again when it changes.
+    cardsKey: Any? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var byMinutes by rememberSaveable { mutableStateOf(initialByMinutes) }
     var sharing by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf(false) }
-    val cards = remember(byMinutes) { cardsFor(byMinutes) }
+    val previousLabel = stringResource(AppR.string.now_playing_previous)
+    val nextLabel = stringResource(AppR.string.now_playing_next)
+    val doneLabel = stringResource(AppR.string.action_done)
+    val cards = remember(byMinutes, cardsKey) { cardsFor(byMinutes) }
     var stage by rememberSaveable { mutableStateOf(if (show && cards.size > 1) SheetStage.INTRO else SheetStage.END) }
     val pager = rememberPagerState { cards.size }
     val picker = rememberPagerState { cards.size }
 
     // Every picture is loaded, all at once, before any card is drawn, so no card shows a gap where its art goes. Large
     // art at full size, the rest as thumbnails.
-    val pictures by produceState<Map<String, Bitmap?>?>(null, cards) {
+    // Kept with the cards they were loaded for: until the new cards' pictures are in, none are, so a card is never drawn,
+    // or saved, with the last ranking's art.
+    val loadedPictures by produceState<Pair<List<RecordCard>, Map<String, Bitmap?>>?>(null, cards) {
         val (large, small) = cards.map { it.artKeys() }.let { all ->
             all.flatMap { it.first }.distinctBy { it.key } to (all.flatMap { it.second } + wall.takeIf { show }.orEmpty()).distinctBy { it.key }
         }
@@ -1062,12 +1075,13 @@ internal fun RecordCardSheet(
         suspend fun load(art: CardArt, thumbnail: Boolean): Bitmap? =
             art.artist?.let { artist -> loadArtistPicture(context, artist, thumbnail = thumbnail)?.takeUnless { it.isBlank() } }
                 ?: art.song?.let { loadSongArtwork(context, it, thumbnail = thumbnail) }
-        value = coroutineScope {
+        value = cards to coroutineScope {
             val largeKeys = large.map { it.key }.toSet()
             (large.map { art -> async { art.key to load(art, thumbnail = false) } } +
                 small.filter { it.key !in largeKeys }.map { art -> async { art.key to load(art, thumbnail = true) } }).awaitAll().toMap()
         }
     }
+    val pictures = loadedPictures?.takeIf { it.first === cards }?.second
     val playing = when (stage) {
         SheetStage.INTRO -> cards.firstOrNull()
         SheetStage.STORY -> cards.getOrNull(pager.currentPage)
@@ -1238,6 +1252,22 @@ internal fun RecordCardSheet(
                                             val drift = if (page == pager.settledPage && progressPage == page) progress.value else 0f
                                             scaleX = 1f + 0.04f * drift
                                             scaleY = 1f + 0.04f * drift
+                                        }
+                                        // The taps either side, for TalkBack, which can't aim at a side of the card.
+                                        .semantics {
+                                            customActions = listOfNotNull(
+                                                if (page > 0) CustomAccessibilityAction(previousLabel) {
+                                                    scope.launch { pager.animateScrollToPage(page - 1) }
+                                                    true
+                                                } else null,
+                                                if (page < cards.lastIndex) CustomAccessibilityAction(nextLabel) {
+                                                    scope.launch { pager.animateScrollToPage(page + 1) }
+                                                    true
+                                                } else CustomAccessibilityAction(doneLabel) {
+                                                    finishShow()
+                                                    true
+                                                }
+                                            )
                                         }
                                         .pointerInput(cards.size) {
                                         detectTapGestures(
@@ -1583,10 +1613,13 @@ private fun cardSoundtrack(song: Song?, playback: PlaybackViewModel, paused: Boo
             .apply { repeatMode = Player.REPEAT_MODE_ONE }
     }
     var pausedPlayback by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val held by rememberUpdatedState(paused)
     DisposableEffect(Unit) {
         onDispose {
             player.release()
-            if (pausedPlayback) playback.togglePlayPause()
+            // Unless the song was started again meanwhile, from the notification or headphones.
+            if (pausedPlayback && !playback.playbackState.value.isPlaying) playback.togglePlayPause()
         }
     }
     // Quiet while a card is held or the app is in the background, and back where it was after.
@@ -1611,7 +1644,8 @@ private fun cardSoundtrack(song: Song?, playback: PlaybackViewModel, paused: Boo
         player.setMediaItem(MediaItem.fromUri(song.contentUri))
         player.prepare()
         player.seekTo(song.durationMs / 3)
-        player.play()
+        // A card held, or the app sent to the background, while the last song faded keeps it quiet until let go.
+        if (!held && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) player.play()
         repeat(FADE_STEPS) { step ->
             player.volume = limit * (step + 1f) / FADE_STEPS
             delay(50)

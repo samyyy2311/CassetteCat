@@ -43,16 +43,15 @@ fun parseM3u(text: String): List<M3uEntry> {
 // Match by filename first to handle differing path prefixes, then by title and artist.
 fun List<Song>.matchM3uEntries(entries: List<M3uEntry>): List<String> {
     val byFileName = filter { it.source == MusicSource.Local && it.filePath != null }
-        .associateBy { fileName(it.filePath!!) }
+        .groupBy { fileName(it.filePath!!) }
 
     return entries.mapNotNull { entry ->
-        byFileName[fileName(entry.path)]?.id
-            ?: entry.title?.let { title ->
-                find {
-                    it.title.equals(title, ignoreCase = true) &&
-                        (entry.artist == null || it.artist.equals(entry.artist, ignoreCase = true))
-                }?.id
-            }
+        fun Song.isNamed(title: String) =
+            this.title.equals(title, ignoreCase = true) && (entry.artist == null || artist.equals(entry.artist, ignoreCase = true))
+        val sameFile = byFileName[fileName(entry.path)].orEmpty()
+        // Two songs can share a file name in different folders; the entry's title tells them apart.
+        val byFile = sameFile.singleOrNull() ?: entry.title?.let { title -> sameFile.find { it.isNamed(title) } }
+        (byFile ?: entry.title?.let { title -> find { it.isNamed(title) } })?.id
     }
 }
 

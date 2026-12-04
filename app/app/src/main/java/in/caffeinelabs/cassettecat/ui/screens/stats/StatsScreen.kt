@@ -327,9 +327,8 @@ fun StatsScreen(
         playbackViewModel.play(songs, index, onFirstPlay = onNavigateToNowPlaying)
     }
     fun playStat(songs: List<SongStat>, stat: SongStat) = playSongs(songs.map { it.song }, songs.indexOf(stat))
-    fun playListen(listen: Listen) {
-        allSongsById[listen.songId]?.let { playSongs(listOf(it), 0) }
-    }
+    // Only a listen of a song in the library can be played, so one of another isn't offered as a tap.
+    fun playListen(listen: Listen): (() -> Unit)? = allSongsById[listen.songId]?.let { song -> { playSongs(listOf(song), 0) } }
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
@@ -531,7 +530,7 @@ fun StatsScreen(
                                             title = listen.title,
                                             detail = listen.artist,
                                             trailing = DateUtils.getRelativeTimeSpanString(listen.at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString(),
-                                            onClick = { playListen(listen) }
+                                            onClick = playListen(listen)
                                         )
                                     }
                                     item(key = "recent:all") {
@@ -666,10 +665,13 @@ fun StatsScreen(
                                     onShareList = { list -> ready?.first?.takeIf { it == shownPeriod }?.let { listToShare = ListToShare(list, rewind = it) } },
                                     onSavePlaylist = playlistName?.let { name ->
                                         {
-                                            val songIds = record.computed.topSongs.take(25).map { it.song.id }
-                                            playlistViewModel.create(name) { playlist: Playlist ->
-                                                playlistViewModel.addSongs(playlist.id, songIds)
-                                                onNavigateToPlaylist(playlist.id)
+                                            // Like sharing, saving waits for the period picked, so the last one's songs aren't saved under its name.
+                                            if (ready?.first == shownPeriod) {
+                                                val songIds = record.computed.topSongs.take(25).map { it.song.id }
+                                                playlistViewModel.create(name) { playlist: Playlist ->
+                                                    playlistViewModel.addSongs(playlist.id, songIds)
+                                                    onNavigateToPlaylist(playlist.id)
+                                                }
                                             }
                                         }
                                     },
@@ -711,13 +713,13 @@ fun StatsScreen(
             is RecordPeriod.Year -> sharedPeriod.year
             else -> null
         }
+        // Worked out apart from the record, so they can arrive after the sheet opens.
+        val newArtists = yearExtras?.takeIf { sharedPeriod == RecordPeriod.Year(it.year) }?.newArtists
         RecordCardSheet(
             title = (sharedPeriod as? RecordPeriod.Year)?.let { stringResource(AppR.string.rewind_short_title, it.year % 100) }
                 ?: stringResource(if (recordFromRewind) AppR.string.stats_share_rewind else AppR.string.stats_share_record),
-            cardsFor = {
-                val newArtists = yearExtras?.takeIf { sharedPeriod == RecordPeriod.Year(it.year) }?.newArtists
-                cards.overview(header, sharedRecord, chartYear, monthlyStats, allSongsById, newArtists)
-            },
+            cardsFor = { cards.overview(header, sharedRecord, chartYear, monthlyStats, allSongsById, newArtists) },
+            cardsKey = newArtists,
             rankable = false,
             initialByMinutes = false,
             playback = playbackViewModel,
