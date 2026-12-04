@@ -32,7 +32,7 @@ sealed interface ConnectionState {
     data object Connecting : ConnectionState
     data class Connected(val displayName: String) : ConnectionState
     data class Failed(val message: String) : ConnectionState
-    data class UntrustedCertificate(val fingerprint: String) : ConnectionState
+    data class UntrustedCertificate(val fingerprint: String, val host: String) : ConnectionState
 }
 
 sealed interface QuickConnectState {
@@ -56,7 +56,7 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
     fun savedConfig(protocol: StreamingProtocol): Flow<StreamingServerConfig> = serverRepository.config(protocol)
 
     private var pendingAttempt: (suspend () -> ConnectionState)? = null
-    private var quickConnectJob: Job? = null
+    private var attemptJob: Job? = null
 
     fun connect(protocol: StreamingProtocol, serverUrl: String, awayUrl: String, username: String, password: String) {
         val attempt: suspend () -> ConnectionState = {
@@ -69,10 +69,10 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         runAttempt(attempt)
     }
     fun trustCertificateAndRetry() {
-        val fingerprint = (_connectionState.value as? ConnectionState.UntrustedCertificate)?.fingerprint ?: return
+        val untrusted = _connectionState.value as? ConnectionState.UntrustedCertificate ?: return
         val attempt = pendingAttempt ?: return
         viewModelScope.launch {
-            certificatePinRepository.pin(fingerprint)
+            certificatePinRepository.pin(untrusted.host, untrusted.fingerprint)
             runAttempt(attempt)
         }
     }
@@ -102,37 +102,32 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
             finalizeJellyfinLogin(serverUrl, awayUrl, client.authenticateWithQuickConnect(initiate.Secret))
         }
         pendingAttempt = attempt
-        quickConnectJob?.cancel()
-        quickConnectJob = viewModelScope.launch {
-            _quickConnectState.value = QuickConnectState.Idle
-            _connectionState.value = ConnectionState.Connecting
-            _connectionState.value = runCatching { attempt() }.getOrElse {
-                if (it is CancellationException) throw it
-                it.toConnectionState()
-            }
-            _quickConnectState.value = QuickConnectState.Idle
-        }
+        _quickConnectState.value = QuickConnectState.Idle
+        runAttempt(attempt)
     }
 
     fun cancelQuickConnect() {
-        quickConnectJob?.cancel()
+        attemptJob?.cancel()
         _quickConnectState.value = QuickConnectState.Idle
         _connectionState.value = ConnectionState.Idle
     }
 
+    // One attempt at a time, so a Quick Connect retried after trusting a certificate can still be cancelled.
     private fun runAttempt(attempt: suspend () -> ConnectionState) {
-        viewModelScope.launch {
+        attemptJob?.cancel()
+        attemptJob = viewModelScope.launch {
             _connectionState.value = ConnectionState.Connecting
             _connectionState.value = runCatching { attempt() }.getOrElse {
                 if (it is CancellationException) throw it
                 it.toConnectionState()
             }
+            _quickConnectState.value = QuickConnectState.Idle
         }
     }
     // Only the servers' API errors carry messages meant for people; anything else gets a plain explanation.
     private fun Throwable.toConnectionState(): ConnectionState {
         val untrusted = findUntrustedCertificateCause()
-        if (untrusted != null) return ConnectionState.UntrustedCertificate(untrusted.fingerprint)
+        if (untrusted?.host != null) return ConnectionState.UntrustedCertificate(untrusted.fingerprint, untrusted.host)
         return ConnectionState.Failed(toFriendlyMessage())
     }
 
