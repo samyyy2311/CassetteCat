@@ -20,7 +20,14 @@ data class RemoteSongEntry(val path: String, val sizeBytes: Long)
 @Serializable
 private data class SyncSongMetadata(val path: String, val title: String, val artist: String, val sizeBytes: Long)
 
-internal fun remoteSyncPath(song: Song, fileName: String): String = "${song.artist}/${song.album}/$fileName"
+private val FAT_UNSAFE = Regex("""[\x00-\x1f<>:"/\\|?*]""")
+
+// The device keeps songs on a FAT card, so each part has to be one file name there: no separators, no characters
+// FAT refuses, and no trailing dots or spaces, which also rules out "..".
+internal fun remoteSyncPath(song: Song, fileName: String): String =
+    listOf(song.artist, song.album, fileName).joinToString("/") { part ->
+        part.replace(FAT_UNSAFE, "_").trimEnd('.', ' ').ifEmpty { "_" }
+    }
 
 @Serializable
 private data class SyncUploadResponse(val ok: Boolean, val error: String? = null)
