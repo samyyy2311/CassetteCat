@@ -1228,7 +1228,7 @@ internal fun RecordCardSheet(
                             } else {
                                 Image(
                                     bitmap = shown.asImageBitmap(),
-                                    contentDescription = null,
+                                    contentDescription = cards[page].spoken(),
                                     contentScale = ContentScale.FillWidth,
                                     alignment = Alignment.TopCenter,
                                     modifier = Modifier
@@ -1310,7 +1310,7 @@ internal fun RecordCardSheet(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                         Text(
-                            stringResource(AppR.string.rewind_intro_label),
+                            if (show) stringResource(AppR.string.rewind_intro_label) else "",
                             fontFamily = SilkscreenFontFamily,
                             fontSize = 14.sp,
                             color = Color.White.copy(alpha = 0.8f),
@@ -1413,9 +1413,14 @@ internal fun RecordCardSheet(
                             iconTint = Color.White,
                             onClick = {
                                 if (ready) {
+                                    sharing = true
                                     scope.launch {
-                                        saving = story() ?: return@launch
-                                        saveLauncher.launch("CassetteCat_${card?.label.orEmpty().filter { it.isLetterOrDigit() }}.png")
+                                        try {
+                                            saving = story() ?: return@launch
+                                            saveLauncher.launch("CassetteCat_${card?.label.orEmpty().filter { it.isLetterOrDigit() }}.png")
+                                        } finally {
+                                            sharing = false
+                                        }
                                     }
                                 }
                             }

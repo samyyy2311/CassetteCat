@@ -763,7 +763,7 @@ fun StatsScreen(
             null
         )
         // An artist's milestone plays their song played most.
-        val song = milestone.artist?.let { artist -> allTime?.computed?.topSongs?.firstOrNull { artist in it.song.artist }?.song }
+        val song = milestone.artist?.let { artist -> allTime?.computed?.topSongs?.firstOrNull { it.song.isBy(artist) }?.song }
         RecordCardSheet(
             title = stringResource(if (milestone.artist != null) AppR.string.stats_share_artist_milestone else AppR.string.stats_share_milestone),
             cardsFor = { listOf(cards.milestone(header, milestone, label, reachedOn, song)) },

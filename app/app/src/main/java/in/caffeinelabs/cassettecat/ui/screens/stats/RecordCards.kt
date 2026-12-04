@@ -13,6 +13,7 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 
 /** Builds the share cards from the record, with the same words the Listening Record uses for the same things. */
 internal class RecordCards(private val resources: Resources, private val locale: Locale) {
@@ -69,7 +70,10 @@ internal class RecordCards(private val resources: Resources, private val locale:
         val used = mutableSetOf<String>()
         topSong?.let { used += it.song.id }
         fun nextSong(preferred: List<Song> = emptyList()): Song? =
-            (preferred + computed.topSongs.map { it.song }).firstOrNull { used.add(it.id) } ?: topSong?.song
+            preferred.firstOrNull { used.add(it.id) }
+                ?: preferred.firstOrNull()
+                ?: computed.topSongs.map { it.song }.firstOrNull { used.add(it.id) }
+                ?: topSong?.song
 
         val cards = mutableListOf<RecordCard>()
         cards += RecordCard(
@@ -94,7 +98,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
                     details = listOf(resources.getString(AppR.string.share_card_first_of_artists, numbers.format(computed.topArtists.count { it.playCount > 0 }))),
                     stats = figures(artist.listeningMs, artist.playCount)
                 ),
-                song = nextSong(computed.topSongs.map { it.song }.filter { artist.artist in it.artist })
+                song = nextSong(computed.topSongs.map { it.song }.filter { it.isBy(artist.artist) })
             )
         }
         topSong?.let { song ->
@@ -125,7 +129,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
                     next = computed.topAlbums.drop(1).take(4).map { CardRow(it.album, it.artSong.artist, null) },
                     covers = CoverLayout.MOSAIC
                 ),
-                song = nextSong(computed.topSongs.map { it.song }.filter { it.album == album.album } + album.artSong)
+                song = nextSong(computed.topSongs.map { it.song }.filter { it.albumId == album.albumId } + album.artSong)
             )
         }
         val day = DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMd"), locale)
@@ -247,7 +251,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 val artists = record.computed.topArtists.rankedBy(byMinutes, { it.playCount }) { it.listeningMs }.take(10)
                 rows = artists.map { CardRow(it.artist, null, count(it.playCount, it.listeningMs, byMinutes), artistArt(it.artist, record.computed.topSongs)) }
                 lead = artists.firstOrNull()?.let { artistArt(it.artist, record.computed.topSongs) }
-                song = artists.firstOrNull()?.let { top -> record.computed.topSongs.firstOrNull { top.artist in it.song.artist }?.song }
+                song = artists.firstOrNull()?.let { top -> record.computed.topSongs.firstOrNull { it.song.isBy(top.artist) }?.song }
             }
             StatsList.ALBUMS -> {
                 val albums = record.computed.topAlbums.rankedBy(byMinutes, { it.playCount }) { it.listeningMs }.take(10)
@@ -333,7 +337,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
     )
 
     // An artist's photo, with their most played song to show its cover where there's no photo.
-    private fun artistArt(artist: String, songs: List<SongStat>) = CardArt(artist = artist, song = songs.firstOrNull { artist in it.song.artist }?.song)
+    private fun artistArt(artist: String, songs: List<SongStat>) = CardArt(artist = artist, song = songs.firstOrNull { it.song.isBy(artist) }?.song)
 
     private fun monthName(month: Month) = month.getDisplayName(TextStyle.SHORT_STANDALONE, locale).uppercase(locale)
 
@@ -346,3 +350,6 @@ internal class RecordCards(private val resources: Resources, private val locale:
 
     private fun count(plays: Int, ms: Long, byMinutes: Boolean) = if (byMinutes) minutesText(ms) else playsText(plays)
 }
+
+/** Whether [artist] is one of the song's credited artists, as a whole name rather than part of one. */
+internal fun Song.isBy(artist: String): Boolean = this.artist.splitArtists().any { it.equals(artist, ignoreCase = true) }

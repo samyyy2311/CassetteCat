@@ -1636,8 +1636,7 @@
     <string name="share_card_stat_share">of your listening</string>
     <string name="share_card_percent">%1$s%%</string>
     <string name="rewind_short_title">Rewind ’%1$02d</string>
-    <string name="rewind_intro_title">Your %1$d,
-rewound.</string>
+    <string name="rewind_intro_title">Your %1$d,\nrewound.</string>
     <string name="rewind_ready_title">Your %1$d Rewind is ready</string>
     <string name="rewind_ready_detail">The year\'s top artists, songs and albums, a card at a time, with the music playing.</string>
     <string name="rewind_ready_open">Open Rewind</string>

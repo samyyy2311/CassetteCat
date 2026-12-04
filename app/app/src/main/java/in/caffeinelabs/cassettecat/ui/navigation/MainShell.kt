@@ -418,7 +418,8 @@ fun MainShell(
     var rewindToOpen by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(Unit) {
         val today = LocalDate.now()
-        if (today.monthValue == 12 && today.dayOfMonth == 31 && preferences.listeningStatsEnabled &&
+        // The saved setting, as the first composition only has the defaults, which have stats on.
+        if (today.monthValue == 12 && today.dayOfMonth == 31 && appPreferencesRepository.preferences.first().listeningStatsEnabled &&
             appPreferencesRepository.rewindOfferedYear() != today.year &&
             ListeningStatsRepository(context).monthlyStats.first().any { (month, stats) -> month.startsWith("${today.year}-") && stats.listeningMs > 0 }
         ) {
