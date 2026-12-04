@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 object EqualizerController {
+    // 0 until attached. An effect made on session 0 would apply to every app's audio, so none is made before then.
     private var sessionId: Int = 0
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
@@ -120,7 +121,7 @@ object EqualizerController {
     }
 
     fun setBassBoostStrength(strength: Int) {
-        val bb = bassBoost ?: if (strength > 0 && _isBassBoostSupported.value) {
+        val bb = bassBoost ?: if (sessionId > 0 && strength > 0 && _isBassBoostSupported.value) {
             runCatching { BassBoost(0, sessionId) }.getOrNull()?.also { bassBoost = it }
         } else null
         bb?.let {
@@ -132,7 +133,7 @@ object EqualizerController {
     }
 
     fun setVirtualizerStrength(strength: Int) {
-        val virt = virtualizer ?: if (strength > 0 && _isVirtualizerSupported.value) {
+        val virt = virtualizer ?: if (sessionId > 0 && strength > 0 && _isVirtualizerSupported.value) {
             runCatching { Virtualizer(0, sessionId) }.getOrNull()?.also { virtualizer = it }
         } else null
         virt?.let {
@@ -144,7 +145,7 @@ object EqualizerController {
     }
 
     fun setPreampGainMb(gainMb: Int) {
-        val le = loudnessEnhancer ?: if (gainMb > 0) {
+        val le = loudnessEnhancer ?: if (sessionId > 0 && gainMb > 0) {
             runCatching { LoudnessEnhancer(sessionId) }.getOrNull()?.also { loudnessEnhancer = it }
         } else null
         le?.let {
@@ -156,7 +157,7 @@ object EqualizerController {
     }
 
     fun setLoudnessNormalization(enabled: Boolean, gainMb: Int = 0) {
-        val le = loudnessEnhancer ?: if (enabled || gainMb > 0) {
+        val le = loudnessEnhancer ?: if (sessionId > 0 && (enabled || gainMb > 0)) {
             runCatching { LoudnessEnhancer(sessionId) }.getOrNull()?.also { loudnessEnhancer = it }
         } else null
         le?.let {
