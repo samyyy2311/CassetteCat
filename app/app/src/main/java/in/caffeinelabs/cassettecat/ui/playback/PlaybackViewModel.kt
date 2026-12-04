@@ -226,8 +226,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private val queueSaves = Mutex()
 
     init {
-        repository.onQueueExhausted = { viewModelScope.launch { maybeAutoplay() } }
-        repository.onQueueLowWatermark = { viewModelScope.launch { maybeAutoplay() } }
+        repository.onQueueExhausted = { viewModelScope.launch { maybeAutoplay(queueEnded = true) } }
+        // Nearing the end only tops the queue up, so a paused or just-restored queue stays where it is.
+        repository.onQueueLowWatermark = { viewModelScope.launch { maybeAutoplay(queueEnded = false) } }
         connection = viewModelScope.launch {
             repository.connect()
         }
@@ -906,20 +907,20 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     private var autoplayInFlight = false
 
-    private suspend fun maybeAutoplay() {
+    private suspend fun maybeAutoplay(queueEnded: Boolean) {
         if (autoplayInFlight) return
         if (!appPreferences.value.autoplayEnabled) return
         if (listeningRoom.value.role != ListeningRoomRole.NONE) return
         if (localState.value.upNext.size > 1) return
         autoplayInFlight = true
         try {
-            performAutoplay()
+            performAutoplay(queueEnded)
         } finally {
             autoplayInFlight = false
         }
     }
 
-    private suspend fun performAutoplay() {
+    private suspend fun performAutoplay(queueEnded: Boolean) {
         val seed = localState.value.currentSong
         val queueIds = localState.value.upNext.map { it.id }.toSet()
         val skippedIds = repository.skipTracker.skippedSongIds()
@@ -962,7 +963,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         if (picks.isNotEmpty()) {
             val state = localState.value
             val isActivelyPlayingOrPreparing = state.currentSong != null && (state.isPlaying || state.playWhenReady || state.isBuffering)
-            if (isActivelyPlayingOrPreparing) {
+            if (!queueEnded || isActivelyPlayingOrPreparing) {
                 repository.addToEndOfQueue(picks)
             } else {
                 repository.continueWithAutoplay(picks)
