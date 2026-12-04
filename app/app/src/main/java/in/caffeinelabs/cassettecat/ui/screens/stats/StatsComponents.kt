@@ -189,8 +189,8 @@ private fun SelectorChip(label: String, selected: Boolean, onClick: () -> Unit) 
 }
 
 /**
- * Rewind's year, stepped through with arrows over [years] (newest first), and a calendar for picking days instead. With
- * days picked, their dates show in the year's place and either arrow goes back to the latest year. [play] ends the row.
+ * Rewind's year, stepped through with arrows over [years] (newest first). With days picked, their dates show in the
+ * year's place and either arrow goes back to the latest year. [play] ends the row.
  */
 @Composable
 internal fun RewindYears(
@@ -198,8 +198,7 @@ internal fun RewindYears(
     period: RecordPeriod,
     daysLabel: String?,
     onSelect: (RecordPeriod) -> Unit,
-    onPickDays: () -> Unit,
-    play:@Composable () -> Unit = {}
+    play: @Composable () -> Unit = {}
 ) {
     val index = years.indexOf(period.year)
     val older = if (index >= 0) years.getOrNull(index + 1) else years.first()
@@ -221,7 +220,7 @@ internal fun RewindYears(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            // Shrinks before the arrows and the calendar button do, with large text on a narrow screen.
+            // Shrinks before the arrows and the play button do, with large text on a narrow screen.
             modifier = Modifier.weight(1f, fill = false).widthIn(min = 72.dp)
         )
         PressDepthIconButton(
@@ -232,44 +231,54 @@ internal fun RewindYears(
             enabled = newer != null
         )
         Spacer(Modifier.weight(1f))
-        PressDepthIconButton(
-            iconRes = R.drawable.lucide_ic_calendar_days,
-            contentDescription = stringResource(AppR.string.stats_period_pick_days),
-            tint = if (period is RecordPeriod.Days) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-            onClick = onPickDays
-        )
         play()
     }
 }
 
-/** A year's months that have listens, after the year itself, for moving between them; underlined like the page's tabs. */
+/**
+ * A year's months that have listens, after the year itself and before dates to pick, for moving between them; underlined
+ * like the page's tabs.
+ */
 @Composable
-internal fun MonthRow(year: Int, months: List<YearMonth>, selected: YearMonth?, onSelect: (RecordPeriod) -> Unit) {
+internal fun MonthRow(
+    year: Int,
+    months: List<YearMonth>,
+    selected: YearMonth?,
+    daysPicked: Boolean,
+    onSelect: (RecordPeriod) -> Unit,
+    onPickDays: () -> Unit
+) {
     val locale = LocalLocale.current.platformLocale
     LazyRow(
         contentPadding = PaddingValues(horizontal = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        item { MonthTab(year.toString(), selected == null) { onSelect(RecordPeriod.Year(year)) } }
+        item { MonthTab(year.toString(), selected == null && !daysPicked) { onSelect(RecordPeriod.Year(year)) } }
         items(months) { month ->
             MonthTab(month.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale), month == selected) { onSelect(RecordPeriod.InMonth(month)) }
+        }
+        item {
+            MonthTab(stringResource(AppR.string.stats_period_dates), daysPicked, iconRes = R.drawable.lucide_ic_calendar_days, onClick = onPickDays)
         }
     }
 }
 
 @Composable
-private fun MonthTab(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun MonthTab(label: String, selected: Boolean, iconRes: Int? = null, onClick: () -> Unit) {
+    val color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = Modifier.tapScale(onClick).heightIn(min = 48.dp)
     ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (iconRes != null) {
+                Icon(painterResource(iconRes), contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = color)
+        }
         Spacer(Modifier.height(4.dp))
         Box(
             Modifier

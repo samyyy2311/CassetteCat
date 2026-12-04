@@ -1597,6 +1597,7 @@
     <string name="stats_recently_played">RECENTLY PLAYED</string>
     <string name="stats_see_all_history">See all</string>
     <string name="stats_period_pick_days">Pick dates</string>
+    <string name="stats_period_dates">Dates</string>
     <string name="share_card_unit_days">days with music</string>
     <string name="share_card_unit_minutes">minutes of music</string>
     <string name="share_card_unit_plays">plays</string>
