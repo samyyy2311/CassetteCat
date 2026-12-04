@@ -60,7 +60,8 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             scope.launch {
                 val json = backupRepository.createBackup()
                 val wrote = withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } != null
+                    runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } != null }
+                        .getOrDefault(false)
                 }
                 resultMessage = if (wrote) backupCreatedMessage else backupFailedMessage
             }
@@ -70,9 +71,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
-                val text = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                }
+                val text = backupRepository.readBackup(uri)
                 if (text == null) resultMessage = restoreFailedMessage else backupToRestore = text
             }
         }

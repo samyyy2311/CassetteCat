@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,9 @@ import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import com.composables.icons.lucide.R
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private sealed interface UpdateCheckState {
     data object Checking : UpdateCheckState
@@ -66,6 +70,7 @@ fun DeviceFirmwareScreen(
     var pendingLocalFile by remember { mutableStateOf<File?>(null) }
     var isBusy by remember { mutableStateOf(false) }
     var resultMessage by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     val remoteUpdateStartedMessage = stringResource(AppR.string.device_firmware_remote_started)
     val updateFailedMessage = stringResource(AppR.string.device_firmware_update_failed)
@@ -88,10 +93,17 @@ fun DeviceFirmwareScreen(
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val input = context.contentResolver.openInputStream(uri) ?: return@rememberLauncherForActivityResult
-        val cacheFile = File(context.cacheDir, "ota_upload.bin")
-        input.use { stream -> cacheFile.outputStream().use { output -> stream.copyTo(output) } }
-        pendingLocalFile = cacheFile
+        scope.launch {
+            val cacheFile = File(context.cacheDir, "ota_upload.bin")
+            val copied = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        cacheFile.outputStream().use { output -> stream.copyTo(output) }
+                    } != null
+                }.getOrDefault(false)
+            }
+            if (copied) pendingLocalFile = cacheFile else resultMessage = updateFailedMessage
+        }
     }
 
     Column(modifier = modifier.fillMaxSize()) {

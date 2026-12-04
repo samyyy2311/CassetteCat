@@ -1,6 +1,7 @@
 package `in`.caffeinelabs.cassettecat.data.backup
 
 import android.content.Context
+import android.net.Uri
 import android.util.Base64
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryFolderRepository
@@ -16,10 +17,15 @@ import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
+import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+
+// A backup with years of plays and playlist covers runs to a few megabytes. The cap stops a wrongly picked
+// video or disk image from being read into memory whole.
+private const val MAX_BACKUP_BYTES = 64 * 1024 * 1024
 
 // Excludes hardware-backed Keystore credentials (undecryptable across installs) and transient session state.
 class BackupRepository(private val context: Context) {
@@ -71,6 +77,23 @@ class BackupRepository(private val context: Context) {
             appPreferences = appPreferencesRepository.exportForBackup()
         )
         sharedJson.encodeToString(bundle)
+    }
+
+    // Null when the file can't be opened or is too large to be a backup.
+    suspend fun readBackup(uri: Uri): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val bytes = ByteArrayOutputStream()
+                val chunk = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (true) {
+                    val read = input.read(chunk)
+                    if (read < 0) break
+                    bytes.write(chunk, 0, read)
+                    if (bytes.size() > MAX_BACKUP_BYTES) return@use null
+                }
+                bytes.toString(Charsets.UTF_8.name())
+            }
+        }.getOrNull()
     }
 
     suspend fun restoreBackup(content: String): Result<Unit> = withContext(Dispatchers.IO) {
