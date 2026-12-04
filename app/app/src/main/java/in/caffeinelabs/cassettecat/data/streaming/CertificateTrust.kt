@@ -115,12 +115,14 @@ private val systemHostnameVerifier: HostnameVerifier = HttpsURLConnection.getDef
 /**
  * Accepts the computer's certificate, which names no host, only at the computer's own address, and a server's trusted
  * certificate at the address it was trusted at, which may be one the certificate doesn't name, such as an IP address.
+ * One trusted before pins named their server is accepted at any address, as the trust check accepts it.
  */
 val pinnedHostnameVerifier = HostnameVerifier { host, session ->
     systemHostnameVerifier.verify(host, session) || run {
         val fingerprint = runCatching { (session.peerCertificates.first() as X509Certificate).sha256Fingerprint() }.getOrNull()
             ?: return@run false
-        desktopCertificates().any { it.host == host && it.fingerprint == fingerprint } || isPinnedAt(host, fingerprint)
+        desktopCertificates().any { it.host == host && it.fingerprint == fingerprint } ||
+            isPinnedAt(host, fingerprint) || fingerprint in CertificatePinStore.pinned
     }
 }
 
