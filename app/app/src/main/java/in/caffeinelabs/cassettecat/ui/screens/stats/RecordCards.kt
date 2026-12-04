@@ -80,10 +80,12 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 ?: computed.topSongs.map { it.song }.firstOrNull { used.add(it.id) }
                 ?: topSong?.song
 
+        // The period's top albums open it, four together or the top song's alone, leaving the top artist to their own card.
+        val openingCovers = computed.topAlbums.filter { it.playCount > 0 }.take(4).map { CardArt(song = it.artSong) }
         val cards = mutableListOf<RecordCard>()
         cards += RecordCard(
             label = label,
-            art = listOfNotNull(topArtist?.let { artistArt(it.artist, computed.topSongs) } ?: topSong?.let { CardArt(song = it.song) }),
+            art = if (openingCovers.size == 4) openingCovers else listOfNotNull(topSong?.let { CardArt(song = it.song) }),
             body = CardBody.Total(
                 CardCounter(
                     minutes,
