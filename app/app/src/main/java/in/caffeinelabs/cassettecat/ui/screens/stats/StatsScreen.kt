@@ -569,7 +569,6 @@ fun StatsScreen(
                                     period = rewindPeriod,
                                     daysLabel = (rewindPeriod as? RecordPeriod.Days)?.let { daysLabel(it) },
                                     onSelect = ::showRewind,
-                                    onPickDays = { pickingDays = true },
                                     play = {
                                         // A year or a month plays through as a show once the one picked is worked out,
                                         // and has enough listening to fill it.
@@ -587,15 +586,17 @@ fun StatsScreen(
                                         }
                                     }
                                 )
-                                rewindPeriod.year?.let { pickedYear ->
-                                    Spacer(Modifier.height(4.dp))
-                                    MonthRow(
-                                        year = pickedYear,
-                                        months = remember(availableMonths, pickedYear) { availableMonths.filter { it.year == pickedYear }.sorted() },
-                                        selected = (rewindPeriod as? RecordPeriod.InMonth)?.month,
-                                        onSelect = ::showRewind
-                                    )
-                                }
+                                // Days picked keep the months of the year they end in.
+                                val pickedYear = rewindPeriod.year ?: (rewindPeriod as RecordPeriod.Days).to.year
+                                Spacer(Modifier.height(4.dp))
+                                MonthRow(
+                                    year = pickedYear,
+                                    months = remember(availableMonths, pickedYear) { availableMonths.filter { it.year == pickedYear }.sorted() },
+                                    selected = (rewindPeriod as? RecordPeriod.InMonth)?.month,
+                                    daysPicked = rewindPeriod is RecordPeriod.Days,
+                                    onSelect = ::showRewind,
+                                    onPickDays = { pickingDays = true }
+                                )
                                 Spacer(Modifier.height(16.dp))
                             }
                             if (shown == null || shownPeriod == null) {
