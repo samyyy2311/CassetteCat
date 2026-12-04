@@ -578,32 +578,34 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         _sleepTimerEndMs.value = SystemClock.elapsedRealtime() + effectiveDurationMs
         sleepTimerJob = viewModelScope.launch {
             var fadeStarted = false
-            var initialVol = 0f
             try {
-                val fadeMs = if (fadeOut) (fadeSeconds * 1000L).coerceAtMost(effectiveDurationMs / 2) else 0L
-                val preFadeMs = (effectiveDurationMs - fadeMs).coerceAtLeast(0L)
+                var remainingMs = effectiveDurationMs
+                // Waiting for the song to finish moves the end to wherever the song playing then finishes.
+                if (finishTrack && durationMs != -1L) {
+                    delay(effectiveDurationMs)
+                    remainingMs = (localState.value.durationMs - _positionMs.value).coerceAtLeast(1_000L)
+                    _sleepTimerEndMs.value = SystemClock.elapsedRealtime() + remainingMs
+                }
+                val fadeMs = if (fadeOut) (fadeSeconds * 1000L).coerceAtMost(remainingMs / 2) else 0L
+                val preFadeMs = (remainingMs - fadeMs).coerceAtLeast(0L)
                 if (preFadeMs > 0) {
                     delay(preFadeMs)
                 }
                 if (fadeOut && fadeMs > 0) {
                     sleepFading = true
                     repository.setVolumeOverrideActive(true)
-                    initialVol = repository.getVolume()
                     fadeStarted = true
                     val steps = 20
                     val stepDelay = fadeMs / steps
                     for (i in 1..steps) {
                         delay(stepDelay)
-                        val factor = 1f - (i.toFloat() / steps.toFloat())
-                        repository.setVolume(initialVol * factor)
+                        repository.setFadeFraction(1f - (i.toFloat() / steps.toFloat()))
                     }
-                    if (localState.value.isPlaying) togglePlayPause()
-                } else {
-                    if (localState.value.isPlaying) togglePlayPause()
                 }
+                if (localState.value.isPlaying) togglePlayPause()
             } finally {
                 if (fadeStarted) {
-                    repository.setVolume(initialVol)
+                    repository.setFadeFraction(1f)
                     repository.setVolumeOverrideActive(false)
                     sleepFading = false
                 }
@@ -876,7 +878,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val pos = _positionMs.value
         val fadeIn = (pos.toFloat() / fadeMs).coerceIn(0f, 1f)
         val fadeOut = ((dur - pos).toFloat() / fadeMs).coerceIn(0f, 1f)
-        repository.setCrossfadeFraction(minOf(fadeIn, fadeOut))
+        repository.setFadeFraction(minOf(fadeIn, fadeOut))
     }
 
     private fun stopTicker() {

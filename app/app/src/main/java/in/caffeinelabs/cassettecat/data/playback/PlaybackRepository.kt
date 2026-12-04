@@ -386,23 +386,15 @@ class PlaybackRepository(private val context: Context) {
         controller?.playbackParameters = androidx.media3.common.PlaybackParameters(currentSpeed, currentPitch)
     }
 
-    fun setVolume(volume: Float) {
-        controller?.volume = (volume.coerceIn(0f, 1f) * volumeLimitMultiplier)
-    }
-
     // Prevents an in-flight replay-gain recalculation (from a track change racing
     // a sleep-timer fade) from clobbering the fade with a jump in volume.
     fun setVolumeOverrideActive(active: Boolean) {
         volumeOverrideActive = active
     }
 
-    fun getVolume(): Float {
-        return controller?.volume ?: 1f
-    }
-
-    // Single-player crossfade approximation: fades in/out around track boundaries
-    // rather than true overlapping playback. fraction is 1f mid-track, 0f at the edges.
-    fun setCrossfadeFraction(fraction: Float) {
+    // A share of the song's own volume, after ReplayGain and the Volume Limit: for the crossfade approximation, which
+    // fades in and out around track boundaries rather than overlapping songs, and the sleep timer's fade.
+    fun setFadeFraction(fraction: Float) {
         controller?.volume = replayGainVolume * volumeLimitMultiplier * fraction.coerceIn(0f, 1f)
     }
 

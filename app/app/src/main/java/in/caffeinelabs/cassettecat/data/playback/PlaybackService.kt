@@ -995,7 +995,8 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
     }
 
     override fun pause() {
-        if (!isPlaying) return super.pause()
+        // Silent already, as at the end of the sleep timer's fade, so a fade would only hold off a volume set just after.
+        if (!isPlaying || baseVolume == 0f) return super.pause()
         pausing = true
         fadeTo(0f) {
             pauseNow()
