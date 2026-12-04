@@ -345,8 +345,10 @@
     <string name="home_favorites">Favorites</string>
     <string name="home_favorites_desc">Songs you’ve loved</string>
     <string name="home_rewind_title">Your %1$s Rewind</string>
-    <string name="home_rewind_year_desc">Your most played songs of the year</string>
-    <string name="home_rewind_month_desc">Your most played songs of the month</string>
+    <plurals name="home_rewind_minutes">
+        <item quantity="one">%1$s minute of music</item>
+        <item quantity="other">%1$s minutes of music</item>
+    </plurals>
 
     <string name="greeting_good_morning">Good morning</string>
     <string name="greeting_early_rise">Early rise soundtrack</string>
