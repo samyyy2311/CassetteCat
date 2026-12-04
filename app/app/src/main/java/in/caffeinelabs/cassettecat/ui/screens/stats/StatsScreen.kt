@@ -663,7 +663,7 @@ fun StatsScreen(
                                     onOpenMilestones = {
                                         milestonesPage = MilestonesPageData(milestonesTitle, shownTitle.uppercase(locale), rewindMilestones, rewindTotals)
                                     },
-                                    onShareList = { listToShare = ListToShare(it, fromRewind = true) },
+                                    onShareList = { if (ready?.first == shownPeriod) listToShare = ListToShare(it, fromRewind = true) },
                                     onSavePlaylist = playlistName?.let { name ->
                                         {
                                             val songIds = record.computed.topSongs.take(25).map { it.song.id }
