@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.radio
 
+import `in`.caffeinelabs.cassettecat.data.streaming.checkBlackout
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedHttpClient
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import java.net.InetAddress
@@ -36,6 +37,8 @@ private object RadioBrowserServers {
         return mutex.withLock {
             cached.takeIf { it.isNotEmpty() }?.let { return@withLock it }
             val discovered = runCatching {
+                // Looked up outside the shared client, so blackout has to be checked here.
+                checkBlackout(DISCOVERY_HOST)
                 radioBrowserMirrors(InetAddress.getAllByName(DISCOVERY_HOST).map { it.canonicalHostName })
             }.getOrDefault(emptyList())
             val servers = discovered + DISCOVERY_HOST
@@ -92,12 +95,12 @@ class RadioBrowserApiClient {
     suspend fun tags(): List<String> = getNames("/tags")
 
     suspend fun states(country: String? = null): List<String> =
-        getNames(if (country.isNullOrBlank()) "/states" else "/states/${country.urlEncode()}")
+        getNames(if (country.isNullOrBlank()) "/states" else "/states/${country.pathEncode()}")
 
     // Best-effort click telemetry requested by Radio Browser to maintain station popularity ranking.
     suspend fun trackClick(uuid: String) {
         withContext(Dispatchers.IO) {
-            tryServers(path = "/json/url/${uuid.urlEncode()}", parse = { it })
+            tryServers(path = "/json/url/${uuid.pathEncode()}", parse = { it })
         }
     }
 
@@ -153,4 +156,7 @@ class RadioBrowserApiClient {
     }
 
     private fun String.urlEncode(): String = URLEncoder.encode(this, "UTF-8")
+
+    // A + is a space only in a query, so a path writes spaces as %20; a real + is already %2B.
+    private fun String.pathEncode(): String = urlEncode().replace("+", "%20")
 }
