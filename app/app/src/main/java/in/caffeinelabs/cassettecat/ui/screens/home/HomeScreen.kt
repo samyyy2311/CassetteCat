@@ -77,10 +77,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.platform.LocalLocale
-import `in`.caffeinelabs.cassettecat.ui.components.PillButton
-import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.MIN_REWIND_MS
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.RecordPeriod
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.dueRewind
@@ -88,6 +85,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.stats.periodRecord
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.rewindPlaylistName
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.rewindPlaylistSongIds
 import java.time.LocalDate
+import java.text.NumberFormat
 import java.time.format.TextStyle
 import kotlinx.coroutines.launch
 
@@ -253,10 +251,57 @@ fun HomeScreen(
                         LibrarySnapshot(songs = allSongs, onClick = onNavigateToLibrary)
                         Spacer(Modifier.height(20.dp))
                     }
+                // While it's new, the latest Rewind leads Home: its card, its top songs, and saving them.
+                rewind?.let { (period, record) ->
+                    item(key = "home_rewind") {
+                        val name = when (period) {
+                            is RecordPeriod.InMonth -> period.month.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
+                            else -> period.year.toString()
+                        }
+                        val songs = record.computed.topSongs.filter { it.playCount > 0 }.take(10).map { it.song }
+                        val minutes = (record.stats.listeningMs / 60_000).toInt()
+                        HomeHero(
+                            heroSong = record.computed.topAlbums.firstOrNull { it.playCount > 0 }?.artSong ?: songs.first(),
+                            title = stringResource(AppR.string.home_rewind_title, name),
+                            subtitle = pluralStringResource(AppR.plurals.home_rewind_minutes, minutes, NumberFormat.getIntegerInstance(locale).format(minutes)),
+                            iconRes = R.drawable.lucide_ic_play,
+                            iconDescription = stringResource(AppR.string.stats_play_rewind, name),
+                            onClick = { onOpenRewind(period.key) },
+                            onDismiss = {
+                                dismissedRewind = period.key
+                                scope.launch { appPreferencesRepository.setHomeRewindDismissed(period.key) }
+                            }
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 24.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            items(songs, key = { it.id }) { song -> HomeSongCard(song = song, onClick = { play(songs, song) }) }
+                        }
+                        rewindPlaylistName(period, context.resources, locale)?.let { playlistName ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .tapScale { onSaveRewindPlaylist(playlistName, record.rewindPlaylistSongIds()) }
+                                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(painterResource(R.drawable.lucide_ic_list_plus), contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                                Spacer(Modifier.width(16.dp))
+                                Text(stringResource(AppR.string.stats_save_as_playlist), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.tertiary)
+                            }
+                        }
+                        Spacer(Modifier.height(20.dp))
+                    }
+                }
                 item {
-                    ShuffleAllHero(
+                    HomeHero(
                         heroSong = heroSong,
-                        songCount = allSongs.size,
+                        title = stringResource(AppR.string.home_start_somewhere_new),
+                        subtitle = pluralStringResource(AppR.plurals.home_shuffle_songs, allSongs.size, allSongs.size),
+                        iconRes = R.drawable.lucide_ic_shuffle,
+                        iconDescription = stringResource(AppR.string.home_shuffle_library),
                         onClick = { playAll(allSongs, shuffle = true) }
                     )
                     Spacer(Modifier.height(28.dp))
@@ -277,53 +322,6 @@ fun HomeScreen(
                         }
                     }
                     item { Spacer(Modifier.height(32.dp)) }
-                }
-                rewind?.let { (period, record) ->
-                    item(key = "home_rewind") {
-                        val songs = record.computed.topSongs.filter { it.playCount > 0 }.take(10).map { it.song }
-                        val name = when (period) {
-                            is RecordPeriod.InMonth -> period.month.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
-                            else -> period.year.toString()
-                        }
-                        HomeSongSection(
-                            title = stringResource(AppR.string.home_rewind_title, name),
-                            subtitle = stringResource(
-                                if (period is RecordPeriod.InMonth) AppR.string.home_rewind_month_desc else AppR.string.home_rewind_year_desc
-                            ),
-                            songs = songs,
-                            onSongClick = { play(songs, it) },
-                            onPlay = { playAll(songs, shuffle = false) },
-                            onShuffle = { playAll(songs, shuffle = true) }
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        FlowRow(
-                            modifier = Modifier.padding(horizontal = 24.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            PillButton(
-                                text = stringResource(AppR.string.stats_play_rewind_button),
-                                onClick = { onOpenRewind(period.key) },
-                                iconRes = R.drawable.lucide_ic_play
-                            )
-                            rewindPlaylistName(period, context.resources, locale)?.let { playlistName ->
-                                PillButton(
-                                    text = stringResource(AppR.string.stats_save_as_playlist),
-                                    onClick = { onSaveRewindPlaylist(playlistName, record.rewindPlaylistSongIds()) },
-                                    style = PillStyle.PLAIN,
-                                    iconRes = R.drawable.lucide_ic_list_plus
-                                )
-                            }
-                            PillButton(
-                                text = stringResource(AppR.string.action_dismiss),
-                                onClick = {
-                                    dismissedRewind = period.key
-                                    scope.launch { appPreferencesRepository.setHomeRewindDismissed(period.key) }
-                                },
-                                style = PillStyle.PLAIN
-                            )
-                        }
-                        Spacer(Modifier.height(32.dp))
-                    }
                 }
                 preferences.homeSectionOrder.forEach { section ->
                         val songs = when (section) {
@@ -447,8 +445,17 @@ private fun LibrarySnapshot(songs: List<Song>, onClick: () -> Unit) {
     )
 }
 
+/** A wide card over a song's art, with a title, a line under it and an action; [onDismiss] adds a close button. */
 @Composable
-private fun ShuffleAllHero(heroSong: Song?, songCount: Int, onClick: () -> Unit) {
+private fun HomeHero(
+    heroSong: Song?,
+    title: String,
+    subtitle: String,
+    iconRes: Int,
+    iconDescription: String,
+    onClick: () -> Unit,
+    onDismiss: (() -> Unit)? = null
+) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -479,17 +486,19 @@ private fun ShuffleAllHero(heroSong: Song?, songCount: Int, onClick: () -> Unit)
             verticalAlignment = Alignment.Bottom
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(AppR.string.home_start_somewhere_new), style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    pluralStringResource(AppR.plurals.home_shuffle_songs, songCount, songCount),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text(title, style = MaterialTheme.typography.headlineSmall)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            PressDepthIconButton(iconRes = iconRes, contentDescription = iconDescription, onClick = onClick)
+        }
+        if (onDismiss != null) {
             PressDepthIconButton(
-                iconRes = R.drawable.lucide_ic_shuffle,
-                contentDescription = stringResource(AppR.string.home_shuffle_library),
-                onClick = onClick
+                iconRes = R.drawable.lucide_ic_x,
+                contentDescription = stringResource(AppR.string.action_dismiss),
+                onClick = onDismiss,
+                tint = MaterialTheme.colorScheme.onSurface,
+                // On a ground of its own, as the art behind it can be any colour.
+                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).background(MaterialTheme.colorScheme.background.copy(alpha = 0.6f), CircleShape)
             )
         }
     }
