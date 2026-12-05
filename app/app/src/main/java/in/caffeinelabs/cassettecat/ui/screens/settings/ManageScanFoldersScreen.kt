@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -24,6 +25,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.onboarding.LibraryScanViewModel
 fun ManageScanFoldersScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    listBottomPadding: Dp = 0.dp,
     viewModel: LibraryScanViewModel = viewModel(),
     settingsViewModel: SettingsViewModel = viewModel()
 ) {
@@ -50,5 +52,6 @@ fun ManageScanFoldersScreen(
                 iconRes = R.drawable.lucide_ic_clock,
             )
         }
+        Spacer(Modifier.height(listBottomPadding + 16.dp))
     }
 }
