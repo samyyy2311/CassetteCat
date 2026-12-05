@@ -162,7 +162,18 @@ fun CustomizationScreen(
             SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.customization_gestures),
-                subtitle = stringResource(AppR.string.customization_gestures_summary),
+                subtitle = stringResource(
+                    AppR.string.customization_gestures_summary,
+                    listOf(
+                        prefs.miniPlayerSwipeToSkip,
+                        prefs.swipeUpLyricsEnabled,
+                        prefs.flipToPauseEnabled,
+                        prefs.proximityWaveSkipEnabled,
+                        prefs.shakeToSkipEnabled,
+                        prefs.hapticFeedbackEnabled
+                    ).count { it },
+                    6
+                ),
                 iconRes = R.drawable.lucide_ic_hand,
                 onClick = { onNavigate(CustomizationRoute.GESTURES) },
             )
@@ -180,7 +191,11 @@ fun CustomizationScreen(
             SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.customization_playback),
-                subtitle = stringResource(AppR.string.customization_playback_summary),
+                subtitle = stringResource(
+                    AppR.string.customization_playback_summary,
+                    if (prefs.resumeQueueOnLaunch) statusOn else statusOff,
+                    if (prefs.autoplayEnabled) statusOn else statusOff
+                ),
                 iconRes = R.drawable.lucide_ic_play,
                 onClick = { onNavigate(CustomizationRoute.PLAYBACK) },
             )
