@@ -89,116 +89,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-@Composable
-fun CustomizationScreen(
-    viewModel: SettingsViewModel,
-    onBack: () -> Unit,
-    onNavigate: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    listBottomPadding: Dp = 0.dp
-) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val prefs = uiState.preferences
-    val crossfadeLabel = if (prefs.crossfadeSeconds == 0) {
-        stringResource(AppR.string.customization_crossfade_off)
-    } else {
-        stringResource(AppR.string.customization_crossfade_summary, prefs.crossfadeSeconds)
-    }
-    val statusOn = stringResource(AppR.string.customization_on)
-    val statusOff = stringResource(AppR.string.customization_off)
-    val homeFeedCount = remember(
-        prefs.showHomeRecentlyPlayed,
-        prefs.showHomeHeavyRotation,
-        prefs.showHomeRecentlyAdded,
-        prefs.showHomeForgottenFavorites
-    ) {
-        listOf(
-            prefs.showHomeRecentlyPlayed,
-            prefs.showHomeHeavyRotation,
-            prefs.showHomeRecentlyAdded,
-            prefs.showHomeForgottenFavorites
-        ).count { it }
-    }
-
-    Column(modifier = modifier.categoryModifier(listBottomPadding)) {
-        PageHeader(stringResource(AppR.string.customization_title), onBack)
-        Spacer(Modifier.height(16.dp))
-        SettingsSection {
-            NavigationRow(
-                title = stringResource(AppR.string.customization_theme),
-                subtitle = stringResource(
-                    AppR.string.customization_theme_summary,
-                    themeAccentLabel(prefs.themeAccent),
-                    if (prefs.amoledDarkTheme) statusOn else statusOff
-                ),
-                iconRes = R.drawable.lucide_ic_palette,
-                onClick = { onNavigate(CustomizationRoute.THEME) },
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.customization_startup_library),
-                subtitle = stringResource(
-                    AppR.string.customization_startup_summary,
-                    startScreenLabel(prefs.defaultStartScreen),
-                    libraryTabLabel(prefs.defaultLibraryTab)
-                ),
-                iconRes = R.drawable.lucide_ic_panel_bottom,
-                onClick = { onNavigate(CustomizationRoute.STARTUP_LIBRARY) },
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.customization_home_feed),
-                subtitle = stringResource(AppR.string.customization_home_summary, homeFeedCount),
-                iconRes = R.drawable.lucide_ic_history,
-                onClick = { onNavigate(CustomizationRoute.HOME_FEED) },
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.customization_now_playing),
-                subtitle = backdropLabel(prefs.nowPlayingBackdropStyle),
-                iconRes = R.drawable.lucide_ic_disc_3,
-                onClick = { onNavigate(CustomizationRoute.NOW_PLAYING) },
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.customization_gestures),
-                subtitle = stringResource(AppR.string.customization_gestures_summary),
-                iconRes = R.drawable.lucide_ic_hand,
-                onClick = { onNavigate(CustomizationRoute.GESTURES) },
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.customization_audio_engine),
-                subtitle = stringResource(
-                    AppR.string.customization_audio_summary,
-                    crossfadeLabel,
-                    if (prefs.replayGainEnabled) statusOn else statusOff
-                ),
-                iconRes = R.drawable.lucide_ic_waves,
-                onClick = { onNavigate(CustomizationRoute.AUDIO_ENGINE) },
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.customization_playback),
-                subtitle = stringResource(AppR.string.customization_playback_summary),
-                iconRes = R.drawable.lucide_ic_play,
-                onClick = { onNavigate(CustomizationRoute.PLAYBACK) },
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.customization_lyrics),
-                subtitle = stringResource(
-                    AppR.string.customization_lyrics_summary,
-                    lyricsFontSizeLabel(prefs.lyricsFontSize),
-                    lyricsAlignmentLabel(prefs.lyricsAlignment)
-                ),
-                iconRes = R.drawable.lucide_ic_file_text,
-                onClick = { onNavigate(CustomizationRoute.LYRICS) },
-            )
-        }
-    }
-}
-
 object CustomizationRoute {
     const val THEME = "main/settings/customization/theme"
     const val STARTUP_LIBRARY = "main/settings/customization/startup_library"
@@ -924,8 +814,6 @@ fun CustomizationLyricsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, 
 fun CustomizationStorageScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
-    onOpenDuplicates: () -> Unit,
-    onOpenFixTags: () -> Unit,
     modifier: Modifier = Modifier,
     listBottomPadding: Dp = 0.dp
 ) {
@@ -964,28 +852,6 @@ fun CustomizationStorageScreen(
                 checked = autoDownloadFavorites,
                 onCheckedChange = viewModel::setAutoDownloadFavorites,
                 iconRes = R.drawable.lucide_ic_heart,
-            )
-            SettingsDivider()
-            ToggleRow(
-                title = stringResource(AppR.string.customization_ignore_short),
-                subtitle = stringResource(AppR.string.customization_ignore_short_description),
-                checked = prefs.ignoreShortAudioClips,
-                onCheckedChange = viewModel::setIgnoreShortAudioClips,
-                iconRes = R.drawable.lucide_ic_clock,
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.fix_tags_title),
-                subtitle = stringResource(AppR.string.fix_tags_description),
-                iconRes = R.drawable.lucide_ic_search,
-                onClick = onOpenFixTags,
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.duplicates_title),
-                subtitle = stringResource(AppR.string.duplicates_description),
-                iconRes = R.drawable.lucide_ic_copy,
-                onClick = onOpenDuplicates,
             )
             SettingsDivider()
             val coverCount = albumCovers.values.toSet().size
@@ -1468,7 +1334,7 @@ fun SettingsSliderRow(
 }
 
 @Composable
-private fun themeAccentLabel(accent: ThemeAccent): String = stringResource(
+internal fun themeAccentLabel(accent: ThemeAccent): String = stringResource(
     when (accent) {
         ThemeAccent.RECORD_RED -> AppR.string.customization_theme_record_red
         ThemeAccent.CASSETTE_AMBER -> AppR.string.customization_theme_cassette_amber
@@ -1506,7 +1372,7 @@ private fun navTabLabel(tab: NavTab): String = stringResource(
 )
 
 @Composable
-private fun libraryTabLabel(tab: DefaultLibraryTab): String = stringResource(
+internal fun libraryTabLabel(tab: DefaultLibraryTab): String = stringResource(
     when (tab) {
         DefaultLibraryTab.SONGS -> AppR.string.customization_library_songs
         DefaultLibraryTab.ARTISTS -> AppR.string.customization_library_artists
@@ -1611,7 +1477,7 @@ internal fun startScreenLabel(screen: DefaultStartScreen): String = stringResour
 )
 
 @Composable
-private fun lyricsFontSizeLabel(size: LyricsFontSize): String = stringResource(
+internal fun lyricsFontSizeLabel(size: LyricsFontSize): String = stringResource(
     when (size) {
         LyricsFontSize.SMALL -> AppR.string.customization_size_small
         LyricsFontSize.MEDIUM -> AppR.string.customization_size_standard
@@ -1637,7 +1503,7 @@ private fun defaultSortLabel(metric: DefaultSortMetric): String = stringResource
 )
 
 @Composable
-private fun lyricsAlignmentLabel(alignment: LyricsAlignment): String = stringResource(
+internal fun lyricsAlignmentLabel(alignment: LyricsAlignment): String = stringResource(
     when (alignment) {
         LyricsAlignment.CENTER -> AppR.string.customization_alignment_center
         LyricsAlignment.LEFT -> AppR.string.customization_alignment_left

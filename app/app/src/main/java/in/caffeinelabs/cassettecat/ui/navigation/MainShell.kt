@@ -159,7 +159,6 @@ import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationNavTabsScr
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationPlaybackScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationNowPlayingScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationRoute
-import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationStartupLibraryScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationStorageScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationThemeScreen
@@ -183,7 +182,6 @@ object MainRoute {
     const val SEARCH = "main/search"
     const val RADIO = "main/radio"
     const val SETTINGS = "main/settings"
-    const val CUSTOMIZATION = "main/settings/customization"
     const val CONNECT_SERVER = "main/connect/{protocol}"
     fun connectServer(protocol: StreamingProtocol) = "main/connect/${protocol.name}"
     const val ARTIST_DETAIL = "main/library/artist/{artist}"
@@ -829,21 +827,12 @@ fun MainShell(
                             onNavigateToStorage = { navController.navigate(CustomizationRoute.STORAGE) },
                             onNavigateToSleepTimer = { navController.navigate(MainRoute.SLEEP_TIMER) },
                             onNavigateToPrivacy = { navController.navigate(MainRoute.PRIVACY) },
-                            onNavigateToCustomization = { navController.navigate(MainRoute.CUSTOMIZATION) },
                             onNavigateToPairing = { navController.navigate(MainRoute.COMPANION_DEVICE) },
                             onNavigateToDesktopRemote = { navController.navigate(MainRoute.DESKTOP_REMOTE) },
                             onNavigateToAboutLegal = { navController.navigate(MainRoute.ABOUT_LEGAL) },
                             onNavigateToCredits = { navController.navigate(MainRoute.CREDITS) },
                             onNavigateToScrobbling = { navController.navigate(MainRoute.SCROBBLING) },
                             onOpenSetting = { route -> navController.navigate(route) },
-                            listBottomPadding = contentPadding.calculateBottomPadding()
-                        )
-                    }
-                    composable(MainRoute.CUSTOMIZATION) {
-                        CustomizationScreen(
-                            viewModel = viewModel(),
-                            onBack = { navController.popBackStack() },
-                            onNavigate = { route -> navController.navigate(route) },
                             listBottomPadding = contentPadding.calculateBottomPadding()
                         )
                     }
@@ -916,8 +905,6 @@ fun MainShell(
                         CustomizationStorageScreen(
                             viewModel = viewModel(),
                             onBack = { navController.popBackStack() },
-                            onOpenDuplicates = { navController.navigate(MainRoute.DUPLICATES) },
-                            onOpenFixTags = { navController.navigate(MainRoute.FIX_TAGS) },
                             listBottomPadding = contentPadding.calculateBottomPadding()
                         )
                     }

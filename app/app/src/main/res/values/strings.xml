@@ -422,9 +422,7 @@
     <string name="settings_title">Settings</string>
     <string name="settings_subtitle">Manage playback, library, hardware, services, and data</string>
 
-    <string name="settings_audio_playback_section">Audio &amp; Playback</string>
-    <string name="settings_customisation">Customisation</string>
-    <string name="settings_customisation_description">Theme, bottom bar, home feed, sound and lyrics</string>
+    <string name="settings_appearance_section">Appearance</string>
     <string name="settings_search_placeholder">Search settings</string>
     <string name="settings_search_empty">No settings match “%1$s”</string>
     <string name="settings_sleep_timer">Sleep timer</string>
@@ -432,7 +430,7 @@
     <string name="settings_equalizer">Equalizer</string>
     <string name="settings_equalizer_description">Tune the current audio output</string>
 
-    <string name="settings_library_hardware_section">Library &amp; Hardware</string>
+    <string name="settings_listening_section">Listening</string>
     <string name="settings_listening_record">Listening Record</string>
     <string name="settings_listening_record_description">Monthly stats, artists, and repeats</string>
     <string name="settings_scan_folders">Scan Folders</string>
@@ -449,7 +447,7 @@
     <string name="settings_player_name" translatable="false">CassetteCat Player</string>
     <string name="settings_player_description">Pair, sync music, and hardware telemetry</string>
 
-    <string name="settings_streaming_services_section">Streaming &amp; Services</string>
+    <string name="settings_library_section">Library</string>
     <string name="settings_offline_blackout">Offline Blackout Mode</string>
     <string name="settings_offline_blackout_enabled">All network services and streaming disabled</string>
     <string name="settings_offline_blackout_disabled">Disable all network calls, streaming, and lookups</string>
@@ -472,7 +470,9 @@
     <string name="settings_listening_room_following_room">Following a room</string>
     <string name="settings_listening_room_inactive">Share playback with people on this Wi-Fi</string>
 
-    <string name="settings_data_updates_section">Data &amp; Updates</string>
+    <string name="settings_servers_section">Servers &amp; Accounts</string>
+    <string name="settings_devices_section">Devices</string>
+    <string name="settings_privacy_data_section">Privacy &amp; Data</string>
     <string name="settings_privacy_security">Privacy &amp; Security</string>
     <string name="settings_privacy_security_description">Listening data and saved server credentials</string>
     <string name="settings_backup_restore">Backup &amp; Restore</string>
@@ -536,7 +536,6 @@
     <string name="connect_error_quick_connect_expired">The Quick Connect code expired. Try again.</string>
 
     <!-- Customisation -->
-    <string name="customization_title">Customisation</string>
     <string name="customization_theme">Look &amp; Feel</string>
     <string name="customization_theme_summary">%1$s · AMOLED %2$s</string>
     <string name="customization_startup_library">Navigation &amp; Bottom Bar</string>
@@ -551,7 +550,7 @@
     <string name="customization_lyrics">Lyrics</string>
     <string name="customization_lyrics_summary">%1$s size · %2$s</string>
     <string name="customization_storage">Storage &amp; Cache</string>
-    <string name="customization_storage_summary">Downloads, library filtering, fixing tags and duplicates</string>
+    <string name="customization_storage_summary">Streaming cache, saved favourites and custom covers</string>
     <string name="customization_home_feed">Home Feed</string>
     <string name="customization_home_summary">%1$d of 4 sections shown</string>
     <string name="customization_on">on</string>
