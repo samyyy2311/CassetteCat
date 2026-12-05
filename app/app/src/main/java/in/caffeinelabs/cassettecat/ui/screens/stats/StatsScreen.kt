@@ -474,7 +474,20 @@ fun StatsScreen(
                                     librarySize = allSongsById.size,
                                     busiestMonth = null,
                                     firstListenAt = firstListenAt,
-                                    streak = streakTile(allTime.insights, year = null)
+                                    streak = streakTile(allTime.insights, year = null),
+                                    // The whole record plays through as a show too.
+                                    action = {
+                                        if (allTime.stats.listeningMs >= MIN_REWIND_MS) {
+                                            PillButton(
+                                                text = stringResource(AppR.string.stats_play_rewind_button),
+                                                onClick = {
+                                                    recordFromRewind = false
+                                                    playingShow = true
+                                                },
+                                                iconRes = R.drawable.lucide_ic_play
+                                            )
+                                        }
+                                    }
                                 )
                                 Spacer(Modifier.height(16.dp))
                                 MonthlyListeningChart(

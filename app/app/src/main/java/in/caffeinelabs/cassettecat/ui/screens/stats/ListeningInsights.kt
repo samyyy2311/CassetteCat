@@ -190,6 +190,7 @@ internal fun rewindIntro(period: RecordPeriod): String? {
     return when (period) {
         is RecordPeriod.Year -> stringResource(AppR.string.rewind_intro_title, period.year.toString())
         is RecordPeriod.InMonth -> stringResource(AppR.string.rewind_intro_title, period.month.month.getDisplayName(TextStyle.FULL_STANDALONE, locale))
+        RecordPeriod.AllTime -> stringResource(AppR.string.rewind_intro_all_time)
         else -> null
     }
 }
