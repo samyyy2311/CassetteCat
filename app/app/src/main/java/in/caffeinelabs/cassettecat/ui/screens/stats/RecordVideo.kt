@@ -3,14 +3,12 @@ package `in`.caffeinelabs.cassettecat.ui.screens.stats
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Paint
-import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.view.Surface
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.createBitmap
 import com.composables.icons.lucide.R
 import java.io.File
 import java.io.IOException
@@ -25,9 +23,18 @@ private const val HOLD_SECONDS = 2f
 private const val LEAST_SECONDS = 3.5f
 private const val FADE_SECONDS = 0.3f
 
+/** A card ready for the video: drawn without its moving parts, which [scene] draws over it, for [seconds]. */
+private class VideoCard(val base: Bitmap, val scene: LiveScene?, val seconds: Float) {
+    fun draw(canvas: Canvas, time: Float) {
+        canvas.drawBitmap(base, 0f, 0f, null)
+        scene?.draw(canvas, time)
+    }
+}
+
 /**
  * [cards] as a silent video of the story, a card at a time with its parts moving as they do on screen, written to an MP4
- * in the app's cache. [onProgress] hears how far it's got, from 0 to 1. Null when this phone's encoder can't make it.
+ * in the app's cache. Each frame is drawn straight onto the encoder's surface by the graphics chip, as the story is on
+ * screen. [onProgress] hears how far it's got, from 0 to 1. Null when this phone's encoder can't make it.
  */
 internal suspend fun writeRecordVideo(
     context: Context,
@@ -42,7 +49,7 @@ internal suspend fun writeRecordVideo(
     val tape = ContextCompat.getDrawable(context, R.drawable.lucide_ic_cassette_tape)?.mutate()
 
     val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, CARD_WIDTH, CARD_HEIGHT).apply {
-        setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
+        setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
         setInteger(MediaFormat.KEY_BIT_RATE, 8_000_000)
         setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
         setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
@@ -59,9 +66,11 @@ internal suspend fun writeRecordVideo(
         return@withContext null
     }
     var track = -1
+    var framesOut = 0L
     val info = MediaCodec.BufferInfo()
 
-    // Moves what the encoder has made into the file; at the end, waits for the last of it.
+    // Moves what the encoder has made into the file; at the end, waits for the last of it. A surface's frames are
+    // stamped with when they were drawn, not when they're shown, so each is timed by its place in the video instead.
     fun drain(ending: Boolean) {
         while (true) {
             val index = codec.dequeueOutputBuffer(info, if (ending) 10_000 else 0)
@@ -74,7 +83,10 @@ internal suspend fun writeRecordVideo(
                 index >= 0 -> {
                     val data = codec.getOutputBuffer(index)
                     val config = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
-                    if (!config && info.size > 0 && track >= 0 && data != null) muxer.writeSampleData(track, data, info)
+                    if (!config && info.size > 0 && track >= 0 && data != null) {
+                        info.presentationTimeUs = framesOut++ * 1_000_000L / FPS
+                        muxer.writeSampleData(track, data, info)
+                    }
                     codec.releaseOutputBuffer(index, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
                 }
@@ -82,66 +94,51 @@ internal suspend fun writeRecordVideo(
         }
     }
 
-    val pixels = IntArray(CARD_WIDTH * CARD_HEIGHT)
-    // A frame into the encoder at [timeUs], or with none, the end of the video.
-    fun queue(frame: Bitmap?, timeUs: Long) {
-        var index = codec.dequeueInputBuffer(10_000)
-        while (index < 0) {
-            drain(ending = false)
-            index = codec.dequeueInputBuffer(10_000)
-        }
-        if (frame == null) {
-            codec.queueInputBuffer(index, 0, 0, timeUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-            return
-        }
-        val image = codec.getInputImage(index) ?: throw IOException("The encoder gave no picture to fill")
-        frame.getPixels(pixels, 0, CARD_WIDTH, 0, 0, CARD_WIDTH, CARD_HEIGHT)
-        writeYuv(image, pixels)
-        codec.queueInputBuffer(index, 0, CARD_WIDTH * CARD_HEIGHT * 3 / 2, timeUs, 0)
-    }
-
     var written = false
+    var previous: VideoCard? = null
+    var surface: Surface? = null
     try {
         codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        val input = codec.createInputSurface().also { surface = it }
         codec.start()
-        val frame = createBitmap(CARD_WIDTH, CARD_HEIGHT)
-        val canvas = Canvas(frame)
-        // The last card's final frame, which the next fades in over.
-        val previous = createBitmap(CARD_WIDTH, CARD_HEIGHT)
-        val fade = Paint(Paint.FILTER_BITMAP_FLAG)
-        var timeUs = 0L
         cards.forEachIndexed { cardIndex, card ->
             var parts: LiveCard? = null
             val base = drawRecordCard(context, card, pictures, live = { parts = it })
             val scene = parts?.let { LiveScene(card, pictures, it, tape) }
-            val seconds = maxOf((scene?.restsAt ?: 0f) + HOLD_SECONDS, LEAST_SECONDS)
-            val frames = (seconds * FPS).toInt()
+            val current = VideoCard(base, scene, maxOf((scene?.restsAt ?: 0f) + HOLD_SECONDS, LEAST_SECONDS))
+            val frames = (current.seconds * FPS).toInt()
             for (at in 0 until frames) {
                 ensureActive()
                 val time = at.toFloat() / FPS
-                canvas.drawBitmap(base, 0f, 0f, null)
-                scene?.draw(canvas, time)
-                if (cardIndex > 0 && time < FADE_SECONDS) {
-                    fade.alpha = ((1f - time / FADE_SECONDS) * 255).toInt()
-                    canvas.drawBitmap(previous, 0f, 0f, fade)
+                val canvas = input.lockHardwareCanvas()
+                try {
+                    current.draw(canvas, time)
+                    val last = previous
+                    if (last != null && time < FADE_SECONDS) {
+                        canvas.saveLayerAlpha(null, ((1f - time / FADE_SECONDS) * 255).toInt())
+                        last.draw(canvas, last.seconds)
+                        canvas.restore()
+                    }
+                } finally {
+                    input.unlockCanvasAndPost(canvas)
                 }
-                queue(frame, timeUs)
-                timeUs += 1_000_000L / FPS
                 drain(ending = false)
                 onProgress((cardIndex + (at + 1f) / frames) / cards.size)
             }
-            Canvas(previous).drawBitmap(frame, 0f, 0f, null)
-            base.recycle()
+            previous?.base?.recycle()
+            previous = current
         }
-        queue(null, timeUs)
+        codec.signalEndOfInputStream()
         drain(ending = true)
         written = true
     } catch (e: IOException) {
         written = false
     } catch (e: IllegalStateException) {
-        // Includes MediaCodec.CodecException, when this phone's encoder won't take the size or the colours.
+        // Includes MediaCodec.CodecException, when this phone's encoder won't take the size.
         written = false
     } finally {
+        previous?.base?.recycle()
+        surface?.release()
         runCatching { codec.stop() }
         codec.release()
         if (track >= 0) runCatching { muxer.stop() }
@@ -149,33 +146,4 @@ internal suspend fun writeRecordVideo(
         if (!written) file.delete()
     }
     file.takeIf { written }
-}
-
-// The frame's colours into the encoder's picture as YUV 4:2:0, in the limited range video players expect.
-private fun writeYuv(image: Image, argb: IntArray) {
-    val (yPlane, uPlane, vPlane) = image.planes
-    val y = yPlane.buffer
-    for (row in 0 until CARD_HEIGHT) {
-        val from = row * CARD_WIDTH
-        val to = row * yPlane.rowStride
-        for (column in 0 until CARD_WIDTH) {
-            val colour = argb[from + column]
-            val r = colour shr 16 and 0xff
-            val g = colour shr 8 and 0xff
-            val b = colour and 0xff
-            y.put(to + column * yPlane.pixelStride, (((66 * r + 129 * g + 25 * b + 128) shr 8) + 16).toByte())
-        }
-    }
-    val u = uPlane.buffer
-    val v = vPlane.buffer
-    for (row in 0 until CARD_HEIGHT / 2) {
-        for (column in 0 until CARD_WIDTH / 2) {
-            val colour = argb[row * 2 * CARD_WIDTH + column * 2]
-            val r = colour shr 16 and 0xff
-            val g = colour shr 8 and 0xff
-            val b = colour and 0xff
-            u.put(row * uPlane.rowStride + column * uPlane.pixelStride, (((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128).toByte())
-            v.put(row * vPlane.rowStride + column * vPlane.pixelStride, (((112 * r - 94 * g - 18 * b + 128) shr 8) + 128).toByte())
-        }
-    }
 }
