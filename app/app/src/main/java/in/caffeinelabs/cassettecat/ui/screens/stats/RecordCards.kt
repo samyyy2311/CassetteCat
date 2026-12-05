@@ -7,7 +7,9 @@ import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import java.time.Month
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -96,7 +98,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 CardCounter(
                     minutes,
                     span?.let { resources.getString(AppR.string.share_card_minutes_in, it) } ?: resources.getString(AppR.string.share_card_unit_minutes),
-                    minutesLine(minutes)
+                    if (period == RecordPeriod.AllTime) sinceLine(minutes, monthlyStats, insights) else minutesLine(minutes)
                 ),
                 eyebrow = resources.getString(AppR.string.share_card_listened_for),
                 covers = computed.topAlbums.filter { it.playCount > 0 }.take(8).map { CardArt(song = it.artSong) },
@@ -373,6 +375,22 @@ internal class RecordCards(private val resources: Resources, private val locale:
             minutes < 50_000 -> line(AppR.plurals.share_card_line_weeks, 10_080)
             minutes < 100_000 -> line(AppR.plurals.share_card_line_months, 43_200)
             else -> resources.getString(AppR.string.share_card_line_year, numbers.format(minutes * 100 / 525_600))
+        }
+    }
+
+    // The whole record's minutes as a pace: about how much a day since its first month or listen.
+    private fun sinceLine(minutes: Long, monthlyStats: Map<String, MonthlyStats>, insights: PeriodInsights): String {
+        val today = LocalDate.now()
+        val firstMonth = monthlyStats.keys.minOrNull()?.let { runCatching { YearMonth.parse(it).atDay(1) }.getOrNull() }
+        val first = listOfNotNull(firstMonth, insights.runs.firstOrNull()?.first).minOrNull() ?: today
+        val perDay = minutes / (ChronoUnit.DAYS.between(first, today) + 1)
+        val since = "${first.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)} ${first.year}"
+        // Hours from an hour a day, to the nearest one; minutes under that.
+        return if (perDay >= 60) {
+            val hours = ((perDay + 30) / 60).toInt()
+            resources.getQuantityString(AppR.plurals.share_card_line_since_hours, hours, numbers.format(hours), since)
+        } else {
+            resources.getQuantityString(AppR.plurals.share_card_line_since_minutes, perDay.toInt(), numbers.format(perDay), since)
         }
     }
 

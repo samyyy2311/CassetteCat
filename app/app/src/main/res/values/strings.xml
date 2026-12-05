@@ -1640,6 +1640,15 @@
         <item quantity="other">Over %1$s months of music, day and night</item>
     </plurals>
     <string name="share_card_line_year">%1$s%% of a whole year, all music</string>
+    <!-- Under the whole record's number: its pace since its first month, such as "About 2 hours a day since November 2022". -->
+    <plurals name="share_card_line_since_hours">
+        <item quantity="one">About %1$s hour a day since %2$s</item>
+        <item quantity="other">About %1$s hours a day since %2$s</item>
+    </plurals>
+    <plurals name="share_card_line_since_minutes">
+        <item quantity="one">About %1$s minute a day since %2$s</item>
+        <item quantity="other">About %1$s minutes a day since %2$s</item>
+    </plurals>
     <string name="share_card_month_label">Cassette Rewind · %1$s ’%2$02d</string>
     <string name="share_card_top_genre">Your sound</string>
     <string name="share_card_top_genres">Your genres, ranked</string>
@@ -1675,6 +1684,7 @@
     <string name="rewind_short_title">Rewind ’%1$02d</string>
     <string name="rewind_month_short_title">Rewind · %1$s ’%2$02d</string>
     <string name="rewind_intro_title">Your %1$s,\nrewound.</string>
+    <string name="rewind_intro_all_time">Your whole record,\nrewound.</string>
     <string name="rewind_ready_title">Your %1$d Rewind is ready</string>
     <string name="rewind_ready_detail">The year\'s top artists, songs and albums, a card at a time, with the music playing.</string>
     <string name="rewind_ready_open">Open Rewind</string>

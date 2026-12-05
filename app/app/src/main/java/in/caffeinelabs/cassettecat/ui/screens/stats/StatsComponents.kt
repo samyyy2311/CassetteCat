@@ -534,7 +534,9 @@ internal fun ListeningRecordReadout(
     firstListenAt: Long?,
     streak: RecordTileData?,
     // Set for days picked, which are labelled by their dates rather than a year or month.
-    daysLabel: String? = null
+    daysLabel: String? = null,
+    // At the end of the line naming the period, such as a button to play it.
+    action: @Composable () -> Unit = {}
 ) {
     val locale = LocalLocale.current.platformLocale
     // No year is the whole record, as on the computer's Overview.
@@ -558,14 +560,18 @@ internal fun ListeningRecordReadout(
     }
 
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-        Text(
-            subtitle,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontFamily = IbmPlexMonoFontFamily,
-                lineHeight = 24.sp
-            ),
-            color = MaterialTheme.colorScheme.tertiary
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = IbmPlexMonoFontFamily,
+                    lineHeight = 24.sp
+                ),
+                color = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.weight(1f)
+            )
+            action()
+        }
         Spacer(Modifier.height(10.dp))
         var inMinutes by rememberSaveable { mutableStateOf(true) }
         val spoken = if (inMinutes) {

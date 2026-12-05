@@ -291,8 +291,17 @@ private const val BAND_GAP = 28f
 // How far the bands run in a second, at a card's width.
 private const val BAND_SPEED = 26f
 
-// The bands' size: three rows with gaps between, filling the space from [top] down to above the words.
-private fun bandSize(top: Float, wordsTop: Float) = ((wordsTop - 90f - top - 2 * BAND_GAP) / 3f).coerceIn(140f, 240f)
+/** The opening card's bands: [rows] of them from [top], each [size] tall. */
+internal class Bands(val top: Float, val size: Float, val rows: Int) {
+    val height: Float get() = rows * size + (rows - 1) * BAND_GAP
+}
+
+// As many bands as fit at a good size, three or four, sized to fill the space from [top] down to above the words.
+private fun bandsFor(top: Float, wordsTop: Float): Bands {
+    val room = wordsTop - 90f - top
+    val rows = if (room >= 4 * 230f + 3 * BAND_GAP) 4 else 3
+    return Bands(top, ((room - (rows - 1) * BAND_GAP) / rows).coerceIn(140f, 320f), rows)
+}
 
 /**
  * The opening card's art in three bands across it, like tape past the heads: the top albums' covers, the top artists'
@@ -303,21 +312,26 @@ private fun drawBands(
     canvas: Canvas,
     covers: List<CardArt>,
     faces: List<CardArt>,
-    top: Float,
-    size: Float,
+    bands: Bands,
     pictures: Map<String, Bitmap?>,
     tape: Drawable?,
     colours: CardColours,
     seconds: Float
 ) {
+    val size = bands.size
     val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6f; color = colours.panel }
-    val rows = listOf(covers to -1f, faces to 1f, (covers.drop(covers.size / 2) + covers.take(covers.size / 2)) to -1f)
+    // Covers and faces in turn, each band of a kind starting from further along the last.
+    val rows = (0 until bands.rows).map { row ->
+        val art = if (row % 2 == 0) covers else faces
+        val from = row / 2 * art.size / 2
+        (if (from == 0) art else art.drop(from) + art.take(from)) to if (row % 2 == 0) -1f else 1f
+    }
     rows.forEachIndexed { index, (art, way) ->
         if (art.isEmpty()) return@forEachIndexed
-        val round = art === faces
+        val round = index % 2 == 1
         val step = if (round) size * 0.82f else size + 28f
         val period = step * art.size
-        val y = top + index * (size + BAND_GAP)
+        val y = bands.top + index * (size + BAND_GAP)
         // A whole run of the row repeats across the card and past both edges, so it wraps without a seam.
         val shift = (seconds * BAND_SPEED * way + index * step / 2f).mod(period)
         var x = shift - period
@@ -373,8 +387,7 @@ private fun leadPicture(card: RecordCard, pictures: Map<String, Bitmap?>): Bitma
 internal class OpeningLayout(
     val words: Picture,
     val wordsTop: Float,
-    val bandsTop: Float,
-    val bandSize: Float,
+    val bands: Bands,
     val numberBaseline: Float,
     val number: TextPaint,
     val text: String
@@ -408,7 +421,7 @@ private fun OpeningCard(card: RecordCard, pictures: Map<String, Bitmap?>, layout
                 draw()
                 native.restore()
             }
-            faded(seconds / 0.6f) { drawBands(native, body.covers, body.faces, layout.bandsTop, layout.bandSize, pictures, tape, colours, seconds) }
+            faded(seconds / 0.6f) { drawBands(native, body.covers, body.faces, layout.bands, pictures, tape, colours, seconds) }
             val settle = ((seconds - 2.4f) / 1.4f).coerceIn(0f, 1f).let { if (it < 0.5f) 4 * it * it * it else 1 - (-2 * it + 2).let { r -> r * r * r } / 2 }
             faded((seconds - 3.2f) / 0.8f) {
                 native.save()
@@ -419,7 +432,7 @@ private fun OpeningCard(card: RecordCard, pictures: Map<String, Bitmap?>, layout
             // Large across the middle band, drifting, until it settles where the card has it.
             val large = 2.2f
             val startX = MARGIN - 60f - minOf(seconds, 2.4f) * 14f
-            val startBaseline = layout.bandsTop + layout.bandSize * 1.5f + BAND_GAP + layout.number.textSize * large * 0.36f
+            val startBaseline = layout.bands.top + layout.bands.height / 2f + layout.number.textSize * large * 0.36f
             val grow = large + (1f - large) * settle
             native.save()
             native.translate(startX + (MARGIN - startX) * settle, startBaseline + (layout.numberBaseline - startBaseline) * settle)
@@ -482,14 +495,14 @@ internal fun drawRecordCard(
     val wordsTop = when {
         banded != null -> {
             val wordsTop = bottom - wordsHeight
-            val size = bandSize(top, wordsTop)
+            val bands = bandsFor(top, wordsTop)
             if (opening == null) {
-                drawBands(canvas, banded.covers, banded.faces, top, size, pictures, tape, paints.colours, 0f)
+                drawBands(canvas, banded.covers, banded.faces, bands, pictures, tape, paints.colours, 0f)
             } else {
                 val text = counterText(banded.counter)
                 val number = counterPaint(text, paints, CARD_WIDTH - 2 * MARGIN)
                 val baseline = wordsTop + (if (banded.eyebrow != null) EYEBROW_HEIGHT else 0f) + number.textSize * 0.82f
-                opening(OpeningLayout(words, wordsTop, top, size, baseline, number, text))
+                opening(OpeningLayout(words, wordsTop, bands, baseline, number, text))
             }
             wordsTop
         }
