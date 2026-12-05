@@ -3,15 +3,20 @@
 package `in`.caffeinelabs.cassettecat.data.download
 
 import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadNotificationHelper
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.Scheduler
 import com.composables.icons.lucide.R
+import `in`.caffeinelabs.cassettecat.MainActivity
 import `in`.caffeinelabs.cassettecat.R as AppR
 
 private const val NOTIFICATION_ID = 2
+private const val SUMMARY_NOTIFICATION_ID = 3
 private const val CHANNEL_ID = "cassettecat_downloads"
 
 class SongDownloadService : DownloadService(
@@ -22,6 +27,47 @@ class SongDownloadService : DownloadService(
     0
 ) {
     private val notificationHelper by lazy { DownloadNotificationHelper(this, CHANNEL_ID) }
+
+    private var finished = 0
+    private var failed = 0
+    private val summary = object : DownloadManager.Listener {
+        override fun onDownloadChanged(downloadManager: DownloadManager, download: Download, finalException: Exception?) {
+            if (download.state == Download.STATE_COMPLETED) finished++
+            if (download.state == Download.STATE_FAILED) failed++
+        }
+
+        // Once for the whole batch, as the progress notification goes when it ends.
+        override fun onIdle(downloadManager: DownloadManager) {
+            if (finished + failed == 0) return
+            val open = PendingIntent.getActivity(
+                this@SongDownloadService, 0, Intent(this@SongDownloadService, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = if (failed > 0) {
+                notificationHelper.buildDownloadFailedNotification(
+                    this@SongDownloadService, R.drawable.lucide_ic_download, open,
+                    resources.getQuantityString(AppR.plurals.notification_downloads_failed, failed, failed)
+                )
+            } else {
+                notificationHelper.buildDownloadCompletedNotification(
+                    this@SongDownloadService, R.drawable.lucide_ic_download, open,
+                    resources.getQuantityString(AppR.plurals.notification_downloads_finished, finished, finished)
+                )
+            }
+            getSystemService(NotificationManager::class.java).notify(SUMMARY_NOTIFICATION_ID, notification)
+            finished = 0
+            failed = 0
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        downloadManager.addListener(summary)
+    }
+
+    override fun onDestroy() {
+        downloadManager.removeListener(summary)
+        super.onDestroy()
+    }
 
     override fun getDownloadManager(): DownloadManager = SongDownloadRepository.getInstance(this).downloadManager
 

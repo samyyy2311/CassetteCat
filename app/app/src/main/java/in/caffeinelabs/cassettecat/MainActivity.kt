@@ -41,9 +41,11 @@ object AppShortcutAction {
     const val PLAY_FAVORITES = "in.caffeinelabs.cassettecat.action.PLAY_FAVORITES"
     const val PLAY_RADIO_FAVORITES = "in.caffeinelabs.cassettecat.action.PLAY_RADIO_FAVORITES"
     const val PLAY_MEDIA = "in.caffeinelabs.cassettecat.action.PLAY_MEDIA"
+    const val OPEN_REWIND = "in.caffeinelabs.cassettecat.action.OPEN_REWIND"
+    const val OPEN_UPDATE = "in.caffeinelabs.cassettecat.action.OPEN_UPDATE"
     // Set only from an Open with request, never accepted from an incoming intent's action.
     const val PLAY_FILE = "in.caffeinelabs.cassettecat.action.PLAY_FILE"
-    val all = setOf(SHUFFLE_ALL, PLAY_FAVORITES, PLAY_RADIO_FAVORITES, PLAY_MEDIA)
+    val all = setOf(SHUFFLE_ALL, PLAY_FAVORITES, PLAY_RADIO_FAVORITES, PLAY_MEDIA, OPEN_REWIND, OPEN_UPDATE)
 }
 
 class MainActivity : ComponentActivity() {

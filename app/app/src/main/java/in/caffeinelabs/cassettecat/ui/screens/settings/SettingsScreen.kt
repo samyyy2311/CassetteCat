@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import android.content.Intent
+import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +33,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.composables.icons.lucide.R
@@ -103,6 +107,15 @@ fun SettingsScreen(
     var showCleanUp by remember { mutableStateOf(false) }
     var showSupport by remember { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    // Read again on resume, as it's switched in the system settings.
+    var notificationsOn by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(Unit) {
+        notificationsOn = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        onPauseOrDispose {}
+    }
+    val openNotificationSettings = {
+        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+    }
 
     Column(
         modifier = modifier
@@ -122,6 +135,7 @@ fun SettingsScreen(
                 when (route) {
                     LISTENING_ROOM_SHEET -> showListeningRoom = true
                     WHATS_NEW_SHEET -> whatsNew = releaseNotes(context, BuildConfig.VERSION_NAME)
+                    SYSTEM_NOTIFICATIONS -> openNotificationSettings()
                     else -> onOpenSetting(route)
                 }
             }
@@ -292,6 +306,16 @@ fun SettingsScreen(
                 iconRes = R.drawable.lucide_ic_shield,
                 iconTint = Color(0xFF10B981),
                 onClick = onNavigateToPrivacy
+            )
+            SettingsDivider()
+            NavigationRow(
+                title = stringResource(AppR.string.settings_notifications),
+                subtitle = stringResource(
+                    if (notificationsOn) AppR.string.settings_notifications_description else AppR.string.settings_notifications_off
+                ),
+                iconRes = R.drawable.lucide_ic_bell,
+                iconTint = Color(0xFFF59E0B),
+                onClick = openNotificationSettings
             )
             SettingsDivider()
             NavigationRow(
