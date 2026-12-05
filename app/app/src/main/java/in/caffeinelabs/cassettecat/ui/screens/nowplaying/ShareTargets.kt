@@ -301,6 +301,18 @@ internal suspend fun shareImageToInstagramStories(
     }
 }
 
+/** A video file from the app's cache, out through the system's share sheet. */
+internal fun shareVideo(context: Context, file: File, title: String) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "video/mp4"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_TEXT, title)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(intent, context.getString(AppR.string.share_card_title)))
+}
+
 internal suspend fun shareImageWithApp(
     context: Context,
     bitmap: Bitmap,

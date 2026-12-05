@@ -103,6 +103,7 @@ import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.ShareActionPill
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.ShareImageActions
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.shareImage
+import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.shareVideo
 import `in`.caffeinelabs.cassettecat.ui.theme.RecordRed
 import `in`.caffeinelabs.cassettecat.ui.theme.extractArtworkAtmospherePalette
 import `in`.caffeinelabs.cassettecat.ui.util.CanvasTypefaces
@@ -248,8 +249,8 @@ internal data class RowSection(val title: String, val rows: List<CardRow>, val s
 
 internal data class CardRow(val title: String, val detail: String?, val value: String?, val art: CardArt? = null)
 
-private const val CARD_WIDTH = 1080
-private const val CARD_HEIGHT = 1920
+internal const val CARD_WIDTH = 1080
+internal const val CARD_HEIGHT = 1920
 
 
 /** A card's colours: a deep panel of its art's colour, a soft accent of it for what stands out, and quieter tones. */
@@ -399,53 +400,6 @@ internal class OpeningLayout(
     val text: String
 ) : LiveCard
 
-@Composable
-private fun OpeningCard(card: RecordCard, pictures: Map<String, Bitmap?>, layout: OpeningLayout, running: Boolean, modifier: Modifier) {
-    val body = card.body as? CardBody.Total ?: return
-    val context = LocalContext.current
-    val colours = remember(card, pictures) { coloursFrom(leadPicture(card, pictures), card.tone) }
-    val tape = remember { ContextCompat.getDrawable(context, R.drawable.lucide_ic_cassette_tape)?.mutate() }
-    // With animations off it shows settled and still.
-    val moving = remember { ValueAnimator.areAnimatorsEnabled() }
-    val scale = remember { animatorScale(context) }
-    val seconds by produceState(if (moving) 0f else SETTLED_AT, running) {
-        if (!running || !moving) return@produceState
-        val start = withFrameNanos { it }
-        while (true) withFrameNanos { value = (it - start) / 1_000_000_000f / scale }
-    }
-    androidx.compose.foundation.Canvas(modifier) {
-        val scale = size.width / CARD_WIDTH
-        drawIntoCanvas { canvas ->
-            val native = canvas.nativeCanvas
-            native.save()
-            native.scale(scale, scale)
-            fun faded(alpha: Float, draw: () -> Unit) {
-                native.saveLayerAlpha(null, (alpha.coerceIn(0f, 1f) * 255).toInt())
-                draw()
-                native.restore()
-            }
-            faded(seconds / 0.6f) { drawBands(native, body.covers, body.faces, layout.bands, pictures, tape, colours, seconds) }
-            val settle = ((seconds - 2.4f) / 1.4f).coerceIn(0f, 1f).let { if (it < 0.5f) 4 * it * it * it else 1 - (-2 * it + 2).let { r -> r * r * r } / 2 }
-            faded((seconds - 3.2f) / 0.8f) {
-                native.save()
-                native.translate(0f, layout.wordsTop)
-                native.drawPicture(layout.words)
-                native.restore()
-            }
-            val large = 2.2f
-            val startX = MARGIN - 60f - minOf(seconds, 2.4f) * 14f
-            val startBaseline = layout.bands.top + layout.bands.height / 2f + layout.number.textSize * large * 0.36f
-            val grow = large + (1f - large) * settle
-            native.save()
-            native.translate(startX + (MARGIN - startX) * settle, startBaseline + (layout.numberBaseline - startBaseline) * settle)
-            native.scale(grow, grow)
-            native.drawText(layout.text, 0f, 0f, layout.number)
-            native.restore()
-            native.restore()
-        }
-    }
-}
-
 private const val SETTLED_AT = 5f
 
 // The page timer's tween runs at the system's animation speed, so the card's own clock does too.
@@ -454,19 +408,100 @@ private fun animatorScale(context: Context): Float =
 
 private fun easeOut(t: Float) = 1f - (1f - t.coerceIn(0f, 1f)).let { it * it * it }
 
+/**
+ * A card's moving parts, ready to draw at any moment of its time on screen, over the card drawn without them: in the
+ * story as it plays, and frame by frame in a video of it.
+ *
+ * The opening card's bands fade in and run on, its number large across them for a moment, then settling into its
+ * place as the words around it come in. Any other card's picture eases up from a little smaller, its chart grows in,
+ * and its words come a row at a time, each rising into its place.
+ */
+internal class LiveScene(private val card: RecordCard, private val pictures: Map<String, Bitmap?>, private val parts: LiveCard, private val tape: Drawable?) {
+    private val colours = coloursFrom(leadPicture(card, pictures), card.tone)
+    private val rows = (parts as? LiveLayers)?.let { layers ->
+        (listOf(0f) + layers.breaks.filter { it > 0f && it < layers.words.height }.distinct().sorted() + layers.words.height.toFloat()).zipWithNext()
+    }.orEmpty()
+
+    /** When it's come to rest; the opening card's bands run on after. */
+    val restsAt: Float = if (parts is OpeningLayout) SETTLED_AT else maxOf(0.35f + rows.size * 0.12f + 0.45f, 1.7f)
+    val runsOn: Boolean get() = parts is OpeningLayout
+
+    /** The parts as they are [seconds] into the card's time, at the card's own size. */
+    fun draw(canvas: Canvas, seconds: Float) {
+        when (parts) {
+            is OpeningLayout -> drawOpening(canvas, parts, seconds)
+            is LiveLayers -> drawEntrance(canvas, parts, seconds)
+        }
+    }
+
+    private fun faded(canvas: Canvas, alpha: Float, draw: () -> Unit) {
+        canvas.saveLayerAlpha(null, (alpha.coerceIn(0f, 1f) * 255).toInt())
+        draw()
+        canvas.restore()
+    }
+
+    private fun drawOpening(canvas: Canvas, layout: OpeningLayout, seconds: Float) {
+        val body = card.body as? CardBody.Total ?: return
+        faded(canvas, seconds / 0.6f) { drawBands(canvas, body.covers, body.faces, layout.bands, pictures, tape, colours, seconds) }
+        val settle = ((seconds - 2.4f) / 1.4f).coerceIn(0f, 1f).let { if (it < 0.5f) 4 * it * it * it else 1 - (-2 * it + 2).let { r -> r * r * r } / 2 }
+        faded(canvas, (seconds - 3.2f) / 0.8f) {
+            canvas.save()
+            canvas.translate(0f, layout.wordsTop)
+            canvas.drawPicture(layout.words)
+            canvas.restore()
+        }
+        // Large across the middle band, drifting, until it settles where the card has it.
+        val large = 2.2f
+        val startX = MARGIN - 60f - minOf(seconds, 2.4f) * 14f
+        val startBaseline = layout.bands.top + layout.bands.height / 2f + layout.number.textSize * large * 0.36f
+        val grow = large + (1f - large) * settle
+        canvas.save()
+        canvas.translate(startX + (MARGIN - startX) * settle, startBaseline + (layout.numberBaseline - startBaseline) * settle)
+        canvas.scale(grow, grow)
+        canvas.drawText(layout.text, 0f, 0f, layout.number)
+        canvas.restore()
+    }
+
+    private fun drawEntrance(canvas: Canvas, layers: LiveLayers, seconds: Float) {
+        layers.art?.let { art ->
+            val k = easeOut(seconds / 0.6f)
+            faded(canvas, k) {
+                val grow = 0.94f + 0.06f * k
+                canvas.scale(grow, grow, CARD_WIDTH / 2f, layers.wordsTop / 2f)
+                art(canvas, (seconds / 1.1f).coerceIn(0f, 1f))
+            }
+        }
+        // A chart grows in once the rows over it are in.
+        layers.chart?.let { chart ->
+            canvas.save()
+            canvas.translate(0f, layers.wordsTop)
+            chart(canvas, ((seconds - 0.6f) / 1.1f).coerceIn(0f, 1f))
+            canvas.restore()
+        }
+        rows.forEachIndexed { index, (from, to) ->
+            val k = easeOut((seconds - 0.35f - index * 0.12f) / 0.45f)
+            if (k <= 0f) return@forEachIndexed
+            canvas.save()
+            canvas.clipRect(0f, layers.wordsTop + from, CARD_WIDTH.toFloat(), layers.wordsTop + to)
+            faded(canvas, k) {
+                canvas.translate(0f, layers.wordsTop + (1f - k) * 28f)
+                canvas.drawPicture(layers.words)
+            }
+            canvas.restore()
+        }
+    }
+}
+
+/** [scene] moving over its card once [running]; with animations off, at rest from the start. */
 @Composable
-private fun CardEntrance(layers: LiveLayers, running: Boolean, modifier: Modifier) {
+private fun LiveCardParts(scene: LiveScene, running: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     val moving = remember { ValueAnimator.areAnimatorsEnabled() }
-    val rows = remember(layers) {
-        (listOf(0f) + layers.breaks.filter { it > 0f && it < layers.words.height }.distinct().sorted() + layers.words.height.toFloat()).zipWithNext()
-    }
-    val done = maxOf(0.35f + rows.size * 0.12f + 0.45f, 1.7f)
-    val scale = remember { animatorScale(context) }
-    val seconds by produceState(if (moving) 0f else done, running) {
+    val speed = remember { animatorScale(context) }
+    val seconds by produceState(if (moving) 0f else scene.restsAt, running) {
         if (!running || !moving) return@produceState
         val start = withFrameNanos { it }
-        while (value < done) withFrameNanos { value = (it - start) / 1_000_000_000f / scale }
+        while (scene.runsOn || value < scene.restsAt) withFrameNanos { value = (it - start) / 1_000_000_000f / speed }
     }
     androidx.compose.foundation.Canvas(modifier) {
         val scale = size.width / CARD_WIDTH
@@ -474,31 +509,7 @@ private fun CardEntrance(layers: LiveLayers, running: Boolean, modifier: Modifie
             val native = canvas.nativeCanvas
             native.save()
             native.scale(scale, scale)
-            layers.art?.let { art ->
-                val k = easeOut(seconds / 0.6f)
-                native.saveLayerAlpha(null, (k * 255).toInt())
-                val grow = 0.94f + 0.06f * k
-                native.scale(grow, grow, CARD_WIDTH / 2f, layers.wordsTop / 2f)
-                art(native, (seconds / 1.1f).coerceIn(0f, 1f))
-                native.restore()
-            }
-            layers.chart?.let { chart ->
-                native.save()
-                native.translate(0f, layers.wordsTop)
-                chart(native, ((seconds - 0.6f) / 1.1f).coerceIn(0f, 1f))
-                native.restore()
-            }
-            rows.forEachIndexed { index, (from, to) ->
-                val k = easeOut((seconds - 0.35f - index * 0.12f) / 0.45f)
-                if (k <= 0f) return@forEachIndexed
-                native.save()
-                native.clipRect(0f, layers.wordsTop + from, CARD_WIDTH.toFloat(), layers.wordsTop + to)
-                native.saveLayerAlpha(null, (k * 255).toInt())
-                native.translate(0f, layers.wordsTop + (1f - k) * 28f)
-                native.drawPicture(layers.words)
-                native.restore()
-                native.restore()
-            }
+            scene.draw(native, seconds)
             native.restore()
         }
     }
@@ -1364,8 +1375,11 @@ internal fun RecordCardSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val tape = remember { ContextCompat.getDrawable(context, R.drawable.lucide_ic_cassette_tape)?.mutate() }
     var byMinutes by rememberSaveable { mutableStateOf(initialByMinutes) }
     var sharing by remember { mutableStateOf(false) }
+    // How far the video of the story has been made, while it's being made.
+    var videoProgress by remember { mutableStateOf<Float?>(null) }
     var held by remember { mutableStateOf(false) }
     val previousLabel = stringResource(AppR.string.now_playing_previous)
     val nextLabel = stringResource(AppR.string.now_playing_next)
@@ -1607,10 +1621,9 @@ internal fun RecordCardSheet(
                                     scaleX = 1f + 0.04f * drift
                                     scaleY = 1f + 0.04f * drift
                                 }
-                                when (val parts = liveCards[page]) {
-                                    is OpeningLayout -> OpeningCard(cards[page], pictures.orEmpty(), parts, running, drifting)
-                                    is LiveLayers -> CardEntrance(parts, running, drifting)
-                                    null -> Unit
+                                liveCards[page]?.let { parts ->
+                                    val scene = remember(parts) { LiveScene(cards[page], pictures.orEmpty(), parts, tape) }
+                                    LiveCardParts(scene, running, drifting)
                                 }
                             }
                         }
@@ -1777,6 +1790,35 @@ internal fun RecordCardSheet(
                                 }
                             }
                         )
+                        // The whole story as a video, made here on the phone, which takes a little while.
+                        if (cards.size > 1) {
+                            ShareActionPill(
+                                iconRes = R.drawable.lucide_ic_film,
+                                label = videoProgress?.let { stringResource(AppR.string.share_card_video_progress, (it * 100).toInt()) }
+                                    ?: stringResource(AppR.string.share_card_video),
+                                iconTint = Color.White,
+                                onClick = {
+                                    val loaded = pictures
+                                    if (ready && loaded != null) {
+                                        sharing = true
+                                        videoProgress = 0f
+                                        scope.launch {
+                                            try {
+                                                val video = writeRecordVideo(context, cards, loaded) { videoProgress = it }
+                                                if (video != null) {
+                                                    shareVideo(context, video, title)
+                                                } else {
+                                                    Toast.makeText(context, AppR.string.share_card_video_failed, Toast.LENGTH_LONG).show()
+                                                }
+                                            } finally {
+                                                videoProgress = null
+                                                sharing = false
+                                            }
+                                        }
+                                    }
+                                }
+                            )
+                        }
                     }
                     if (show && cards.size > 1) {
                         TextButton(

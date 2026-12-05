@@ -1609,6 +1609,9 @@
     <string name="share_card_year_label">Cassette Rewind ’%1$02d</string>
     <string name="share_card_minutes_in">minutes in %1$s</string>
     <string name="share_card_listened_for">You listened for</string>
+    <string name="share_card_video">Video</string>
+    <string name="share_card_video_progress">%1$d%%</string>
+    <string name="share_card_video_failed">This phone couldn’t make the video. The cards can still be shared as pictures.</string>
     <!-- Under the opening number, what the minutes come to: 45-minute albums, two-hour films, ten-hour flights, days,
          forty-hour weeks, weeks, 30-day months, and past those a share of the year. -->
     <plurals name="share_card_line_albums">
