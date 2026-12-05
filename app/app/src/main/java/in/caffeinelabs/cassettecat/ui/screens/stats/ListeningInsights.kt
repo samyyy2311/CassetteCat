@@ -216,7 +216,7 @@ internal fun RewindShow(period: RecordPeriod, songsById: Map<String, Song>, play
     val label = cards.label(period, null)
     RecordCardSheet(
         title = rewindTitle(period) ?: label,
-        cardsFor = { cards.overview(label, record, (period as? RecordPeriod.Year)?.year, monthlyStats.orEmpty(), songsById, newArtists, opening = period) },
+        cardsFor = { cards.overview(label, record, (period as? RecordPeriod.Year)?.year, monthlyStats.orEmpty(), songsById, newArtists, period) },
         rankable = false,
         initialByMinutes = false,
         playback = playback,
