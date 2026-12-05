@@ -417,7 +417,6 @@ fun MainShell(
     var whatsNew by remember { mutableStateOf(emptyList<ReleaseSection>()) }
     // On New Year's Eve the year's Rewind is offered once, if there's any listening in it.
     var rewindOffer by rememberSaveable { mutableStateOf<Int?>(null) }
-    // A year or a month, by its key, whose Rewind story plays once the Listening Record opens.
     var rewindToOpen by rememberSaveable { mutableStateOf<String?>(null) }
     fun openRewind(key: String) {
         rewindToOpen = key

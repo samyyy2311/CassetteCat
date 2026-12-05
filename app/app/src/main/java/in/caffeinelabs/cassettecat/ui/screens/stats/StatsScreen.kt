@@ -254,7 +254,6 @@ fun StatsScreen(
     val shownPeriod = shown?.first
     val year = shownPeriod?.year
     val shownMonth = (shownPeriod as? RecordPeriod.InMonth)?.month
-    // A year or a month is a Rewind of its own, named by its year or its month; days picked aren't.
     val showName = when (shownPeriod) {
         is RecordPeriod.Year -> shownPeriod.year.toString()
         is RecordPeriod.InMonth -> shownPeriod.month.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
@@ -381,8 +380,7 @@ fun StatsScreen(
                 )
             }
             // Rewind shares its period, once it's worked out; the top lists' tabs their list; the Overview, the record.
-            // While the next period is worked out the button stays, as the record under it does, and a tap opens the sheet
-            // once it's ready.
+            // Shows the period on screen while the next loads; the sheet itself waits for it.
             val shared = if (currentTab == StatsTab.REWIND) shown?.second else allTime
             if (shared != null && shared.stats.listeningMs > 0) {
                 PressDepthIconButton(
@@ -475,7 +473,6 @@ fun StatsScreen(
                                     busiestMonth = null,
                                     firstListenAt = firstListenAt,
                                     streak = streakTile(allTime.insights, year = null),
-                                    // The whole record plays through as a show too.
                                     action = {
                                         if (allTime.stats.listeningMs >= MIN_REWIND_MS) {
                                             PillButton(
@@ -577,8 +574,6 @@ fun StatsScreen(
                                     daysLabel = (rewindPeriod as? RecordPeriod.Days)?.let { daysLabel(it) },
                                     onSelect = ::showRewind,
                                     play = {
-                                        // A year or a month with enough listening to fill it plays through as a show. Like
-                                        // sharing, it stays while the next period is worked out and plays that one once ready.
                                         if (showName != null && shown != null && shown.second.stats.listeningMs >= MIN_REWIND_MS) {
                                             val playLabel = stringResource(AppR.string.stats_play_rewind, showName)
                                             PillButton(
@@ -724,8 +719,7 @@ fun StatsScreen(
     // Rewind shares the period picked once it's worked out, so the last one's figures never go out under its name.
     val sharedRewind = ready
     val sharedWhole = if (recordFromRewind) sharedRewind else allTime?.let { RecordPeriod.AllTime to it }
-    // Rewind's button stays while the next period is worked out, so a tap then plays that one once it's ready, but only
-    // if it has a Rewind of its own: a year or a month with enough listening.
+    // A tap while the next period loads plays it only if that period qualifies.
     val unplayable = playingShow && recordFromRewind && sharedWhole != null &&
         (sharedWhole.first !is RecordPeriod.Year && sharedWhole.first !is RecordPeriod.InMonth || sharedWhole.second.stats.listeningMs < MIN_REWIND_MS)
     LaunchedEffect(unplayable) { if (unplayable) playingShow = false }

@@ -163,7 +163,7 @@ fun HomeScreen(
     // Null until read, so a dismissed Rewind doesn't show for a moment first.
     var dismissedRewind by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { dismissedRewind = appPreferencesRepository.homeRewindDismissed().orEmpty() }
-    // The day the offer is worked out for, moved on at midnight and whenever Home comes back, so it shows and goes on time.
+    // Moved on at midnight and on resume, so the offer shows and goes on its day.
     var today by remember { mutableStateOf(LocalDate.now()) }
     LifecycleResumeEffect(Unit) {
         today = LocalDate.now()
@@ -265,7 +265,6 @@ fun HomeScreen(
                         LibrarySnapshot(songs = allSongs, onClick = onNavigateToLibrary)
                         Spacer(Modifier.height(20.dp))
                     }
-                // While it's new, the latest Rewind leads Home: its card, its top songs, and saving them.
                 rewind?.let { (period, record) ->
                     item(key = "home_rewind") {
                         val name = when (period) {
@@ -462,7 +461,6 @@ private fun LibrarySnapshot(songs: List<Song>, onClick: () -> Unit) {
     )
 }
 
-/** A wide card over a song's art, with a title, a line under it and an action; [onDismiss] adds a close button. */
 @Composable
 private fun HomeHero(
     heroSong: Song?,

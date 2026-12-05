@@ -150,7 +150,6 @@ internal fun dueRewind(today: LocalDate): RecordPeriod? = when {
     else -> null
 }
 
-/** A year's or a month's top songs saved as a playlist, under the same name wherever it's saved from. */
 internal fun rewindPlaylistName(period: RecordPeriod, resources: Resources, locale: Locale): String? = when (period) {
     is RecordPeriod.Year -> resources.getString(AppR.string.stats_rewind_title, period.year)
     is RecordPeriod.InMonth -> resources.getString(
@@ -161,14 +160,12 @@ internal fun rewindPlaylistName(period: RecordPeriod, resources: Resources, loca
     else -> null
 }
 
-/** The months a year or a month covers, from its first up to the one after its last; none for any other period. */
 internal fun RecordPeriod.monthSpan(): Pair<YearMonth, YearMonth>? = when (this) {
     is RecordPeriod.Year -> YearMonth.of(year, 1) to YearMonth.of(year + 1, 1)
     is RecordPeriod.InMonth -> month to month.plusMonths(1)
     else -> null
 }
 
-/** A year's or a month's Rewind as the sheet over its story names it. */
 @Composable
 internal fun rewindTitle(period: RecordPeriod): String? {
     val locale = LocalLocale.current.platformLocale
@@ -183,7 +180,6 @@ internal fun rewindTitle(period: RecordPeriod): String? {
     }
 }
 
-/** A year's or a month's Rewind as its story's first page names it. */
 @Composable
 internal fun rewindIntro(period: RecordPeriod): String? {
     val locale = LocalLocale.current.platformLocale
@@ -195,7 +191,6 @@ internal fun rewindIntro(period: RecordPeriod): String? {
     }
 }
 
-/** A year's or a month's Rewind played as a story over the page it's opened from, once its record is read. */
 @Composable
 internal fun RewindShow(period: RecordPeriod, songsById: Map<String, Song>, playback: PlaybackViewModel, onDismiss: () -> Unit) {
     val context = LocalContext.current
