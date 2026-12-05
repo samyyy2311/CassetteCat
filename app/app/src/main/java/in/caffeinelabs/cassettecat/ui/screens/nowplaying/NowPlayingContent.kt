@@ -54,6 +54,7 @@ import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
 import `in`.caffeinelabs.cassettecat.ui.util.ScreenshotCaptureEvents
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 enum class NowPlayingView { PLAYER, QUEUE, LYRICS }
@@ -89,7 +90,10 @@ fun NowPlayingContent(
 ) {
     val preferences = LocalAppPreferences.current
     val state by playbackViewModel.playbackState.collectAsStateWithLifecycle()
-    val positionMs by playbackViewModel.positionMs.collectAsStateWithLifecycle()
+    // Out of sight it keeps the place it last showed, so playback's ticks don't rebuild it several times a second.
+    val shown = LocalNowPlayingShown.current
+    val positionFlow = remember(shown) { if (shown) playbackViewModel.positionMs else MutableStateFlow(playbackViewModel.positionMs.value) }
+    val positionMs by positionFlow.collectAsStateWithLifecycle()
     val isFavorite by playbackViewModel.isCurrentSongFavorite.collectAsStateWithLifecycle()
     val syncedLyrics by playbackViewModel.syncedLyrics.collectAsStateWithLifecycle()
     val fallbackLyrics by playbackViewModel.fallbackLyrics.collectAsStateWithLifecycle()
