@@ -728,7 +728,12 @@ fun StatsScreen(
     // Rewind shares the period picked once it's worked out, so the last one's figures never go out under its name.
     val sharedRewind = ready
     val sharedWhole = if (recordFromRewind) sharedRewind else allTime?.let { RecordPeriod.AllTime to it }
-    if ((showShareSheet || playingShow) && sharedWhole != null) {
+    // Rewind's button stays while the next period is worked out, so a tap then plays that one once it's ready, but only
+    // if it has a Rewind of its own: a year or a month with enough listening.
+    val unplayable = playingShow && recordFromRewind && sharedWhole != null &&
+        (sharedWhole.first !is RecordPeriod.Year && sharedWhole.first !is RecordPeriod.InMonth || sharedWhole.second.stats.listeningMs < MIN_REWIND_MS)
+    LaunchedEffect(unplayable) { if (unplayable) playingShow = false }
+    if ((showShareSheet || playingShow && !unplayable) && sharedWhole != null) {
         val (sharedPeriod, sharedRecord) = sharedWhole
         val header = cards.label(sharedPeriod, (sharedPeriod as? RecordPeriod.Days)?.let { daysLabel(it) })
         // A month or days have no year's months to show, so their rhythm is by hour.
