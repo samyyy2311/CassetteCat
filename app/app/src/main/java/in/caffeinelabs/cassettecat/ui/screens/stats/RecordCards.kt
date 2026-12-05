@@ -197,7 +197,12 @@ internal class RecordCards(private val resources: Resources, private val locale:
             },
             newArtists?.takeIf { it.isNotEmpty() }?.let {
                 Fact(resources.getString(AppR.string.share_card_new_artists), numbers.format(it.size), null, artistArt(it.first().artist, computed.topSongs))
-            } ?: Fact(resources.getString(AppR.string.share_card_artists), numbers.format(computed.topArtists.count { it.playCount > 0 }), null),
+            } ?: Fact(
+                resources.getString(AppR.string.share_card_artists),
+                numbers.format(computed.topArtists.count { it.playCount > 0 }),
+                null,
+                faces = computed.topArtists.filter { it.playCount > 0 }.take(5).map { artistArt(it.artist, computed.topSongs) }
+            ),
             computed.topGenres.firstOrNull()?.let { genre ->
                 Fact(
                     genre.genre,
