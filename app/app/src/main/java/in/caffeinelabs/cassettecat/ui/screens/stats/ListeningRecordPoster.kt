@@ -460,17 +460,22 @@ internal class LiveScene(private val card: RecordCard, private val pictures: Map
         }
     }
 
-    private fun faded(canvas: Canvas, alpha: Float, draw: () -> Unit) {
-        canvas.saveLayerAlpha(null, (alpha.coerceIn(0f, 1f) * 255).toInt())
+    // [draw] at [alpha] through a layer no bigger than [bounds], as each one the graphics chip keeps costs memory; at
+    // full strength it's drawn straight, with no layer at all.
+    private fun faded(canvas: Canvas, alpha: Float, bounds: RectF, draw: () -> Unit) {
+        if (alpha <= 0f) return
+        if (alpha >= 1f) return draw()
+        canvas.saveLayerAlpha(bounds, (alpha * 255).toInt())
         draw()
         canvas.restore()
     }
 
     private fun drawOpening(canvas: Canvas, layout: OpeningLayout, seconds: Float) {
         val body = card.body as? CardBody.Total ?: return
-        faded(canvas, seconds / 0.6f) { drawBands(canvas, body.covers, body.faces, layout.bands, pictures, tape, colours, seconds) }
+        val bands = RectF(0f, layout.bands.top, CARD_WIDTH.toFloat(), layout.bands.top + layout.bands.height)
+        faded(canvas, seconds / 0.6f, bands) { drawBands(canvas, body.covers, body.faces, layout.bands, pictures, tape, colours, seconds) }
         val settle = ((seconds - 2.4f) / 1.4f).coerceIn(0f, 1f).let { if (it < 0.5f) 4 * it * it * it else 1 - (-2 * it + 2).let { r -> r * r * r } / 2 }
-        faded(canvas, (seconds - 3.2f) / 0.8f) {
+        faded(canvas, (seconds - 3.2f) / 0.8f, RectF(0f, layout.wordsTop, CARD_WIDTH.toFloat(), layout.wordsTop + layout.words.height)) {
             canvas.save()
             canvas.translate(0f, layout.wordsTop)
             canvas.drawPicture(layout.words)
@@ -491,7 +496,7 @@ internal class LiveScene(private val card: RecordCard, private val pictures: Map
     private fun drawEntrance(canvas: Canvas, layers: LiveLayers, seconds: Float) {
         layers.art?.let { art ->
             val k = easeOut(seconds / 0.6f)
-            faded(canvas, k) {
+            faded(canvas, k, RectF(0f, 0f, CARD_WIDTH.toFloat(), layers.wordsTop)) {
                 val grow = 0.94f + 0.06f * k
                 canvas.scale(grow, grow, CARD_WIDTH / 2f, layers.wordsTop / 2f)
                 art(canvas, (seconds / 1.1f).coerceIn(0f, 1f))
@@ -508,8 +513,9 @@ internal class LiveScene(private val card: RecordCard, private val pictures: Map
             val k = easeOut((seconds - 0.35f - index * 0.12f) / 0.45f)
             if (k <= 0f) return@forEachIndexed
             canvas.save()
-            canvas.clipRect(0f, layers.wordsTop + from, CARD_WIDTH.toFloat(), layers.wordsTop + to)
-            faded(canvas, k) {
+            val row = RectF(0f, layers.wordsTop + from, CARD_WIDTH.toFloat(), layers.wordsTop + to)
+            canvas.clipRect(row)
+            faded(canvas, k, row) {
                 canvas.translate(0f, layers.wordsTop + (1f - k) * 28f)
                 canvas.drawPicture(layers.words)
             }
@@ -1289,7 +1295,8 @@ private fun popIn(canvas: Canvas, rect: RectF, progress: Float, draw: () -> Unit
     val k = easeOut(progress)
     if (k <= 0f) return
     if (k >= 1f) return draw()
-    canvas.saveLayerAlpha(null, (k * 255).toInt())
+    // A layer only as big as the cover, with room for its turn and its shadow.
+    canvas.saveLayerAlpha(RectF(rect).apply { inset(-rect.width() * 0.2f, -rect.height() * 0.2f) }, (k * 255).toInt())
     val grow = 0.85f + 0.15f * k
     canvas.scale(grow, grow, rect.centerX(), rect.centerY())
     draw()
