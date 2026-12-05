@@ -366,6 +366,10 @@ private class CardPaints(type: CanvasTypefaces, val colours: CardColours) {
     val breaks = mutableListOf<Float>()
     fun mark(y: Float) { breaks += y }
 
+    // Set while drawing for the story, where a chart grows in on its own: it's left out of the words and kept here.
+    var live = false
+    var chart: ((Canvas, Float) -> Unit)? = null
+
     private val boldFace = type.spaceGroteskBold
     private val mediumFace = type.spaceGroteskMedium
     private val bodyFace = type.ibmPlexSans
@@ -391,8 +395,17 @@ private fun leadPicture(card: RecordCard, pictures: Map<String, Bitmap?>): Bitma
 /** A card's moving parts, drawn over it in the story: the opening card's, or any other's picture and words. */
 internal sealed interface LiveCard
 
-/** Any card but the opening one: its [art] where it has any, and its [words] at [wordsTop], with where their rows meet. */
-internal class LiveLayers(val art: Picture?, val words: Picture, val wordsTop: Float, val breaks: List<Float>) : LiveCard
+/**
+ * Any card but the opening one: its [art] and [chart] where it has them, each drawn as far in as it's come, and its
+ * [words] at [wordsTop], with where their rows meet.
+ */
+internal class LiveLayers(
+    val art: ((Canvas, Float) -> Unit)?,
+    val chart: ((Canvas, Float) -> Unit)?,
+    val words: Picture,
+    val wordsTop: Float,
+    val breaks: List<Float>
+) : LiveCard
 
 /** Where the opening card's bands, words and number go, for the story to draw them over the card as they move. */
 internal class OpeningLayout(
@@ -469,7 +482,7 @@ private fun CardEntrance(layers: LiveLayers, running: Boolean, modifier: Modifie
     val rows = remember(layers) {
         (listOf(0f) + layers.breaks.filter { it > 0f && it < layers.words.height }.distinct().sorted() + layers.words.height.toFloat()).zipWithNext()
     }
-    val done = 0.35f + rows.size * 0.12f + 0.45f
+    val done = maxOf(0.35f + rows.size * 0.12f + 0.45f, 1.7f)
     val seconds by produceState(if (moving) 0f else done, running) {
         if (!running || !moving) return@produceState
         val start = withFrameNanos { it }
@@ -486,7 +499,14 @@ private fun CardEntrance(layers: LiveLayers, running: Boolean, modifier: Modifie
                 native.saveLayerAlpha(null, (k * 255).toInt())
                 val grow = 0.94f + 0.06f * k
                 native.scale(grow, grow, CARD_WIDTH / 2f, layers.wordsTop / 2f)
-                native.drawPicture(art)
+                art(native, (seconds / 1.1f).coerceIn(0f, 1f))
+                native.restore()
+            }
+            // A chart grows in once the rows over it are in.
+            layers.chart?.let { chart ->
+                native.save()
+                native.translate(0f, layers.wordsTop)
+                chart(native, ((seconds - 0.6f) / 1.1f).coerceIn(0f, 1f))
                 native.restore()
             }
             rows.forEachIndexed { index, (from, to) ->
@@ -518,6 +538,7 @@ internal fun drawRecordCard(
     val lead = leadPicture(card, pictures)
     val paints = CardPaints(loadCanvasTypefaces(context), coloursFrom(lead, card.tone))
     val banded = (card.body as? CardBody.Total)?.takeIf { it.banded }
+    paints.live = live != null && banded == null
     val wordsCard = if (live != null && banded != null) card.copy(body = banded.copy(counter = banded.counter.copy(hidden = true))) else card
     val tape = ContextCompat.getDrawable(context, R.drawable.lucide_ic_cassette_tape)?.mutate()
     val logo = BitmapFactory.decodeResource(context.resources, AppR.drawable.cat_black_cassette)
@@ -540,6 +561,7 @@ internal fun drawRecordCard(
     fun record(room: Float): Float {
         words = Picture()
         paints.breaks.clear()
+        paints.chart = null
         return drawWords(words.beginRecording(CARD_WIDTH, room.toInt()), wordsCard, room, paints, pictures, tape)
             .also { words.endRecording() }
     }
@@ -551,8 +573,8 @@ internal fun drawRecordCard(
     }
 
     // In the story a card's picture comes in on its own, so it's kept apart from the ground.
-    val artPicture = if (live != null && banded == null && art.isNotEmpty()) Picture() else null
-    val artCanvas = artPicture?.beginRecording(CARD_WIDTH, height) ?: canvas
+    // In the story a card's picture comes in on its own, so it's drawn apart from the ground, as far in as it's come.
+    var artDraw: ((Canvas, Float) -> Unit)? = null
     val wordsTop = when {
         banded != null -> {
             val wordsTop = bottom - wordsHeight
@@ -570,7 +592,6 @@ internal fun drawRecordCard(
         photo -> {
             val wordsTop = (bottom - wordsHeight).coerceAtLeast(MIN_PHOTO)
             val photoBottom = wordsTop - 30f
-            drawArt(artCanvas, card.art, pictures, RectF(0f, 0f, CARD_WIDTH.toFloat(), photoBottom), tape, paints.colours, corner = 0f)
             // The ground rises at the sides, so the photo ends in a curve rather than a straight cut.
             val edge = Path().apply {
                 moveTo(0f, photoBottom - 90f)
@@ -579,10 +600,13 @@ internal fun drawRecordCard(
                 lineTo(0f, photoBottom + 100f)
                 close()
             }
-            artCanvas.save()
-            artCanvas.clipPath(edge)
-            drawBackdrop(artCanvas, wash, paints.colours, card.label.hashCode())
-            artCanvas.restore()
+            artDraw = { target, _ ->
+                drawArt(target, card.art, pictures, RectF(0f, 0f, CARD_WIDTH.toFloat(), photoBottom), tape, paints.colours, corner = 0f)
+                target.save()
+                target.clipPath(edge)
+                drawBackdrop(target, wash, paints.colours, card.label.hashCode())
+                target.restore()
+            }
             wordsTop
         }
         framed -> {
@@ -602,23 +626,29 @@ internal fun drawRecordCard(
             val left = (CARD_WIDTH - width) / 2f
             val area = RectF(left, start, left + width, start + size)
             val covers = art.map { pictures[it.key] }
-            if (layout == CoverLayout.FAN) {
-                drawFan(artCanvas, covers, area, tape, paints.colours)
-            } else if (layout == CoverLayout.MOSAIC) {
-                drawMosaic(artCanvas, covers, area, tape, paints.colours)
-            } else if (cluster) {
-                drawCollage(artCanvas, covers, area, tape, paints.colours, CLUSTER)
-            } else {
-                // One thing on its own is cut out of the ground: an artist round, a cover square.
-                val corner = if (card.art.first().artist != null) size / 2f else 32f
-                drawCropped(artCanvas, tape, pictures[card.art.first().key], area, corner, paints.colours)
+            val clustered = cluster
+            artDraw = { target, reveal ->
+                if (layout == CoverLayout.FAN) {
+                    drawFan(target, covers, area, tape, paints.colours, reveal)
+                } else if (layout == CoverLayout.MOSAIC) {
+                    drawMosaic(target, covers, area, tape, paints.colours, reveal)
+                } else if (clustered) {
+                    drawCollage(target, covers, area, tape, paints.colours, CLUSTER, reveal)
+                } else {
+                    // One thing on its own is cut out of the ground: an artist round, a cover square.
+                    val corner = if (card.art.first().artist != null) size / 2f else 32f
+                    drawCropped(target, tape, pictures[card.art.first().key], area, corner, paints.colours)
+                }
             }
             bottom - wordsHeight
         }
         else -> top + (bottom - top - wordsHeight).coerceAtLeast(0f) / 2f
     }
-    artPicture?.endRecording()
-    if (live != null && banded == null) live(LiveLayers(artPicture, words, wordsTop, paints.breaks.toList()))
+    if (live != null && banded == null) {
+        live(LiveLayers(artDraw, paints.chart, words, wordsTop, paints.breaks.toList()))
+    } else {
+        artDraw?.invoke(canvas, 1f)
+    }
     if (live == null) {
         canvas.save()
         canvas.translate(0f, wordsTop)
@@ -903,12 +933,17 @@ private fun drawBody(
             var y = drawCounter(canvas, body.counter, left, top, paints)
             val repeatRoom = if (body.repeat != null) 260f else 0f
             val meterHeight = (bottom - y - 80f - repeatRoom).coerceIn(240f, 760f)
-            if (body.values.size > 12) {
-                drawCurve(canvas, body.values, body.labels, body.peak, left, y, right, meterHeight, paints)
-            } else {
-                drawMeters(canvas, body.values, body.labels, body.peak, left, y, right, meterHeight, paints)
+            val chartTop = y
+            val chart = { target: Canvas, reveal: Float ->
+                if (body.values.size > 12) {
+                    drawCurve(target, body.values, body.labels, body.peak, left, chartTop, right, meterHeight, paints, reveal)
+                } else {
+                    drawMeters(target, body.values, body.labels, body.peak, left, chartTop, right, meterHeight, paints, reveal)
+                }
             }
+            if (paints.live) paints.chart = chart else chart(canvas, 1f)
             y += meterHeight + 80f
+            paints.mark(y - 20f)
             val repeat = body.repeat
             if (repeat != null && body.repeatLabel != null) {
                 y += 30f
@@ -1079,7 +1114,7 @@ private fun drawPictureList(
 }
 
 // A bar a value with every label under it, the largest in the accent with [peak] over it.
-private fun drawMeters(canvas: Canvas, values: List<Long>, labels: List<String>, peak: String?, left: Float, top: Float, right: Float, height: Float, paints: CardPaints) {
+private fun drawMeters(canvas: Canvas, values: List<Long>, labels: List<String>, peak: String?, left: Float, top: Float, right: Float, height: Float, paints: CardPaints, reveal: Float = 1f) {
     val colours = paints.colours
     val most = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
     val hot = values.indexOf(most).takeIf { values.any { it > 0 } } ?: -1
@@ -1090,7 +1125,9 @@ private fun drawMeters(canvas: Canvas, values: List<Long>, labels: List<String>,
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     values.forEachIndexed { column, value ->
         val x = left + column * (width + gap)
-        val barHeight = if (value > 0) (value.toFloat() / most * barsHeight).coerceAtLeast(width) else width / 2f
+        // Rising one after another as [reveal] goes from none to all.
+        val risen = easeOut((reveal - column * 0.5f / values.size) / 0.5f)
+        val barHeight = (if (value > 0) (value.toFloat() / most * barsHeight).coerceAtLeast(width) else width / 2f) * risen
         paint.color = when {
             value == 0L -> colours.line
             column == hot -> colours.accent
@@ -1102,7 +1139,7 @@ private fun drawMeters(canvas: Canvas, values: List<Long>, labels: List<String>,
             while (label.measureText(it) > width + gap && label.textSize > 14f) label.textSize -= 1f
             canvas.drawText(it, x + width / 2f, barsTop + barsHeight + 46f, label)
         }
-        if (column == hot && peak != null) {
+        if (column == hot && peak != null && risen >= 1f) {
             val text = paints.bold(34f, colours.accent).apply { textAlign = Paint.Align.CENTER }
             val centre = (x + width / 2f).coerceIn(left + text.measureText(peak) / 2f, right - text.measureText(peak) / 2f)
             canvas.drawText(peak, centre, barsTop + barsHeight - barHeight - 22f, text)
@@ -1111,7 +1148,7 @@ private fun drawMeters(canvas: Canvas, values: List<Long>, labels: List<String>,
 }
 
 // The values as a filled curve, for the hours of a day: a dot and [peak] on the highest, and a few hours marked under it.
-private fun drawCurve(canvas: Canvas, values: List<Long>, labels: List<String>, peak: String?, left: Float, top: Float, right: Float, height: Float, paints: CardPaints) {
+private fun drawCurve(canvas: Canvas, values: List<Long>, labels: List<String>, peak: String?, left: Float, top: Float, right: Float, height: Float, paints: CardPaints, reveal: Float = 1f) {
     val colours = paints.colours
     val most = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
     val hot = values.indexOf(most).takeIf { values.any { it > 0 } } ?: -1
@@ -1133,6 +1170,10 @@ private fun drawCurve(canvas: Canvas, values: List<Long>, labels: List<String>, 
         lineTo(left, base)
         close()
     }
+    // Drawn in from the left as [reveal] goes from none to all.
+    val reached = left + (right - left) * easeOut(reveal)
+    canvas.save()
+    canvas.clipRect(0f, top, reached + 8f, base + 8f)
     canvas.drawPath(area, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colours.dim })
     canvas.drawPath(line, Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -1140,8 +1181,9 @@ private fun drawCurve(canvas: Canvas, values: List<Long>, labels: List<String>, 
         strokeJoin = Paint.Join.ROUND
         color = colours.accent
     })
+    canvas.restore()
     canvas.drawLine(left, base, right, base, Paint().apply { color = colours.line; strokeWidth = 2f })
-    if (hot >= 0) {
+    if (hot >= 0 && points[hot].first <= reached) {
         val (x, y) = points[hot]
         canvas.drawCircle(x, y, 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colours.panel })
         canvas.drawCircle(x, y, 11f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colours.accent })
@@ -1170,7 +1212,7 @@ private val CLUSTER = listOf(
 )
 
 // Covers fanned out like a hand of cards from a point below them, the first upright in the middle and in front.
-private fun drawFan(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape: Drawable?, colours: CardColours) {
+private fun drawFan(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape: Drawable?, colours: CardColours, reveal: Float = 1f) {
     val size = area.width() * 0.5f
     val pivotX = area.centerX()
     val pivotY = area.top + size * 2.4f
@@ -1183,7 +1225,8 @@ private fun drawFan(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape: Dr
     covers.zip(turns).sortedByDescending { abs(it.second) }.forEach { (cover, turn) ->
         val rect = RectF(pivotX - size / 2f, area.top + area.height() * 0.08f, pivotX + size / 2f, area.top + area.height() * 0.08f + size)
         canvas.save()
-        canvas.rotate(turn, pivotX, pivotY)
+        // Opening out from a stack as [reveal] goes from none to all.
+        canvas.rotate(turn * easeOut(reveal), pivotX, pivotY)
         canvas.drawRoundRect(rect, 16f, 16f, shadow)
         drawCropped(canvas, tape, cover, rect, 16f, colours)
         canvas.restore()
@@ -1195,7 +1238,7 @@ private const val FAN_HEIGHT = 0.72f
 
 // A square of covers three by three: the first across two by two at the top left, the next two down its right, the
 // rest along the foot, all evenly spaced.
-private fun drawMosaic(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape: Drawable?, colours: CardColours) {
+private fun drawMosaic(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape: Drawable?, colours: CardColours, reveal: Float = 1f) {
     val gap = 14f
     val unit = (area.width() - 2 * gap) / 3f
     val cells = listOf(0 to 0, 2 to 0, 2 to 1, 0 to 2, 1 to 2, 2 to 2)
@@ -1204,7 +1247,8 @@ private fun drawMosaic(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape:
         val span = if (index == 0) 2 else 1
         val x = area.left + column * (unit + gap)
         val y = area.top + row * (unit + gap)
-        drawCropped(canvas, tape, cover, RectF(x, y, x + unit * span + gap * (span - 1), y + unit * span + gap * (span - 1)), 18f, colours)
+        val rect = RectF(x, y, x + unit * span + gap * (span - 1), y + unit * span + gap * (span - 1))
+        popIn(canvas, rect, (reveal - index * 0.12f) / 0.4f) { drawCropped(canvas, tape, cover, rect, 18f, colours) }
     }
 }
 
@@ -1213,7 +1257,7 @@ private const val COLLAGE_HEIGHT = 0.9f
 
 // Covers laid over one another at a slight turn, each lifted by a soft shadow. The first spot's cover is drawn last, so
 // it's in front.
-private fun drawCollage(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape: Drawable?, colours: CardColours, spots: List<CollageSpot>) {
+private fun drawCollage(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape: Drawable?, colours: CardColours, spots: List<CollageSpot>, reveal: Float = 1f) {
     val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = colours.panel
         setShadowLayer(28f, 0f, 10f, 0x66000000)
@@ -1225,12 +1269,27 @@ private fun drawCollage(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape
             right = left + size
             bottom = top + size
         }
-        canvas.save()
-        canvas.rotate(spot.turn, rect.centerX(), rect.centerY())
-        canvas.drawRoundRect(rect, 16f, 16f, shadow)
-        drawCropped(canvas, tape, cover, rect, 16f, colours)
-        canvas.restore()
+        // The number one first, the rest after it in order.
+        popIn(canvas, rect, (reveal - placed.indexOfFirst { it.second === spot } * 0.12f) / 0.4f) {
+            canvas.save()
+            canvas.rotate(spot.turn, rect.centerX(), rect.centerY())
+            canvas.drawRoundRect(rect, 16f, 16f, shadow)
+            drawCropped(canvas, tape, cover, rect, 16f, colours)
+            canvas.restore()
+        }
     }
+}
+
+// [draw] as far in as [progress] has come: growing up to its size in [rect] and fading in, or not at all before it starts.
+private fun popIn(canvas: Canvas, rect: RectF, progress: Float, draw: () -> Unit) {
+    val k = easeOut(progress)
+    if (k <= 0f) return
+    if (k >= 1f) return draw()
+    canvas.saveLayerAlpha(null, (k * 255).toInt())
+    val grow = 0.85f + 0.15f * k
+    canvas.scale(grow, grow, rect.centerX(), rect.centerY())
+    draw()
+    canvas.restore()
 }
 
 // One piece of art filling [area], or four as a two-by-two grid.
