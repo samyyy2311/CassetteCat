@@ -98,6 +98,8 @@ import `in`.caffeinelabs.cassettecat.ui.theme.MonocraftFontFamily
 import `in`.caffeinelabs.cassettecat.ui.theme.SilkscreenFontFamily
 import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
 import `in`.caffeinelabs.cassettecat.ui.theme.VT323FontFamily
+import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
+import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import kotlin.math.abs
@@ -141,6 +143,7 @@ internal fun LyricsView(
     onReturnToPlayer: () -> Unit = onInteraction
 ) {
     val haptic = LocalHapticFeedback.current
+    val fullEffects = LocalEffectsLevel.current == EffectsLevel.FULL
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val appPreferencesRepository = remember { AppPreferencesRepository(context) }
@@ -465,7 +468,7 @@ internal fun LyricsView(
 
                                 // Lines further ahead soften. Android draws the blur from version 12; earlier ones skip it.
                                 val lineBlur by animateDpAsState(
-                                    targetValue = if (isActive || selectionMode || userIsDragging || ahead < 3) 0.dp
+                                    targetValue = if (isActive || selectionMode || userIsDragging || ahead < 3 || !fullEffects) 0.dp
                                         else minOf(6, (ahead - 2) * 2).dp,
                                     animationSpec = tween(280, easing = SmoothEasing),
                                     label = "lyricLineBlur"
@@ -627,13 +630,16 @@ private fun GapItemView(
     } else {
         MaterialTheme.colorScheme.onSurface
     }
-    val pulse = rememberInfiniteTransition(label = "gapPulse")
-    val pulseScale by pulse.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(tween(1_100, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
-        label = "gapPulseScale"
-    )
+    val pulseScale = if (LocalEffectsLevel.current == EffectsLevel.FULL) {
+        rememberInfiniteTransition(label = "gapPulse").animateFloat(
+            initialValue = 1f,
+            targetValue = 1.15f,
+            animationSpec = infiniteRepeatable(tween(1_100, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+            label = "gapPulseScale"
+        ).value
+    } else {
+        1f
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -924,52 +930,7 @@ internal fun InstrumentalWaveformView(
     modifier: Modifier = Modifier
 ) {
     val barWeights = remember { floatArrayOf(0.42f, 0.72f, 0.56f, 1.0f, 0.62f, 0.82f, 0.46f) }
-    val transition = rememberInfiniteTransition(label = "waveformPulse")
-
-    val b1 by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.85f,
-        animationSpec = infiniteRepeatable(tween(580, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
-        label = "b1"
-    )
-    val b2 by transition.animateFloat(
-        initialValue = 0.40f,
-        targetValue = 1.00f,
-        animationSpec = infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
-        label = "b2"
-    )
-    val b3 by transition.animateFloat(
-        initialValue = 0.20f,
-        targetValue = 0.75f,
-        animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
-        label = "b3"
-    )
-    val b4 by transition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1.00f,
-        animationSpec = infiniteRepeatable(tween(380, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
-        label = "b4"
-    )
-    val b5 by transition.animateFloat(
-        initialValue = 0.20f,
-        targetValue = 0.70f,
-        animationSpec = infiniteRepeatable(tween(720, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
-        label = "b5"
-    )
-    val b6 by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.90f,
-        animationSpec = infiniteRepeatable(tween(490, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
-        label = "b6"
-    )
-    val b7 by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.80f,
-        animationSpec = infiniteRepeatable(tween(540, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
-        label = "b7"
-    )
-
-    val amplitudes = listOf(b1, b2, b3, b4, b5, b6, b7)
+    val amplitudes = if (LocalEffectsLevel.current == EffectsLevel.FULL) animatedWaveformAmplitudes() else List(barWeights.size) { 0.55f }
 
     Column(
         modifier = modifier
@@ -1086,6 +1047,56 @@ internal fun InstrumentalWaveformView(
             }
         }
     }
+}
+
+@Composable
+private fun animatedWaveformAmplitudes(): List<Float> {
+    val transition = rememberInfiniteTransition(label = "waveformPulse")
+
+    val b1 by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(tween(580, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+        label = "b1"
+    )
+    val b2 by transition.animateFloat(
+        initialValue = 0.40f,
+        targetValue = 1.00f,
+        animationSpec = infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+        label = "b2"
+    )
+    val b3 by transition.animateFloat(
+        initialValue = 0.20f,
+        targetValue = 0.75f,
+        animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+        label = "b3"
+    )
+    val b4 by transition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1.00f,
+        animationSpec = infiniteRepeatable(tween(380, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+        label = "b4"
+    )
+    val b5 by transition.animateFloat(
+        initialValue = 0.20f,
+        targetValue = 0.70f,
+        animationSpec = infiniteRepeatable(tween(720, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+        label = "b5"
+    )
+    val b6 by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.90f,
+        animationSpec = infiniteRepeatable(tween(490, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+        label = "b6"
+    )
+    val b7 by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.80f,
+        animationSpec = infiniteRepeatable(tween(540, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+        label = "b7"
+    )
+
+    return listOf(b1, b2, b3, b4, b5, b6, b7)
 }
 
 @Composable

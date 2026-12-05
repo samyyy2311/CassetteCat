@@ -76,6 +76,8 @@ import `in`.caffeinelabs.cassettecat.ui.components.loadSongArtwork
 import `in`.caffeinelabs.cassettecat.ui.components.prefetchAlbumArt
 import `in`.caffeinelabs.cassettecat.ui.theme.ArtworkAtmospherePalette
 import `in`.caffeinelabs.cassettecat.ui.theme.extractArtworkAtmospherePalette
+import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
+import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -568,7 +570,13 @@ internal fun NowPlayingBackdrop(song: Song) {
             .clipToBounds()
             .background(animatedDarkBase)
     ) {
-        when (if (preferences.showNowPlayingBlur) backdropStyle else NowPlayingBackdropStyle.OLED_BLACK) {
+        val fullEffects = LocalEffectsLevel.current == EffectsLevel.FULL
+        val style = when {
+            !preferences.showNowPlayingBlur -> NowPlayingBackdropStyle.OLED_BLACK
+            !fullEffects && backdropStyle == NowPlayingBackdropStyle.ATMOSPHERE_BLUR -> NowPlayingBackdropStyle.LIQUID_GRADIENT
+            else -> backdropStyle
+        }
+        when (style) {
             NowPlayingBackdropStyle.OLED_BLACK -> {
                 Box(
                     modifier = Modifier
@@ -607,7 +615,7 @@ internal fun NowPlayingBackdrop(song: Song) {
             }
             NowPlayingBackdropStyle.AMBIENT_GLOW,
             NowPlayingBackdropStyle.LIQUID_GRADIENT -> {
-                val pulse = if (LocalNowPlayingShown.current) {
+                val pulse = if (LocalNowPlayingShown.current && fullEffects) {
                     rememberInfiniteTransition(label = "ambientAtmosphere").animateFloat(
                         initialValue = 0.94f,
                         targetValue = 1.06f,

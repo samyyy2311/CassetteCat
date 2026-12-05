@@ -29,6 +29,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
+import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.AlbumArtLoader
 import `in`.caffeinelabs.cassettecat.data.library.AlbumCoverRepository
@@ -184,7 +186,7 @@ fun AlbumArt(
                         Image(
                             bitmap = current.asImageBitmap(),
                             contentDescription = null,
-                            modifier = Modifier.fillMaxSize().blur(18.dp),
+                            modifier = Modifier.fillMaxSize().then(if (LocalEffectsLevel.current == EffectsLevel.FULL) Modifier.blur(18.dp) else Modifier),
                             contentScale = ContentScale.Crop
                         )
                         Box(
