@@ -670,13 +670,26 @@ fun CustomizationGesturesScreen(viewModel: SettingsViewModel, onBack: () -> Unit
 }
 
 @Composable
-fun CustomizationPlaybackScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier, listBottomPadding: Dp = 0.dp) {
+fun CustomizationPlaybackScreen(
+    viewModel: SettingsViewModel,
+    onBack: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    modifier: Modifier = Modifier,
+    listBottomPadding: Dp = 0.dp
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs = uiState.preferences
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_playback), onBack)
         Spacer(Modifier.height(16.dp))
         SettingsSection {
+            NavigationRow(
+                title = stringResource(AppR.string.settings_sleep_timer),
+                subtitle = stringResource(AppR.string.settings_sleep_timer_description),
+                iconRes = R.drawable.lucide_ic_moon,
+                onClick = onOpenSleepTimer,
+            )
+            SettingsDivider()
             ToggleRow(
                 title = stringResource(AppR.string.customization_resume_queue),
                 subtitle = stringResource(AppR.string.customization_resume_queue_description),

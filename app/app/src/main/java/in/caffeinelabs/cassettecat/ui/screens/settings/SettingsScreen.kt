@@ -36,6 +36,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.BuildConfig
 import `in`.caffeinelabs.cassettecat.ui.navigation.MainRoute
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.update.releaseNotes
 import `in`.caffeinelabs.cassettecat.ui.components.WhatsNewSheet
@@ -72,7 +77,6 @@ fun SettingsScreen(
     onNavigateToBackupRestore: () -> Unit,
     onNavigateToDownloads: () -> Unit,
     onNavigateToStorage: () -> Unit,
-    onNavigateToSleepTimer: () -> Unit,
     onNavigateToPrivacy: () -> Unit,
     modifier: Modifier = Modifier,
     onNavigateToPairing: () -> Unit = {},
@@ -95,6 +99,8 @@ fun SettingsScreen(
     val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
     val lastRefreshAtMs by libraryViewModel.lastRefreshAtMs.collectAsStateWithLifecycle()
     var showListeningRoom by remember { mutableStateOf(false) }
+    var showCleanUp by remember { mutableStateOf(false) }
+    var showSupport by remember { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
     Column(
@@ -195,14 +201,6 @@ fun SettingsScreen(
             )
             SettingsDivider()
             NavigationRow(
-                title = stringResource(AppR.string.settings_sleep_timer),
-                subtitle = stringResource(AppR.string.settings_sleep_timer_description),
-                iconRes = R.drawable.lucide_ic_moon,
-                iconTint = Color(0xFFA5B4FC),
-                onClick = onNavigateToSleepTimer
-            )
-            SettingsDivider()
-            NavigationRow(
                 title = stringResource(AppR.string.customization_lyrics),
                 subtitle = stringResource(AppR.string.customization_lyrics_summary, lyricsFontSizeLabel(prefs.lyricsFontSize), lyricsAlignmentLabel(prefs.lyricsAlignment)),
                 iconRes = R.drawable.lucide_ic_file_text,
@@ -252,19 +250,11 @@ fun SettingsScreen(
             )
             SettingsDivider()
             NavigationRow(
-                title = stringResource(AppR.string.fix_tags_title),
-                subtitle = stringResource(AppR.string.fix_tags_description),
-                iconRes = R.drawable.lucide_ic_search,
+                title = stringResource(AppR.string.settings_clean_up_library),
+                subtitle = stringResource(AppR.string.settings_clean_up_library_description),
+                iconRes = R.drawable.lucide_ic_wand_sparkles,
                 iconTint = Color(0xFF38BDF8),
-                onClick = { onOpenSetting(MainRoute.FIX_TAGS) }
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.duplicates_title),
-                subtitle = stringResource(AppR.string.duplicates_description),
-                iconRes = R.drawable.lucide_ic_copy,
-                iconTint = Color(0xFFF59E0B),
-                onClick = { onOpenSetting(MainRoute.DUPLICATES) }
+                onClick = { showCleanUp = true }
             )
             SettingsDivider()
             NavigationRow(
@@ -446,6 +436,47 @@ fun SettingsScreen(
             )
             SettingsDivider()
             NavigationRow(
+                title = stringResource(AppR.string.settings_support_cassettecat),
+                subtitle = stringResource(AppR.string.settings_support_cassettecat_description),
+                iconRes = R.drawable.lucide_ic_heart_handshake,
+                iconTint = RecordRed,
+                onClick = { showSupport = true }
+            )
+        }
+        }
+
+        Spacer(Modifier.height(listBottomPadding + 24.dp))
+    }
+
+    if (showCleanUp) {
+        RowsSheet(stringResource(AppR.string.settings_clean_up_library), onDismiss = { showCleanUp = false }) {
+            NavigationRow(
+                title = stringResource(AppR.string.fix_tags_title),
+                subtitle = stringResource(AppR.string.fix_tags_description),
+                iconRes = R.drawable.lucide_ic_search,
+                iconTint = Color(0xFF38BDF8),
+                onClick = {
+                    showCleanUp = false
+                    onOpenSetting(MainRoute.FIX_TAGS)
+                }
+            )
+            SettingsDivider()
+            NavigationRow(
+                title = stringResource(AppR.string.duplicates_title),
+                subtitle = stringResource(AppR.string.duplicates_description),
+                iconRes = R.drawable.lucide_ic_copy,
+                iconTint = Color(0xFFF59E0B),
+                onClick = {
+                    showCleanUp = false
+                    onOpenSetting(MainRoute.DUPLICATES)
+                }
+            )
+        }
+    }
+
+    if (showSupport) {
+        RowsSheet(stringResource(AppR.string.settings_support_cassettecat), onDismiss = { showSupport = false }) {
+            NavigationRow(
                 title = stringResource(AppR.string.settings_github_sponsors),
                 subtitle = stringResource(AppR.string.settings_github_sponsors_description),
                 iconRes = AppR.drawable.ic_logo_github,
@@ -476,9 +507,6 @@ fun SettingsScreen(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
             )
         }
-        }
-
-        Spacer(Modifier.height(listBottomPadding + 24.dp))
     }
 
     if (whatsNew.isNotEmpty()) {
@@ -701,6 +729,22 @@ private fun UpdateCheckRow(
                 tint = MaterialTheme.colorScheme.tertiary,
                 modifier = Modifier.size(16.dp)
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RowsSheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            content()
         }
     }
 }

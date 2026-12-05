@@ -473,6 +473,10 @@
     <string name="settings_servers_section">Servers &amp; Accounts</string>
     <string name="settings_devices_section">Devices</string>
     <string name="settings_privacy_data_section">Privacy &amp; Data</string>
+    <string name="settings_clean_up_library">Clean Up Library</string>
+    <string name="settings_clean_up_library_description">Fix tags and find duplicate songs</string>
+    <string name="settings_support_cassettecat">Support CassetteCat</string>
+    <string name="settings_support_cassettecat_description">GitHub Sponsors, Ko-fi or Buy Me a Coffee</string>
     <string name="settings_privacy_security">Privacy &amp; Security</string>
     <string name="settings_privacy_security_description">Listening data and saved server credentials</string>
     <string name="settings_backup_restore">Backup &amp; Restore</string>

@@ -825,7 +825,6 @@ fun MainShell(
                             onNavigateToBackupRestore = { navController.navigate(MainRoute.BACKUP_RESTORE) },
                             onNavigateToDownloads = { navController.navigate(MainRoute.DOWNLOADS) },
                             onNavigateToStorage = { navController.navigate(CustomizationRoute.STORAGE) },
-                            onNavigateToSleepTimer = { navController.navigate(MainRoute.SLEEP_TIMER) },
                             onNavigateToPrivacy = { navController.navigate(MainRoute.PRIVACY) },
                             onNavigateToPairing = { navController.navigate(MainRoute.COMPANION_DEVICE) },
                             onNavigateToDesktopRemote = { navController.navigate(MainRoute.DESKTOP_REMOTE) },
@@ -884,6 +883,7 @@ fun MainShell(
                         CustomizationPlaybackScreen(
                             viewModel = viewModel(),
                             onBack = { navController.popBackStack() },
+                            onOpenSleepTimer = { navController.navigate(MainRoute.SLEEP_TIMER) },
                             listBottomPadding = contentPadding.calculateBottomPadding()
                         )
                     }
