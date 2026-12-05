@@ -128,7 +128,10 @@ internal class RecordCards(private val resources: Resources, private val locale:
                     lines.joinToString("\n")
                 ),
                 eyebrow = resources.getString(AppR.string.share_card_listened_for),
-                tape = TAPE_PACES.indexOfLast { perDay >= it }
+                tape = TAPE_PACES.indexOfLast { perDay >= it },
+                // What the minutes went to: the top artists' faces, then the top albums' covers.
+                stack = computed.topArtists.filter { it.playCount > 0 }.take(3).map { artistArt(it.artist, computed.topSongs) } +
+                    computed.topAlbums.filter { it.playCount > 0 }.take(3).map { CardArt(song = it.artSong) }
             ),
             song = nextSong()
         )
