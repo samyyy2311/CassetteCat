@@ -18,12 +18,10 @@ import kotlinx.coroutines.withContext
 
 private const val FPS = 30
 
-// A card stays this long after it's come to rest, and at least this long in all; the next fades in over the last.
 private const val HOLD_SECONDS = 2f
 private const val LEAST_SECONDS = 3.5f
 private const val FADE_SECONDS = 0.3f
 
-/** A card ready for the video: drawn without its moving parts, which [scene] draws over it, for [seconds]. */
 private class VideoCard(val base: Bitmap, val scene: LiveScene?, val seconds: Float) {
     fun draw(canvas: Canvas, time: Float) {
         canvas.drawBitmap(base, 0f, 0f, null)
@@ -31,18 +29,14 @@ private class VideoCard(val base: Bitmap, val scene: LiveScene?, val seconds: Fl
     }
 }
 
-/**
- * [cards] as a silent video of the story, a card at a time with its parts moving as they do on screen, written to an MP4
- * in the app's cache. Each frame is drawn straight onto the encoder's surface by the graphics chip, as the story is on
- * screen. [onProgress] hears how far it's got, from 0 to 1. Null when this phone's encoder can't make it.
- */
+// Returns null when this phone's encoder can't make the video.
 internal suspend fun writeRecordVideo(
     context: Context,
     cards: List<RecordCard>,
     pictures: Map<String, Bitmap?>,
     onProgress: (Float) -> Unit
 ): File? = withContext(Dispatchers.Default) {
-    // Only the latest video is kept; one already shared has been copied by the app it went to.
+    // Only the latest is kept; an app it was shared to has its own copy.
     val folder = File(context.cacheDir, "shared_video").apply { mkdirs() }
     folder.listFiles()?.forEach { it.delete() }
     val file = File(folder, "rewind_${System.currentTimeMillis()}.mp4")
@@ -69,8 +63,7 @@ internal suspend fun writeRecordVideo(
     var framesOut = 0L
     val info = MediaCodec.BufferInfo()
 
-    // Moves what the encoder has made into the file; at the end, waits for the last of it. A surface's frames are
-    // stamped with when they were drawn, not when they're shown, so each is timed by its place in the video instead.
+    // Surface frames are stamped with when they were drawn, so each is timed by its place in the video instead.
     fun drain(ending: Boolean) {
         while (true) {
             val index = codec.dequeueOutputBuffer(info, if (ending) 10_000 else 0)
