@@ -1011,7 +1011,7 @@ fun MainShell(
                         )
                     }
                     composable(MainRoute.MANAGE_SCAN_FOLDERS) {
-                        ManageScanFoldersScreen(onBack = { navController.popBackStack() })
+                        ManageScanFoldersScreen(onBack = { navController.popBackStack() }, listBottomPadding = contentPadding.calculateBottomPadding())
                     }
                     composable(MainRoute.EXTERNAL_SERVICES) {
                         ExternalServicesScreen(onBack = { navController.popBackStack() })
