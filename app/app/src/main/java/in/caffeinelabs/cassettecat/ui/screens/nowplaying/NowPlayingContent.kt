@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -53,9 +54,16 @@ import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
 import `in`.caffeinelabs.cassettecat.ui.util.ScreenshotCaptureEvents
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 enum class NowPlayingView { PLAYER, QUEUE, LYRICS }
+
+/**
+ * Whether the player can be seen. It stays composed behind the mini player so it opens at once, but its animations rest
+ * while it's out of sight, so they don't keep the screen redrawing all through playback.
+ */
+val LocalNowPlayingShown = compositionLocalOf { true }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Suppress("ConfigurationScreenWidthHeight")
@@ -82,7 +90,10 @@ fun NowPlayingContent(
 ) {
     val preferences = LocalAppPreferences.current
     val state by playbackViewModel.playbackState.collectAsStateWithLifecycle()
-    val positionMs by playbackViewModel.positionMs.collectAsStateWithLifecycle()
+    // Out of sight it keeps the place it last showed, so playback's ticks don't rebuild it several times a second.
+    val shown = LocalNowPlayingShown.current
+    val positionFlow = remember(shown) { if (shown) playbackViewModel.positionMs else MutableStateFlow(playbackViewModel.positionMs.value) }
+    val positionMs by positionFlow.collectAsStateWithLifecycle()
     val isFavorite by playbackViewModel.isCurrentSongFavorite.collectAsStateWithLifecycle()
     val syncedLyrics by playbackViewModel.syncedLyrics.collectAsStateWithLifecycle()
     val fallbackLyrics by playbackViewModel.fallbackLyrics.collectAsStateWithLifecycle()

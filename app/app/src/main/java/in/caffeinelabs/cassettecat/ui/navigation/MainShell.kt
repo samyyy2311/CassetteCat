@@ -108,6 +108,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.PlaylistViewModel
 import `in`.caffeinelabs.cassettecat.ui.screens.library.SmartPlaylistScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.library.SmartPlaylistType
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.DriveModeScreen
+import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.LocalNowPlayingShown
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.NowPlayingContent
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.NowPlayingView
 import `in`.caffeinelabs.cassettecat.ui.screens.onboarding.PairingScreen
@@ -612,27 +613,29 @@ fun MainShell(
                                     navController.navigate(route) { launchSingleTop = true }
                                 }
 
-                                NowPlayingContent(
-                                    playbackViewModel = playbackViewModel,
-                                    fraction = fraction,
-                                    collapsedArtRect = collapsedArtRect,
-                                    activeView = nowPlayingView,
-                                    onActiveViewChange = { nowPlayingView = it },
-                                    onCollapseRequest = { scope.launch { scaffoldState.bottomSheetState.partialExpand() } },
-                                    onNavigateToArtist = { artist -> navigateFromNowPlaying(MainRoute.artistDetail(artist)) },
-                                    onNavigateToAlbum = { albumId -> navigateFromNowPlaying(MainRoute.albumDetail(albumId)) },
-                                    playlists = playlists,
-                                    allSongs = librarySongs,
-                                    onSaveQueue = { name, songIds ->
-                                        playlistViewModel.create(name, songIds)
-                                        Toast.makeText(context, String.format(queueSavedMessageFormat, name), Toast.LENGTH_SHORT).show()
-                                    },
-                                    onNavigateToPlaylist = { playlistId -> navigateFromNowPlaying(MainRoute.playlistDetail(playlistId)) },
-                                    onNavigateToEqualizer = { navigateFromNowPlaying(MainRoute.EQUALIZER) },
-                                    onNavigateToDriveMode = { navigateFromNowPlaying(MainRoute.DRIVE_MODE) },
-                                    onHeaderDragProgressChange = { headerDragRevealFraction = it },
-                                    onOpenDevices = if (showDevicesButton) { { showDevices = true } } else null
-                                )
+                                CompositionLocalProvider(LocalNowPlayingShown provides (fraction > 0f)) {
+                                    NowPlayingContent(
+                                        playbackViewModel = playbackViewModel,
+                                        fraction = fraction,
+                                        collapsedArtRect = collapsedArtRect,
+                                        activeView = nowPlayingView,
+                                        onActiveViewChange = { nowPlayingView = it },
+                                        onCollapseRequest = { scope.launch { scaffoldState.bottomSheetState.partialExpand() } },
+                                        onNavigateToArtist = { artist -> navigateFromNowPlaying(MainRoute.artistDetail(artist)) },
+                                        onNavigateToAlbum = { albumId -> navigateFromNowPlaying(MainRoute.albumDetail(albumId)) },
+                                        playlists = playlists,
+                                        allSongs = librarySongs,
+                                        onSaveQueue = { name, songIds ->
+                                            playlistViewModel.create(name, songIds)
+                                            Toast.makeText(context, String.format(queueSavedMessageFormat, name), Toast.LENGTH_SHORT).show()
+                                        },
+                                        onNavigateToPlaylist = { playlistId -> navigateFromNowPlaying(MainRoute.playlistDetail(playlistId)) },
+                                        onNavigateToEqualizer = { navigateFromNowPlaying(MainRoute.EQUALIZER) },
+                                        onNavigateToDriveMode = { navigateFromNowPlaying(MainRoute.DRIVE_MODE) },
+                                        onHeaderDragProgressChange = { headerDragRevealFraction = it },
+                                        onOpenDevices = if (showDevicesButton) { { showDevices = true } } else null
+                                    )
+                                }
                             }
                         }
                     }

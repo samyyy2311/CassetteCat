@@ -273,6 +273,15 @@ internal fun ScrubberControl(
     } else if (stalePositionMs != null && positionMs != stalePositionMs) {
         stalePositionMs = null
     }
+    // Out of sight the player's position is held still, and both of these wait on a fresh one to clear, so they start
+    // afresh as it shows again and live positions come back.
+    val shown = LocalNowPlayingShown.current
+    LaunchedEffect(shown) {
+        if (shown) {
+            pendingSeekMs = null
+            stalePositionMs = null
+        }
+    }
     val currentPositionMs = if (stalePositionMs != null) 0L else positionMs
 
     val isDragging = dragPositionMs != null
@@ -290,8 +299,8 @@ internal fun ScrubberControl(
     val latestDuration by rememberUpdatedState(safeDuration)
     // While the bar is held or a seek is on its way, it shows that place, and the time held isn't counted as playing.
     val latestHeld by rememberUpdatedState(isDragging || pendingSeekMs != null)
-    LaunchedEffect(isPlaying) {
-        if (!isPlaying) {
+    LaunchedEffect(isPlaying, shown) {
+        if (!isPlaying || !shown) {
             snapshotFlow { latestTarget }.collect { shownPositionMs = it }
             return@LaunchedEffect
         }
@@ -424,7 +433,7 @@ private fun LiveWaveform(isPlaying: Boolean) {
     val color = if (isPlaying) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         repeat(WAVEFORM_BAR_COUNT) { index ->
-            val heightFraction = if (isPlaying) {
+            val heightFraction = if (isPlaying && LocalNowPlayingShown.current) {
                 val animated by transition.animateFloat(
                     initialValue = 0.25f,
                     targetValue = 1f,
@@ -503,12 +512,17 @@ private fun LineTrack(sliderState: SliderState, isActive: Boolean) {
 private fun WavyTrack(sliderState: SliderState, isActive: Boolean, isPlaying: Boolean) {
     val fraction = sliderFraction(sliderState)
     val amplitude by animateDpAsState(if (isPlaying && !isActive) 3.dp else 0.dp, tween(400), label = "wavyAmplitude")
-    val phase by rememberInfiniteTransition(label = "wavyPhase").animateFloat(
-        initialValue = 0f,
-        targetValue = 2f * PI.toFloat(),
-        animationSpec = infiniteRepeatable(tween(1_600, easing = LinearEasing)),
-        label = "wavyPhaseValue"
-    )
+    // The wave only moves while it shows, as it lies flat once paused.
+    val phase = if (isPlaying && LocalNowPlayingShown.current) {
+        rememberInfiniteTransition(label = "wavyPhase").animateFloat(
+            initialValue = 0f,
+            targetValue = 2f * PI.toFloat(),
+            animationSpec = infiniteRepeatable(tween(1_600, easing = LinearEasing)),
+            label = "wavyPhaseValue"
+        ).value
+    } else {
+        0f
+    }
     val played = MaterialTheme.colorScheme.tertiary
     val rest = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
     Canvas(Modifier.fillMaxWidth().height(14.dp)) {

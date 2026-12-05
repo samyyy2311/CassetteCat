@@ -607,16 +607,19 @@ internal fun NowPlayingBackdrop(song: Song) {
             }
             NowPlayingBackdropStyle.AMBIENT_GLOW,
             NowPlayingBackdropStyle.LIQUID_GRADIENT -> {
-                val transition = rememberInfiniteTransition(label = "ambientAtmosphere")
-                val pulse by transition.animateFloat(
-                    initialValue = 0.94f,
-                    targetValue = 1.06f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(8_000, easing = FastOutSlowInEasing),
-                        repeatMode = RepeatMode.Reverse
-                    ),
-                    label = "ambientPulse"
-                )
+                val pulse = if (LocalNowPlayingShown.current) {
+                    rememberInfiniteTransition(label = "ambientAtmosphere").animateFloat(
+                        initialValue = 0.94f,
+                        targetValue = 1.06f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(8_000, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "ambientPulse"
+                    ).value
+                } else {
+                    1f
+                }
 
                 Box(
                     modifier = Modifier
