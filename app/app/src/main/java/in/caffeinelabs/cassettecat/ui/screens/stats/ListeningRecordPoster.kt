@@ -235,7 +235,8 @@ internal sealed interface CardBody {
 /** How a spotlight's covers are laid out: fanned like a hand of cards, or tiled with the first large. */
 internal enum class CoverLayout { FAN, MOSAIC }
 
-internal data class Fact(val label: String, val value: String, val detail: String?, val art: CardArt? = null)
+/** A highlight: its [art] beside it, or in place of a [detail], [faces] overlapping in a row at its end. */
+internal data class Fact(val label: String, val value: String, val detail: String?, val art: CardArt? = null, val faces: List<CardArt> = emptyList())
 
 internal data class RowSection(val title: String, val rows: List<CardRow>, val shown: Int, val round: Boolean = false, val ranked: Boolean = true)
 
@@ -720,7 +721,18 @@ private fun drawBody(
                 } ?: left
                 canvas.drawText(fact.label, textLeft, y + 30f * grow, paints.label(30f * grow))
                 val detail = paints.body(32f).apply { textAlign = Paint.Align.RIGHT }
-                val detailWidth = fact.detail?.let { detail.measureText(it) + 32f } ?: 0f
+                // Each face over the one before it, a ring of the card's own colour keeping them apart.
+                val face = 96f * grow
+                val step = face * 0.62f
+                val faces = fact.faces.take(5)
+                val facesWidth = if (faces.isEmpty()) 0f else face + step * (faces.size - 1) + 32f
+                faces.forEachIndexed { at, art ->
+                    val x = right - facesWidth + 32f + at * step
+                    val rect = RectF(x, y + 30f * grow, x + face, y + 30f * grow + face)
+                    drawCropped(canvas, tape, pictures[art.key], rect, face / 2f, colours)
+                    canvas.drawCircle(rect.centerX(), rect.centerY(), face / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6f; color = colours.panel })
+                }
+                val detailWidth = fact.detail?.let { detail.measureText(it) + 32f } ?: facesWidth
                 val value = paints.bold(76f * grow, colours.accent)
                 while (value.measureText(fact.value) > right - textLeft - detailWidth && value.textSize > 44f) value.textSize -= 2f
                 canvas.drawText(truncateText(value, fact.value, right - textLeft - detailWidth), textLeft, y + 114f * grow, value)
@@ -1103,7 +1115,7 @@ private fun RecordCard.spoken(): String {
 private fun RecordCard.artKeys(): Pair<List<CardArt>, List<CardArt>> {
     val small = when (val body = body) {
         is CardBody.Rows -> body.section.rows
-        is CardBody.Facts -> body.facts.mapNotNull { fact -> fact.art?.let { CardRow("", null, null, it) } }
+        is CardBody.Facts -> body.facts.flatMap { fact -> listOfNotNull(fact.art) + fact.faces }.map { CardRow("", null, null, it) }
         is CardBody.Meters -> listOfNotNull(body.repeat)
         else -> emptyList()
     }.mapNotNull { it.art } + listOfNotNull(song?.let { CardArt(song = it) })
