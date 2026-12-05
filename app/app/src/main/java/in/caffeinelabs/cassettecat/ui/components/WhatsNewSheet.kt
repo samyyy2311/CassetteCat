@@ -73,7 +73,7 @@ fun UpdateSheet(version: String, notes: List<ReleaseSection>, onDownload: () -> 
             Text(stringResource(R.string.action_download))
         }
         TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.action_later))
+            Text(stringResource(R.string.update_remind_later))
         }
     }
 }

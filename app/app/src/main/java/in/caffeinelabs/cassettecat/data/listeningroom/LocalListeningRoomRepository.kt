@@ -1,9 +1,15 @@
 package `in`.caffeinelabs.cassettecat.data.listeningroom
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.SystemClock
+import androidx.core.app.NotificationCompat
+import `in`.caffeinelabs.cassettecat.MainActivity
 import `in`.caffeinelabs.cassettecat.R
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import java.io.BufferedReader
@@ -41,6 +47,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 private const val SERVICE_TYPE = "_cassettecat-room._tcp."
+private const val GUESTS_CHANNEL = "listening_room"
+private const val GUESTS_NOTIFICATION = 12
 // No look-alike characters (I, O, 0, 1), so codes are easy to read aloud and type.
 private const val ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 private const val MAX_WIRE_LINE_LENGTH = 65536
@@ -142,6 +150,7 @@ internal fun roomCatchUp(driftMs: Long, playing: Boolean): Float? = when {
 class LocalListeningRoomRepository(context: Context) {
     private val appContext = context.applicationContext
     private val nsdManager = appContext.getSystemService(NsdManager::class.java)
+    private val notifications = appContext.getSystemService(NotificationManager::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val hostGuests = CopyOnWriteArrayList<HostGuest>()
@@ -535,9 +544,31 @@ class LocalListeningRoomRepository(context: Context) {
     }
 
     private fun updateParticipantCount() {
-        if (_state.value.role == ListeningRoomRole.HOST) {
-            _state.value = _state.value.copy(participantCount = hostGuests.count { it.writer != null })
+        if (_state.value.role != ListeningRoomRole.HOST) return
+        val count = hostGuests.count { it.writer != null }
+        val joined = count > _state.value.participantCount
+        _state.value = _state.value.copy(participantCount = count)
+        when {
+            count == 0 -> notifications.cancel(GUESTS_NOTIFICATION)
+            // A leave only corrects one still showing, so a dismissed one doesn't come back.
+            joined || notifications.activeNotifications.any { it.id == GUESTS_NOTIFICATION } -> notifyGuests(count)
         }
+    }
+
+    private fun notifyGuests(count: Int) {
+        notifications.createNotificationChannel(
+            NotificationChannel(GUESTS_CHANNEL, appContext.getString(R.string.settings_listening_room), NotificationManager.IMPORTANCE_LOW)
+                .apply { description = appContext.getString(R.string.notification_channel_room_description) }
+        )
+        val open = PendingIntent.getActivity(appContext, GUESTS_NOTIFICATION, Intent(appContext, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(appContext, GUESTS_CHANNEL)
+            .setSmallIcon(com.composables.icons.lucide.R.drawable.lucide_ic_users)
+            .setContentTitle(appContext.getString(R.string.notification_room_joined))
+            .setContentText(appContext.resources.getQuantityString(R.plurals.now_playing_listening_room_connected_count, count, count))
+            .setContentIntent(open)
+            .setOnlyAlertOnce(true)
+            .build()
+        notifications.notify(GUESTS_NOTIFICATION, notification)
     }
 }
 

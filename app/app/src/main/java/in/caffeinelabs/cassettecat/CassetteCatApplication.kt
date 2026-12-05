@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import `in`.caffeinelabs.cassettecat.data.stats.scheduleListeningNotifications
 import `in`.caffeinelabs.cassettecat.data.streaming.RemoteAlbumArtLoader
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicApiClient
 
@@ -40,6 +41,7 @@ class CassetteCatApplication : Application() {
             }
         }
         listDesktopInOutputSwitcher(this)
+        scheduleListeningNotifications(this)
         ServerAddresses.start(this)
         RemoteAlbumArtLoader.diskDir = java.io.File(cacheDir, "server_covers")
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {

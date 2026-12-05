@@ -25,6 +25,7 @@ import `in`.caffeinelabs.cassettecat.R as AppR
 
 internal const val LISTENING_ROOM_SHEET = "sheet/listening_room"
 internal const val WHATS_NEW_SHEET = "sheet/whats_new"
+internal const val SYSTEM_NOTIFICATIONS = "system/notifications"
 
 private class SettingsEntry(val title: Int, val path: List<Int>, val route: String)
 
@@ -79,6 +80,7 @@ private val settingsEntries = listOf(
     SettingsEntry(AppR.string.settings_external_services, emptyList(), MainRoute.EXTERNAL_SERVICES),
     SettingsEntry(AppR.string.desktop_remote_title, emptyList(), MainRoute.DESKTOP_REMOTE),
     SettingsEntry(AppR.string.settings_privacy_security, emptyList(), MainRoute.PRIVACY),
+    SettingsEntry(AppR.string.settings_notifications, emptyList(), SYSTEM_NOTIFICATIONS),
     SettingsEntry(AppR.string.settings_backup_restore, emptyList(), MainRoute.BACKUP_RESTORE),
     SettingsEntry(AppR.string.settings_about_legal, emptyList(), MainRoute.ABOUT_LEGAL),
     SettingsEntry(AppR.string.settings_credits, emptyList(), MainRoute.CREDITS)
