@@ -16,6 +16,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.LinearEasing
 import android.animation.ValueAnimator
+import android.provider.Settings
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -406,10 +407,11 @@ private fun OpeningCard(card: RecordCard, pictures: Map<String, Bitmap?>, layout
     val tape = remember { ContextCompat.getDrawable(context, R.drawable.lucide_ic_cassette_tape)?.mutate() }
     // With animations off it shows settled and still.
     val moving = remember { ValueAnimator.areAnimatorsEnabled() }
+    val scale = remember { animatorScale(context) }
     val seconds by produceState(if (moving) 0f else SETTLED_AT, running) {
         if (!running || !moving) return@produceState
         val start = withFrameNanos { it }
-        while (true) withFrameNanos { value = (it - start) / 1_000_000_000f }
+        while (true) withFrameNanos { value = (it - start) / 1_000_000_000f / scale }
     }
     androidx.compose.foundation.Canvas(modifier) {
         val scale = size.width / CARD_WIDTH
@@ -446,19 +448,25 @@ private fun OpeningCard(card: RecordCard, pictures: Map<String, Bitmap?>, layout
 
 private const val SETTLED_AT = 5f
 
+// The page timer's tween runs at the system's animation speed, so the card's own clock does too.
+private fun animatorScale(context: Context): Float =
+    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f).takeIf { it > 0f } ?: 1f
+
 private fun easeOut(t: Float) = 1f - (1f - t.coerceIn(0f, 1f)).let { it * it * it }
 
 @Composable
 private fun CardEntrance(layers: LiveLayers, running: Boolean, modifier: Modifier) {
+    val context = LocalContext.current
     val moving = remember { ValueAnimator.areAnimatorsEnabled() }
     val rows = remember(layers) {
         (listOf(0f) + layers.breaks.filter { it > 0f && it < layers.words.height }.distinct().sorted() + layers.words.height.toFloat()).zipWithNext()
     }
     val done = maxOf(0.35f + rows.size * 0.12f + 0.45f, 1.7f)
+    val scale = remember { animatorScale(context) }
     val seconds by produceState(if (moving) 0f else done, running) {
         if (!running || !moving) return@produceState
         val start = withFrameNanos { it }
-        while (value < done) withFrameNanos { value = (it - start) / 1_000_000_000f }
+        while (value < done) withFrameNanos { value = (it - start) / 1_000_000_000f / scale }
     }
     androidx.compose.foundation.Canvas(modifier) {
         val scale = size.width / CARD_WIDTH
@@ -605,7 +613,6 @@ internal fun drawRecordCard(
                 } else if (clustered) {
                     drawCollage(target, covers, area, tape, paints.colours, CLUSTER, reveal)
                 } else {
-                    // One thing on its own is cut out of the ground: an artist round, a cover square.
                     val corner = if (card.art.first().artist != null) size / 2f else 32f
                     drawCropped(target, tape, pictures[card.art.first().key], area, corner, paints.colours)
                 }
@@ -875,7 +882,6 @@ private fun drawBody(
                 paints.mark(y - 1f)
                 if (index > 0) canvas.drawLine(left, y, right, y, rule)
                 y += 28f * grow
-                // Each fact beside its own picture, the song or artist behind it, or its artists' faces overlapping.
                 val thumb = 128f * grow
                 val face = 92f * grow
                 val textLeft = when {
