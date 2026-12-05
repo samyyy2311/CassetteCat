@@ -421,16 +421,12 @@
     <!-- Settings home -->
     <string name="settings_title">Settings</string>
     <string name="settings_subtitle">Manage playback, library, hardware, services, and data</string>
-
-    <string name="settings_appearance_section">Appearance</string>
     <string name="settings_search_placeholder">Search settings</string>
     <string name="settings_search_empty">No settings match “%1$s”</string>
     <string name="settings_sleep_timer">Sleep timer</string>
     <string name="settings_sleep_timer_description">Stop playback after a set time</string>
     <string name="settings_equalizer">Equalizer</string>
     <string name="settings_equalizer_description">Tune the current audio output</string>
-
-    <string name="settings_listening_section">Listening</string>
     <string name="settings_listening_record">Listening Record</string>
     <string name="settings_listening_record_description">Monthly stats, artists, and repeats</string>
     <string name="settings_scan_folders">Scan Folders</string>
@@ -447,6 +443,10 @@
     <string name="settings_player_name" translatable="false">CassetteCat Player</string>
     <string name="settings_player_description">Pair, sync music, and hardware telemetry</string>
 
+    <string name="settings_customisation">Customisation</string>
+    <string name="settings_customisation_description">Theme, Now Playing, Home, sound, playback, lyrics and gestures</string>
+    <string name="customization_title">Customisation</string>
+    <string name="settings_personalise_section">Look &amp; Sound</string>
     <string name="settings_library_section">Library</string>
     <string name="settings_offline_blackout">Offline Blackout Mode</string>
     <string name="settings_offline_blackout_enabled">All network services and streaming disabled</string>
@@ -549,7 +549,7 @@
     <string name="customization_gestures">Gestures</string>
     <string name="customization_gestures_summary">Swipes, flip, wave and shake</string>
     <string name="customization_playback">Playback</string>
-    <string name="customization_playback_summary">Resume, autoplay and Drive Mode</string>
+    <string name="customization_playback_summary">Sleep timer, resume, autoplay and Drive Mode</string>
     <string name="customization_audio_summary">%1$s · ReplayGain %2$s</string>
     <string name="customization_lyrics">Lyrics</string>
     <string name="customization_lyrics_summary">%1$s size · %2$s</string>

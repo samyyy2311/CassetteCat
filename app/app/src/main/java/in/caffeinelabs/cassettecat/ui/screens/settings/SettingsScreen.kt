@@ -79,6 +79,7 @@ fun SettingsScreen(
     onNavigateToStorage: () -> Unit,
     onNavigateToPrivacy: () -> Unit,
     modifier: Modifier = Modifier,
+    onNavigateToCustomization: () -> Unit = {},
     onNavigateToPairing: () -> Unit = {},
     onNavigateToDesktopRemote: () -> Unit = {},
     onNavigateToAboutLegal: () -> Unit = {},
@@ -110,20 +111,6 @@ fun SettingsScreen(
             .padding(top = 8.dp)
     ) {
         val enabledServices = externalServices.count { uiState.services.isEnabled(it) }
-        val prefs = uiState.preferences
-        val statusOn = stringResource(AppR.string.customization_on)
-        val statusOff = stringResource(AppR.string.customization_off)
-        val crossfadeLabel = if (prefs.crossfadeSeconds == 0) {
-            stringResource(AppR.string.customization_crossfade_off)
-        } else {
-            stringResource(AppR.string.customization_crossfade_summary, prefs.crossfadeSeconds)
-        }
-        val homeFeedCount = listOf(
-            prefs.showHomeRecentlyPlayed,
-            prefs.showHomeHeavyRotation,
-            prefs.showHomeRecentlyAdded,
-            prefs.showHomeForgottenFavorites
-        ).count { it }
 
         SettingsHeader()
         Spacer(Modifier.height(12.dp))
@@ -139,49 +126,13 @@ fun SettingsScreen(
                 }
             }
         } else {
-        SettingsSection(title = stringResource(AppR.string.settings_appearance_section)) {
+        SettingsSection(title = stringResource(AppR.string.settings_personalise_section)) {
             NavigationRow(
-                title = stringResource(AppR.string.customization_theme),
-                subtitle = stringResource(AppR.string.customization_theme_summary, themeAccentLabel(prefs.themeAccent), if (prefs.amoledDarkTheme) statusOn else statusOff),
+                title = stringResource(AppR.string.settings_customisation),
+                subtitle = stringResource(AppR.string.settings_customisation_description),
                 iconRes = R.drawable.lucide_ic_palette,
                 iconTint = Color(0xFF38BDF8),
-                onClick = { onOpenSetting(CustomizationRoute.THEME) }
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.customization_now_playing),
-                subtitle = backdropLabel(prefs.nowPlayingBackdropStyle),
-                iconRes = R.drawable.lucide_ic_disc_3,
-                iconTint = RecordRed,
-                onClick = { onOpenSetting(CustomizationRoute.NOW_PLAYING) }
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.customization_startup_library),
-                subtitle = stringResource(AppR.string.customization_startup_summary, startScreenLabel(prefs.defaultStartScreen), libraryTabLabel(prefs.defaultLibraryTab)),
-                iconRes = R.drawable.lucide_ic_panel_bottom,
-                iconTint = Color(0xFFC4C4C0),
-                onClick = { onOpenSetting(CustomizationRoute.STARTUP_LIBRARY) }
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.customization_home_feed),
-                subtitle = stringResource(AppR.string.customization_home_summary, homeFeedCount),
-                iconRes = R.drawable.lucide_ic_history,
-                iconTint = Color(0xFFA5B4FC),
-                onClick = { onOpenSetting(CustomizationRoute.HOME_FEED) }
-            )
-        }
-
-        Spacer(Modifier.height(20.dp))
-
-        SettingsSection(title = stringResource(AppR.string.settings_listening_section)) {
-            NavigationRow(
-                title = stringResource(AppR.string.customization_audio_engine),
-                subtitle = stringResource(AppR.string.customization_audio_summary, crossfadeLabel, if (prefs.replayGainEnabled) statusOn else statusOff),
-                iconRes = R.drawable.lucide_ic_waves,
-                iconTint = Color(0xFF38BDF8),
-                onClick = { onOpenSetting(CustomizationRoute.AUDIO_ENGINE) }
+                onClick = onNavigateToCustomization
             )
             SettingsDivider()
             NavigationRow(
@@ -190,30 +141,6 @@ fun SettingsScreen(
                 iconRes = R.drawable.lucide_ic_sliders_horizontal,
                 iconTint = Color(0xFFF59E0B),
                 onClick = onNavigateToEqualizer
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.customization_playback),
-                subtitle = stringResource(AppR.string.customization_playback_summary),
-                iconRes = R.drawable.lucide_ic_play,
-                iconTint = Color(0xFF10B981),
-                onClick = { onOpenSetting(CustomizationRoute.PLAYBACK) }
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.customization_lyrics),
-                subtitle = stringResource(AppR.string.customization_lyrics_summary, lyricsFontSizeLabel(prefs.lyricsFontSize), lyricsAlignmentLabel(prefs.lyricsAlignment)),
-                iconRes = R.drawable.lucide_ic_file_text,
-                iconTint = Color(0xFF60A5FA),
-                onClick = { onOpenSetting(CustomizationRoute.LYRICS) }
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.customization_gestures),
-                subtitle = stringResource(AppR.string.customization_gestures_summary),
-                iconRes = R.drawable.lucide_ic_hand,
-                iconTint = Color(0xFFC4C4C0),
-                onClick = { onOpenSetting(CustomizationRoute.GESTURES) }
             )
         }
 
