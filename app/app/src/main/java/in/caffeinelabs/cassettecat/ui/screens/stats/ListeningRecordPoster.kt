@@ -376,11 +376,8 @@ private class CardPaints(type: CanvasTypefaces, val colours: CardColours) {
  * or a story's. Its words are measured first, so the whole card sits balanced in whatever height it's drawn at: a photo
  * across the top grows to meet them, and anything else is centred with them.
  */
-/**
- * The most this card draws any of its large art at, from the same measures it's laid out by: a cover of a fan, the large
- * cover of a mosaic, the largest of a collage, or one picture framed on its own. A picture across the whole card can be
- * cropped from a taller one than the card is wide, so it's kept whole.
- */
+// The largest size this card draws its art at, so loading it larger only costs memory. A full-card photo is
+// cropped from a taller picture, so it's kept whole.
 private fun RecordCard.largestArt(): Int {
     val framed = CARD_WIDTH - 2 * MARGIN
     val size = when (val body = body) {
@@ -395,7 +392,6 @@ private fun RecordCard.largestArt(): Int {
     return size?.let { kotlin.math.ceil(it).toInt() } ?: Int.MAX_VALUE
 }
 
-// This bitmap, or a copy scaled down so neither side is longer than [size].
 private fun Bitmap.fittedWithin(size: Int): Bitmap {
     val longest = maxOf(width, height)
     if (longest <= size) return this
@@ -434,25 +430,16 @@ private fun animatorScale(context: Context): Float =
 
 private fun easeOut(t: Float) = 1f - (1f - t.coerceIn(0f, 1f)).let { it * it * it }
 
-/**
- * A card's moving parts, ready to draw at any moment of its time on screen, over the card drawn without them: in the
- * story as it plays, and frame by frame in a video of it.
- *
- * The opening card's bands fade in and run on, its number large across them for a moment, then settling into its
- * place as the words around it come in. Any other card's picture eases up from a little smaller, its chart grows in,
- * and its words come a row at a time, each rising into its place.
- */
+// Draws a card's moving parts at any moment of its time, for both the story on screen and the video.
 internal class LiveScene(private val card: RecordCard, private val pictures: Map<String, Bitmap?>, private val parts: LiveCard, private val tape: Drawable?) {
     private val colours = coloursFrom(leadPicture(card, pictures), card.tone)
     private val rows = (parts as? LiveLayers)?.let { layers ->
         (listOf(0f) + layers.breaks.filter { it > 0f && it < layers.words.height }.distinct().sorted() + layers.words.height.toFloat()).zipWithNext()
     }.orEmpty()
 
-    /** When it's come to rest; the opening card's bands run on after. */
     val restsAt: Float = if (parts is OpeningLayout) SETTLED_AT else maxOf(0.35f + rows.size * 0.12f + 0.45f, 1.7f)
     val runsOn: Boolean get() = parts is OpeningLayout
 
-    /** The parts as they are [seconds] into the card's time, at the card's own size. */
     fun draw(canvas: Canvas, seconds: Float) {
         when (parts) {
             is OpeningLayout -> drawOpening(canvas, parts, seconds)
@@ -460,8 +447,7 @@ internal class LiveScene(private val card: RecordCard, private val pictures: Map
         }
     }
 
-    // [draw] at [alpha] through a layer no bigger than [bounds], as each one the graphics chip keeps costs memory; at
-    // full strength it's drawn straight, with no layer at all.
+    // The graphics chip keeps a texture per layer, so layers are bounded and skipped at full strength.
     private fun faded(canvas: Canvas, alpha: Float, bounds: RectF, draw: () -> Unit) {
         if (alpha <= 0f) return
         if (alpha >= 1f) return draw()
@@ -481,7 +467,6 @@ internal class LiveScene(private val card: RecordCard, private val pictures: Map
             canvas.drawPicture(layout.words)
             canvas.restore()
         }
-        // Large across the middle band, drifting, until it settles where the card has it.
         val large = 2.2f
         val startX = MARGIN - 60f - minOf(seconds, 2.4f) * 14f
         val startBaseline = layout.bands.top + layout.bands.height / 2f + layout.number.textSize * large * 0.36f
@@ -502,7 +487,6 @@ internal class LiveScene(private val card: RecordCard, private val pictures: Map
                 art(canvas, (seconds / 1.1f).coerceIn(0f, 1f))
             }
         }
-        // A chart grows in once the rows over it are in.
         layers.chart?.let { chart ->
             canvas.save()
             canvas.translate(0f, layers.wordsTop)
@@ -524,7 +508,6 @@ internal class LiveScene(private val card: RecordCard, private val pictures: Map
     }
 }
 
-/** [scene] moving over its card once [running]; with animations off, at rest from the start. */
 @Composable
 private fun LiveCardParts(scene: LiveScene, running: Boolean, modifier: Modifier) {
     val context = LocalContext.current
@@ -1263,7 +1246,6 @@ private fun drawMosaic(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape:
     }
 }
 
-// A collage's height for its width, and the most it's ever that tall.
 private const val COLLAGE_HEIGHT = 0.9f
 private const val COLLAGE_MAX = 828f
 
@@ -1295,7 +1277,6 @@ private fun popIn(canvas: Canvas, rect: RectF, progress: Float, draw: () -> Unit
     val k = easeOut(progress)
     if (k <= 0f) return
     if (k >= 1f) return draw()
-    // A layer only as big as the cover, with room for its turn and its shadow.
     canvas.saveLayerAlpha(RectF(rect).apply { inset(-rect.width() * 0.2f, -rect.height() * 0.2f) }, (k * 255).toInt())
     val grow = 0.85f + 0.15f * k
     canvas.scale(grow, grow, rect.centerX(), rect.centerY())
@@ -1412,7 +1393,6 @@ internal fun RecordCardSheet(
     val tape = remember { ContextCompat.getDrawable(context, R.drawable.lucide_ic_cassette_tape)?.mutate() }
     var byMinutes by rememberSaveable { mutableStateOf(initialByMinutes) }
     var sharing by remember { mutableStateOf(false) }
-    // How far the video of the story has been made, while it's being made.
     var videoProgress by remember { mutableStateOf<Float?>(null) }
     var held by remember { mutableStateOf(false) }
     val previousLabel = stringResource(AppR.string.now_playing_previous)
@@ -1431,7 +1411,7 @@ internal fun RecordCardSheet(
         val (large, small) = cards.map { it.artKeys() }.let { all ->
             all.flatMap { it.first }.distinctBy { it.key } to (all.flatMap { it.second } + wall.takeIf { show }.orEmpty()).distinctBy { it.key }
         }
-        // Large art is kept no bigger than the most any of the cards draws it at, so it looks the same in less memory.
+        // Same pixels on the card, less memory.
         val largeSizes = HashMap<String, Int>()
         cards.forEach { card -> card.art.forEach { largeSizes.merge(it.key, card.largestArt(), ::maxOf) } }
         // An artist photo that comes back all black is a missing one, and is left out like one.
@@ -1486,7 +1466,7 @@ internal fun RecordCardSheet(
     LaunchedEffect(cards, pictures, viewHeight, pager.currentPage, stage) {
         val loaded = pictures ?: return@LaunchedEffect
         if (!show) return@LaunchedEffect
-        // Past the story only the small cards are shown, so the full-screen ones go until it's watched again.
+        // The share page shows only the small cards; the full-screen ones are drawn again for Watch again.
         if (stage == SheetStage.END) {
             drawn.clear()
             liveCards.clear()
@@ -1834,7 +1814,6 @@ internal fun RecordCardSheet(
                                 }
                             }
                         )
-                        // The whole story as a video, made here on the phone, which takes a little while.
                         if (cards.size > 1) {
                             ShareActionPill(
                                 iconRes = R.drawable.lucide_ic_film,

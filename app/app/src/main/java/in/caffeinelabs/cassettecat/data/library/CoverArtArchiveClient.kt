@@ -74,7 +74,7 @@ class CoverArtArchiveClient private constructor() {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
 
-    // Fetched covers come back from the network quickly enough, so none are kept while the app is out of sight.
+    // Cheap to fetch again, so not kept while the app is hidden.
     fun trim(level: Int) {
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) cache.evictAll()
     }
