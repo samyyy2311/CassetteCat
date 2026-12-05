@@ -84,7 +84,11 @@ import `in`.caffeinelabs.cassettecat.ui.screens.stats.dueRewind
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.periodRecord
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.rewindPlaylistName
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.rewindPlaylistSongIds
+import java.time.Duration
 import java.time.LocalDate
+import java.time.LocalDateTime
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.time.format.TextStyle
 import kotlinx.coroutines.launch
@@ -159,8 +163,18 @@ fun HomeScreen(
     // Null until read, so a dismissed Rewind doesn't show for a moment first.
     var dismissedRewind by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { dismissedRewind = appPreferencesRepository.homeRewindDismissed().orEmpty() }
-    val rewind = remember(allSongs, monthlyStats, preferences.listeningStatsEnabled, dismissedRewind) {
-        val period = dueRewind(LocalDate.now())
+    // The day the offer is worked out for, moved on at midnight and whenever Home comes back, so it shows and goes on time.
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    LifecycleResumeEffect(Unit) {
+        today = LocalDate.now()
+        onPauseOrDispose {}
+    }
+    LaunchedEffect(today) {
+        delay(Duration.between(LocalDateTime.now(), today.plusDays(1).atStartOfDay()).toMillis().coerceAtLeast(0L))
+        today = LocalDate.now()
+    }
+    val rewind = remember(allSongs, monthlyStats, preferences.listeningStatsEnabled, dismissedRewind, today) {
+        val period = dueRewind(today)
         if (period == null || !preferences.listeningStatsEnabled || dismissedRewind == null || dismissedRewind == period.key) return@remember null
         val prefix = if (period is RecordPeriod.InMonth) period.month.toString() else "${period.year}-"
         val record = periodRecord(monthlyStats.filterKeys { it.startsWith(prefix) }.values, emptyList(), allSongs.associateBy { it.id })
