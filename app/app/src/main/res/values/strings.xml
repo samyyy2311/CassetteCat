@@ -547,9 +547,9 @@
     <string name="customization_now_playing">Now Playing &amp; Mini-Player</string>
     <string name="customization_audio_engine">Sound</string>
     <string name="customization_gestures">Gestures</string>
-    <string name="customization_gestures_summary">Swipes, flip, wave and shake</string>
+    <string name="customization_gestures_summary">%1$d of %2$d on</string>
     <string name="customization_playback">Playback</string>
-    <string name="customization_playback_summary">Sleep timer, resume, autoplay and Drive Mode</string>
+    <string name="customization_playback_summary">Resume %1$s · Autoplay %2$s</string>
     <string name="customization_audio_summary">%1$s · ReplayGain %2$s</string>
     <string name="customization_lyrics">Lyrics</string>
     <string name="customization_lyrics_summary">%1$s size · %2$s</string>
