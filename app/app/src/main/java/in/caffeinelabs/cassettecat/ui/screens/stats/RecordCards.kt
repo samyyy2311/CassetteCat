@@ -7,20 +7,15 @@ import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import java.text.NumberFormat
-import java.time.LocalDate
 import java.time.LocalTime
 import java.time.Month
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 
 /** Builds the share cards from the record, with the same words the Listening Record uses for the same things. */
-// The minutes a day each quicker run of the opening card's tape starts at.
-private val TAPE_PACES = listOf(0L, 15L, 45L, 90L, 180L)
-
 internal class RecordCards(private val resources: Resources, private val locale: Locale) {
     private val numbers = NumberFormat.getIntegerInstance(locale)
 
@@ -48,9 +43,8 @@ internal class RecordCards(private val resources: Resources, private val locale:
         monthlyStats: Map<String, MonthlyStats>,
         songsById: Map<String, Song>,
         newArtists: List<NewArtist>? = null,
-        // What the cards cover, which opens them on its minutes alone, with how much they come to a day.
-        period: RecordPeriod,
-        today: LocalDate = LocalDate.now()
+        // What the cards cover, named on the first.
+        period: RecordPeriod
     ): List<RecordCard> {
         val computed = record.computed
         val insights = record.insights
@@ -88,35 +82,12 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 ?: computed.topSongs.map { it.song }.firstOrNull { used.add(it.id) }
                 ?: topSong?.song
 
-        val daysCaption = (minutes / 1440).toInt().takeIf { it > 0 }?.let { resources.getQuantityString(AppR.plurals.share_card_days_of_music, it, numbers.format(it)) }
-        // The days the period has had so far, so one still going is judged by those; the whole record from its first
-        // month or listen. A year or a month is named, to say the minutes were in it and what share of its hours they took.
-        val (span, daysSoFar) = when (period) {
-            is RecordPeriod.Year -> period.year.toString() to minOf(today, LocalDate.of(period.year, 12, 31)).dayOfYear.toLong()
-            is RecordPeriod.InMonth -> period.month.month.getDisplayName(TextStyle.FULL_STANDALONE, locale) to
-                (if (YearMonth.from(today) == period.month) today.dayOfMonth else period.month.lengthOfMonth()).toLong()
-            is RecordPeriod.Days -> null to ChronoUnit.DAYS.between(period.from, minOf(period.to, today)) + 1
-            RecordPeriod.AllTime -> {
-                val firstMonth = monthlyStats.keys.minOrNull()?.let { runCatching { YearMonth.parse(it).atDay(1) }.getOrNull() }
-                val first = listOfNotNull(firstMonth, insights.runs.firstOrNull()?.first).minOrNull() ?: today
-                null to ChronoUnit.DAYS.between(first, today) + 1
-            }
+        // A year or a month is named, to say the minutes were in it.
+        val span = when (period) {
+            is RecordPeriod.Year -> period.year.toString()
+            is RecordPeriod.InMonth -> period.month.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
+            else -> null
         }
-        val perDay = minutes / daysSoFar.coerceAtLeast(1)
-        // Hours from an hour a day, to the nearest one; minutes under that.
-        val hoursADay = ((perDay + 30) / 60).toInt()
-        val aDay = if (perDay >= 60) {
-            resources.getQuantityString(AppR.plurals.share_card_hours_a_day, hoursADay, numbers.format(hoursADay))
-        } else {
-            resources.getQuantityString(AppR.plurals.share_card_minutes_a_day, perDay.toInt(), numbers.format(perDay))
-        }
-        // The share of all the hours it's had, from a whole percent.
-        val share = (minutes * 100 / (daysSoFar.coerceAtLeast(1) * 1440L)).toInt()
-        val lines = listOfNotNull(
-            aDay,
-            span?.let { name -> share.takeIf { it >= 1 }?.let { resources.getString(AppR.string.share_card_share_of_hours, numbers.format(it), name) } },
-            daysCaption
-        )
         val cards = mutableListOf<RecordCard>()
         cards += RecordCard(
             label = label,
@@ -125,13 +96,11 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 CardCounter(
                     minutes,
                     span?.let { resources.getString(AppR.string.share_card_minutes_in, it) } ?: resources.getString(AppR.string.share_card_unit_minutes),
-                    lines.joinToString("\n")
+                    minutesLine(minutes)
                 ),
                 eyebrow = resources.getString(AppR.string.share_card_listened_for),
-                tape = TAPE_PACES.indexOfLast { perDay >= it },
-                // What the minutes went to: the top artists' faces, then the top albums' covers.
-                stack = computed.topArtists.filter { it.playCount > 0 }.take(3).map { artistArt(it.artist, computed.topSongs) } +
-                    computed.topAlbums.filter { it.playCount > 0 }.take(3).map { CardArt(song = it.artSong) }
+                covers = computed.topAlbums.filter { it.playCount > 0 }.take(8).map { CardArt(song = it.artSong) },
+                faces = computed.topArtists.filter { it.playCount > 0 }.take(8).map { artistArt(it.artist, computed.topSongs) }
             ),
             song = nextSong()
         )
@@ -391,6 +360,22 @@ internal class RecordCards(private val resources: Resources, private val locale:
     )
 
     // An artist's photo, with their most played song to show its cover where there's no photo.
+    // What the minutes come to, in a measure that suits how many there are: albums of 45 minutes, films of two hours,
+    // ten-hour flights, days, forty-hour weeks, weeks, months of 30 days, and past that a share of the year.
+    private fun minutesLine(minutes: Long): String {
+        fun line(res: Int, each: Long) = (minutes / each).coerceAtLeast(1).toInt().let { resources.getQuantityString(res, it, numbers.format(it)) }
+        return when {
+            minutes < 400 -> line(AppR.plurals.share_card_line_albums, 45)
+            minutes < 1_000 -> line(AppR.plurals.share_card_line_films, 120)
+            minutes < 3_000 -> line(AppR.plurals.share_card_line_flights, 600)
+            minutes < 5_000 -> line(AppR.plurals.share_card_line_days, 1_440)
+            minutes < 10_000 -> line(AppR.plurals.share_card_line_work_weeks, 2_400)
+            minutes < 50_000 -> line(AppR.plurals.share_card_line_weeks, 10_080)
+            minutes < 100_000 -> line(AppR.plurals.share_card_line_months, 43_200)
+            else -> resources.getString(AppR.string.share_card_line_year, numbers.format(minutes * 100 / 525_600))
+        }
+    }
+
     private fun artistArt(artist: String, songs: List<SongStat>) = CardArt(artist = artist, song = songs.firstOrNull { it.song.isBy(artist) }?.song)
 
     private fun monthName(month: Month) = month.getDisplayName(TextStyle.SHORT_STANDALONE, locale).uppercase(locale)
