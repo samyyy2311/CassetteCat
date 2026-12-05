@@ -763,7 +763,7 @@ fun StatsScreen(
                 showShareSheet = false
                 playingShow = false
             },
-            show = playingShow,
+            show = playingShow && !unplayable,
             wall = sharedRecord.computed.topAlbums.take(24).map { CardArt(song = it.artSong) },
             showTitle = when (sharedPeriod) {
                 is RecordPeriod.Year -> stringResource(AppR.string.rewind_intro_title, sharedPeriod.year.toString())
