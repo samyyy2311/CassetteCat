@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import com.composables.icons.lucide.R
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -36,9 +37,9 @@ internal suspend fun writeRecordVideo(
     pictures: Map<String, Bitmap?>,
     onProgress: (Float) -> Unit
 ): File? = withContext(Dispatchers.Default) {
-    // Only the latest is kept; an app it was shared to has its own copy.
+    // Keeps the previous one, which an app it was just shared to may still be reading.
     val folder = File(context.cacheDir, "shared_video").apply { mkdirs() }
-    folder.listFiles()?.forEach { it.delete() }
+    folder.listFiles()?.sortedByDescending { it.lastModified() }?.drop(1)?.forEach { it.delete() }
     val file = File(folder, "rewind_${System.currentTimeMillis()}.mp4")
     val tape = ContextCompat.getDrawable(context, R.drawable.lucide_ic_cassette_tape)?.mutate()
 
@@ -123,11 +124,18 @@ internal suspend fun writeRecordVideo(
         }
         codec.signalEndOfInputStream()
         drain(ending = true)
+        muxer.stop()
+        track = -1
         written = true
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: IOException) {
         written = false
     } catch (e: IllegalStateException) {
         // Includes MediaCodec.CodecException, when this phone's encoder won't take the size.
+        written = false
+    } catch (e: IllegalArgumentException) {
+        // Some encoders reject the format this way instead.
         written = false
     } finally {
         previous?.base?.recycle()

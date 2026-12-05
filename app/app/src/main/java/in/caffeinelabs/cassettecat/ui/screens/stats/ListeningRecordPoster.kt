@@ -16,6 +16,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.LinearEasing
 import android.animation.ValueAnimator
+import kotlinx.coroutines.Job
 import android.provider.Settings
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.nativeCanvas
@@ -392,10 +393,11 @@ private fun RecordCard.largestArt(): Int {
     return size?.let { kotlin.math.ceil(it).toInt() } ?: Int.MAX_VALUE
 }
 
+// Cards crop art square from its middle, so it's the shorter side that has to keep [size] pixels.
 private fun Bitmap.fittedWithin(size: Int): Bitmap {
-    val longest = maxOf(width, height)
-    if (longest <= size) return this
-    return scale(width * size / longest, height * size / longest)
+    val shortest = minOf(width, height)
+    if (shortest <= size) return this
+    return scale((width.toLong() * size / shortest).toInt().coerceAtLeast(1), (height.toLong() * size / shortest).toInt().coerceAtLeast(1))
 }
 
 private fun leadPicture(card: RecordCard, pictures: Map<String, Bitmap?>): Bitmap? =
@@ -509,14 +511,18 @@ internal class LiveScene(private val card: RecordCard, private val pictures: Map
 }
 
 @Composable
-private fun LiveCardParts(scene: LiveScene, running: Boolean, modifier: Modifier) {
+private fun LiveCardParts(scene: LiveScene, running: Boolean, held: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     val moving = remember { ValueAnimator.areAnimatorsEnabled() }
     val speed = remember { animatorScale(context) }
+    val latestHeld by rememberUpdatedState(held)
     val seconds by produceState(if (moving) 0f else scene.restsAt, running) {
         if (!running || !moving) return@produceState
-        val start = withFrameNanos { it }
-        while (scene.runsOn || value < scene.restsAt) withFrameNanos { value = (it - start) / 1_000_000_000f / speed }
+        var last = withFrameNanos { it }
+        while (scene.runsOn || value < scene.restsAt) withFrameNanos { now ->
+            if (!latestHeld) value += (now - last) / 1_000_000_000f / speed
+            last = now
+        }
     }
     androidx.compose.foundation.Canvas(modifier) {
         val scale = size.width / CARD_WIDTH
@@ -1394,6 +1400,7 @@ internal fun RecordCardSheet(
     var byMinutes by rememberSaveable { mutableStateOf(initialByMinutes) }
     var sharing by remember { mutableStateOf(false) }
     var videoProgress by remember { mutableStateOf<Float?>(null) }
+    var videoJob by remember { mutableStateOf<Job?>(null) }
     var held by remember { mutableStateOf(false) }
     val previousLabel = stringResource(AppR.string.now_playing_previous)
     val nextLabel = stringResource(AppR.string.now_playing_next)
@@ -1463,6 +1470,7 @@ internal fun RecordCardSheet(
     val drawn = remember(cards) { mutableStateMapOf<Int, Bitmap>() }
     val liveCards = remember(cards) { mutableStateMapOf<Int, LiveCard>() }
     val thumbs = remember(cards) { mutableStateMapOf<Int, Bitmap>() }
+    LaunchedEffect(stage) { if (stage != SheetStage.END) videoJob?.cancel() }
     LaunchedEffect(cards, pictures, viewHeight, pager.currentPage, stage) {
         val loaded = pictures ?: return@LaunchedEffect
         if (!show) return@LaunchedEffect
@@ -1647,7 +1655,7 @@ internal fun RecordCardSheet(
                                 }
                                 liveCards[page]?.let { parts ->
                                     val scene = remember(parts) { LiveScene(cards[page], pictures.orEmpty(), parts, tape) }
-                                    LiveCardParts(scene, running, drifting)
+                                    LiveCardParts(scene, running, held, drifting)
                                 }
                             }
                         }
@@ -1825,7 +1833,7 @@ internal fun RecordCardSheet(
                                     if (ready && loaded != null) {
                                         sharing = true
                                         videoProgress = 0f
-                                        scope.launch {
+                                        videoJob = scope.launch {
                                             try {
                                                 val video = writeRecordVideo(context, cards, loaded) { videoProgress = it }
                                                 if (video != null) {
