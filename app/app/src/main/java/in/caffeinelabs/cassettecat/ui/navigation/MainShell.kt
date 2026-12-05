@@ -8,6 +8,7 @@ import androidx.core.net.toUri
 import `in`.caffeinelabs.cassettecat.BuildConfig
 import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
+import `in`.caffeinelabs.cassettecat.data.update.GitHubUpdateChecker
 import `in`.caffeinelabs.cassettecat.data.update.UpdateCheckResult
 import `in`.caffeinelabs.cassettecat.data.update.markUpdatePrompted
 import `in`.caffeinelabs.cassettecat.data.update.markReleaseNotesSeen
@@ -388,7 +389,7 @@ fun MainShell(
     val libraryRefreshing by libraryViewModel.isRefreshing.collectAsStateWithLifecycle()
     val librarySongs = (libraryState as? LibraryUiState.Loaded)?.songs.orEmpty()
     val playlists by playlistViewModel.playlists.collectAsStateWithLifecycle()
-    val skipRestoreForLaunchShortcut = remember { shortcutAction != null }
+    val skipRestoreForLaunchShortcut = remember { shortcutAction != null && shortcutAction != AppShortcutAction.OPEN_REWIND && shortcutAction != AppShortcutAction.OPEN_UPDATE }
     LaunchedEffect(libraryState) {
         if (!skipRestoreForLaunchShortcut) {
             (libraryState as? LibraryUiState.Loaded)?.let { playbackViewModel.restoreIfNeeded(it.songs) }
@@ -418,6 +419,7 @@ fun MainShell(
     // On New Year's Eve the year's Rewind is offered once, if there's any listening in it.
     var rewindOffer by rememberSaveable { mutableStateOf<Int?>(null) }
     var rewindToOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    var rewindOnHome by rememberSaveable { mutableStateOf(false) }
     fun openRewind(key: String) {
         rewindToOpen = key
         if (MainRoute.STATS in visibleTabRoutes) navigateToTab(MainRoute.STATS) else navController.navigate(MainRoute.STATS) { launchSingleTop = true }
@@ -504,6 +506,17 @@ fun MainShell(
 
     LaunchedEffect(shortcutAction, libraryState) {
         val action = shortcutAction ?: return@LaunchedEffect
+        if (action == AppShortcutAction.OPEN_UPDATE) {
+            onShortcutHandled()
+            updatePrompt = GitHubUpdateChecker().checkForUpdate(BuildConfig.VERSION_NAME) as? UpdateCheckResult.UpdateAvailable
+            return@LaunchedEffect
+        }
+        if (action == AppShortcutAction.OPEN_REWIND) {
+            onShortcutHandled()
+            rewindOnHome = true
+            if (MainRoute.HOME in visibleTabRoutes) navigateToTab(MainRoute.HOME) else navController.navigate(MainRoute.HOME) { launchSingleTop = true }
+            return@LaunchedEffect
+        }
         if (libraryState is LibraryUiState.Loading) return@LaunchedEffect
         val (songs, isShuffle) = when (action) {
             AppShortcutAction.SHUFFLE_ALL -> librarySongs to true
@@ -670,6 +683,8 @@ fun MainShell(
                             onSaveRewindPlaylist = { name, songIds ->
                                 playlistViewModel.create(name, songIds) { playlist -> navController.navigate(MainRoute.playlistDetail(playlist.id)) }
                             },
+                            openRewind = rewindOnHome,
+                            onRewindOpened = { rewindOnHome = false },
                             listBottomPadding = contentPadding.calculateBottomPadding()
                         )
                     }
@@ -1155,18 +1170,16 @@ fun MainShell(
         }
 
         updatePrompt?.let { update ->
-            fun close() {
-                updatePrompt = null
-                scope.launch { markUpdatePrompted(context, update.version) }
-            }
             UpdateSheet(
                 version = update.version,
                 notes = update.notes,
                 onDownload = {
                     openLink(context, update.url)
-                    close()
+                    updatePrompt = null
+                    scope.launch { markUpdatePrompted(context, update.version) }
                 },
-                onDismiss = ::close
+                // Shown again on the next daily check, until it's downloaded.
+                onDismiss = { updatePrompt = null }
             )
         }
 

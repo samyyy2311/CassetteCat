@@ -72,6 +72,7 @@ private val DEFAULT_START_SCREEN = stringPreferencesKey("default_start_screen")
 private val LAST_OPENED_ROUTE = stringPreferencesKey("last_opened_route")
 private val REWIND_OFFERED_YEAR = intPreferencesKey("rewind_offered_year")
 private val HOME_REWIND_DISMISSED = stringPreferencesKey("home_rewind_dismissed")
+private val REWIND_NOTIFIED = stringPreferencesKey("rewind_notified")
 private val RESUME_QUEUE_ON_LAUNCH = booleanPreferencesKey("resume_queue_on_launch")
 private val REPLAY_GAIN_ENABLED = booleanPreferencesKey("replay_gain_enabled")
 private val PAUSE_ON_DISCONNECT = booleanPreferencesKey("pause_on_disconnect")
@@ -602,6 +603,12 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun setHomeRewindDismissed(key: String) {
         context.appPreferencesDataStore.edit { it[HOME_REWIND_DISMISSED] = key }
+    }
+
+    suspend fun rewindNotified(): String? = context.appPreferencesDataStore.data.first()[REWIND_NOTIFIED]
+
+    suspend fun setRewindNotified(key: String) {
+        context.appPreferencesDataStore.edit { it[REWIND_NOTIFIED] = key }
     }
 
     suspend fun setResumeQueueOnLaunch(enabled: Boolean) {

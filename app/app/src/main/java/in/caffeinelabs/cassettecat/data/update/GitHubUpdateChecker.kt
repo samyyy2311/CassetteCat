@@ -19,6 +19,7 @@ private const val DAY_MS = 24 * 60 * 60 * 1000L
 private val Context.updateDataStore by preferencesDataStore(name = "updates")
 private val LAST_CHECK = longPreferencesKey("last_check")
 private val PROMPTED_VERSION = stringPreferencesKey("prompted_version")
+private val NOTIFIED_VERSION = stringPreferencesKey("notified_version")
 private val SEEN_VERSION = stringPreferencesKey("seen_version")
 
 @Serializable
@@ -87,6 +88,16 @@ suspend fun updateToPrompt(context: Context, currentVersion: String): UpdateChec
 
 suspend fun markUpdatePrompted(context: Context, version: String) {
     context.updateDataStore.edit { it[PROMPTED_VERSION] = version }
+}
+
+/** True the first time for [version], so it's notified once however often the app reminds about it. */
+suspend fun markUpdateNotified(context: Context, version: String): Boolean {
+    var first = false
+    context.updateDataStore.edit {
+        first = it[NOTIFIED_VERSION] != version
+        it[NOTIFIED_VERSION] = version
+    }
+    return first
 }
 
 data class ReleaseSection(val title: String?, val notes: List<String>)

@@ -106,6 +106,8 @@ fun HomeScreen(
     onNavigateToDriveMode: () -> Unit = {},
     onNavigateToScanFolders: (() -> Unit)? = null,
     onSaveRewindPlaylist: (name: String, songIds: List<String>) -> Unit = { _, _ -> },
+    openRewind: Boolean = false,
+    onRewindOpened: () -> Unit = {},
     listBottomPadding: Dp = 0.dp
 ) {
     val playbackState by playbackViewModel.playbackState.collectAsStateWithLifecycle()
@@ -179,6 +181,13 @@ fun HomeScreen(
         val prefix = if (period is RecordPeriod.InMonth) period.month.toString() else "${period.year}-"
         val record = periodRecord(monthlyStats.filterKeys { it.startsWith(prefix) }.values, emptyList(), allSongs.associateBy { it.id })
         (period to record).takeIf { record.stats.listeningMs >= MIN_REWIND_MS && record.computed.topSongs.any { it.playCount > 0 } }
+    }
+
+    LaunchedEffect(openRewind, rewind) {
+        val period = rewind?.first ?: return@LaunchedEffect
+        if (!openRewind) return@LaunchedEffect
+        playingRewind = period
+        onRewindOpened()
     }
 
     val recentlyAdded = remember(allSongs) {
