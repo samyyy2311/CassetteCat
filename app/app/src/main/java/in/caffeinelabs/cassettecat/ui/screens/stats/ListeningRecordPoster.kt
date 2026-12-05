@@ -191,7 +191,7 @@ internal sealed interface CardBody {
      * A number on its own; with a [tape] pace, under a line of words saying how much that is, between lines of tape
      * running past, quicker at a higher pace.
      */
-    data class Total(val counter: CardCounter, val eyebrow: String? = null, val tape: Int? = null) : CardBody
+    data class Total(val counter: CardCounter, val eyebrow: String? = null, val tape: Int? = null, val stack: List<CardArt> = emptyList()) : CardBody
 
     /** Everything at once, to share on its own: the number, both top lists, and a few facts along a line. */
     data class Summary(val counter: CardCounter, val a: RowSection, val b: RowSection, val facts: List<Fact>) : CardBody
@@ -603,7 +603,11 @@ private fun drawBody(
     return when (body) {
         is CardBody.Total -> {
             body.eyebrow?.let { canvas.drawText(truncateText(paints.bold(46f), it, right - left), left, top + 46f, paints.bold(46f)) }
-            drawCounter(canvas, body.counter, left, top + if (body.eyebrow != null) EYEBROW_HEIGHT else 0f, paints) - 72f
+            val y = drawCounter(canvas, body.counter, left, top + if (body.eyebrow != null) EYEBROW_HEIGHT else 0f, paints) - 72f
+            if (body.stack.isEmpty()) y else {
+                drawStack(canvas, body.stack, left, y + 48f, 132f, pictures, tape, colours)
+                y + 48f + 132f
+            }
         }
         is CardBody.Summary -> {
             // The minutes, large, with what they are beside them where they fit.
@@ -721,21 +725,17 @@ private fun drawBody(
                 } ?: left
                 canvas.drawText(fact.label, textLeft, y + 30f * grow, paints.label(30f * grow))
                 val detail = paints.body(32f).apply { textAlign = Paint.Align.RIGHT }
-                // Each face over the one before it, a ring of the card's own colour keeping them apart.
                 val face = 96f * grow
-                val step = face * 0.62f
-                val faces = fact.faces.take(5)
-                val facesWidth = if (faces.isEmpty()) 0f else face + step * (faces.size - 1) + 32f
-                faces.forEachIndexed { at, art ->
-                    val x = right - facesWidth + 32f + at * step
-                    val rect = RectF(x, y + 30f * grow, x + face, y + 30f * grow + face)
-                    drawCropped(canvas, tape, pictures[art.key], rect, face / 2f, colours)
-                    canvas.drawCircle(rect.centerX(), rect.centerY(), face / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6f; color = colours.panel })
-                }
+                val facesWidth = if (fact.faces.isEmpty()) 0f else stackWidth(fact.faces, face) + 32f
                 val detailWidth = fact.detail?.let { detail.measureText(it) + 32f } ?: facesWidth
                 val value = paints.bold(76f * grow, colours.accent)
                 while (value.measureText(fact.value) > right - textLeft - detailWidth && value.textSize > 44f) value.textSize -= 2f
                 canvas.drawText(truncateText(value, fact.value, right - textLeft - detailWidth), textLeft, y + 114f * grow, value)
+                // Just after the figure they go with.
+                if (fact.faces.isNotEmpty()) {
+                    val after = textLeft + minOf(value.measureText(fact.value), right - textLeft - detailWidth) + 32f
+                    drawStack(canvas, fact.faces, after, y + 114f * grow - face * 0.78f, face, pictures, tape, colours)
+                }
                 fact.detail?.let { canvas.drawText(it, right, y + 114f * grow, detail) }
                 y += 144f * grow
             }
@@ -801,6 +801,29 @@ private fun drawCounter(canvas: Canvas, counter: CardCounter, left: Float, top: 
         canvas.drawText(truncateText(paints.body(34f), it, canvas.width - left - MARGIN), left, y, paints.body(34f))
     }
     return y + 72f
+}
+
+private const val STACK_STEP = 0.62f
+private const val STACK_GAP = 0.4f
+
+// How wide [art] is as a stack at [size], each piece over the one before and a gap where faces give way to covers.
+private fun stackWidth(art: List<CardArt>, size: Float): Float =
+    size + size * STACK_STEP * (art.size - 1) + size * STACK_GAP * art.zipWithNext().count { (a, b) -> (a.artist != null) != (b.artist != null) }
+
+/**
+ * [art] in a row from [left], each piece over the one before it with a ring of the card's colour keeping them apart:
+ * artists round, covers square, with a gap where one kind gives way to the other.
+ */
+private fun drawStack(canvas: Canvas, art: List<CardArt>, left: Float, top: Float, size: Float, pictures: Map<String, Bitmap?>, tape: Drawable?, colours: CardColours) {
+    val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6f; color = colours.panel }
+    var x = left
+    art.forEachIndexed { index, piece ->
+        if (index > 0) x += size * STACK_STEP + if ((art[index - 1].artist != null) != (piece.artist != null)) size * STACK_GAP else 0f
+        val corner = if (piece.artist != null) size / 2f else 18f
+        val rect = RectF(x, top, x + size, top + size)
+        drawCropped(canvas, tape, pictures[piece.key], rect, corner, colours)
+        canvas.drawRoundRect(rect, corner, corner, ring)
+    }
 }
 
 // Ranked names, large, in a column under their title. Returns where the list ends.
@@ -1114,6 +1137,7 @@ private fun RecordCard.spoken(): String {
 /** Every piece of art a card draws: its own, large, and its rows' and repeat song's, small. */
 private fun RecordCard.artKeys(): Pair<List<CardArt>, List<CardArt>> {
     val small = when (val body = body) {
+        is CardBody.Total -> body.stack.map { CardRow("", null, null, it) }
         is CardBody.Rows -> body.section.rows
         is CardBody.Facts -> body.facts.flatMap { fact -> listOfNotNull(fact.art) + fact.faces }.map { CardRow("", null, null, it) }
         is CardBody.Meters -> listOfNotNull(body.repeat)
