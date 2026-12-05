@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.LinearEasing
+import android.animation.ValueAnimator
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -183,15 +184,21 @@ internal data class CardCounter(
     val value: Long,
     val unit: String,
     val caption: String?,
-    val headline: String? = null
+    val headline: String? = null,
+    // Room kept for the number, which is drawn over the card as it settles.
+    val hidden: Boolean = false
 )
 
 internal sealed interface CardBody {
-    /**
-     * A number on its own; with a [tape] pace, under a line of words saying how much that is, between lines of tape
-     * running past, quicker at a higher pace.
-     */
-    data class Total(val counter: CardCounter, val eyebrow: String? = null, val tape: Int? = null, val stack: List<CardArt> = emptyList()) : CardBody
+    /** A number on its own, under an [eyebrow] where there is one, and under bands of [covers] and [faces] where there are. */
+    data class Total(
+        val counter: CardCounter,
+        val eyebrow: String? = null,
+        val covers: List<CardArt> = emptyList(),
+        val faces: List<CardArt> = emptyList()
+    ) : CardBody {
+        val banded: Boolean get() = covers.isNotEmpty() || faces.isNotEmpty()
+    }
 
     /** Everything at once, to share on its own: the number, both top lists, and a few facts along a line. */
     data class Summary(val counter: CardCounter, val a: RowSection, val b: RowSection, val facts: List<Fact>) : CardBody
@@ -280,35 +287,51 @@ private const val MARGIN = 80f
 // The words over a number, and the space under them.
 private const val EYEBROW_HEIGHT = 92f
 
+private const val BAND_GAP = 28f
+// How far the bands run in a second, at a card's width.
+private const val BAND_SPEED = 26f
+
+// The bands' size: three rows with gaps between, filling the space from [top] down to above the words.
+private fun bandSize(top: Float, wordsTop: Float) = ((wordsTop - 90f - top - 2 * BAND_GAP) / 3f).coerceIn(140f, 240f)
+
 /**
- * Lines of tape running across above and below a card's words, as if past the heads; [seconds] moves them on, faster
- * at a higher [pace] (0 to 4), alternate lines the other way.
+ * The opening card's art in three bands across it, like tape past the heads: the top albums' covers, the top artists'
+ * faces each over the one before, and the covers again from halfway along. [seconds] runs them on, the faces the
+ * other way.
  */
-private fun drawTapeLines(canvas: Canvas, colours: CardColours, wordsTop: Float, wordsBottom: Float, pace: Int, seconds: Float) {
-    // Each line: its distance from the words, its colour, its weight and its own speed.
-    val lines = listOf(
-        Triple(-260f, colours.line, 3f) to 0.6f,
-        Triple(-210f, colours.dim, 5f) to 1f,
-        Triple(-168f, colours.accent, 6f) to 1.4f,
-        Triple(-126f, colours.line, 3f) to 0.8f,
-        Triple(126f, colours.line, 3f) to 0.9f,
-        Triple(168f, colours.dim, 5f) to 0.5f,
-        Triple(210f, colours.line, 3f) to 1.2f
-    )
-    // A dash and its gap, repeated across the card and beyond it, so the lines wrap without a seam.
-    val period = 360f
-    val dashes = listOf(0f to 150f, 190f to 300f)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
-    lines.forEachIndexed { index, (line, speed) ->
-        val (offset, color, weight) = line
-        val y = if (offset < 0) wordsTop + offset else wordsBottom + offset
-        val shift = (seconds * speed * (30f + 25f * pace) * if (index % 2 == 0) 1 else -1).mod(period)
-        paint.color = color
-        paint.strokeWidth = weight
-        var start = -period + shift
-        while (start < CARD_WIDTH) {
-            dashes.forEach { (from, to) -> canvas.drawLine(start + from, y, start + to, y, paint) }
-            start += period
+private fun drawBands(
+    canvas: Canvas,
+    covers: List<CardArt>,
+    faces: List<CardArt>,
+    top: Float,
+    size: Float,
+    pictures: Map<String, Bitmap?>,
+    tape: Drawable?,
+    colours: CardColours,
+    seconds: Float
+) {
+    val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6f; color = colours.panel }
+    val rows = listOf(covers to -1f, faces to 1f, (covers.drop(covers.size / 2) + covers.take(covers.size / 2)) to -1f)
+    rows.forEachIndexed { index, (art, way) ->
+        if (art.isEmpty()) return@forEachIndexed
+        val round = art === faces
+        val step = if (round) size * 0.82f else size + 28f
+        val period = step * art.size
+        val y = top + index * (size + BAND_GAP)
+        // A whole run of the row repeats across the card and past both edges, so it wraps without a seam.
+        val shift = (seconds * BAND_SPEED * way + index * step / 2f).mod(period)
+        var x = shift - period
+        var at = 0
+        while (x < CARD_WIDTH) {
+            if (x + size > 0f) {
+                val piece = art[at % art.size]
+                val corner = if (round) size / 2f else 22f
+                val rect = RectF(x, y, x + size, y + size)
+                drawCropped(canvas, tape, pictures[piece.key], rect, corner, colours)
+                if (round) canvas.drawRoundRect(rect, corner, corner, ring)
+            }
+            x += step
+            at++
         }
     }
 }
@@ -346,12 +369,31 @@ private fun leadPicture(card: RecordCard, pictures: Map<String, Bitmap?>): Bitma
         ?: (card.body as? CardBody.Meters)?.repeat?.art?.let { pictures[it.key] }
         ?: card.song?.let { pictures[CardArt(song = it).key] }
 
-/** A card's tape running past its [words], from their top to their bottom, over the card drawn without it. */
+/** Where the opening card's bands, words and number go, for the story to draw them over the card as they move. */
+internal class OpeningLayout(
+    val words: Picture,
+    val wordsTop: Float,
+    val bandsTop: Float,
+    val bandSize: Float,
+    val numberBaseline: Float,
+    val number: TextPaint,
+    val text: String
+)
+
+/**
+ * The opening card in motion over the card drawn without it: its bands fading in and running on, its number large
+ * across them for a moment, then settling into its place as the words around it come in. Once [running].
+ */
 @Composable
-private fun RunningTape(card: RecordCard, pictures: Map<String, Bitmap?>, words: ClosedFloatingPointRange<Float>, modifier: Modifier) {
-    val pace = (card.body as? CardBody.Total)?.tape ?: return
+private fun OpeningCard(card: RecordCard, pictures: Map<String, Bitmap?>, layout: OpeningLayout, running: Boolean, modifier: Modifier) {
+    val body = card.body as? CardBody.Total ?: return
+    val context = LocalContext.current
     val colours = remember(card, pictures) { coloursFrom(leadPicture(card, pictures), card.tone) }
-    val seconds by produceState(0f) {
+    val tape = remember { ContextCompat.getDrawable(context, R.drawable.lucide_ic_cassette_tape)?.mutate() }
+    // With animations off it shows settled and still.
+    val moving = remember { ValueAnimator.areAnimatorsEnabled() }
+    val seconds by produceState(if (moving) 0f else SETTLED_AT, running) {
+        if (!running || !moving) return@produceState
         val start = withFrameNanos { it }
         while (true) withFrameNanos { value = (it - start) / 1_000_000_000f }
     }
@@ -361,26 +403,52 @@ private fun RunningTape(card: RecordCard, pictures: Map<String, Bitmap?>, words:
             val native = canvas.nativeCanvas
             native.save()
             native.scale(scale, scale)
-            drawTapeLines(native, colours, words.start, words.endInclusive, pace, seconds)
+            fun faded(alpha: Float, draw: () -> Unit) {
+                native.saveLayerAlpha(null, (alpha.coerceIn(0f, 1f) * 255).toInt())
+                draw()
+                native.restore()
+            }
+            faded(seconds / 0.6f) { drawBands(native, body.covers, body.faces, layout.bandsTop, layout.bandSize, pictures, tape, colours, seconds) }
+            val settle = ((seconds - 2.4f) / 1.4f).coerceIn(0f, 1f).let { if (it < 0.5f) 4 * it * it * it else 1 - (-2 * it + 2).let { r -> r * r * r } / 2 }
+            faded((seconds - 3.2f) / 0.8f) {
+                native.save()
+                native.translate(0f, layout.wordsTop)
+                native.drawPicture(layout.words)
+                native.restore()
+            }
+            // Large across the middle band, drifting, until it settles where the card has it.
+            val large = 2.2f
+            val startX = MARGIN - 60f - minOf(seconds, 2.4f) * 14f
+            val startBaseline = layout.bandsTop + layout.bandSize * 1.5f + BAND_GAP + layout.number.textSize * large * 0.36f
+            val grow = large + (1f - large) * settle
+            native.save()
+            native.translate(startX + (MARGIN - startX) * settle, startBaseline + (layout.numberBaseline - startBaseline) * settle)
+            native.scale(grow, grow)
+            native.drawText(layout.text, 0f, 0f, layout.number)
+            native.restore()
             native.restore()
         }
     }
 }
+
+private const val SETTLED_AT = 5f
 
 internal fun drawRecordCard(
     context: Context,
     card: RecordCard,
     pictures: Map<String, Bitmap?>,
     height: Int = CARD_HEIGHT,
-    // Set where a card's tape is drawn over it as it runs: it's left off, and where the words it runs past are is
-    // handed here.
-    runningTape: ((ClosedFloatingPointRange<Float>) -> Unit)? = null
+    // Set where the opening card is drawn over it as it moves: its bands, words and number are left off, and where they
+    // go is handed here.
+    opening: ((OpeningLayout) -> Unit)? = null
 ): Bitmap {
     val bitmap = createBitmap(CARD_WIDTH, height)
     val canvas = Canvas(bitmap)
     val lead = leadPicture(card, pictures)
     val paints = CardPaints(loadCanvasTypefaces(context), coloursFrom(lead, card.tone))
-    val pace = (card.body as? CardBody.Total)?.tape
+    val banded = (card.body as? CardBody.Total)?.takeIf { it.banded }
+    val moving = opening != null && banded != null
+    val wordsCard = if (moving && banded != null) card.copy(body = banded.copy(counter = banded.counter.copy(hidden = true))) else card
     val tape = ContextCompat.getDrawable(context, R.drawable.lucide_ic_cassette_tape)?.mutate()
     val logo = BitmapFactory.decodeResource(context.resources, AppR.drawable.cat_black_cassette)
     val wash = lead?.let { washOf(it, height) }
@@ -401,7 +469,7 @@ internal fun drawRecordCard(
     var words = Picture()
     fun record(room: Float): Float {
         words = Picture()
-        return drawWords(words.beginRecording(CARD_WIDTH, room.toInt()), card, room, paints, pictures, tape)
+        return drawWords(words.beginRecording(CARD_WIDTH, room.toInt()), wordsCard, room, paints, pictures, tape)
             .also { words.endRecording() }
     }
     var wordsHeight = record(if (photo) bottom - MIN_PHOTO else bottom - top)
@@ -412,10 +480,17 @@ internal fun drawRecordCard(
     }
 
     val wordsTop = when {
-        pace != null -> {
-            val wordsTop = top + (bottom - top - wordsHeight) / 2f
-            if (runningTape == null) drawTapeLines(canvas, paints.colours, wordsTop, wordsTop + wordsHeight, pace, 0f)
-            runningTape?.invoke(wordsTop..wordsTop + wordsHeight)
+        banded != null -> {
+            val wordsTop = bottom - wordsHeight
+            val size = bandSize(top, wordsTop)
+            if (opening == null) {
+                drawBands(canvas, banded.covers, banded.faces, top, size, pictures, tape, paints.colours, 0f)
+            } else {
+                val text = counterText(banded.counter)
+                val number = counterPaint(text, paints, CARD_WIDTH - 2 * MARGIN)
+                val baseline = wordsTop + (if (banded.eyebrow != null) EYEBROW_HEIGHT else 0f) + number.textSize * 0.82f
+                opening(OpeningLayout(words, wordsTop, top, size, baseline, number, text))
+            }
             wordsTop
         }
         photo -> {
@@ -468,10 +543,12 @@ internal fun drawRecordCard(
         }
         else -> top + (bottom - top - wordsHeight).coerceAtLeast(0f) / 2f
     }
-    canvas.save()
-    canvas.translate(0f, wordsTop)
-    canvas.drawPicture(words)
-    canvas.restore()
+    if (!moving) {
+        canvas.save()
+        canvas.translate(0f, wordsTop)
+        canvas.drawPicture(words)
+        canvas.restore()
+    }
     drawFooter(canvas, logo, card.label, MARGIN, CARD_WIDTH - MARGIN, footerBottom, paints)
     return bitmap
 }
@@ -603,11 +680,7 @@ private fun drawBody(
     return when (body) {
         is CardBody.Total -> {
             body.eyebrow?.let { canvas.drawText(truncateText(paints.bold(46f), it, right - left), left, top + 46f, paints.bold(46f)) }
-            val y = drawCounter(canvas, body.counter, left, top + if (body.eyebrow != null) EYEBROW_HEIGHT else 0f, paints) - 72f
-            if (body.stack.isEmpty()) y else {
-                drawStack(canvas, body.stack, left, y + 48f, 132f, pictures, tape, colours)
-                y + 48f + 132f
-            }
+            drawCounter(canvas, body.counter, left, top + if (body.eyebrow != null) EYEBROW_HEIGHT else 0f, paints) - 72f
         }
         is CardBody.Summary -> {
             // The minutes, large, with what they are beside them where they fit.
@@ -784,13 +857,18 @@ private fun drawBody(
 }
 
 // The number, very large, with what it counts under it. Returns where what follows starts.
+private fun counterText(counter: CardCounter) = counter.headline ?: NumberFormat.getIntegerInstance().format(counter.value)
+
+// A word as the headline can be wider than a number, so it shrinks to fit.
+private fun counterPaint(text: String, paints: CardPaints, room: Float): TextPaint = paints.light(210f).apply {
+    while (measureText(text) > room && textSize > 96f) textSize -= 6f
+}
+
 private fun drawCounter(canvas: Canvas, counter: CardCounter, left: Float, top: Float, paints: CardPaints): Float {
-    val number = paints.light(210f)
-    val text = counter.headline ?: NumberFormat.getIntegerInstance().format(counter.value)
-    // A word as the headline can be wider than a number, so it shrinks to fit.
-    while (number.measureText(text) > canvas.width - left - MARGIN && number.textSize > 96f) number.textSize -= 6f
+    val text = counterText(counter)
+    val number = counterPaint(text, paints, canvas.width - left - MARGIN)
     var y = top + number.textSize * 0.82f
-    canvas.drawText(text, left, y, number)
+    if (!counter.hidden) canvas.drawText(text, left, y, number)
     // Clear of any letter reaching below the line, as in "pm" or "September".
     val below = Rect().also { number.getTextBounds(text, 0, text.length, it) }.bottom
     y += 64f + below
@@ -1137,7 +1215,7 @@ private fun RecordCard.spoken(): String {
 /** Every piece of art a card draws: its own, large, and its rows' and repeat song's, small. */
 private fun RecordCard.artKeys(): Pair<List<CardArt>, List<CardArt>> {
     val small = when (val body = body) {
-        is CardBody.Total -> body.stack.map { CardRow("", null, null, it) }
+        is CardBody.Total -> (body.covers + body.faces).map { CardRow("", null, null, it) }
         is CardBody.Rows -> body.section.rows
         is CardBody.Facts -> body.facts.flatMap { fact -> listOfNotNull(fact.art) + fact.faces }.map { CardRow("", null, null, it) }
         is CardBody.Meters -> listOfNotNull(body.repeat)
@@ -1238,7 +1316,7 @@ internal fun RecordCardSheet(
     val window = LocalWindowInfo.current.containerSize
     val viewHeight = if (window.width > 0) maxOf(CARD_HEIGHT, CARD_WIDTH * window.height / window.width) else CARD_HEIGHT
     val drawn = remember(cards) { mutableStateMapOf<Int, Bitmap>() }
-    val tapeWords = remember(cards) { mutableStateMapOf<Int, ClosedFloatingPointRange<Float>>() }
+    val openings = remember(cards) { mutableStateMapOf<Int, OpeningLayout>() }
     val thumbs = remember(cards) { mutableStateMapOf<Int, Bitmap>() }
     LaunchedEffect(cards, pictures, viewHeight, pager.currentPage) {
         val loaded = pictures ?: return@LaunchedEffect
@@ -1247,9 +1325,9 @@ internal fun RecordCardSheet(
         val near = (pager.currentPage - 1)..(pager.currentPage + 1)
         drawn.keys.filter { it !in near }.forEach { drawn.remove(it) }
         near.filter { it in cards.indices && it !in drawn }.sortedBy { abs(it - pager.currentPage) }.forEach { page ->
-            var words: ClosedFloatingPointRange<Float>? = null
-            drawn[page] = withContext(Dispatchers.Default) { drawRecordCard(context, cards[page], loaded, viewHeight, runningTape = { words = it }) }
-            words?.let { tapeWords[page] = it }
+            var layout: OpeningLayout? = null
+            drawn[page] = withContext(Dispatchers.Default) { drawRecordCard(context, cards[page], loaded, viewHeight, opening = { layout = it }) }
+            layout?.let { openings[page] = it }
         }
     }
     LaunchedEffect(cards, pictures) {
@@ -1410,12 +1488,13 @@ internal fun RecordCardSheet(
                                         )
                                     }
                                 )
-                                tapeWords[page]?.let { words ->
-                                    RunningTape(
+                                openings[page]?.let { layout ->
+                                    OpeningCard(
                                         cards[page],
                                         pictures.orEmpty(),
-                                        words,
-                                        Modifier.fillMaxSize().graphicsLayer {
+                                        layout,
+                                        running = page == pager.settledPage,
+                                        modifier = Modifier.fillMaxSize().graphicsLayer {
                                             val drift = if (page == pager.settledPage && progressPage == page) progress.value else 0f
                                             scaleX = 1f + 0.04f * drift
                                             scaleY = 1f + 0.04f * drift
