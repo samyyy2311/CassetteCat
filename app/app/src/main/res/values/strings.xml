@@ -1754,7 +1754,7 @@
     <string name="stats_listening_clock">WHEN YOU LISTEN</string>
     <string name="stats_listening_peak">Mostly around %1$s</string>
     <string name="stats_play_rewind">Play your %1$s Rewind</string>
-    <string name="stats_play_rewind_button">Play Rewind</string>
+    <string name="stats_all_time_rewind">All time Rewind</string>
     <string name="stats_compared_with">COMPARED WITH %1$d</string>
     <string name="stats_plays_label">Plays</string>
     <string name="stats_top_artist">Top artist</string>

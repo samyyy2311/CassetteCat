@@ -479,7 +479,7 @@ fun StatsScreen(
                                     action = {
                                         if (allTime.stats.listeningMs >= MIN_REWIND_MS) {
                                             PillButton(
-                                                text = stringResource(AppR.string.stats_play_rewind_button),
+                                                text = stringResource(AppR.string.stats_all_time_rewind),
                                                 onClick = {
                                                     recordFromRewind = false
                                                     playingShow = true
@@ -582,7 +582,7 @@ fun StatsScreen(
                                         if (showName != null && shown != null && shown.second.stats.listeningMs >= MIN_REWIND_MS) {
                                             val playLabel = stringResource(AppR.string.stats_play_rewind, showName)
                                             PillButton(
-                                                text = stringResource(AppR.string.stats_play_rewind_button),
+                                                text = rewindTitle(shown.first) ?: showName,
                                                 onClick = {
                                                     recordFromRewind = true
                                                     playingShow = true
