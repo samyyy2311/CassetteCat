@@ -74,9 +74,9 @@ class CoverArtArchiveClient private constructor() {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
 
-    // Cheap to fetch again, so not kept while the app is hidden.
+    // Kept while hidden, as it may be all there is offline; dropped only when the system is short of memory.
     fun trim(level: Int) {
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) cache.evictAll()
+        if (`in`.caffeinelabs.cassettecat.data.streaming.shouldClearArtworkThumbnails(level)) cache.evictAll()
     }
 
     fun peek(album: String, artist: String, maxDimension: Int = 1440): Bitmap? =
