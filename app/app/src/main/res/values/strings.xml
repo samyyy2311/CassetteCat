@@ -2,6 +2,31 @@
 <resources>
     <string name="app_name" translatable="false">CassetteCat</string>
     <string name="download_channel_name">Downloads</string>
+    <string name="notification_channel_rewind">Rewind</string>
+    <string name="notification_channel_rewind_description">When the month’s or the year’s Rewind is ready</string>
+    <string name="notification_channel_weekly">Weekly recap</string>
+    <string name="notification_channel_weekly_description">Your minutes and most played song, on Sunday evenings</string>
+    <string name="notification_rewind_title">Your %1$s Rewind is ready</string>
+    <string name="notification_weekly_title">Your week in music</string>
+    <string name="notification_channel_updates">App updates</string>
+    <string name="notification_channel_updates_description">When a new version of CassetteCat is out</string>
+    <string name="notification_channel_room_description">When someone joins a room you’re hosting</string>
+    <string name="notification_room_joined">Someone joined your Listening Room</string>
+    <plurals name="notification_weekly_text">
+        <item quantity="one">%1$s minute this week. Most played: %2$s</item>
+        <item quantity="other">%1$s minutes this week. Most played: %2$s</item>
+    </plurals>
+    <plurals name="notification_downloads_finished">
+        <item quantity="one">%1$d song downloaded</item>
+        <item quantity="other">%1$d songs downloaded</item>
+    </plurals>
+    <plurals name="notification_downloads_failed">
+        <item quantity="one">%1$d song couldn’t be downloaded</item>
+        <item quantity="other">%1$d songs couldn’t be downloaded</item>
+    </plurals>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_description">Rewind, weekly recap, downloads and Listening Room</string>
+    <string name="settings_notifications_off">Off for CassetteCat</string>
     <string name="widget_description">The current song, with play, pause and skip</string>
     <string name="widget_not_playing">Not playing</string>
     <string name="widget_previous">Previous</string>
@@ -531,6 +556,7 @@
     <string name="settings_updates_current">You’re up to date</string>
     <string name="settings_updates_available">Version %1$s available, tap to view</string>
     <string name="update_prompt_title">Update available</string>
+    <string name="update_remind_later">Remind me later</string>
     <string name="update_prompt_message">CassetteCat %1$s is ready to download. Your library, playlists and settings stay as they are.</string>
     <string name="settings_updates_failed">Couldn’t check, tap to retry</string>
     <string name="connect_error_unknown_host">Couldn\'t find that server. Check the URL.</string>
