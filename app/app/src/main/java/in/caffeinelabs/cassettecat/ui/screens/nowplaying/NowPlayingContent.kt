@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -56,6 +57,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class NowPlayingView { PLAYER, QUEUE, LYRICS }
+
+/**
+ * Whether the player can be seen. It stays composed behind the mini player so it opens at once, but its animations rest
+ * while it's out of sight, so they don't keep the screen redrawing all through playback.
+ */
+val LocalNowPlayingShown = compositionLocalOf { true }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Suppress("ConfigurationScreenWidthHeight")
