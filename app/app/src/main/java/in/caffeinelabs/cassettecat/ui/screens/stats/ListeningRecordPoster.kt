@@ -519,7 +519,8 @@ private fun LiveCardParts(scene: LiveScene, running: Boolean, held: Boolean, mod
     val moving = remember(lite) { !lite && ValueAnimator.areAnimatorsEnabled() }
     val speed = remember { animatorScale(context) }
     val latestHeld by rememberUpdatedState(held)
-    val seconds by produceState(if (moving) 0f else scene.restsAt, running) {
+    val seconds by produceState(if (moving) 0f else scene.restsAt, running, moving) {
+        if (!moving) value = scene.restsAt
         if (!running || !moving) return@produceState
         var last = withFrameNanos { it }
         while (scene.runsOn || value < scene.restsAt) withFrameNanos { now ->
@@ -1507,6 +1508,7 @@ internal fun RecordCardSheet(
     // cancel the scroll and leave two cards showing.
     val progress = remember { Animatable(0f) }
     var progressPage by remember { mutableIntStateOf(-1) }
+    val zoom = if (LocalEffectsLevel.current == EffectsLevel.LITE) 0f else 0.04f
     val settledDrawn = drawn[pager.settledPage] != null
     fun finishShow() {
         stage = SheetStage.END
@@ -1614,8 +1616,8 @@ internal fun RecordCardSheet(
                                         // A slow push in while the card is shown.
                                         .graphicsLayer {
                                             val drift = if (page == pager.settledPage && progressPage == page) progress.value else 0f
-                                            scaleX = 1f + 0.04f * drift
-                                            scaleY = 1f + 0.04f * drift
+                                            scaleX = 1f + zoom * drift
+                                            scaleY = 1f + zoom * drift
                                         }
                                         // The taps either side, for TalkBack, which can't aim at a side of the card.
                                         .semantics {
@@ -1653,8 +1655,8 @@ internal fun RecordCardSheet(
                                 val running = page == pager.settledPage
                                 val drifting = Modifier.fillMaxSize().graphicsLayer {
                                     val drift = if (running && progressPage == page) progress.value else 0f
-                                    scaleX = 1f + 0.04f * drift
-                                    scaleY = 1f + 0.04f * drift
+                                    scaleX = 1f + zoom * drift
+                                    scaleY = 1f + zoom * drift
                                 }
                                 liveCards[page]?.let { parts ->
                                     val scene = remember(parts) { LiveScene(cards[page], pictures.orEmpty(), parts, tape) }

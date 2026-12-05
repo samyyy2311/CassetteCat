@@ -447,7 +447,7 @@ internal fun LyricsView(
                                     line.timestampMs <= effectivePositionMs
 
                                 val lineScale by animateFloatAsState(
-                                    targetValue = if (isActive || isSelected) 1f else 0.98f,
+                                    targetValue = if (isActive || isSelected || !fullEffects) 1f else 0.98f,
                                     animationSpec = tween(400, easing = SmoothEasing),
                                     label = "lyricLineScale"
                                 )

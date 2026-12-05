@@ -459,12 +459,12 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[SHOW_NOW_PLAYING_BLUR] = enabled }
     }
 
-    suspend fun setEffectsAutomatic(enabled: Boolean) {
-        context.appPreferencesDataStore.edit { it[EFFECTS_AUTOMATIC] = enabled }
-    }
-
-    suspend fun setEffectsLevel(level: EffectsLevel) {
-        context.appPreferencesDataStore.edit { it[EFFECTS_LEVEL] = level.name }
+    /** A level, or null for Automatic. */
+    suspend fun setEffects(level: EffectsLevel?) {
+        context.appPreferencesDataStore.edit {
+            it[EFFECTS_AUTOMATIC] = level == null
+            if (level != null) it[EFFECTS_LEVEL] = level.name
+        }
     }
 
     suspend fun moveNavTab(tab: NavTab, offset: Int) {

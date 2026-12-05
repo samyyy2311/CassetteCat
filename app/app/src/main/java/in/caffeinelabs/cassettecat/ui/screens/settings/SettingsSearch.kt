@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,10 +32,12 @@ private class SettingsEntry(val title: Int, val path: List<Int>, val route: Stri
 private val customisation = listOf(AppR.string.settings_customisation)
 private val navigation = customisation + AppR.string.customization_startup_library
 
-private val settingsEntries = listOf(
+private val settingsEntries = listOfNotNull(
     SettingsEntry(AppR.string.customization_theme, customisation, CustomizationRoute.THEME),
     SettingsEntry(AppR.string.customization_effects, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
-    SettingsEntry(AppR.string.customization_app_language, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
+    // The row is only there from Android 13, which added a language per app.
+    SettingsEntry(AppR.string.customization_app_language, customisation + AppR.string.customization_theme, CustomizationRoute.THEME)
+        .takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU },
     SettingsEntry(AppR.string.customization_accent_palette, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
     SettingsEntry(AppR.string.customization_amoled_title, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
     SettingsEntry(AppR.string.customization_artwork_accent, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
