@@ -376,6 +376,25 @@ private class CardPaints(type: CanvasTypefaces, val colours: CardColours) {
  * or a story's. Its words are measured first, so the whole card sits balanced in whatever height it's drawn at: a photo
  * across the top grows to meet them, and anything else is centred with them.
  */
+/**
+ * The most this card draws any of its large art at, from the same measures it's laid out by: a cover of a fan, the large
+ * cover of a mosaic, the largest of a collage, or one picture framed on its own. A picture across the whole card can be
+ * cropped from a taller one than the card is wide, so it's kept whole.
+ */
+private fun RecordCard.largestArt(): Int {
+    val framed = CARD_WIDTH - 2 * MARGIN
+    val size = when (val body = body) {
+        is CardBody.Spotlight -> when (body.covers.takeIf { art.size > 1 }) {
+            CoverLayout.FAN -> CARD_WIDTH * 0.5f
+            CoverLayout.MOSAIC -> framed * 2f / 3f
+            null -> framed
+        }
+        is CardBody.Summary -> if (art.size > 1) CLUSTER.maxOf { it.size } * COLLAGE_MAX / COLLAGE_HEIGHT else null
+        else -> null
+    }
+    return size?.let { kotlin.math.ceil(it).toInt() } ?: Int.MAX_VALUE
+}
+
 // This bitmap, or a copy scaled down so neither side is longer than [size].
 private fun Bitmap.fittedWithin(size: Int): Bitmap {
     val longest = maxOf(width, height)
@@ -552,7 +571,7 @@ internal fun drawRecordCard(
     var framed = spotlight || cluster
     val photo = art.isNotEmpty() && !framed
     // Framed art takes up to this much; the words get the rest.
-    val frameMax = if (spotlight) CARD_WIDTH - 2 * MARGIN else 828f
+    val frameMax = if (spotlight) CARD_WIDTH - 2 * MARGIN else COLLAGE_MAX
     val frameMin = 300f
     var words = Picture()
     fun record(room: Float): Float {
@@ -1238,8 +1257,9 @@ private fun drawMosaic(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape:
     }
 }
 
-// A collage's height for its width.
+// A collage's height for its width, and the most it's ever that tall.
 private const val COLLAGE_HEIGHT = 0.9f
+private const val COLLAGE_MAX = 828f
 
 // Covers laid over one another at a slight turn, each lifted by a soft shadow. The first spot's cover is drawn last, so
 // it's in front.
@@ -1404,12 +1424,14 @@ internal fun RecordCardSheet(
         val (large, small) = cards.map { it.artKeys() }.let { all ->
             all.flatMap { it.first }.distinctBy { it.key } to (all.flatMap { it.second } + wall.takeIf { show }.orEmpty()).distinctBy { it.key }
         }
-        // An artist photo that comes back all black is a missing one, and is left out like one. Large art is kept no larger
-        // than a card is wide, the most any card draws it at, so it looks the same and takes half the memory.
+        // Large art is kept no bigger than the most any of the cards draws it at, so it looks the same in less memory.
+        val largeSizes = HashMap<String, Int>()
+        cards.forEach { card -> card.art.forEach { largeSizes.merge(it.key, card.largestArt(), ::maxOf) } }
+        // An artist photo that comes back all black is a missing one, and is left out like one.
         suspend fun load(art: CardArt, thumbnail: Boolean): Bitmap? =
             (art.artist?.let { artist -> loadArtistPicture(context, artist, thumbnail = thumbnail)?.takeUnless { it.isBlank() } }
                 ?: art.song?.let { loadSongArtwork(context, it, thumbnail = thumbnail) })
-                ?.let { if (thumbnail) it else it.fittedWithin(CARD_WIDTH) }
+                ?.let { if (thumbnail) it else it.fittedWithin(largeSizes[art.key] ?: Int.MAX_VALUE) }
         value = cards to coroutineScope {
             val largeKeys = large.map { it.key }.toSet()
             (large.map { art -> async { art.key to load(art, thumbnail = false) } } +
