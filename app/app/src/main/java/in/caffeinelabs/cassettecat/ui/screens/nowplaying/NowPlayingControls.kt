@@ -273,6 +273,15 @@ internal fun ScrubberControl(
     } else if (stalePositionMs != null && positionMs != stalePositionMs) {
         stalePositionMs = null
     }
+    // Out of sight the player's position is held still, and both of these wait on a fresh one to clear, so they start
+    // afresh as it shows again and live positions come back.
+    val shown = LocalNowPlayingShown.current
+    LaunchedEffect(shown) {
+        if (shown) {
+            pendingSeekMs = null
+            stalePositionMs = null
+        }
+    }
     val currentPositionMs = if (stalePositionMs != null) 0L else positionMs
 
     val isDragging = dragPositionMs != null
@@ -290,7 +299,6 @@ internal fun ScrubberControl(
     val latestDuration by rememberUpdatedState(safeDuration)
     // While the bar is held or a seek is on its way, it shows that place, and the time held isn't counted as playing.
     val latestHeld by rememberUpdatedState(isDragging || pendingSeekMs != null)
-    val shown = LocalNowPlayingShown.current
     LaunchedEffect(isPlaying, shown) {
         if (!isPlaying || !shown) {
             snapshotFlow { latestTarget }.collect { shownPositionMs = it }
