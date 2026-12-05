@@ -174,7 +174,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 resources.getString(AppR.string.share_card_artists),
                 numbers.format(computed.topArtists.count { it.playCount > 0 }),
                 null,
-                faces = computed.topArtists.filter { it.playCount > 0 }.take(5).map { artistArt(it.artist, computed.topSongs) }
+                faces = computed.topArtists.filter { it.playCount > 0 }.take(4).map { artistArt(it.artist, computed.topSongs) }
             ),
             computed.topGenres.firstOrNull()?.let { genre ->
                 Fact(

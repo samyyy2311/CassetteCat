@@ -242,7 +242,7 @@ internal sealed interface CardBody {
 /** How a spotlight's covers are laid out: fanned like a hand of cards, or tiled with the first large. */
 internal enum class CoverLayout { FAN, MOSAIC }
 
-/** A highlight: its [art] beside it, or in place of a [detail], [faces] overlapping in a row at its end. */
+/** A highlight: beside it its [art], or else [faces] overlapping in a row. */
 internal data class Fact(val label: String, val value: String, val detail: String?, val art: CardArt? = null, val faces: List<CardArt> = emptyList())
 
 internal data class RowSection(val title: String, val rows: List<CardRow>, val shown: Int, val round: Boolean = false, val ranked: Boolean = true)
@@ -905,25 +905,26 @@ private fun drawBody(
                 paints.mark(y - 1f)
                 if (index > 0) canvas.drawLine(left, y, right, y, rule)
                 y += 28f * grow
-                // Each fact beside its own picture: the song or artist behind it.
-                val textLeft = fact.art?.let { art ->
-                    val thumb = 128f * grow
-                    drawCropped(canvas, tape, pictures[art.key], RectF(left, y + 8f, left + thumb, y + 8f + thumb), if (art.artist != null) thumb / 2f else 16f, colours)
-                    left + thumb + 32f
-                } ?: left
+                // Each fact beside its own picture, the song or artist behind it, or its artists' faces overlapping.
+                val thumb = 128f * grow
+                val face = 92f * grow
+                val textLeft = when {
+                    fact.art != null -> {
+                        drawCropped(canvas, tape, pictures[fact.art.key], RectF(left, y + 8f, left + thumb, y + 8f + thumb), if (fact.art.artist != null) thumb / 2f else 16f, colours)
+                        left + thumb + 32f
+                    }
+                    fact.faces.isNotEmpty() -> {
+                        drawStack(canvas, fact.faces, left, y + 8f + (thumb - face) / 2f, face, pictures, tape, colours)
+                        left + stackWidth(fact.faces, face) + 32f
+                    }
+                    else -> left
+                }
                 canvas.drawText(fact.label, textLeft, y + 30f * grow, paints.label(30f * grow))
                 val detail = paints.body(32f).apply { textAlign = Paint.Align.RIGHT }
-                val face = 96f * grow
-                val facesWidth = if (fact.faces.isEmpty()) 0f else stackWidth(fact.faces, face) + 32f
-                val detailWidth = fact.detail?.let { detail.measureText(it) + 32f } ?: facesWidth
+                val detailWidth = fact.detail?.let { detail.measureText(it) + 32f } ?: 0f
                 val value = paints.bold(76f * grow, colours.accent)
                 while (value.measureText(fact.value) > right - textLeft - detailWidth && value.textSize > 44f) value.textSize -= 2f
                 canvas.drawText(truncateText(value, fact.value, right - textLeft - detailWidth), textLeft, y + 114f * grow, value)
-                // Just after the figure they go with.
-                if (fact.faces.isNotEmpty()) {
-                    val after = textLeft + minOf(value.measureText(fact.value), right - textLeft - detailWidth) + 32f
-                    drawStack(canvas, fact.faces, after, y + 114f * grow - face * 0.78f, face, pictures, tape, colours)
-                }
                 fact.detail?.let { canvas.drawText(it, right, y + 114f * grow, detail) }
                 y += 144f * grow
             }
