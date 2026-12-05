@@ -3,6 +3,14 @@ package `in`.caffeinelabs.cassettecat.ui.screens.settings
 import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import `in`.caffeinelabs.cassettecat.data.playback.LibraryLyricsFetcher
 import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
+import android.app.LocaleManager
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.annotation.RequiresApi
+import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
+import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -242,6 +250,25 @@ fun CustomizationThemeScreen(viewModel: SettingsViewModel, onBack: () -> Unit, m
         PageHeader(stringResource(AppR.string.customization_theme), onBack)
         Spacer(Modifier.height(16.dp))
         SettingsSection {
+            SheetPickerRow(
+                title = stringResource(AppR.string.customization_effects),
+                subtitle = if (prefs.effectsAutomatic) {
+                    stringResource(AppR.string.customization_effects_auto_now, effectsLabel(LocalEffectsLevel.current))
+                } else {
+                    stringResource(AppR.string.customization_effects_description)
+                },
+                iconRes = R.drawable.lucide_ic_gauge,
+                options = listOf(null) + EffectsLevel.entries,
+                selected = if (prefs.effectsAutomatic) null else prefs.effectsLevel,
+                label = { effectsLabel(it) },
+                sheetSubtitle = { effectsDescription(it) },
+                onSelect = viewModel::setEffects
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                SettingsDivider()
+                AppLanguageRow()
+            }
+            SettingsDivider()
             Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                 Text(stringResource(AppR.string.customization_accent_palette), style = MaterialTheme.typography.bodyMedium)
                 Text(
@@ -1220,6 +1247,47 @@ fun BackdropStylePreviewDot(
                         .border(1.dp, Color(0xFF333333), CircleShape)
                 }
             )
+    )
+}
+
+@Composable
+private fun effectsLabel(level: EffectsLevel?): String = stringResource(
+    when (level) {
+        null -> AppR.string.customization_effects_automatic
+        EffectsLevel.LITE -> AppR.string.customization_effects_lite
+        EffectsLevel.BALANCED -> AppR.string.customization_effects_balanced
+        EffectsLevel.FULL -> AppR.string.customization_effects_full
+    }
+)
+
+@Composable
+private fun effectsDescription(level: EffectsLevel?): String = stringResource(
+    when (level) {
+        null -> AppR.string.customization_effects_automatic_description
+        EffectsLevel.LITE -> AppR.string.customization_effects_lite_description
+        EffectsLevel.BALANCED -> AppR.string.customization_effects_balanced_description
+        EffectsLevel.FULL -> AppR.string.customization_effects_full_description
+    }
+)
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+@Composable
+private fun AppLanguageRow() {
+    val context = LocalContext.current
+    val current = context.getSystemService(LocaleManager::class.java).applicationLocales
+    NavigationRow(
+        title = stringResource(AppR.string.customization_app_language),
+        subtitle = if (current.isEmpty) {
+            stringResource(AppR.string.customization_app_language_system)
+        } else {
+            current[0].getDisplayName(current[0]).replaceFirstChar { it.titlecase(current[0]) }
+        },
+        iconRes = R.drawable.lucide_ic_languages,
+        onClick = {
+            context.startActivity(
+                Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null))
+            )
+        }
     )
 }
 

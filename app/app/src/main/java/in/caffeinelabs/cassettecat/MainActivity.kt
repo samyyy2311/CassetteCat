@@ -28,6 +28,8 @@ import `in`.caffeinelabs.cassettecat.ui.widget.CassetteWidgetProvider
 import `in`.caffeinelabs.cassettecat.ui.navigation.CassetteCatNavHost
 import `in`.caffeinelabs.cassettecat.ui.theme.CassetteCatTheme
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
+import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
+import `in`.caffeinelabs.cassettecat.ui.util.rememberEffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.ScreenshotCaptureEvents
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -77,7 +79,10 @@ class MainActivity : ComponentActivity() {
             val appPreferencesRepository = remember { AppPreferencesRepository(context) }
             val preferences by appPreferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = AppPreferences())
 
-            CompositionLocalProvider(LocalAppPreferences provides preferences) {
+            CompositionLocalProvider(
+                LocalAppPreferences provides preferences,
+                LocalEffectsLevel provides rememberEffectsLevel(preferences)
+            ) {
                 CassetteCatTheme(
                     accent = preferences.themeAccent,
                     customAccentColor = preferences.customAccentColor,

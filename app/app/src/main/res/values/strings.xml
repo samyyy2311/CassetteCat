@@ -619,6 +619,19 @@
     <string name="customization_song_density_description">Detailed shows album and quality badges. Compact fits more tracks.</string>
     <string name="customization_default_sort">Default Sort Order</string>
     <string name="customization_default_sort_description">How the song list is sorted when you first open it</string>
+    <string name="customization_effects">Effects</string>
+    <string name="customization_effects_description">Blur and moving backgrounds, for a lighter load on older phones</string>
+    <string name="customization_effects_auto_now">Automatic · %1$s now</string>
+    <string name="customization_effects_automatic">Automatic</string>
+    <string name="customization_effects_lite">Lite</string>
+    <string name="customization_effects_balanced">Balanced</string>
+    <string name="customization_effects_full">Full</string>
+    <string name="customization_effects_automatic_description">Lite on phones low on memory and while Battery Saver is on, Full otherwise</string>
+    <string name="customization_effects_lite_description">No blur or moving backgrounds, and Rewind shows each card complete</string>
+    <string name="customization_effects_balanced_description">No blur or moving backgrounds, with Rewind and counters still animated</string>
+    <string name="customization_effects_full_description">Every effect</string>
+    <string name="customization_app_language">App language</string>
+    <string name="customization_app_language_system">System default</string>
     <string name="customization_format_badges">Show Audio Format Badges</string>
     <string name="customization_format_badges_description">Show FLAC, MP3, AAC, and HI-RES badges on track rows, and the format and output under the playing song</string>
 

@@ -97,6 +97,8 @@ import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.playback.streamingDataSourceFactory
 import `in`.caffeinelabs.cassettecat.data.streaming.blackoutActive
+import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
+import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.components.loadArtistPicture
 import `in`.caffeinelabs.cassettecat.ui.components.loadSongArtwork
@@ -513,7 +515,8 @@ internal class LiveScene(private val card: RecordCard, private val pictures: Map
 @Composable
 private fun LiveCardParts(scene: LiveScene, running: Boolean, held: Boolean, modifier: Modifier) {
     val context = LocalContext.current
-    val moving = remember { ValueAnimator.areAnimatorsEnabled() }
+    val lite = LocalEffectsLevel.current == EffectsLevel.LITE
+    val moving = remember(lite) { !lite && ValueAnimator.areAnimatorsEnabled() }
     val speed = remember { animatorScale(context) }
     val latestHeld by rememberUpdatedState(held)
     val seconds by produceState(if (moving) 0f else scene.restsAt, running) {

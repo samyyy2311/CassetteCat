@@ -35,6 +35,8 @@ private val TRACK_ROW_DENSITY = stringPreferencesKey("track_row_density")
 private val DEFAULT_SORT_METRIC = stringPreferencesKey("default_sort_metric")
 private val SHOW_AUDIO_QUALITY_BADGE = booleanPreferencesKey("show_audio_quality_badge")
 private val SHOW_NOW_PLAYING_BLUR = booleanPreferencesKey("show_now_playing_blur")
+private val EFFECTS_AUTOMATIC = booleanPreferencesKey("effects_automatic")
+private val EFFECTS_LEVEL = stringPreferencesKey("effects_level")
 private val LIBRARY_TAB_ORDER = stringPreferencesKey("library_tab_order")
 private val HIDDEN_LIBRARY_TABS = stringPreferencesKey("hidden_library_tabs")
 private val NAV_TAB_ORDER = stringPreferencesKey("nav_tab_order")
@@ -167,6 +169,8 @@ enum class LyricsFontFamily {
     SPACE_GROTESK, IBM_PLEX_SANS, IBM_PLEX_MONO, SILKSCREEN, VT323, MONOCRAFT, SYSTEM_DEFAULT, SYSTEM_SERIF, SYSTEM_MONO
 }
 
+enum class EffectsLevel { LITE, BALANCED, FULL }
+
 enum class NowPlayingBackdropStyle { ATMOSPHERE_BLUR, LIQUID_GRADIENT, AMBIENT_GLOW, OLED_BLACK }
 
 data class AppPreferences(
@@ -189,6 +193,8 @@ data class AppPreferences(
     val defaultSortMetric: DefaultSortMetric = DefaultSortMetric.TITLE,
     val showAudioQualityBadge: Boolean = true,
     val showNowPlayingBlur: Boolean = true,
+    val effectsAutomatic: Boolean = true,
+    val effectsLevel: EffectsLevel = EffectsLevel.FULL,
     val libraryTabOrder: List<DefaultLibraryTab> = DefaultLibraryTab.entries,
     val hiddenLibraryTabs: Set<DefaultLibraryTab> = emptySet(),
     val navTabOrder: List<NavTab> = NavTab.entries,
@@ -294,6 +300,8 @@ class AppPreferencesRepository(private val context: Context) {
             },
             showAudioQualityBadge = prefs[SHOW_AUDIO_QUALITY_BADGE] ?: true,
             showNowPlayingBlur = prefs[SHOW_NOW_PLAYING_BLUR] ?: true,
+            effectsAutomatic = prefs[EFFECTS_AUTOMATIC] ?: true,
+            effectsLevel = enumValueOrDefault(prefs[EFFECTS_LEVEL], EffectsLevel.FULL),
             libraryTabOrder = orderedEnumValues(prefs[LIBRARY_TAB_ORDER], DefaultLibraryTab.entries),
             hiddenLibraryTabs = safeHiddenEnumValues(prefs[HIDDEN_LIBRARY_TABS], DefaultLibraryTab.entries),
             navTabOrder = orderedEnumValues(prefs[NAV_TAB_ORDER], NavTab.entries),
@@ -449,6 +457,14 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun setShowNowPlayingBlur(enabled: Boolean) {
         context.appPreferencesDataStore.edit { it[SHOW_NOW_PLAYING_BLUR] = enabled }
+    }
+
+    suspend fun setEffectsAutomatic(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { it[EFFECTS_AUTOMATIC] = enabled }
+    }
+
+    suspend fun setEffectsLevel(level: EffectsLevel) {
+        context.appPreferencesDataStore.edit { it[EFFECTS_LEVEL] = level.name }
     }
 
     suspend fun moveNavTab(tab: NavTab, offset: Int) {
@@ -750,6 +766,8 @@ class AppPreferencesRepository(private val context: Context) {
             defaultSortMetric = current.defaultSortMetric.name,
             showAudioQualityBadge = current.showAudioQualityBadge,
             showNowPlayingBlur = current.showNowPlayingBlur,
+            effectsAutomatic = current.effectsAutomatic,
+            effectsLevel = current.effectsLevel.name,
             libraryTabOrder = current.libraryTabOrder.map { it.name },
             hiddenLibraryTabs = current.hiddenLibraryTabs.map { it.name }.toSet(),
             navTabOrder = current.navTabOrder.map { it.name },
@@ -834,6 +852,8 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[DEFAULT_SORT_METRIC] = backup.defaultSortMetric
             prefs[SHOW_AUDIO_QUALITY_BADGE] = backup.showAudioQualityBadge
             prefs[SHOW_NOW_PLAYING_BLUR] = backup.showNowPlayingBlur
+            prefs[EFFECTS_AUTOMATIC] = backup.effectsAutomatic
+            prefs[EFFECTS_LEVEL] = backup.effectsLevel
             if (backup.libraryTabOrder.isNotEmpty()) {
                 prefs[LIBRARY_TAB_ORDER] = backup.libraryTabOrder.joinToString(",")
             }

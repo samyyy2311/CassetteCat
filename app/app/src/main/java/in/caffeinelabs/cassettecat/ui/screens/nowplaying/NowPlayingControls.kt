@@ -77,6 +77,8 @@ import `in`.caffeinelabs.cassettecat.data.settings.SeekBarStyle
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.components.TransportButton
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
+import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
+import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -433,7 +435,7 @@ private fun LiveWaveform(isPlaying: Boolean) {
     val color = if (isPlaying) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         repeat(WAVEFORM_BAR_COUNT) { index ->
-            val heightFraction = if (isPlaying && LocalNowPlayingShown.current) {
+            val heightFraction = if (isPlaying && LocalNowPlayingShown.current && LocalEffectsLevel.current == EffectsLevel.FULL) {
                 val animated by transition.animateFloat(
                     initialValue = 0.25f,
                     targetValue = 1f,
@@ -513,7 +515,7 @@ private fun WavyTrack(sliderState: SliderState, isActive: Boolean, isPlaying: Bo
     val fraction = sliderFraction(sliderState)
     val amplitude by animateDpAsState(if (isPlaying && !isActive) 3.dp else 0.dp, tween(400), label = "wavyAmplitude")
     // The wave only moves while it shows, as it lies flat once paused.
-    val phase = if (isPlaying && LocalNowPlayingShown.current) {
+    val phase = if (isPlaying && LocalNowPlayingShown.current && LocalEffectsLevel.current == EffectsLevel.FULL) {
         rememberInfiniteTransition(label = "wavyPhase").animateFloat(
             initialValue = 0f,
             targetValue = 2f * PI.toFloat(),

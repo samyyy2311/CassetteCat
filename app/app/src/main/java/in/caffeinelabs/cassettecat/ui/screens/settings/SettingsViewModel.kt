@@ -9,6 +9,7 @@ import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteState
 import `in`.caffeinelabs.cassettecat.data.download.DownloadSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.library.FolderFilterConfig
 import `in`.caffeinelabs.cassettecat.data.library.LibraryFolderRepository
+import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
 import `in`.caffeinelabs.cassettecat.data.settings.AppFontFamily
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
@@ -298,6 +299,17 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setShowAudioQualityBadge(enabled: Boolean) {
         viewModelScope.launch { appPreferencesRepository.setShowAudioQualityBadge(enabled) }
+    }
+
+    fun setEffects(level: EffectsLevel?) {
+        viewModelScope.launch {
+            if (level == null) {
+                appPreferencesRepository.setEffectsAutomatic(true)
+            } else {
+                appPreferencesRepository.setEffectsLevel(level)
+                appPreferencesRepository.setEffectsAutomatic(false)
+            }
+        }
     }
 
     fun setShowNowPlayingBlur(enabled: Boolean) {

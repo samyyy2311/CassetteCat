@@ -79,6 +79,8 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.stats.MILESTONE_THRESHOLDS
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
+import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
+import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.ShareSheet
@@ -828,6 +830,10 @@ internal fun TapeCounter(value: Long, lit: Boolean, padTo: Int = COUNTER_DIGITS,
     if (!large) {
         // Small counters sit in lists, where counting again each time they scroll into view would cost frames.
         TapeWindows(value.toString().padStart(length, '0'), lit, large = false)
+        return
+    }
+    if (LocalEffectsLevel.current == EffectsLevel.LITE) {
+        TapeWindows(value.toString().padStart(length, '0'), lit, large = true)
         return
     }
     // A counter heading a page counts up from zero each time the page comes into view, and on to each new value

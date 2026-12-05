@@ -33,6 +33,8 @@ private val navigation = customisation + AppR.string.customization_startup_libra
 
 private val settingsEntries = listOf(
     SettingsEntry(AppR.string.customization_theme, customisation, CustomizationRoute.THEME),
+    SettingsEntry(AppR.string.customization_effects, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
+    SettingsEntry(AppR.string.customization_app_language, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
     SettingsEntry(AppR.string.customization_accent_palette, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
     SettingsEntry(AppR.string.customization_amoled_title, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
     SettingsEntry(AppR.string.customization_artwork_accent, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
