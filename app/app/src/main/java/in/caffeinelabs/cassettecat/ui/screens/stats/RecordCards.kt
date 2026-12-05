@@ -362,14 +362,16 @@ internal class RecordCards(private val resources: Resources, private val locale:
     // An artist's photo, with their most played song to show its cover where there's no photo.
     // What the minutes come to, in a measure that suits how many there are: albums of 45 minutes, films of two hours,
     // ten-hour flights, days, forty-hour weeks, weeks, months of 30 days, and past that a share of the year.
-    private fun minutesLine(minutes: Long): String {
-        fun line(res: Int, each: Long) = (minutes / each).coerceAtLeast(1).toInt().let { resources.getQuantityString(res, it, numbers.format(it)) }
+    private fun minutesLine(minutes: Long): String? {
+        fun line(res: Int, each: Long) = (minutes / each).toInt().let { resources.getQuantityString(res, it, numbers.format(it)) }
+        // Each measure starts once there's at least one whole of it.
         return when {
+            minutes < 45 -> null
             minutes < 400 -> line(AppR.plurals.share_card_line_albums, 45)
             minutes < 1_000 -> line(AppR.plurals.share_card_line_films, 120)
             minutes < 3_000 -> line(AppR.plurals.share_card_line_flights, 600)
             minutes < 5_000 -> line(AppR.plurals.share_card_line_days, 1_440)
-            minutes < 10_000 -> line(AppR.plurals.share_card_line_work_weeks, 2_400)
+            minutes < 10_080 -> line(AppR.plurals.share_card_line_work_weeks, 2_400)
             minutes < 50_000 -> line(AppR.plurals.share_card_line_weeks, 10_080)
             minutes < 100_000 -> line(AppR.plurals.share_card_line_months, 43_200)
             else -> resources.getString(AppR.string.share_card_line_year, numbers.format(minutes * 100 / 525_600))
@@ -380,7 +382,8 @@ internal class RecordCards(private val resources: Resources, private val locale:
         val today = LocalDate.now()
         val firstMonth = monthlyStats.keys.minOrNull()?.let { runCatching { YearMonth.parse(it).atDay(1) }.getOrNull() }
         val first = listOfNotNull(firstMonth, insights.runs.firstOrNull()?.first).minOrNull() ?: today
-        val perDay = minutes / (ChronoUnit.DAYS.between(first, today) + 1)
+        // At least a day, in case a listen is dated ahead of the phone's clock.
+        val perDay = minutes / (ChronoUnit.DAYS.between(first, today) + 1).coerceAtLeast(1)
         val since = "${first.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)} ${first.year}"
         return if (perDay >= 60) {
             val hours = ((perDay + 30) / 60).toInt()
