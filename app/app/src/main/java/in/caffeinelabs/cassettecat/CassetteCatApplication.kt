@@ -55,6 +55,8 @@ class CassetteCatApplication : Application() {
         super.onTrimMemory(level)
         `in`.caffeinelabs.cassettecat.ui.components.trimAlbumArtCaches(this, level)
         `in`.caffeinelabs.cassettecat.ui.components.trimArtistImageCaches(level)
+        `in`.caffeinelabs.cassettecat.ui.components.trimPlaylistCovers(level)
+        `in`.caffeinelabs.cassettecat.data.library.CoverArtArchiveClient.getInstance().trim(level)
     }
 
     @Suppress("DEPRECATION")
