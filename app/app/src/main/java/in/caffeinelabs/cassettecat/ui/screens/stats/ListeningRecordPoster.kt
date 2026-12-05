@@ -376,6 +376,13 @@ private class CardPaints(type: CanvasTypefaces, val colours: CardColours) {
  * or a story's. Its words are measured first, so the whole card sits balanced in whatever height it's drawn at: a photo
  * across the top grows to meet them, and anything else is centred with them.
  */
+// This bitmap, or a copy scaled down so neither side is longer than [size].
+private fun Bitmap.fittedWithin(size: Int): Bitmap {
+    val longest = maxOf(width, height)
+    if (longest <= size) return this
+    return scale(width * size / longest, height * size / longest)
+}
+
 private fun leadPicture(card: RecordCard, pictures: Map<String, Bitmap?>): Bitmap? =
     card.art.firstNotNullOfOrNull { pictures[it.key] }
         ?: (card.body as? CardBody.Meters)?.repeat?.art?.let { pictures[it.key] }
@@ -1397,10 +1404,12 @@ internal fun RecordCardSheet(
         val (large, small) = cards.map { it.artKeys() }.let { all ->
             all.flatMap { it.first }.distinctBy { it.key } to (all.flatMap { it.second } + wall.takeIf { show }.orEmpty()).distinctBy { it.key }
         }
-        // An artist photo that comes back all black is a missing one, and is left out like one.
+        // An artist photo that comes back all black is a missing one, and is left out like one. Large art is kept no larger
+        // than a card is wide, the most any card draws it at, so it looks the same and takes half the memory.
         suspend fun load(art: CardArt, thumbnail: Boolean): Bitmap? =
-            art.artist?.let { artist -> loadArtistPicture(context, artist, thumbnail = thumbnail)?.takeUnless { it.isBlank() } }
-                ?: art.song?.let { loadSongArtwork(context, it, thumbnail = thumbnail) }
+            (art.artist?.let { artist -> loadArtistPicture(context, artist, thumbnail = thumbnail)?.takeUnless { it.isBlank() } }
+                ?: art.song?.let { loadSongArtwork(context, it, thumbnail = thumbnail) })
+                ?.let { if (thumbnail) it else it.fittedWithin(CARD_WIDTH) }
         value = cards to coroutineScope {
             val largeKeys = large.map { it.key }.toSet()
             (large.map { art -> async { art.key to load(art, thumbnail = false) } } +
@@ -1445,9 +1454,15 @@ internal fun RecordCardSheet(
     val drawn = remember(cards) { mutableStateMapOf<Int, Bitmap>() }
     val liveCards = remember(cards) { mutableStateMapOf<Int, LiveCard>() }
     val thumbs = remember(cards) { mutableStateMapOf<Int, Bitmap>() }
-    LaunchedEffect(cards, pictures, viewHeight, pager.currentPage) {
+    LaunchedEffect(cards, pictures, viewHeight, pager.currentPage, stage) {
         val loaded = pictures ?: return@LaunchedEffect
         if (!show) return@LaunchedEffect
+        // Past the story only the small cards are shown, so the full-screen ones go until it's watched again.
+        if (stage == SheetStage.END) {
+            drawn.clear()
+            liveCards.clear()
+            return@LaunchedEffect
+        }
         // Full-screen cards take several megabytes each, so only the one in view and its neighbours are kept.
         val near = (pager.currentPage - 1)..(pager.currentPage + 1)
         drawn.keys.filter { it !in near }.forEach { drawn.remove(it) }

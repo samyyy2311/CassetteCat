@@ -74,6 +74,11 @@ class CoverArtArchiveClient private constructor() {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
 
+    // Fetched covers come back from the network quickly enough, so none are kept while the app is out of sight.
+    fun trim(level: Int) {
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) cache.evictAll()
+    }
+
     fun peek(album: String, artist: String, maxDimension: Int = 1440): Bitmap? =
         cache.get("$album|$artist|$maxDimension".lowercase())
 

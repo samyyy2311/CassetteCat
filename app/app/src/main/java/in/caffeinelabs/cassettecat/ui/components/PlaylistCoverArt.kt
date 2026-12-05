@@ -36,6 +36,11 @@ private val coverCache = object : LruCache<String, Bitmap>(COVER_CACHE_BYTES) {
     override fun sizeOf(key: String, value: Bitmap) = value.byteCount
 }
 
+// Playlist covers are read again from their files when next shown, so none are kept while the app is out of sight.
+fun trimPlaylistCovers(level: Int) {
+    if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) coverCache.evictAll()
+}
+
 @Composable
 fun rememberLocalFileCoverBitmap(path: String?): Bitmap? {
     if (path == null) return null
