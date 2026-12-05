@@ -302,14 +302,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setEffects(level: EffectsLevel?) {
-        viewModelScope.launch {
-            if (level == null) {
-                appPreferencesRepository.setEffectsAutomatic(true)
-            } else {
-                appPreferencesRepository.setEffectsLevel(level)
-                appPreferencesRepository.setEffectsAutomatic(false)
-            }
-        }
+        viewModelScope.launch { appPreferencesRepository.setEffects(level) }
     }
 
     fun setShowNowPlayingBlur(enabled: Boolean) {
