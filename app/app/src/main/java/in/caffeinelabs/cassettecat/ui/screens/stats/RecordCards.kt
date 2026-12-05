@@ -45,7 +45,6 @@ internal class RecordCards(private val resources: Resources, private val locale:
         monthlyStats: Map<String, MonthlyStats>,
         songsById: Map<String, Song>,
         newArtists: List<NewArtist>? = null,
-        // What the cards cover, named on the first.
         period: RecordPeriod
     ): List<RecordCard> {
         val computed = record.computed
@@ -84,7 +83,6 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 ?: computed.topSongs.map { it.song }.firstOrNull { used.add(it.id) }
                 ?: topSong?.song
 
-        // A year or a month is named, to say the minutes were in it.
         val span = when (period) {
             is RecordPeriod.Year -> period.year.toString()
             is RecordPeriod.InMonth -> period.month.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
@@ -378,14 +376,12 @@ internal class RecordCards(private val resources: Resources, private val locale:
         }
     }
 
-    // The whole record's minutes as a pace: about how much a day since its first month or listen.
     private fun sinceLine(minutes: Long, monthlyStats: Map<String, MonthlyStats>, insights: PeriodInsights): String {
         val today = LocalDate.now()
         val firstMonth = monthlyStats.keys.minOrNull()?.let { runCatching { YearMonth.parse(it).atDay(1) }.getOrNull() }
         val first = listOfNotNull(firstMonth, insights.runs.firstOrNull()?.first).minOrNull() ?: today
         val perDay = minutes / (ChronoUnit.DAYS.between(first, today) + 1)
         val since = "${first.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)} ${first.year}"
-        // Hours from an hour a day, to the nearest one; minutes under that.
         return if (perDay >= 60) {
             val hours = ((perDay + 30) / 60).toInt()
             resources.getQuantityString(AppR.plurals.share_card_line_since_hours, hours, numbers.format(hours), since)

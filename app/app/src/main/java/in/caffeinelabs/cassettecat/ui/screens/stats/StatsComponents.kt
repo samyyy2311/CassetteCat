@@ -535,7 +535,6 @@ internal fun ListeningRecordReadout(
     streak: RecordTileData?,
     // Set for days picked, which are labelled by their dates rather than a year or month.
     daysLabel: String? = null,
-    // At the end of the line naming the period, such as a button to play it.
     action: @Composable () -> Unit = {}
 ) {
     val locale = LocalLocale.current.platformLocale

@@ -598,7 +598,6 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[REWIND_OFFERED_YEAR] = year }
     }
 
-    /** The year or month, by its key, whose Rewind was dismissed from Home; the next one shows again. */
     suspend fun homeRewindDismissed(): String? = context.appPreferencesDataStore.data.first()[HOME_REWIND_DISMISSED]
 
     suspend fun setHomeRewindDismissed(key: String) {

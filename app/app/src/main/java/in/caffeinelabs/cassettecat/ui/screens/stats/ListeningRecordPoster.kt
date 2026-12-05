@@ -185,12 +185,11 @@ internal data class CardCounter(
     val unit: String,
     val caption: String?,
     val headline: String? = null,
-    // Room kept for the number, which is drawn over the card as it settles.
+    // Left out where the story draws it over the card.
     val hidden: Boolean = false
 )
 
 internal sealed interface CardBody {
-    /** A number on its own, under an [eyebrow] where there is one, and under bands of [covers] and [faces] where there are. */
     data class Total(
         val counter: CardCounter,
         val eyebrow: String? = null,
@@ -242,7 +241,6 @@ internal sealed interface CardBody {
 /** How a spotlight's covers are laid out: fanned like a hand of cards, or tiled with the first large. */
 internal enum class CoverLayout { FAN, MOSAIC }
 
-/** A highlight: beside it its [art], or else [faces] overlapping in a row. */
 internal data class Fact(val label: String, val value: String, val detail: String?, val art: CardArt? = null, val faces: List<CardArt> = emptyList())
 
 internal data class RowSection(val title: String, val rows: List<CardRow>, val shown: Int, val round: Boolean = false, val ranked: Boolean = true)
@@ -284,30 +282,21 @@ private fun coloursFrom(bitmap: Bitmap?, tone: Int = -1): CardColours {
 
 private const val MARGIN = 80f
 
-// The words over a number, and the space under them.
 private const val EYEBROW_HEIGHT = 92f
 
 private const val BAND_GAP = 28f
-// How far the bands run in a second, at a card's width.
 private const val BAND_SPEED = 26f
 
-/** The opening card's bands: [rows] of them from [top], each [size] tall. */
 internal class Bands(val top: Float, val size: Float, val rows: Int) {
     val height: Float get() = rows * size + (rows - 1) * BAND_GAP
 }
 
-// As many bands as fit at a good size, three or four, sized to fill the space from [top] down to above the words.
 private fun bandsFor(top: Float, wordsTop: Float): Bands {
     val room = wordsTop - 90f - top
     val rows = if (room >= 4 * 230f + 3 * BAND_GAP) 4 else 3
     return Bands(top, ((room - (rows - 1) * BAND_GAP) / rows).coerceIn(140f, 320f), rows)
 }
 
-/**
- * The opening card's art in three bands across it, like tape past the heads: the top albums' covers, the top artists'
- * faces each over the one before, and the covers again from halfway along. [seconds] runs them on, the faces the
- * other way.
- */
 private fun drawBands(
     canvas: Canvas,
     covers: List<CardArt>,
@@ -320,7 +309,6 @@ private fun drawBands(
 ) {
     val size = bands.size
     val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6f; color = colours.panel }
-    // Covers and faces in turn, each band of a kind starting from further along the last.
     val rows = (0 until bands.rows).map { row ->
         val art = if (row % 2 == 0) covers else faces
         val from = row / 2 * art.size / 2
@@ -361,12 +349,11 @@ private const val FOOTER_HEIGHT = 96f + 60f
 private const val MIN_PHOTO = 560f
 
 private class CardPaints(type: CanvasTypefaces, val colours: CardColours) {
-    // Where the words' rows meet, from their top, so in the story they can come in a row at a time without cutting a
-    // line in two.
+    // Row boundaries, so the story can bring the words in a row at a time without cutting a line.
     val breaks = mutableListOf<Float>()
     fun mark(y: Float) { breaks += y }
 
-    // Set while drawing for the story, where a chart grows in on its own: it's left out of the words and kept here.
+    // In the story a chart grows in separately, so it's kept here rather than drawn with the words.
     var live = false
     var chart: ((Canvas, Float) -> Unit)? = null
 
@@ -392,13 +379,8 @@ private fun leadPicture(card: RecordCard, pictures: Map<String, Bitmap?>): Bitma
         ?: (card.body as? CardBody.Meters)?.repeat?.art?.let { pictures[it.key] }
         ?: card.song?.let { pictures[CardArt(song = it).key] }
 
-/** A card's moving parts, drawn over it in the story: the opening card's, or any other's picture and words. */
 internal sealed interface LiveCard
 
-/**
- * Any card but the opening one: its [art] and [chart] where it has them, each drawn as far in as it's come, and its
- * [words] at [wordsTop], with where their rows meet.
- */
 internal class LiveLayers(
     val art: ((Canvas, Float) -> Unit)?,
     val chart: ((Canvas, Float) -> Unit)?,
@@ -407,7 +389,6 @@ internal class LiveLayers(
     val breaks: List<Float>
 ) : LiveCard
 
-/** Where the opening card's bands, words and number go, for the story to draw them over the card as they move. */
 internal class OpeningLayout(
     val words: Picture,
     val wordsTop: Float,
@@ -417,10 +398,6 @@ internal class OpeningLayout(
     val text: String
 ) : LiveCard
 
-/**
- * The opening card in motion over the card drawn without it: its bands fading in and running on, its number large
- * across them for a moment, then settling into its place as the words around it come in. Once [running].
- */
 @Composable
 private fun OpeningCard(card: RecordCard, pictures: Map<String, Bitmap?>, layout: OpeningLayout, running: Boolean, modifier: Modifier) {
     val body = card.body as? CardBody.Total ?: return
@@ -453,7 +430,6 @@ private fun OpeningCard(card: RecordCard, pictures: Map<String, Bitmap?>, layout
                 native.drawPicture(layout.words)
                 native.restore()
             }
-            // Large across the middle band, drifting, until it settles where the card has it.
             val large = 2.2f
             val startX = MARGIN - 60f - minOf(seconds, 2.4f) * 14f
             val startBaseline = layout.bands.top + layout.bands.height / 2f + layout.number.textSize * large * 0.36f
@@ -472,10 +448,6 @@ private const val SETTLED_AT = 5f
 
 private fun easeOut(t: Float) = 1f - (1f - t.coerceIn(0f, 1f)).let { it * it * it }
 
-/**
- * A card coming in once [running]: its picture easing up from a little smaller, then its words a row at a time, each
- * rising into its place. With animations off it's in place at once.
- */
 @Composable
 private fun CardEntrance(layers: LiveLayers, running: Boolean, modifier: Modifier) {
     val moving = remember { ValueAnimator.areAnimatorsEnabled() }
@@ -502,7 +474,6 @@ private fun CardEntrance(layers: LiveLayers, running: Boolean, modifier: Modifie
                 art(native, (seconds / 1.1f).coerceIn(0f, 1f))
                 native.restore()
             }
-            // A chart grows in once the rows over it are in.
             layers.chart?.let { chart ->
                 native.save()
                 native.translate(0f, layers.wordsTop)
@@ -530,7 +501,7 @@ internal fun drawRecordCard(
     card: RecordCard,
     pictures: Map<String, Bitmap?>,
     height: Int = CARD_HEIGHT,
-    // Set where the card's moving parts are drawn over it in the story: they're left off, and handed here.
+    // For the story: moving parts are left off and handed here to be drawn live.
     live: ((LiveCard) -> Unit)? = null
 ): Bitmap {
     val bitmap = createBitmap(CARD_WIDTH, height)
@@ -572,8 +543,7 @@ internal fun drawRecordCard(
         if (spotlight) wordsHeight = record(bottom - top - 60f - frameMin) else framed = false
     }
 
-    // In the story a card's picture comes in on its own, so it's kept apart from the ground.
-    // In the story a card's picture comes in on its own, so it's drawn apart from the ground, as far in as it's come.
+    // In the story the picture animates on its own, so it's drawn separately from the ground.
     var artDraw: ((Canvas, Float) -> Unit)? = null
     val wordsTop = when {
         banded != null -> {
@@ -995,7 +965,6 @@ private fun drawCounter(canvas: Canvas, counter: CardCounter, left: Float, top: 
     paints.mark(y + below + 14f)
     y += 64f + below
     canvas.drawText(counter.unit, left, y, paints.bold(44f, paints.colours.accent))
-    // A caption can run to a few lines, one under another.
     counter.caption?.lines()?.forEach {
         y += 52f
         canvas.drawText(truncateText(paints.body(34f), it, canvas.width - left - MARGIN), left, y, paints.body(34f))
@@ -1006,14 +975,9 @@ private fun drawCounter(canvas: Canvas, counter: CardCounter, left: Float, top: 
 private const val STACK_STEP = 0.62f
 private const val STACK_GAP = 0.4f
 
-// How wide [art] is as a stack at [size], each piece over the one before and a gap where faces give way to covers.
 private fun stackWidth(art: List<CardArt>, size: Float): Float =
     size + size * STACK_STEP * (art.size - 1) + size * STACK_GAP * art.zipWithNext().count { (a, b) -> (a.artist != null) != (b.artist != null) }
 
-/**
- * [art] in a row from [left], each piece over the one before it with a ring of the card's colour keeping them apart:
- * artists round, covers square, with a gap where one kind gives way to the other.
- */
 private fun drawStack(canvas: Canvas, art: List<CardArt>, left: Float, top: Float, size: Float, pictures: Map<String, Bitmap?>, tape: Drawable?, colours: CardColours) {
     val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6f; color = colours.panel }
     var x = left
@@ -1126,7 +1090,6 @@ private fun drawMeters(canvas: Canvas, values: List<Long>, labels: List<String>,
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     values.forEachIndexed { column, value ->
         val x = left + column * (width + gap)
-        // Rising one after another as [reveal] goes from none to all.
         val risen = easeOut((reveal - column * 0.5f / values.size) / 0.5f)
         val barHeight = (if (value > 0) (value.toFloat() / most * barsHeight).coerceAtLeast(width) else width / 2f) * risen
         paint.color = when {
@@ -1171,7 +1134,6 @@ private fun drawCurve(canvas: Canvas, values: List<Long>, labels: List<String>, 
         lineTo(left, base)
         close()
     }
-    // Drawn in from the left as [reveal] goes from none to all.
     val reached = left + (right - left) * easeOut(reveal)
     canvas.save()
     canvas.clipRect(0f, top, reached + 8f, base + 8f)
@@ -1226,7 +1188,6 @@ private fun drawFan(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape: Dr
     covers.zip(turns).sortedByDescending { abs(it.second) }.forEach { (cover, turn) ->
         val rect = RectF(pivotX - size / 2f, area.top + area.height() * 0.08f, pivotX + size / 2f, area.top + area.height() * 0.08f + size)
         canvas.save()
-        // Opening out from a stack as [reveal] goes from none to all.
         canvas.rotate(turn * easeOut(reveal), pivotX, pivotY)
         canvas.drawRoundRect(rect, 16f, 16f, shadow)
         drawCropped(canvas, tape, cover, rect, 16f, colours)
@@ -1270,7 +1231,6 @@ private fun drawCollage(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape
             right = left + size
             bottom = top + size
         }
-        // The number one first, the rest after it in order.
         popIn(canvas, rect, (reveal - placed.indexOfFirst { it.second === spot } * 0.12f) / 0.4f) {
             canvas.save()
             canvas.rotate(spot.turn, rect.centerX(), rect.centerY())
@@ -1281,7 +1241,6 @@ private fun drawCollage(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape
     }
 }
 
-// [draw] as far in as [progress] has come: growing up to its size in [rect] and fading in, or not at all before it starts.
 private fun popIn(canvas: Canvas, rect: RectF, progress: Float, draw: () -> Unit) {
     val k = easeOut(progress)
     if (k <= 0f) return
