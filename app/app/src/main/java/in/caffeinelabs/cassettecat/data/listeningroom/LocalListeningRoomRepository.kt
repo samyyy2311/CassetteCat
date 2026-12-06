@@ -543,9 +543,12 @@ class LocalListeningRoomRepository(context: Context) {
         updateParticipantCount()
     }
 
+    // Guests join and leave on different threads, so an older count can't be posted after a newer one.
+    @Synchronized
     private fun updateParticipantCount() {
         if (_state.value.role != ListeningRoomRole.HOST) return
         val count = hostGuests.count { it.writer != null }
+        if (count == _state.value.participantCount) return
         val joined = count > _state.value.participantCount
         _state.value = _state.value.copy(participantCount = count)
         when {
