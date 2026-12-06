@@ -419,7 +419,7 @@ fun MainShell(
     // On New Year's Eve the year's Rewind is offered once, if there's any listening in it.
     var rewindOffer by rememberSaveable { mutableStateOf<Int?>(null) }
     var rewindToOpen by rememberSaveable { mutableStateOf<String?>(null) }
-    var rewindOnHome by rememberSaveable { mutableStateOf(false) }
+    var rewindOnHome by rememberSaveable { mutableStateOf<String?>(null) }
     fun openRewind(key: String) {
         rewindToOpen = key
         if (MainRoute.STATS in visibleTabRoutes) navigateToTab(MainRoute.STATS) else navController.navigate(MainRoute.STATS) { launchSingleTop = true }
@@ -504,16 +504,19 @@ fun MainShell(
         previousCarConnected = isCarConnected
     }
 
-    LaunchedEffect(shortcutAction, libraryState) {
+    LaunchedEffect(shortcutAction, libraryState, initialTabHandled) {
         val action = shortcutAction ?: return@LaunchedEffect
         if (action == AppShortcutAction.OPEN_UPDATE) {
+            // Outside this effect, which clearing the shortcut restarts.
+            scope.launch { updatePrompt = GitHubUpdateChecker().checkForUpdate(BuildConfig.VERSION_NAME) as? UpdateCheckResult.UpdateAvailable }
             onShortcutHandled()
-            updatePrompt = GitHubUpdateChecker().checkForUpdate(BuildConfig.VERSION_NAME) as? UpdateCheckResult.UpdateAvailable
             return@LaunchedEffect
         }
         if (action == AppShortcutAction.OPEN_REWIND) {
+            // After the start tab, which would otherwise take Home off the back stack.
+            if (!initialTabHandled) return@LaunchedEffect
+            rewindOnHome = shortcutQuery
             onShortcutHandled()
-            rewindOnHome = true
             if (MainRoute.HOME in visibleTabRoutes) navigateToTab(MainRoute.HOME) else navController.navigate(MainRoute.HOME) { launchSingleTop = true }
             return@LaunchedEffect
         }
@@ -684,7 +687,7 @@ fun MainShell(
                                 playlistViewModel.create(name, songIds) { playlist -> navController.navigate(MainRoute.playlistDetail(playlist.id)) }
                             },
                             openRewind = rewindOnHome,
-                            onRewindOpened = { rewindOnHome = false },
+                            onRewindOpened = { rewindOnHome = null },
                             listBottomPadding = contentPadding.calculateBottomPadding()
                         )
                     }

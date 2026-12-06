@@ -90,14 +90,18 @@ suspend fun markUpdatePrompted(context: Context, version: String) {
     context.updateDataStore.edit { it[PROMPTED_VERSION] = version }
 }
 
-/** True the first time for [version], so it's notified once however often the app reminds about it. */
-suspend fun markUpdateNotified(context: Context, version: String): Boolean {
+/**
+ * An update not yet downloaded or notified, checked apart from [updateToPrompt]'s daily limit so neither keeps the
+ * other from checking. Each version is notified once, however often the app reminds about it.
+ */
+suspend fun updateToNotify(context: Context, currentVersion: String): UpdateCheckResult.UpdateAvailable? {
+    val update = GitHubUpdateChecker().checkForUpdate(currentVersion) as? UpdateCheckResult.UpdateAvailable ?: return null
     var first = false
     context.updateDataStore.edit {
-        first = it[NOTIFIED_VERSION] != version
-        it[NOTIFIED_VERSION] = version
+        first = update.version != it[PROMPTED_VERSION] && update.version != it[NOTIFIED_VERSION]
+        it[NOTIFIED_VERSION] = update.version
     }
-    return first
+    return update.takeIf { first }
 }
 
 data class ReleaseSection(val title: String?, val notes: List<String>)

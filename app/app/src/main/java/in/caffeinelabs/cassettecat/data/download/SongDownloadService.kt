@@ -28,17 +28,21 @@ class SongDownloadService : DownloadService(
 ) {
     private val notificationHelper by lazy { DownloadNotificationHelper(this, CHANNEL_ID) }
 
-    private var finished = 0
-    private var failed = 0
+    // The last outcome of each song, so a failed one that's retried and finishes counts as finished.
+    private val outcomes = mutableMapOf<String, Int>()
     private val summary = object : DownloadManager.Listener {
         override fun onDownloadChanged(downloadManager: DownloadManager, download: Download, finalException: Exception?) {
-            if (download.state == Download.STATE_COMPLETED) finished++
-            if (download.state == Download.STATE_FAILED) failed++
+            if (download.state == Download.STATE_COMPLETED || download.state == Download.STATE_FAILED) {
+                outcomes[download.request.id] = download.state
+            }
         }
 
         // Once for the whole batch, as the progress notification goes when it ends.
         override fun onIdle(downloadManager: DownloadManager) {
-            if (finished + failed == 0) return
+            // Also idle while songs wait for a network or are paused, which isn't the batch ending.
+            if (outcomes.isEmpty() || downloadManager.currentDownloads.isNotEmpty()) return
+            val failed = outcomes.values.count { it == Download.STATE_FAILED }
+            val finished = outcomes.size - failed
             val open = PendingIntent.getActivity(
                 this@SongDownloadService, 0, Intent(this@SongDownloadService, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
             )
@@ -54,8 +58,7 @@ class SongDownloadService : DownloadService(
                 )
             }
             getSystemService(NotificationManager::class.java).notify(SUMMARY_NOTIFICATION_ID, notification)
-            finished = 0
-            failed = 0
+            outcomes.clear()
         }
     }
 

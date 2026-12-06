@@ -20,8 +20,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.update.UpdateCheckResult
-import `in`.caffeinelabs.cassettecat.data.update.markUpdateNotified
-import `in`.caffeinelabs.cassettecat.data.update.updateToPrompt
+import `in`.caffeinelabs.cassettecat.data.update.updateToNotify
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.MIN_REWIND_MS
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.RecordPeriod
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.dueRewind
@@ -72,13 +71,25 @@ fun scheduleListeningNotifications(context: Context) {
 class ListeningNotificationWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val now = LocalDateTime.now()
-        val preferences = AppPreferencesRepository(applicationContext)
         // A run the system held back until the night waits for the next evening instead.
-        if (now.hour !in 9..21 || !preferences.preferences.first().listeningStatsEnabled) return Result.success()
+        if (isQuietHours()) return Result.success()
         val notifications = applicationContext.getSystemService(NotificationManager::class.java)
         if (!notifications.areNotificationsEnabled()) return Result.success()
-        val stats = ListeningStatsRepository(applicationContext)
+        val preferences = AppPreferencesRepository(applicationContext)
+        if (preferences.preferences.first().listeningStatsEnabled) notifyListening(now, notifications, preferences)
 
+        if (BuildConfig.UPDATE_CHECKS && ServiceSettingsRepository(applicationContext).settings.first().isEnabled(ExternalService.GITHUB_UPDATES)) {
+            val update = updateToNotify(applicationContext, BuildConfig.VERSION_NAME)
+            // The check can take long enough to reach the quiet hours.
+            if (update != null && !isQuietHours()) notifications.notify(UPDATE_NOTIFICATION, updateNotification(update))
+        }
+        return Result.success()
+    }
+
+    private fun isQuietHours() = LocalDateTime.now().hour !in 9..21
+
+    private suspend fun notifyListening(now: LocalDateTime, notifications: NotificationManager, preferences: AppPreferencesRepository) {
+        val stats = ListeningStatsRepository(applicationContext)
         val period = dueRewind(now.toLocalDate())
         if (period != null && period.key != preferences.rewindNotified() && period.key != preferences.homeRewindDismissed()) {
             val prefix = if (period is RecordPeriod.InMonth) period.month.toString() else "${period.year}-"
@@ -97,14 +108,6 @@ class ListeningNotificationWorker(context: Context, params: WorkerParameters) : 
             val minutes = week.sumOf { it.ms } / 60_000
             if (top != null && minutes > 0) notifications.notify(WEEKLY_NOTIFICATION, weeklyNotification(minutes, top.title))
         }
-
-        if (BuildConfig.UPDATE_CHECKS && ServiceSettingsRepository(applicationContext).settings.first().isEnabled(ExternalService.GITHUB_UPDATES)) {
-            val update = updateToPrompt(applicationContext, BuildConfig.VERSION_NAME)
-            if (update != null && markUpdateNotified(applicationContext, update.version)) {
-                notifications.notify(UPDATE_NOTIFICATION, updateNotification(update))
-            }
-        }
-        return Result.success()
     }
 
     private fun rewindNotification(period: RecordPeriod, ms: Long): Notification {
@@ -118,7 +121,7 @@ class ListeningNotificationWorker(context: Context, params: WorkerParameters) : 
             .setSmallIcon(R.drawable.lucide_ic_disc_3)
             .setContentTitle(context.getString(AppR.string.notification_rewind_title, name))
             .setContentText(context.resources.getQuantityString(AppR.plurals.home_rewind_minutes, minutes, NumberFormat.getIntegerInstance().format(minutes)))
-            .setContentIntent(openApp(REWIND_NOTIFICATION, AppShortcutAction.OPEN_REWIND))
+            .setContentIntent(openApp(REWIND_NOTIFICATION, AppShortcutAction.OPEN_REWIND, period.key))
             .setAutoCancel(true)
             .build()
     }
@@ -155,8 +158,8 @@ class ListeningNotificationWorker(context: Context, params: WorkerParameters) : 
             .build()
     }
 
-    private fun openApp(id: Int, action: String?): PendingIntent {
-        val intent = Intent(applicationContext, MainActivity::class.java).setAction(action)
+    private fun openApp(id: Int, action: String?, query: String? = null): PendingIntent {
+        val intent = Intent(applicationContext, MainActivity::class.java).setAction(action).putExtra("query", query)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return PendingIntent.getActivity(applicationContext, id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }

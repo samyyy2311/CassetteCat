@@ -106,7 +106,7 @@ fun HomeScreen(
     onNavigateToDriveMode: () -> Unit = {},
     onNavigateToScanFolders: (() -> Unit)? = null,
     onSaveRewindPlaylist: (name: String, songIds: List<String>) -> Unit = { _, _ -> },
-    openRewind: Boolean = false,
+    openRewind: String? = null,
     onRewindOpened: () -> Unit = {},
     listBottomPadding: Dp = 0.dp
 ) {
@@ -183,10 +183,9 @@ fun HomeScreen(
         (period to record).takeIf { record.stats.listeningMs >= MIN_REWIND_MS && record.computed.topSongs.any { it.playCount > 0 } }
     }
 
-    LaunchedEffect(openRewind, rewind) {
-        val period = rewind?.first ?: return@LaunchedEffect
-        if (!openRewind) return@LaunchedEffect
-        playingRewind = period
+    LaunchedEffect(openRewind, allSongs.isEmpty()) {
+        if (openRewind == null || allSongs.isEmpty()) return@LaunchedEffect
+        playingRewind = RecordPeriod.of(openRewind)
         onRewindOpened()
     }
 
