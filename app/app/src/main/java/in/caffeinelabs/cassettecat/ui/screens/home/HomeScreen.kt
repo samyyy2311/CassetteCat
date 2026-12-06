@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -394,7 +395,9 @@ fun HomeScreen(
         }
     }
     playingRewind?.let { period ->
-        RewindShow(period, remember(allSongs) { allSongs.associateBy { it.id } }, playbackViewModel, onDismiss = { playingRewind = null })
+        key(period) {
+            RewindShow(period, remember(allSongs) { allSongs.associateBy { it.id } }, playbackViewModel, onDismiss = { playingRewind = null })
+        }
     }
 }
 
