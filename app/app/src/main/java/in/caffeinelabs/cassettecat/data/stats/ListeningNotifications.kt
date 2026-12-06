@@ -8,8 +8,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.composables.icons.lucide.R
@@ -20,6 +20,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.update.UpdateCheckResult
+import `in`.caffeinelabs.cassettecat.data.update.markUpdateNotified
 import `in`.caffeinelabs.cassettecat.data.update.updateToNotify
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.MIN_REWIND_MS
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.RecordPeriod
@@ -31,7 +32,6 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 import `in`.caffeinelabs.cassettecat.R as AppR
 
@@ -60,18 +60,22 @@ fun scheduleListeningNotifications(context: Context) {
                 .apply { description = context.getString(AppR.string.notification_channel_updates_description) }
         )
     }
+    enqueueNextRun(context, ExistingWorkPolicy.KEEP)
+}
+
+// Each run books the next for the coming evening, as a daily period would keep a run Android delayed into the night.
+private fun enqueueNextRun(context: Context, policy: ExistingWorkPolicy) {
     val now = LocalDateTime.now()
-    val first = now.toLocalDate().atTime(SEND_AT_HOUR, 0).let { if (it.isAfter(now)) it else it.plusDays(1) }
-    val request = PeriodicWorkRequestBuilder<ListeningNotificationWorker>(1, TimeUnit.DAYS)
-        .setInitialDelay(Duration.between(now, first))
-        .build()
-    WorkManager.getInstance(context).enqueueUniquePeriodicWork("listening_notifications", ExistingPeriodicWorkPolicy.KEEP, request)
+    val next = now.toLocalDate().atTime(SEND_AT_HOUR, 0).let { if (it.isAfter(now)) it else it.plusDays(1) }
+    val request = OneTimeWorkRequestBuilder<ListeningNotificationWorker>().setInitialDelay(Duration.between(now, next)).build()
+    WorkManager.getInstance(context).enqueueUniqueWork("listening_notifications", policy, request)
 }
 
 class ListeningNotificationWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        // Queued after this run, which it would cancel if it replaced it.
+        enqueueNextRun(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
         val now = LocalDateTime.now()
-        // A run the system held back until the night waits for the next evening instead.
         if (isQuietHours()) return Result.success()
         val notifications = applicationContext.getSystemService(NotificationManager::class.java)
         if (!notifications.areNotificationsEnabled()) return Result.success()
@@ -81,7 +85,10 @@ class ListeningNotificationWorker(context: Context, params: WorkerParameters) : 
         if (BuildConfig.UPDATE_CHECKS && ServiceSettingsRepository(applicationContext).settings.first().isEnabled(ExternalService.GITHUB_UPDATES)) {
             val update = updateToNotify(applicationContext, BuildConfig.VERSION_NAME)
             // The check can take long enough to reach the quiet hours.
-            if (update != null && !isQuietHours()) notifications.notify(UPDATE_NOTIFICATION, updateNotification(update))
+            if (update != null && !isQuietHours()) {
+                notifications.notify(UPDATE_NOTIFICATION, updateNotification(update))
+                markUpdateNotified(applicationContext, update.version)
+            }
         }
         return Result.success()
     }
@@ -91,7 +98,8 @@ class ListeningNotificationWorker(context: Context, params: WorkerParameters) : 
     private suspend fun notifyListening(now: LocalDateTime, notifications: NotificationManager, preferences: AppPreferencesRepository) {
         val stats = ListeningStatsRepository(applicationContext)
         val period = dueRewind(now.toLocalDate())
-        if (period != null && period.key != preferences.rewindNotified() && period.key != preferences.homeRewindDismissed()) {
+        val rewindOn = notifications.getNotificationChannel(REWIND_CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+        if (period != null && rewindOn && period.key != preferences.rewindNotified() && period.key != preferences.homeRewindDismissed()) {
             val prefix = if (period is RecordPeriod.InMonth) period.month.toString() else "${period.year}-"
             val months = stats.monthlyStats.first().filterKeys { it.startsWith(prefix) }.values
             val ms = months.sumOf { it.listeningMs }

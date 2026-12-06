@@ -439,7 +439,8 @@ fun MainShell(
     LaunchedEffect(Unit) {
         whatsNew = unseenReleaseNotes(context, BuildConfig.VERSION_NAME)
         if (BuildConfig.UPDATE_CHECKS && ServiceSettingsRepository(context).settings.first().isEnabled(ExternalService.GITHUB_UPDATES)) {
-            updatePrompt = updateToPrompt(context, BuildConfig.VERSION_NAME)
+            // Kept when the check fails, so a sheet a notification just opened stays.
+            updateToPrompt(context, BuildConfig.VERSION_NAME)?.let { updatePrompt = it }
         }
     }
     LaunchedEffect(desktopRemote) {
@@ -508,7 +509,11 @@ fun MainShell(
         val action = shortcutAction ?: return@LaunchedEffect
         if (action == AppShortcutAction.OPEN_UPDATE) {
             // Outside this effect, which clearing the shortcut restarts.
-            scope.launch { updatePrompt = GitHubUpdateChecker().checkForUpdate(BuildConfig.VERSION_NAME) as? UpdateCheckResult.UpdateAvailable }
+            scope.launch {
+                if (BuildConfig.UPDATE_CHECKS && ServiceSettingsRepository(context).settings.first().isEnabled(ExternalService.GITHUB_UPDATES)) {
+                    updatePrompt = GitHubUpdateChecker().checkForUpdate(BuildConfig.VERSION_NAME) as? UpdateCheckResult.UpdateAvailable
+                }
+            }
             onShortcutHandled()
             return@LaunchedEffect
         }

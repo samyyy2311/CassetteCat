@@ -96,12 +96,12 @@ suspend fun markUpdatePrompted(context: Context, version: String) {
  */
 suspend fun updateToNotify(context: Context, currentVersion: String): UpdateCheckResult.UpdateAvailable? {
     val update = GitHubUpdateChecker().checkForUpdate(currentVersion) as? UpdateCheckResult.UpdateAvailable ?: return null
-    var first = false
-    context.updateDataStore.edit {
-        first = update.version != it[PROMPTED_VERSION] && update.version != it[NOTIFIED_VERSION]
-        it[NOTIFIED_VERSION] = update.version
-    }
-    return update.takeIf { first }
+    val prefs = context.updateDataStore.data.first()
+    return update.takeIf { it.version != prefs[PROMPTED_VERSION] && it.version != prefs[NOTIFIED_VERSION] }
+}
+
+suspend fun markUpdateNotified(context: Context, version: String) {
+    context.updateDataStore.edit { it[NOTIFIED_VERSION] = version }
 }
 
 data class ReleaseSection(val title: String?, val notes: List<String>)
