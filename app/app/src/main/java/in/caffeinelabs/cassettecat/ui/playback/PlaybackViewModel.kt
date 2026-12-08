@@ -519,6 +519,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             if (resolvedSongs.isEmpty()) return@launch
             val adjustedIndex = saved.queueSongIds.take(saved.currentIndex).count { it in songsById }
             repository.restoreQueue(resolvedSongs, adjustedIndex.coerceIn(0, resolvedSongs.size - 1), saved.positionMs)
+            // The place is otherwise read on a song change or while playing, and the restored song can already be
+            // showing from before the player had it, so the saved place wouldn't appear until play.
+            _positionMs.value = repository.currentPositionMs()
         }
     }
     private var sleepTimerJob: Job? = null
@@ -657,7 +660,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun runDesktopCommand(command: String) {
         when (command) {
-            "play" -> if (!localState.value.isPlaying) repository.togglePlayPause()
+            "play" -> repository.play()
             "pause" -> repository.pause()
             "next" -> repository.skipNext()
             "previous" -> repository.skipPrevious()

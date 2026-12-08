@@ -257,7 +257,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
             }
         }
         scope.launch {
-            status.filterNotNull().map { it.trackTitle }.distinctUntilChanged().collect { refreshQueue() }
+            status.filterNotNull().map { it.trackTitle to it.queueRevision }.distinctUntilChanged().collect { refreshQueue() }
         }
         scope.launch {
             status.filterNotNull().collect { if (it.handoffRequested && state.value.controlling) requestTransfer(toDesktop = false) }
@@ -275,7 +275,10 @@ class DesktopRemoteRepository private constructor(context: Context) {
             }
         }
         scope.launch {
-            status.collectLatest { current ->
+            // A volume change alone keeps the clock running from the last poll instead of restarting it there.
+            status.distinctUntilChanged { old, new ->
+                old?.positionMs == new?.positionMs && old?.isPlaying == new?.isPlaying && old?.durationMs == new?.durationMs
+            }.collectLatest { current ->
                 current ?: return@collectLatest
                 val receivedAt = SystemClock.elapsedRealtime()
                 do {
