@@ -38,6 +38,7 @@ import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
+import `in`.caffeinelabs.cassettecat.ui.util.DISCORD_INVITE_URL
 import `in`.caffeinelabs.cassettecat.ui.util.openLink
 
 @Composable
@@ -238,10 +239,10 @@ fun AboutLegalScreen(
                 )
                 LegalLinkRow(
                     title = stringResource(AppR.string.about_discord),
-                    subtitle = "discord.gg/KwSkAheHva",
+                    subtitle = "discord.gg/5Ejyj72uUk",
                     iconRes = AppR.drawable.ic_logo_discord,
                     iconTint = Color.Unspecified,
-                    onClick = { openUrl("https://discord.gg/KwSkAheHva") }
+                    onClick = { openUrl(DISCORD_INVITE_URL) }
                 )
             }
 

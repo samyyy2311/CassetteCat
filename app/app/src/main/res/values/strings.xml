@@ -2000,6 +2000,9 @@
     <string name="about_terms">Terms of Service</string>
     <string name="about_github">GitHub Issues &amp; Source Code</string>
     <string name="about_discord">Discord Community</string>
+    <string name="discord_invite_title">Join us on Discord</string>
+    <string name="discord_invite_detail">Get help, report bugs, share ideas and show off your setup with other CassetteCat listeners.</string>
+    <string name="discord_invite_join">Join the server</string>
 
     <!-- Credits -->
     <string name="credits_title">Credits &amp; Attribution</string>

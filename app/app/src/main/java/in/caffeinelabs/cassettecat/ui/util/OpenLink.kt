@@ -7,6 +7,8 @@ import android.widget.Toast
 import androidx.core.net.toUri
 import `in`.caffeinelabs.cassettecat.R
 
+const val DISCORD_INVITE_URL = "https://discord.gg/5Ejyj72uUk"
+
 /** Opens [url] in the browser, or says so when the phone has none, as some phones without Google apps don't. */
 fun openLink(context: Context, url: String) {
     try {

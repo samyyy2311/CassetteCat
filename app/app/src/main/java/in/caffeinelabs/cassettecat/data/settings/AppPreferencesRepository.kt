@@ -73,6 +73,7 @@ private val LISTENING_STATS_ENABLED = booleanPreferencesKey("listening_stats_ena
 private val DEFAULT_START_SCREEN = stringPreferencesKey("default_start_screen")
 private val LAST_OPENED_ROUTE = stringPreferencesKey("last_opened_route")
 private val REWIND_OFFERED_YEAR = intPreferencesKey("rewind_offered_year")
+private val DISCORD_INVITE_OFFERED = booleanPreferencesKey("discord_invite_offered")
 private val HOME_REWIND_DISMISSED = stringPreferencesKey("home_rewind_dismissed")
 private val REWIND_NOTIFIED = stringPreferencesKey("rewind_notified")
 private val RESUME_QUEUE_ON_LAUNCH = booleanPreferencesKey("resume_queue_on_launch")
@@ -613,6 +614,12 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun setRewindOfferedYear(year: Int) {
         context.appPreferencesDataStore.edit { it[REWIND_OFFERED_YEAR] = year }
+    }
+
+    suspend fun discordInviteOffered(): Boolean = context.appPreferencesDataStore.data.first()[DISCORD_INVITE_OFFERED] == true
+
+    suspend fun setDiscordInviteOffered() {
+        context.appPreferencesDataStore.edit { it[DISCORD_INVITE_OFFERED] = true }
     }
 
     suspend fun homeRewindDismissed(): String? = context.appPreferencesDataStore.data.first()[HOME_REWIND_DISMISSED]

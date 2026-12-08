@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  Website: <a href="https://cassettecat.caffeinelabs.in">cassettecat.caffeinelabs.in</a> · User guide: <a href="https://cassettecat.caffeinelabs.in/docs">cassettecat.caffeinelabs.in/docs</a> · Community: <a href="https://discord.gg/KwSkAheHva">Discord</a>
+  Website: <a href="https://cassettecat.caffeinelabs.in">cassettecat.caffeinelabs.in</a> · User guide: <a href="https://cassettecat.caffeinelabs.in/docs">cassettecat.caffeinelabs.in/docs</a> · Community: <a href="https://discord.gg/5Ejyj72uUk">Discord</a>
 </p>
 
 <p align="center">

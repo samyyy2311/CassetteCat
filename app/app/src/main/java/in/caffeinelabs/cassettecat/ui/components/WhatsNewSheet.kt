@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.draw.drawWithContent
@@ -74,6 +75,40 @@ fun UpdateSheet(version: String, notes: List<ReleaseSection>, onDownload: () -> 
         }
         TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.update_remind_later))
+        }
+    }
+}
+
+/** Offered once, a few days after install, so new listeners hear about the community without being asked twice. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DiscordInviteSheet(onJoin: () -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)
+        ) {
+            Image(painter = painterResource(R.drawable.ic_logo_discord), contentDescription = null, modifier = Modifier.size(56.dp))
+            Spacer(Modifier.height(16.dp))
+            Text(stringResource(R.string.discord_invite_title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.discord_invite_detail),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(24.dp))
+            Button(onClick = hapticClick(onJoin), modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.discord_invite_join))
+            }
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.action_later))
+            }
         }
     }
 }

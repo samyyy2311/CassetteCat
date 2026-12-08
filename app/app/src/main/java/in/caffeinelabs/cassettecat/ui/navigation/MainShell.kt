@@ -15,6 +15,7 @@ import `in`.caffeinelabs.cassettecat.data.update.markReleaseNotesSeen
 import `in`.caffeinelabs.cassettecat.data.update.ReleaseSection
 import `in`.caffeinelabs.cassettecat.data.update.unseenReleaseNotes
 import `in`.caffeinelabs.cassettecat.ui.components.UpdateSheet
+import `in`.caffeinelabs.cassettecat.ui.components.DiscordInviteSheet
 import `in`.caffeinelabs.cassettecat.ui.components.WhatsNewSheet
 import `in`.caffeinelabs.cassettecat.ui.components.LoadingBar
 import `in`.caffeinelabs.cassettecat.data.update.updateToPrompt
@@ -170,6 +171,7 @@ import `in`.caffeinelabs.cassettecat.ui.util.LocalPlayingSong
 import `in`.caffeinelabs.cassettecat.ui.util.PlayingSong
 import `in`.caffeinelabs.cassettecat.ui.theme.CassetteCatTheme
 import `in`.caffeinelabs.cassettecat.ui.theme.dominantArtworkAccent
+import `in`.caffeinelabs.cassettecat.ui.util.DISCORD_INVITE_URL
 import `in`.caffeinelabs.cassettecat.ui.util.openLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
@@ -303,6 +305,7 @@ private val SHEET_CORNER_RADIUS = 28.dp
 private val NAV_BAR_TOTAL_HEIGHT = 68.dp
 // How long a finished move waits for the saved device choice to catch up before the next one runs.
 private const val TRANSFER_SETTLE_MS = 5_000L
+private const val DISCORD_INVITE_DELAY_MS = 3 * 24 * 60 * 60 * 1000L
 
 // Nav bar is an overlay to avoid a measurement loop with the bottom sheet scaffold.
 @OptIn(ExperimentalMaterial3Api::class)
@@ -416,6 +419,7 @@ fun MainShell(
     // Offered once per version; Settings keeps showing the update after "Later".
     var updatePrompt by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
     var whatsNew by remember { mutableStateOf(emptyList<ReleaseSection>()) }
+    var discordInvite by remember { mutableStateOf(false) }
     // On New Year's Eve the year's Rewind is offered once, if there's any listening in it.
     var rewindOffer by rememberSaveable { mutableStateOf<Int?>(null) }
     var rewindToOpen by rememberSaveable { mutableStateOf<String?>(null) }
@@ -441,6 +445,15 @@ fun MainShell(
         if (BuildConfig.UPDATE_CHECKS && ServiceSettingsRepository(context).settings.first().isEnabled(ExternalService.GITHUB_UPDATES)) {
             // Kept when the check fails, so a sheet a notification just opened stays.
             updateToPrompt(context, BuildConfig.VERSION_NAME)?.let { updatePrompt = it }
+        }
+        // Never stacked on another launch sheet, and only once the app has been in use for a few days.
+        val installedAt = context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
+        if (whatsNew.isEmpty() && updatePrompt == null && rewindOffer == null &&
+            System.currentTimeMillis() - installedAt > DISCORD_INVITE_DELAY_MS && !appPreferencesRepository.discordInviteOffered()
+        ) {
+            discordInvite = true
+            // Saved as it's shown, like the Rewind offer, so it never comes back.
+            appPreferencesRepository.setDiscordInviteOffered()
         }
     }
     LaunchedEffect(desktopRemote) {
@@ -1188,6 +1201,16 @@ fun MainShell(
                 },
                 // Shown again on the next daily check, until it's downloaded.
                 onDismiss = { updatePrompt = null }
+            )
+        }
+
+        if (discordInvite) {
+            DiscordInviteSheet(
+                onJoin = {
+                    openLink(context, DISCORD_INVITE_URL)
+                    discordInvite = false
+                },
+                onDismiss = { discordInvite = false }
             )
         }
 
