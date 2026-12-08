@@ -1659,7 +1659,7 @@ internal fun RecordCardSheet(
                                 )
                                 val running = page == pager.targetPage
                                 val drifting = Modifier.fillMaxSize().graphicsLayer {
-                                    val drift = if (running && progressPage == page) progress.value else 0f
+                                    val drift = if (page == pager.settledPage && progressPage == page) progress.value else 0f
                                     scaleX = 1f + zoom * drift
                                     scaleY = 1f + zoom * drift
                                 }

@@ -69,8 +69,9 @@ private val DESKTOP_LISTENS_SINCE = longPreferencesKey("listens_since")
 private val DESKTOP_IMPORTS_FETCHED = stringPreferencesKey("listen_imports_fetched")
 // The pairing code of the computer that has this phone's whole listening history.
 private val DESKTOP_HISTORY_SENT_TO = stringPreferencesKey("listen_history_sent_to")
-// The pairing code of the computer that has the monthly totals from before single listens were kept. Renamed so a
-// computer that had them before also gets the time of songs never played through.
+// The pairing code of the computer that has the monthly totals from before single listens were kept: the played songs'
+// under the first key, and since 1.11.0 the time of songs never played through under the second.
+private val DESKTOP_PLAYED_TOTALS_SENT_TO = stringPreferencesKey("listen_totals_sent_to")
 private val DESKTOP_TOTALS_SENT_TO = stringPreferencesKey("listen_totals_all_time_sent_to")
 private const val MAX_PENDING_LISTENS = 2_000
 private const val LISTENS_PER_REQUEST = 5_000
@@ -621,7 +622,10 @@ class DesktopRemoteRepository private constructor(context: Context) {
             }
         }
         if (dataStore.data.first()[DESKTOP_TOTALS_SENT_TO] != desktop.code) {
-            val totals = earlierTotals()
+            // The computer keeps the first copy of a total, so the played ones aren't sent again: a song removed since
+            // would come back untitled and count twice.
+            val playedSent = dataStore.data.first()[DESKTOP_PLAYED_TOTALS_SENT_TO] == desktop.code
+            val totals = earlierTotals().filter { !playedSent || !it.counted }
             if (totals.isEmpty() || sendListens(desktop, totals)) {
                 dataStore.edit { it[DESKTOP_TOTALS_SENT_TO] = desktop.code }
             } else {
