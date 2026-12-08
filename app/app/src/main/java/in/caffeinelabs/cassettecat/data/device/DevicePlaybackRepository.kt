@@ -30,8 +30,13 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     // Each command opens its own connection, so sent side by side they could land out of order; one at a time, a
     // dragged slider ends where it was let go.
     private val commands = Channel<suspend () -> Unit>(Channel.UNLIMITED)
-    // A volume waiting to go out; newer values replace it, so held volume keys don't queue up every step.
-    private val pendingVolume = AtomicReference<Int?>(null)
+    // A volume waiting to go out; newer values for the same computer replace it, so held volume keys don't queue up
+    // every step.
+    private val pendingVolume = AtomicReference<VolumeRequest?>(null)
+    // Shown over polled statuses until it has been sent, so the next volume key steps on from it.
+    @Volatile private var unsentVolume: Int? = null
+
+    private data class VolumeRequest(val destination: String, val percent: Int)
 
     init {
         scope.launch { for (command in commands) command() }
@@ -40,7 +45,10 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     fun startPolling(host: String, port: Int, network: Network?, token: String? = null, intervalMs: Long = POLL_INTERVAL_MS) {
         if (pollJob?.isActive == true) return
         // Another device's last status must not show as this one's while its first poll is on the way.
-        if (polledAddress != "$host:$port") _status.value = null
+        if (polledAddress != "$host:$port") {
+            unsentVolume = null
+            _status.value = null
+        }
         polledAddress = "$host:$port"
         pollJob = scope.launch {
             var missed = 0
@@ -48,7 +56,7 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
                 val status = apiClient.getPlaybackStatus(host, port, network, token)
                 if (status != null) {
                     missed = 0
-                    _status.value = status
+                    publish(status)
                 } else if (++missed >= MISSED_POLLS_BEFORE_GONE) {
                     _status.value = null
                 }
@@ -60,9 +68,13 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     private fun sendThenRefresh(host: String, port: Int, network: Network?, token: String?, send: suspend () -> Boolean) {
         commands.trySend {
             if (send() && pollJob?.isActive == true) {
-                apiClient.getPlaybackStatus(host, port, network, token)?.let { _status.value = it }
+                apiClient.getPlaybackStatus(host, port, network, token)?.let(::publish)
             }
         }
+    }
+
+    private fun publish(status: DevicePlaybackStatus) {
+        _status.value = unsentVolume?.let { status.copy(volumePercent = it) } ?: status
     }
 
     fun stopPolling() {
@@ -76,11 +88,17 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
 
     fun setVolume(host: String, port: Int, percent: Int, network: Network?, token: String? = null) {
         // Shown at once, so the next volume key steps on from this one rather than the last poll's.
+        unsentVolume = percent
         _status.update { it?.copy(volumePercent = percent) }
-        if (pendingVolume.getAndSet(percent) != null) return
+        val destination = "$host:$port:$token"
+        if (pendingVolume.getAndSet(VolumeRequest(destination, percent))?.destination == destination) return
         sendThenRefresh(host, port, network, token) {
-            val latest = pendingVolume.getAndSet(null) ?: return@sendThenRefresh false
-            apiClient.setVolume(host, port, latest, network, token)
+            // A request since made for another computer is left for its own send.
+            val latest = pendingVolume.getAndUpdate { if (it?.destination == destination) null else it }
+                ?.takeIf { it.destination == destination } ?: return@sendThenRefresh false
+            val sent = apiClient.setVolume(host, port, latest.percent, network, token)
+            if (pendingVolume.get() == null) unsentVolume = null
+            sent
         }
     }
 
