@@ -484,13 +484,6 @@ fun SettingsScreen(
                 iconTint = Color.Unspecified,
                 onClick = { openUrl("https://buymeacoffee.com/samyyy2311") }
             )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(AppR.string.settings_sponsor_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
-            )
         }
     }
 

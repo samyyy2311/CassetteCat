@@ -518,7 +518,6 @@
     <string name="settings_kofi_description">Support development on Ko-fi</string>
     <string name="settings_buy_me_a_coffee" translatable="false">Buy Me a Coffee</string>
     <string name="settings_buy_me_a_coffee_description">Support development on Buy Me a Coffee</string>
-    <string name="settings_sponsor_note">20% of sponsorship proceeds fund free lyrics infrastructure on LRCLIB.</string>
 
     <string name="settings_service_deezer" translatable="false">Deezer</string>
     <string name="settings_service_audiodb" translatable="false">TheAudioDB</string>
@@ -1973,15 +1972,26 @@
     <string name="about_version">v%1$s</string>
 
     <string name="about_audio_engine_title">Audio Engine &amp; Hi-Fi DSP</string>
-    <string name="about_audio_engine_body">Bit-perfect local playback with 32-bit float internal audio processing. Parametric equalization and headphone frequency response correction curves are powered by Jaakko Pasanen’s calibrated AutoEq database.</string>
+    <string-array name="about_audio_engine_points">
+        <item>Bit-perfect local playback, with 32-bit float processing inside the app.</item>
+        <item>Parametric EQ and headphone correction curves from Jaakko Pasanen’s AutoEq database.</item>
+    </string-array>
 
     <string name="about_data_sources_title">Data Sources</string>
-    <string name="about_data_sources_body">Real-time synchronized and plain lyrics are provided by LRCLIB. Album cover artwork and metadata are fetched from MusicBrainz and Cover Art Archive. Artist biographies and background information are sourced from Wikipedia &amp; Wikimedia (CC BY-SA 4.0).</string>
-    <string name="about_data_sources_cache">Metadata and lyrics are cached on-device for uninterrupted offline playback.</string>
+    <string-array name="about_data_sources_points">
+        <item>Synced and plain lyrics from LRCLIB.</item>
+        <item>Album covers and details from MusicBrainz and the Cover Art Archive.</item>
+        <item>Artist biographies from Wikipedia and Wikimedia (CC BY-SA 4.0).</item>
+        <item>Details and lyrics are saved on your phone, so they work offline.</item>
+    </string-array>
 
     <string name="about_privacy_title">Privacy &amp; Local-First Data</string>
-    <string name="about_privacy_body">Listening history, play stats, favorites, and playlists are stored locally on your device only. No user account is required. No analytics and no advertising SDKs are included. If the app crashes, the error is logged to a file on your device only, never transmitted anywhere; you can view, share, or clear it from Settings → Privacy → Crash Log.</string>
-    <string name="about_privacy_credentials">Saved streaming server passwords and access tokens are encrypted with the hardware-backed Android Keystore.</string>
+    <string-array name="about_privacy_points">
+        <item>Listening history, stats, favorites and playlists stay on your phone.</item>
+        <item>No account, no analytics and no advertising SDKs.</item>
+        <item>Crash logs stay on your phone too. View, share or clear them in Settings → Privacy → Crash Log.</item>
+        <item>Saved server passwords and access tokens are encrypted with the hardware-backed Android Keystore.</item>
+    </string-array>
 
     <string name="about_permissions_title">Permissions Used</string>
     <string name="about_permission_music_title">Music &amp; Audio</string>

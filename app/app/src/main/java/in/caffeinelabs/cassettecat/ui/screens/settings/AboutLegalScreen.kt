@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -132,43 +133,15 @@ fun AboutLegalScreen(
             }
 
             InfoCard(title = stringResource(AppR.string.about_audio_engine_title)) {
-                Text(
-                    stringResource(AppR.string.about_audio_engine_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 22.sp
-                )
+                PointList(stringArrayResource(AppR.array.about_audio_engine_points))
             }
 
             InfoCard(title = stringResource(AppR.string.about_data_sources_title)) {
-                Text(
-                    stringResource(AppR.string.about_data_sources_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 22.sp
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    stringResource(AppR.string.about_data_sources_cache),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                )
+                PointList(stringArrayResource(AppR.array.about_data_sources_points))
             }
 
             InfoCard(title = stringResource(AppR.string.about_privacy_title)) {
-                Text(
-                    stringResource(AppR.string.about_privacy_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 22.sp
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    stringResource(AppR.string.about_privacy_credentials),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 22.sp
-                )
+                PointList(stringArrayResource(AppR.array.about_privacy_points))
             }
 
             InfoCard(title = stringResource(AppR.string.about_permissions_title)) {
@@ -247,6 +220,19 @@ fun AboutLegalScreen(
             }
 
             Spacer(Modifier.height(listBottomPadding + 20.dp))
+        }
+    }
+}
+
+@Composable
+private fun PointList(points: Array<String>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        points.forEach { point ->
+            Row {
+                Text("•", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(10.dp))
+                Text(point, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 22.sp)
+            }
         }
     }
 }
