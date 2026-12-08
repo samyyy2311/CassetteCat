@@ -67,6 +67,18 @@
   <img src="assets/screenshots/framed/07_queue.png" width="23%" alt="Up Next Queue" />
   <img src="assets/screenshots/framed/08_settings.png" width="23%" alt="Settings" />
 </p>
+<p align="center">
+  <img src="assets/screenshots/framed/09_rewind_start.png" width="23%" alt="Rewind" />
+  <img src="assets/screenshots/framed/10_rewind_minutes.png" width="23%" alt="Rewind minutes" />
+  <img src="assets/screenshots/framed/11_rewind_artist.png" width="23%" alt="Rewind top artist" />
+  <img src="assets/screenshots/framed/12_rewind_album.png" width="23%" alt="Rewind top album" />
+</p>
+<p align="center">
+  <img src="assets/screenshots/framed/13_rewind_highlights.png" width="23%" alt="Rewind highlights" />
+  <img src="assets/screenshots/framed/14_rewind_month.png" width="23%" alt="Rewind busiest month" />
+  <img src="assets/screenshots/framed/15_rewind_genres.png" width="23%" alt="Rewind genres" />
+  <img src="assets/screenshots/framed/16_rewind_share.png" width="23%" alt="Sharing a Rewind card" />
+</p>
 
 ---
 
