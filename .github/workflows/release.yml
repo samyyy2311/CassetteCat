@@ -213,3 +213,16 @@ jobs:
           args=("$TAG" release-assets/*.apk release-assets/*.apk.sha256 --title "$TAG" --notes-file release-assets/release_notes.md --target "$TARGET")
           [[ "$TAG" == *-* ]] && args+=(--prerelease)
           gh release create "${args[@]}"
+
+      - name: Announce on Discord
+        if: ${{ !contains(inputs.version_name, '-') }}
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          TAG: v${{ inputs.version_name }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/v${{ inputs.version_name }}
+        run: |
+          # Embeds don't show headings, so they go as bold lines.
+          notes=$(tail -n +2 release-assets/release_notes.md | sed 's/^### \(.*\)/**\1**/')
+          jq -n --arg title "CassetteCat $TAG for Android" --arg url "$URL" --arg notes "$notes" \
+            '{embeds: [{title: $title, url: $url, description: (if ($notes | length) > 4000 then $notes[:4000] + "…" else $notes end)}]}' |
+            curl -fsS -H 'Content-Type: application/json' -d @- "$DISCORD_WEBHOOK"
