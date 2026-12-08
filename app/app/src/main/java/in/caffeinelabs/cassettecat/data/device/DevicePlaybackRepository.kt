@@ -29,6 +29,11 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     // Each command opens its own connection, so sent side by side they could land out of order; one at a time, a
     // dragged slider ends where it was let go.
     private val commands = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    // The status is fetched once a run of quick presses has gone out, so each skip doesn't wait for a round trip.
+    // Changed under volumeLock, so a status asked for before a press is never shown after it.
+    private var waitingCommands = 0
+    private var sentSinceRefresh = false
+    private var issuedCommands = 0L
     // A volume waiting to go out; newer values for the same computer replace it, so held volume keys don't queue up
     // every step.
     // Both are read and changed together under volumeLock, so a finished send can't clear a newer volume.
@@ -56,11 +61,14 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
         pollJob = scope.launch {
             var missed = 0
             while (true) {
-                val changesBefore = synchronized(volumeLock) { volumeChanges }
+                val (changesBefore, issuedBefore) = synchronized(volumeLock) {
+                    volumeChanges to issuedCommands.takeIf { waitingCommands == 0 }
+                }
                 val status = apiClient.getPlaybackStatus(host, port, network, token)
                 if (status != null) {
                     missed = 0
-                    publish(status, changesBefore)
+                    // A poll that crossed a press could show the song from before it.
+                    synchronized(volumeLock) { if (issuedCommands == issuedBefore) publish(status, changesBefore) }
                 } else if (++missed >= MISSED_POLLS_BEFORE_GONE) {
                     _status.value = null
                 }
@@ -70,10 +78,24 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     }
 
     private fun sendThenRefresh(host: String, port: Int, network: Network?, token: String?, send: suspend () -> Boolean) {
+        synchronized(volumeLock) {
+            waitingCommands++
+            issuedCommands++
+        }
         commands.trySend {
-            if (send() && pollJob?.isActive == true) {
+            val sent = send()
+            val issuedBefore = synchronized(volumeLock) {
+                if (sent) sentSinceRefresh = true
+                if (--waitingCommands > 0 || !sentSinceRefresh) return@trySend
+                sentSinceRefresh = false
+                issuedCommands
+            }
+            if (pollJob?.isActive != true) return@trySend
+            // Fetched beside the queue, so a press made meanwhile goes out at once.
+            scope.launch {
                 val changesBefore = synchronized(volumeLock) { volumeChanges }
-                apiClient.getPlaybackStatus(host, port, network, token)?.let { publish(it, changesBefore) }
+                val status = apiClient.getPlaybackStatus(host, port, network, token) ?: return@launch
+                synchronized(volumeLock) { if (issuedCommands == issuedBefore) publish(status, changesBefore) }
             }
         }
     }
