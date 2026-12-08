@@ -34,7 +34,9 @@ data class DevicePlaybackStatus(
     val handoffRequested: Boolean = false,
     val disconnectRequested: Boolean = false,
     val deviceName: String? = null,
-    val syncRequested: Boolean = false
+    val syncRequested: Boolean = false,
+    // Changes whenever the computer's queue does; older computers leave it at 0.
+    val queueRevision: Int = 0
 )
 
 @Serializable

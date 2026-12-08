@@ -257,7 +257,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
             }
         }
         scope.launch {
-            status.filterNotNull().map { it.trackTitle }.distinctUntilChanged().collect { refreshQueue() }
+            status.filterNotNull().map { it.trackTitle to it.queueRevision }.distinctUntilChanged().collect { refreshQueue() }
         }
         scope.launch {
             status.filterNotNull().collect { if (it.handoffRequested && state.value.controlling) requestTransfer(toDesktop = false) }

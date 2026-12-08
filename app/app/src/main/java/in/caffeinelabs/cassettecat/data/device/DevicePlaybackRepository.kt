@@ -6,11 +6,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicReference
 
 private const val POLL_INTERVAL_MS = 2000L
 // A phone's Wi-Fi can nap for a moment, as when the screen locks; a device counts as gone after this many misses.
@@ -23,6 +26,16 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
 
     private val _status = MutableStateFlow<DevicePlaybackStatus?>(null)
     val status: StateFlow<DevicePlaybackStatus?> = _status.asStateFlow()
+
+    // Each command opens its own connection, so sent side by side they could land out of order; one at a time, a
+    // dragged slider ends where it was let go.
+    private val commands = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    // A volume waiting to go out; newer values replace it, so held volume keys don't queue up every step.
+    private val pendingVolume = AtomicReference<Int?>(null)
+
+    init {
+        scope.launch { for (command in commands) command() }
+    }
 
     fun startPolling(host: String, port: Int, network: Network?, token: String? = null, intervalMs: Long = POLL_INTERVAL_MS) {
         if (pollJob?.isActive == true) return
@@ -45,7 +58,7 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     }
 
     private fun sendThenRefresh(host: String, port: Int, network: Network?, token: String?, send: suspend () -> Boolean) {
-        scope.launch {
+        commands.trySend {
             if (send() && pollJob?.isActive == true) {
                 apiClient.getPlaybackStatus(host, port, network, token)?.let { _status.value = it }
             }
@@ -62,7 +75,13 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     }
 
     fun setVolume(host: String, port: Int, percent: Int, network: Network?, token: String? = null) {
-        sendThenRefresh(host, port, network, token) { apiClient.setVolume(host, port, percent, network, token) }
+        // Shown at once, so the next volume key steps on from this one rather than the last poll's.
+        _status.update { it?.copy(volumePercent = percent) }
+        if (pendingVolume.getAndSet(percent) != null) return
+        sendThenRefresh(host, port, network, token) {
+            val latest = pendingVolume.getAndSet(null) ?: return@sendThenRefresh false
+            apiClient.setVolume(host, port, latest, network, token)
+        }
     }
 
     fun seek(host: String, port: Int, positionMs: Long, network: Network?, token: String? = null) {

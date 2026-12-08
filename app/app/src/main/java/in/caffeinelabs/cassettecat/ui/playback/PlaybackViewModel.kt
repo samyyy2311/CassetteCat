@@ -657,7 +657,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun runDesktopCommand(command: String) {
         when (command) {
-            "play" -> if (!localState.value.isPlaying) repository.togglePlayPause()
+            "play" -> repository.play()
             "pause" -> repository.pause()
             "next" -> repository.skipNext()
             "previous" -> repository.skipPrevious()

@@ -318,6 +318,11 @@ class PlaybackRepository(private val context: Context) {
         controller?.stop()
     }
 
+    // Checks the controller itself, which knows of a play just asked for, so a second play never pauses.
+    fun play() {
+        if (controller?.isPlaying == false) togglePlayPause()
+    }
+
     fun togglePlayPause() {
         controller?.let { c ->
             if (c.isPlaying) {
