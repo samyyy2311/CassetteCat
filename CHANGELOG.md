@@ -18,6 +18,7 @@ All notable changes to CassetteCat are documented in this file.
 * Export every listen as a CSV file, or in ListenBrainz's format, in Settings > Backup & Restore.
 * Importing from Apple Music or Spotify can bring their playlists over too. Only the songs in your library are added.
 * Listening Record opens much faster on a long history.
+* The computer app gets your full listening time from before this phone's history began, so both show the same total.
 * Rank songs, artists and albums by minutes listened as well as by plays.
 * Pick any dates from the Dates tab at the end of the month row.
 * Recently played replaces the History tab, at the end of the Overview.
