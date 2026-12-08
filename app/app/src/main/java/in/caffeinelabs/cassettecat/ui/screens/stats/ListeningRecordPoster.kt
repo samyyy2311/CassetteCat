@@ -472,7 +472,6 @@ internal class LiveScene(private val card: RecordCard, private val pictures: Map
             canvas.drawBitmap(layout.words, 0f, 0f, smooth)
             canvas.restore()
         }
-        // As large as fits across the card, so a long number isn't cut off at the edges before it settles.
         val large = ((CARD_WIDTH - 2 * MARGIN) / layout.number.measureText(layout.text)).coerceIn(1f, 2.2f)
         val startX = MARGIN - minOf(seconds, 2.4f) * 14f
         val startBaseline = layout.bands.top + layout.bands.height / 2f + layout.number.textSize * large * 0.36f
@@ -502,7 +501,6 @@ internal class LiveScene(private val card: RecordCard, private val pictures: Map
         rows.forEachIndexed { index, (from, to) ->
             val k = easeOut((seconds - 0.35f - index * 0.12f) / 0.45f)
             if (k <= 0f) return@forEachIndexed
-            // The line rises with its own strip, so the line above never shows through it on the way.
             canvas.save()
             canvas.translate(0f, layers.wordsTop + (1f - k) * 28f)
             val row = RectF(0f, from, CARD_WIDTH.toFloat(), to)
@@ -541,8 +539,7 @@ private fun LiveCardParts(scene: LiveScene, running: Boolean, held: Boolean, mod
     }
 }
 
-// The moving words are drawn once, here off the main thread, and slid as a picture. Text drawn again each frame as it
-// moves and grows snaps each letter to the pixels on its own, so its lines wobble, and the frame waits on it.
+// Text redrawn each frame as it moves snaps each letter to the pixel grid, so its lines wobble.
 private fun Picture.rendered(): Bitmap = createBitmap(width, height).also { Canvas(it).drawPicture(this) }
 
 internal fun drawRecordCard(
@@ -602,7 +599,6 @@ internal fun drawRecordCard(
                 drawBands(canvas, banded.covers, banded.faces, bands, pictures, tape, paints.colours, 0f)
             } else {
                 val text = counterText(banded.counter)
-                // It grows and moves on screen, so its letters are placed between pixels rather than snapped to them.
                 val number = counterPaint(text, paints, CARD_WIDTH - 2 * MARGIN).apply { isSubpixelText = true; isLinearText = true }
                 val baseline = wordsTop + (if (banded.eyebrow != null) EYEBROW_HEIGHT else 0f) + number.textSize * 0.82f
                 live(OpeningLayout(words.rendered(), wordsTop, bands, baseline, number, text))
@@ -1661,7 +1657,6 @@ internal fun RecordCardSheet(
                                         )
                                     }
                                 )
-                                // From the moment the story heads for it, so it doesn't slide in empty.
                                 val running = page == pager.targetPage
                                 val drifting = Modifier.fillMaxSize().graphicsLayer {
                                     val drift = if (running && progressPage == page) progress.value else 0f
