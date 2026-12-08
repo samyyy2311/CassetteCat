@@ -105,8 +105,9 @@
 - **Downloads**: Save songs from your server to play offline.
 - **Scrobbling**: Sends what you play to [Last.fm](https://www.last.fm),
   [ListenBrainz](https://listenbrainz.org) and [Libre.fm](https://libre.fm).
-- **Listening Record**: Your top songs, artists, and albums by month or year,
-  your listening history, and a Rewind poster to share.
+- **Listening Record**: Your top songs, artists, and albums by month, year or
+  any dates, your listening history, and a Rewind show to play back and share
+  as cards or a video. Export every listen as CSV or for ListenBrainz.
 - **Listening Room**: Sync playback with nearby devices over your local Wi-Fi.
 
 ### Planned Companion Hardware
@@ -126,6 +127,8 @@
 - **Android Auto**: Browse your local library (Liked Songs, Playlists, Albums,
   Artists, All Songs) and radio favourites, search, and control playback from
   the car.
+- **Notifications**: Optional alerts for a new Rewind, a weekly recap,
+  finished downloads, Listening Room guests and app updates.
 - **Quick Settings Tile**: Play, pause, and see what's playing without opening
   the app.
 - **Desktop Remote**: Pick your computer from the devices button to control
