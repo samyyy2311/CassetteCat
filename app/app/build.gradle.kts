@@ -22,8 +22,8 @@ android {
 
     // The current release, used when the build isn't told one. F-Droid reads its version from these two lines, so a
     // release updates both.
-    val releaseVersionName = "1.10.1"
-    val releaseVersionCode = 32
+    val releaseVersionName = "1.11.0"
+    val releaseVersionCode = 33
 
     val appVersionName = System.getenv("GITHUB_REF_NAME")?.takeIf { it.startsWith("v") }?.removePrefix("v")
         ?: (project.findProperty("versionName") as? String)

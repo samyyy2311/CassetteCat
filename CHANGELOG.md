@@ -2,6 +2,73 @@
 
 All notable changes to CassetteCat are documented in this file.
 
+## [1.11.0]
+
+### Rewind
+
+* Play any year or month back as a show: open Listening Record, pick a period on the Rewind tab and tap Play Rewind. Tap the sides or swipe to move between cards, and hold to pause.
+* It opens on your minutes counting up, with your top covers and artists running past, then your top songs, artists, albums, highlights, busiest month, the hour you listen most and your genres.
+* Share any card, or the whole story as a video made on your phone, from the page at the end.
+* Home shows your latest Rewind as a card with its top songs, ready to play or save as a playlist.
+* A month's Rewind is ready once you've listened for an hour that month.
+* On 31 December, opening the app offers that year's Rewind once.
+
+### Listening Record
+
+* Export every listen as a CSV file, or in ListenBrainz's format, in Settings > Backup & Restore.
+* Importing from Apple Music or Spotify can bring their playlists over too. Only the songs in your library are added.
+* Listening Record opens much faster on a long history.
+* Rank songs, artists and albums by minutes listened as well as by plays.
+* Pick any dates from the Dates tab at the end of the month row.
+* Recently played replaces the History tab, at the end of the Overview.
+
+### Notifications
+
+* Optional notifications for a new Rewind, a weekly recap, finished downloads, guests joining your Listening Room and app updates. Choose them in Settings > Notifications.
+
+### Settings
+
+* Settings is grouped by topic, and each topic opens its own page. Search appears when you pull the page down past the top.
+* A new Effects setting in Customisation turns down blur and motion, and Lite is chosen for you on low-memory phones or in battery saver.
+* App language has a shortcut in Settings on Android 13 and later.
+* About & Legal is easier to read, and links to the new CassetteCat Discord server.
+
+### Look and feel
+
+* Every dialog has the same bordered look as the computer app's.
+* Playlist pages open on a large cover with big play and shuffle buttons, like an album's page.
+* Last.fm and Libre.fm sign-in has a show-password button.
+
+### Speed and battery
+
+* Playing music uses much less battery while the player is closed: its animations rest until you open it.
+
+### Controlling a computer
+
+* Buttons, seeking and volume reach the computer in the order you press them, and holding a volume key steps the volume.
+* Up Next follows the computer's queue as it changes, so tapping a song there plays that song. This needs CassetteCat Desktop 1.1.0.
+
+### Fixes
+
+* After the app is closed mid-song, the saved place shows straight away instead of after pressing play.
+* A positive Pre-Amp or ReplayGain no longer crashes playback.
+* Unplugging headphones no longer plays a moment out loud before pausing.
+* The sleep timer's "wait for the song to finish" works, and the volume comes back after its fade.
+* Autoplay no longer starts a paused or restored queue by itself.
+* Shuffle from the widget or notification works while the app is closed.
+* Restoring a backup keeps smart playlists smart.
+* A backup or firmware file that can't be opened shows an error instead of crashing.
+* M3U playlists made on Windows find their songs.
+* Folder filters stop at the folder's edge, so /Music no longer includes /Music_Podcasts.
+* ListenBrainz listens wait and are sent again when the service is busy, instead of being dropped.
+* Artists, albums and playlists with % in their names open properly.
+* Pairing a computer again after disconnecting works.
+
+### Good to know
+
+* ReplayGain can't go above full volume, so a positive Pre-Amp only cancels out tags that turn songs down. Use the equalizer's Preamp Gain to make songs louder.
+* A server certificate you trust from now on works only at that server's address. Ones trusted before keep working.
+
 ## [1.10.1]
 
 ### Listening Record
