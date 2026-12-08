@@ -1,8 +1,8 @@
-# CassetteCat
-
 <p align="center">
-  <img src="assets/play_store_icon_512.png" width="128" height="128" alt="CassetteCat Logo" style="border-radius: 28px;" />
+  <img src="assets/play_store_icon_512.png" width="112" height="112" alt="CassetteCat icon" />
 </p>
+
+<h1 align="center">CassetteCat</h1>
 
 <p align="center">
   <strong>An Android music player for the music on your phone and on your own server. No ads, no tracking.</strong>
@@ -227,6 +227,20 @@ desktop app is translated in the same Weblate project.
 
 ---
 
+## Contributors
+
+<table>
+  <tr>
+    <td align="center" width="140"><a href="https://github.com/samyyy2311"><img src="https://github.com/samyyy2311.png?size=128" width="64" height="64" alt="" /><br /><sub><b>Samarth Lad</b></sub></a><br /><sub>Creator</sub></td>
+    <td align="center" width="140"><a href="https://github.com/sabarinathan1611"><img src="https://github.com/sabarinathan1611.png?size=128" width="64" height="64" alt="" /><br /><sub><b>Harish</b></sub></a><br /><sub>Click wheel player style</sub></td>
+  </tr>
+</table>
+
+Translated on Weblate by [Priit Jõerüüt](https://hosted.weblate.org/user/jrthwlate/) and
+[ButterflyOfFire](https://hosted.weblate.org/user/boffire/).
+
+---
+
 ## Support
 
 CassetteCat is free, with no ads and no tracking. If it's useful to you, you can support its development:
@@ -265,13 +279,6 @@ CassetteCat is free, with no ads and no tracking. If it's useful to you, you can
 | [OkHttp](https://github.com/square/okhttp) | HTTP client |
 | [IBM Plex](https://github.com/IBM/plex) | Typefaces (OFL 1.1) |
 | [Space Grotesk](https://github.com/floriankarsten/space-grotesk) | Display font by Florian Karsten (OFL 1.1) |
-
----
-
-## Desktop
-
-CassetteCat is also available for Windows and Linux at
-[CassetteCat-Desktop](https://github.com/samyyy2311/CassetteCat-Desktop).
 
 ---
 
