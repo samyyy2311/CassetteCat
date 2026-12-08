@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 private const val POLL_INTERVAL_MS = 2000L
 // A phone's Wi-Fi can nap for a moment, as when the screen locks; a device counts as gone after this many misses.
@@ -34,6 +35,7 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     // The status is fetched once a run of quick presses has gone out, so each skip doesn't wait for a round trip.
     private val waitingCommands = AtomicInteger()
     private val sentSinceRefresh = AtomicBoolean()
+    private val issuedCommands = AtomicLong()
     // A volume waiting to go out; newer values for the same computer replace it, so held volume keys don't queue up
     // every step.
     // Both are read and changed together under volumeLock, so a finished send can't clear a newer volume.
@@ -76,11 +78,18 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
 
     private fun sendThenRefresh(host: String, port: Int, network: Network?, token: String?, send: suspend () -> Boolean) {
         waitingCommands.incrementAndGet()
+        issuedCommands.incrementAndGet()
         commands.trySend {
             if (send()) sentSinceRefresh.set(true)
             if (waitingCommands.decrementAndGet() == 0 && sentSinceRefresh.getAndSet(false) && pollJob?.isActive == true) {
-                val changesBefore = synchronized(volumeLock) { volumeChanges }
-                apiClient.getPlaybackStatus(host, port, network, token)?.let { publish(it, changesBefore) }
+                // Fetched beside the queue, so a press made meanwhile goes out at once; a status from before it isn't shown.
+                val issuedBefore = issuedCommands.get()
+                scope.launch {
+                    val changesBefore = synchronized(volumeLock) { volumeChanges }
+                    apiClient.getPlaybackStatus(host, port, network, token)
+                        ?.takeIf { issuedCommands.get() == issuedBefore }
+                        ?.let { publish(it, changesBefore) }
+                }
             }
         }
     }
