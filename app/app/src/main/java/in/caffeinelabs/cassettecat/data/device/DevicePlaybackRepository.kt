@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val POLL_INTERVAL_MS = 2000L
@@ -32,6 +33,7 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     private val commands = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     // The status is fetched once a run of quick presses has gone out, so each skip doesn't wait for a round trip.
     private val waitingCommands = AtomicInteger()
+    private val sentSinceRefresh = AtomicBoolean()
     // A volume waiting to go out; newer values for the same computer replace it, so held volume keys don't queue up
     // every step.
     // Both are read and changed together under volumeLock, so a finished send can't clear a newer volume.
@@ -75,8 +77,8 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     private fun sendThenRefresh(host: String, port: Int, network: Network?, token: String?, send: suspend () -> Boolean) {
         waitingCommands.incrementAndGet()
         commands.trySend {
-            val sent = send()
-            if (waitingCommands.decrementAndGet() == 0 && sent && pollJob?.isActive == true) {
+            if (send()) sentSinceRefresh.set(true)
+            if (waitingCommands.decrementAndGet() == 0 && sentSinceRefresh.getAndSet(false) && pollJob?.isActive == true) {
                 val changesBefore = synchronized(volumeLock) { volumeChanges }
                 apiClient.getPlaybackStatus(host, port, network, token)?.let { publish(it, changesBefore) }
             }
