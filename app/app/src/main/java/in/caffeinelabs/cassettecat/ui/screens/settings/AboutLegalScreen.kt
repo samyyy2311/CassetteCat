@@ -236,6 +236,13 @@ fun AboutLegalScreen(
                     iconTint = Color.Unspecified,
                     onClick = { openUrl("https://github.com/samyyy2311/CassetteCat") }
                 )
+                LegalLinkRow(
+                    title = stringResource(AppR.string.about_discord),
+                    subtitle = "discord.gg/KwSkAheHva",
+                    iconRes = AppR.drawable.ic_logo_discord,
+                    iconTint = Color.Unspecified,
+                    onClick = { openUrl("https://discord.gg/KwSkAheHva") }
+                )
             }
 
             Spacer(Modifier.height(listBottomPadding + 20.dp))

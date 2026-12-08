@@ -1999,6 +1999,7 @@
     <string name="about_privacy_policy">Privacy Policy</string>
     <string name="about_terms">Terms of Service</string>
     <string name="about_github">GitHub Issues &amp; Source Code</string>
+    <string name="about_discord">Discord Community</string>
 
     <!-- Credits -->
     <string name="credits_title">Credits &amp; Attribution</string>
