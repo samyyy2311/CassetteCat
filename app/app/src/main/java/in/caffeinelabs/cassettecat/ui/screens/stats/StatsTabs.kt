@@ -48,9 +48,11 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R as LucideR
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import `in`.caffeinelabs.cassettecat.data.stats.monthKey
+import `in`.caffeinelabs.cassettecat.data.stats.statsSongId
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.ArtistImage
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
@@ -128,11 +130,29 @@ internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen
     }
     val stats = MonthlyStats(counts, months.sumOf { it.listeningMs }, listeningMs)
 
-    // A song listened to without finishing a counted play still has its time, so it ranks by minutes.
-    val playedSongs = (counts.keys + listeningMs.keys).mapNotNull { id ->
-        songsById[id]?.let { SongStat(it, counts[id] ?: 0, listeningMs[id] ?: 0L) }
+    // A rescan gives songs new ids, so a listen whose id is gone counts for the library's song of the same name, as on
+    // the computer.
+    val songsByKey = HashMap<String, Song>()
+    songsById.values.forEach { songsByKey.putIfAbsent(songMatchKey(it.title, it.artist), it) }
+    val songPlays = HashMap(counts)
+    val songMs = HashMap(listeningMs)
+    val listensOutsideLibrary = listens.filter { listen ->
+        val id = listen.statsSongId
+        if (id in songsById) return@filter false
+        val song = songsByKey[songMatchKey(listen.title, listen.artist)] ?: return@filter true
+        if (listen.counted) {
+            songPlays.merge(id, -1, Int::plus)
+            songPlays.merge(song.id, 1, Int::plus)
+        }
+        songMs.merge(id, -listen.ms, Long::plus)
+        songMs.merge(song.id, listen.ms, Long::plus)
+        false
     }
-    val listensOutsideLibrary = listens.filter { it.songId == null || it.songId !in songsById }
+
+    // A song listened to without finishing a counted play still has its time, so it ranks by minutes.
+    val playedSongs = (songPlays.keys + songMs.keys).mapNotNull { id ->
+        songsById[id]?.let { SongStat(it, songPlays[id] ?: 0, songMs[id] ?: 0L) }
+    }
 
     val topArtists = (playedSongs.flatMap { stat ->
         stat.song.artist.splitArtists().map { ArtistStat(it, stat.playCount, stat.listeningMs) }

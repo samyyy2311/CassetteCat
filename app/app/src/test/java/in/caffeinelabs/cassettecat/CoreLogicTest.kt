@@ -79,6 +79,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import `in`.caffeinelabs.cassettecat.data.stats.milestonesReached
 import `in`.caffeinelabs.cassettecat.data.stats.monthKey
 import `in`.caffeinelabs.cassettecat.data.stats.monthlyStatsOf
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.periodRecord
 import `in`.caffeinelabs.cassettecat.data.stats.withListens
 import `in`.caffeinelabs.cassettecat.data.stats.withMilestones
 import `in`.caffeinelabs.cassettecat.data.device.parseDesktopAddress
@@ -300,6 +301,23 @@ class CoreLogicTest {
         assertEquals(3, stats.songPlayCounts["a"])
         assertEquals(2, stats.songPlayCounts["song:twobo"])
         assertEquals(220_000L, stats.listeningMs)
+    }
+
+    @Test
+    fun listensUnderAnOldSongIdCountForTheLibrarySong() {
+        val song = testSong("new", artist = "Ann", title = "One")
+        val beforeRescan = Listen(at = 1_780_000_000_000L, title = "One", artist = "Ann", ms = 60_000, songId = "old")
+        val fromComputer = Listen(at = 1_780_000_100_000L, title = " one ", artist = "ANN", ms = 30_000)
+        val month = beforeRescan.monthKey
+        val earlier = mapOf(month to MonthlyStats(songPlayCounts = mapOf("old" to 4), listeningMs = 400_000, songListeningMs = mapOf("old" to 400_000)))
+        val listens = listOf(beforeRescan, fromComputer)
+
+        val record = periodRecord(monthlyStatsOf(listens, earlier).values, listens, mapOf(song.id to song))
+
+        val top = record.computed.topSongs.single()
+        assertEquals(2, top.playCount)
+        assertEquals(90_000L, top.listeningMs)
+        assertEquals(490_000L, record.stats.listeningMs)
     }
 
     @Test
