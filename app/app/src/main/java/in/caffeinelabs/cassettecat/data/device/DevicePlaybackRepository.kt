@@ -36,6 +36,8 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     private var pendingVolume: VolumeRequest? = null
     // Shown over polled statuses until it has been sent, so the next volume key steps on from it.
     private var unsentVolume: Int? = null
+    // Counts volume changes, so a status asked for before one isn't shown with the volume from before it.
+    private var volumeChanges = 0
 
     private data class VolumeRequest(val destination: String, val percent: Int)
 
@@ -54,10 +56,11 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
         pollJob = scope.launch {
             var missed = 0
             while (true) {
+                val changesBefore = synchronized(volumeLock) { volumeChanges }
                 val status = apiClient.getPlaybackStatus(host, port, network, token)
                 if (status != null) {
                     missed = 0
-                    publish(status)
+                    publish(status, changesBefore)
                 } else if (++missed >= MISSED_POLLS_BEFORE_GONE) {
                     _status.value = null
                 }
@@ -69,13 +72,15 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     private fun sendThenRefresh(host: String, port: Int, network: Network?, token: String?, send: suspend () -> Boolean) {
         commands.trySend {
             if (send() && pollJob?.isActive == true) {
-                apiClient.getPlaybackStatus(host, port, network, token)?.let(::publish)
+                val changesBefore = synchronized(volumeLock) { volumeChanges }
+                apiClient.getPlaybackStatus(host, port, network, token)?.let { publish(it, changesBefore) }
             }
         }
     }
 
-    private fun publish(status: DevicePlaybackStatus) = synchronized(volumeLock) {
-        _status.value = unsentVolume?.let { status.copy(volumePercent = it) } ?: status
+    private fun publish(status: DevicePlaybackStatus, changesBefore: Int) = synchronized(volumeLock) {
+        val volume = unsentVolume ?: _status.value?.volumePercent?.takeIf { volumeChanges != changesBefore }
+        _status.value = volume?.let { status.copy(volumePercent = it) } ?: status
     }
 
     fun stopPolling() {
@@ -92,6 +97,7 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
         val destination = "$host:$port:$token"
         val alreadyQueued = synchronized(volumeLock) {
             unsentVolume = percent
+            volumeChanges++
             _status.update { it?.copy(volumePercent = percent) }
             val previous = pendingVolume
             pendingVolume = VolumeRequest(destination, percent)
