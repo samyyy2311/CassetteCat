@@ -61,11 +61,14 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
         pollJob = scope.launch {
             var missed = 0
             while (true) {
-                val changesBefore = synchronized(volumeLock) { volumeChanges }
+                val (changesBefore, issuedBefore) = synchronized(volumeLock) {
+                    volumeChanges to issuedCommands.takeIf { waitingCommands == 0 }
+                }
                 val status = apiClient.getPlaybackStatus(host, port, network, token)
                 if (status != null) {
                     missed = 0
-                    publish(status, changesBefore)
+                    // A poll that crossed a press could show the song from before it.
+                    synchronized(volumeLock) { if (issuedCommands == issuedBefore) publish(status, changesBefore) }
                 } else if (++missed >= MISSED_POLLS_BEFORE_GONE) {
                     _status.value = null
                 }
