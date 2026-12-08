@@ -55,6 +55,10 @@
 
 ## Screenshots
 
+### Library and playback
+
+Home, your albums and artists, radio, lyrics, Now Playing, the queue and Settings.
+
 <p align="center">
   <img src="assets/screenshots/framed/01_home.png" width="23%" alt="Home Screen" />
   <img src="assets/screenshots/framed/02_library_albums.png" width="23%" alt="Library" />
@@ -67,6 +71,11 @@
   <img src="assets/screenshots/framed/07_queue.png" width="23%" alt="Up Next Queue" />
   <img src="assets/screenshots/framed/08_settings.png" width="23%" alt="Settings" />
 </p>
+
+### Rewind
+
+Any year or month of your listening played back as a show of cards, each one ready to share.
+
 <p align="center">
   <img src="assets/screenshots/framed/09_rewind_start.png" width="23%" alt="Rewind" />
   <img src="assets/screenshots/framed/10_rewind_minutes.png" width="23%" alt="Rewind minutes" />
