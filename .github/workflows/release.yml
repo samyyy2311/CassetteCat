@@ -226,4 +226,4 @@ jobs:
           notes=$(tail -n +2 release-assets/release_notes.md | sed 's/^### \(.*\)/**\1**/')
           jq -n --arg title "CassetteCat $TAG for Android" --arg url "$URL" --arg notes "$notes" \
             '{embeds: [{title: $title, url: $url, description: (if ($notes | length) > 4000 then $notes[:4000] + "…" else $notes end)}]}' |
-            curl -fsS -H 'Content-Type: application/json' -d @- "$DISCORD_WEBHOOK"
+            curl -fsS --retry 3 -H 'Content-Type: application/json' -d @- "$DISCORD_WEBHOOK"
