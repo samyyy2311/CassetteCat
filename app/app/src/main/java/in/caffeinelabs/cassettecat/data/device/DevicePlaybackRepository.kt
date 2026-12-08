@@ -13,9 +13,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 
 private const val POLL_INTERVAL_MS = 2000L
 // A phone's Wi-Fi can nap for a moment, as when the screen locks; a device counts as gone after this many misses.
@@ -33,9 +30,10 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     // dragged slider ends where it was let go.
     private val commands = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     // The status is fetched once a run of quick presses has gone out, so each skip doesn't wait for a round trip.
-    private val waitingCommands = AtomicInteger()
-    private val sentSinceRefresh = AtomicBoolean()
-    private val issuedCommands = AtomicLong()
+    // Changed under volumeLock, so a status asked for before a press is never shown after it.
+    private var waitingCommands = 0
+    private var sentSinceRefresh = false
+    private var issuedCommands = 0L
     // A volume waiting to go out; newer values for the same computer replace it, so held volume keys don't queue up
     // every step.
     // Both are read and changed together under volumeLock, so a finished send can't clear a newer volume.
@@ -77,19 +75,24 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     }
 
     private fun sendThenRefresh(host: String, port: Int, network: Network?, token: String?, send: suspend () -> Boolean) {
-        waitingCommands.incrementAndGet()
-        issuedCommands.incrementAndGet()
+        synchronized(volumeLock) {
+            waitingCommands++
+            issuedCommands++
+        }
         commands.trySend {
-            if (send()) sentSinceRefresh.set(true)
-            if (waitingCommands.decrementAndGet() == 0 && sentSinceRefresh.getAndSet(false) && pollJob?.isActive == true) {
-                // Fetched beside the queue, so a press made meanwhile goes out at once; a status from before it isn't shown.
-                val issuedBefore = issuedCommands.get()
-                scope.launch {
-                    val changesBefore = synchronized(volumeLock) { volumeChanges }
-                    apiClient.getPlaybackStatus(host, port, network, token)
-                        ?.takeIf { issuedCommands.get() == issuedBefore }
-                        ?.let { publish(it, changesBefore) }
-                }
+            val sent = send()
+            val issuedBefore = synchronized(volumeLock) {
+                if (sent) sentSinceRefresh = true
+                if (--waitingCommands > 0 || !sentSinceRefresh) return@trySend
+                sentSinceRefresh = false
+                issuedCommands
+            }
+            if (pollJob?.isActive != true) return@trySend
+            // Fetched beside the queue, so a press made meanwhile goes out at once.
+            scope.launch {
+                val changesBefore = synchronized(volumeLock) { volumeChanges }
+                val status = apiClient.getPlaybackStatus(host, port, network, token) ?: return@launch
+                synchronized(volumeLock) { if (issuedCommands == issuedBefore) publish(status, changesBefore) }
             }
         }
     }
