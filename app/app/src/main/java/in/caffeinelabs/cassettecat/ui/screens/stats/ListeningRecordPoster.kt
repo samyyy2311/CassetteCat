@@ -412,13 +412,13 @@ internal sealed interface LiveCard
 internal class LiveLayers(
     val art: ((Canvas, Float) -> Unit)?,
     val chart: ((Canvas, Float) -> Unit)?,
-    val words: Picture,
+    val words: Bitmap,
     val wordsTop: Float,
     val breaks: List<Float>
 ) : LiveCard
 
 internal class OpeningLayout(
-    val words: Picture,
+    val words: Bitmap,
     val wordsTop: Float,
     val bands: Bands,
     val numberBaseline: Float,
@@ -437,6 +437,7 @@ private fun easeOut(t: Float) = 1f - (1f - t.coerceIn(0f, 1f)).let { it * it * i
 // Draws a card's moving parts at any moment of its time, for both the story on screen and the video.
 internal class LiveScene(private val card: RecordCard, private val pictures: Map<String, Bitmap?>, private val parts: LiveCard, private val tape: Drawable?) {
     private val colours = coloursFrom(leadPicture(card, pictures), card.tone)
+    private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
     private val rows = (parts as? LiveLayers)?.let { layers ->
         (listOf(0f) + layers.breaks.filter { it > 0f && it < layers.words.height }.distinct().sorted() + layers.words.height.toFloat()).zipWithNext()
     }.orEmpty()
@@ -468,11 +469,11 @@ internal class LiveScene(private val card: RecordCard, private val pictures: Map
         faded(canvas, (seconds - 3.2f) / 0.8f, RectF(0f, layout.wordsTop, CARD_WIDTH.toFloat(), layout.wordsTop + layout.words.height)) {
             canvas.save()
             canvas.translate(0f, layout.wordsTop)
-            canvas.drawPicture(layout.words)
+            canvas.drawBitmap(layout.words, 0f, 0f, smooth)
             canvas.restore()
         }
-        val large = 2.2f
-        val startX = MARGIN - 60f - minOf(seconds, 2.4f) * 14f
+        val large = ((CARD_WIDTH - 2 * MARGIN) / layout.number.measureText(layout.text)).coerceIn(1f, 2.2f)
+        val startX = MARGIN - minOf(seconds, 2.4f) * 14f
         val startBaseline = layout.bands.top + layout.bands.height / 2f + layout.number.textSize * large * 0.36f
         val grow = large + (1f - large) * settle
         canvas.save()
@@ -501,12 +502,10 @@ internal class LiveScene(private val card: RecordCard, private val pictures: Map
             val k = easeOut((seconds - 0.35f - index * 0.12f) / 0.45f)
             if (k <= 0f) return@forEachIndexed
             canvas.save()
-            val row = RectF(0f, layers.wordsTop + from, CARD_WIDTH.toFloat(), layers.wordsTop + to)
+            canvas.translate(0f, layers.wordsTop + (1f - k) * 28f)
+            val row = RectF(0f, from, CARD_WIDTH.toFloat(), to)
             canvas.clipRect(row)
-            faded(canvas, k, row) {
-                canvas.translate(0f, layers.wordsTop + (1f - k) * 28f)
-                canvas.drawPicture(layers.words)
-            }
+            faded(canvas, k, row) { canvas.drawBitmap(layers.words, 0f, 0f, smooth) }
             canvas.restore()
         }
     }
@@ -539,6 +538,9 @@ private fun LiveCardParts(scene: LiveScene, running: Boolean, held: Boolean, mod
         }
     }
 }
+
+// Text redrawn each frame as it moves snaps each letter to the pixel grid, so its lines wobble.
+private fun Picture.rendered(): Bitmap = createBitmap(width, height).also { Canvas(it).drawPicture(this) }
 
 internal fun drawRecordCard(
     context: Context,
@@ -597,9 +599,9 @@ internal fun drawRecordCard(
                 drawBands(canvas, banded.covers, banded.faces, bands, pictures, tape, paints.colours, 0f)
             } else {
                 val text = counterText(banded.counter)
-                val number = counterPaint(text, paints, CARD_WIDTH - 2 * MARGIN)
+                val number = counterPaint(text, paints, CARD_WIDTH - 2 * MARGIN).apply { isSubpixelText = true; isLinearText = true }
                 val baseline = wordsTop + (if (banded.eyebrow != null) EYEBROW_HEIGHT else 0f) + number.textSize * 0.82f
-                live(OpeningLayout(words, wordsTop, bands, baseline, number, text))
+                live(OpeningLayout(words.rendered(), wordsTop, bands, baseline, number, text))
             }
             wordsTop
         }
@@ -658,7 +660,7 @@ internal fun drawRecordCard(
         else -> top + (bottom - top - wordsHeight).coerceAtLeast(0f) / 2f
     }
     if (live != null && banded == null) {
-        live(LiveLayers(artDraw, paints.chart, words, wordsTop, paints.breaks.toList()))
+        live(LiveLayers(artDraw, paints.chart, words.rendered(), wordsTop, paints.breaks.toList()))
     } else {
         artDraw?.invoke(canvas, 1f)
     }
@@ -1486,7 +1488,10 @@ internal fun RecordCardSheet(
         }
         // Full-screen cards take several megabytes each, so only the one in view and its neighbours are kept.
         val near = (pager.currentPage - 1)..(pager.currentPage + 1)
-        drawn.keys.filter { it !in near }.forEach { drawn.remove(it) }
+        drawn.keys.filter { it !in near }.forEach {
+            drawn.remove(it)
+            liveCards.remove(it)
+        }
         near.filter { it in cards.indices && it !in drawn }.sortedBy { abs(it - pager.currentPage) }.forEach { page ->
             var parts: LiveCard? = null
             drawn[page] = withContext(Dispatchers.Default) { drawRecordCard(context, cards[page], loaded, viewHeight, live = { parts = it }) }
@@ -1652,9 +1657,9 @@ internal fun RecordCardSheet(
                                         )
                                     }
                                 )
-                                val running = page == pager.settledPage
+                                val running = page == pager.targetPage
                                 val drifting = Modifier.fillMaxSize().graphicsLayer {
-                                    val drift = if (running && progressPage == page) progress.value else 0f
+                                    val drift = if (page == pager.settledPage && progressPage == page) progress.value else 0f
                                     scaleX = 1f + zoom * drift
                                     scaleY = 1f + zoom * drift
                                 }

@@ -237,7 +237,8 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 body = CardBody.Names(
                     RowSection(
                         resources.getString(AppR.string.share_card_top_genres),
-                        computed.topGenres.take(10).map { CardRow(it.genre, null, minutesText(it.listeningMs)) },
+                        computed.topGenres.take(10).sortedByDescending { it.listeningMs }
+                            .map { CardRow(it.genre, null, minutesText(it.listeningMs)) },
                         shown = 10
                     )
                 ),

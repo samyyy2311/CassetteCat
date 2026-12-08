@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/v1.10.1-2A2A2A?style=flat-square&logo=git&logoColor=E55B3C" alt="Version 1.10.1" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/v1.11.0-2A2A2A?style=flat-square&logo=git&logoColor=E55B3C" alt="Version 1.11.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/GPL--3.0-2A2A2A?style=flat-square&logo=gnu&logoColor=white" alt="GPL-3.0" /></a>
   <a href="https://developer.android.com"><img src="https://img.shields.io/badge/Android_8.0+-2A2A2A?style=flat-square&logo=android&logoColor=3DDC84" alt="Android 8.0+" /></a>
   <a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-2A2A2A?style=flat-square&logo=kotlin&logoColor=7F52FF" alt="Kotlin" /></a>
@@ -67,6 +67,18 @@
   <img src="assets/screenshots/framed/07_queue.png" width="23%" alt="Up Next Queue" />
   <img src="assets/screenshots/framed/08_settings.png" width="23%" alt="Settings" />
 </p>
+<p align="center">
+  <img src="assets/screenshots/framed/09_rewind_start.png" width="23%" alt="Rewind" />
+  <img src="assets/screenshots/framed/10_rewind_minutes.png" width="23%" alt="Rewind minutes" />
+  <img src="assets/screenshots/framed/11_rewind_artist.png" width="23%" alt="Rewind top artist" />
+  <img src="assets/screenshots/framed/12_rewind_album.png" width="23%" alt="Rewind top album" />
+</p>
+<p align="center">
+  <img src="assets/screenshots/framed/13_rewind_highlights.png" width="23%" alt="Rewind highlights" />
+  <img src="assets/screenshots/framed/14_rewind_month.png" width="23%" alt="Rewind busiest month" />
+  <img src="assets/screenshots/framed/15_rewind_genres.png" width="23%" alt="Rewind genres" />
+  <img src="assets/screenshots/framed/16_rewind_share.png" width="23%" alt="Sharing a Rewind card" />
+</p>
 
 ---
 
@@ -105,8 +117,9 @@
 - **Downloads**: Save songs from your server to play offline.
 - **Scrobbling**: Sends what you play to [Last.fm](https://www.last.fm),
   [ListenBrainz](https://listenbrainz.org) and [Libre.fm](https://libre.fm).
-- **Listening Record**: Your top songs, artists, and albums by month or year,
-  your listening history, and a Rewind poster to share.
+- **Listening Record**: Your top songs, artists, and albums by month, year or
+  any dates, your listening history, and a Rewind show to play back and share
+  as cards or a video. Export every listen as CSV or for ListenBrainz.
 - **Listening Room**: Sync playback with nearby devices over your local Wi-Fi.
 
 ### Planned Companion Hardware
@@ -126,6 +139,8 @@
 - **Android Auto**: Browse your local library (Liked Songs, Playlists, Albums,
   Artists, All Songs) and radio favourites, search, and control playback from
   the car.
+- **Notifications**: Optional alerts for a new Rewind, a weekly recap,
+  finished downloads, Listening Room guests and app updates.
 - **Quick Settings Tile**: Play, pause, and see what's playing without opening
   the app.
 - **Desktop Remote**: Pick your computer from the devices button to control

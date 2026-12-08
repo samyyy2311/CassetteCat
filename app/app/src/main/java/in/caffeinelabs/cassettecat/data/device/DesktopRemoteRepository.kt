@@ -69,8 +69,10 @@ private val DESKTOP_LISTENS_SINCE = longPreferencesKey("listens_since")
 private val DESKTOP_IMPORTS_FETCHED = stringPreferencesKey("listen_imports_fetched")
 // The pairing code of the computer that has this phone's whole listening history.
 private val DESKTOP_HISTORY_SENT_TO = stringPreferencesKey("listen_history_sent_to")
-// The pairing code of the computer that has the monthly totals from before single listens were kept.
-private val DESKTOP_TOTALS_SENT_TO = stringPreferencesKey("listen_totals_sent_to")
+// The pairing code of the computer that has the monthly totals from before single listens were kept: the played songs'
+// under the first key, and since 1.11.0 the time of songs never played through under the second.
+private val DESKTOP_PLAYED_TOTALS_SENT_TO = stringPreferencesKey("listen_totals_sent_to")
+private val DESKTOP_TOTALS_SENT_TO = stringPreferencesKey("listen_totals_all_time_sent_to")
 private const val MAX_PENDING_LISTENS = 2_000
 private const val LISTENS_PER_REQUEST = 5_000
 private const val QUEUE_SONG_PREFIX = "desktop:queue:"
@@ -620,7 +622,10 @@ class DesktopRemoteRepository private constructor(context: Context) {
             }
         }
         if (dataStore.data.first()[DESKTOP_TOTALS_SENT_TO] != desktop.code) {
-            val totals = earlierTotals()
+            // The computer keeps the first copy of a total, so the played ones aren't sent again: a song removed since
+            // would come back untitled and count twice.
+            val playedSent = dataStore.data.first()[DESKTOP_PLAYED_TOTALS_SENT_TO] == desktop.code
+            val totals = earlierTotals().filter { !playedSent || !it.counted }
             if (totals.isEmpty() || sendListens(desktop, totals)) {
                 dataStore.edit { it[DESKTOP_TOTALS_SENT_TO] = desktop.code }
             } else {
@@ -678,9 +683,10 @@ class DesktopRemoteRepository private constructor(context: Context) {
             val at = runCatching {
                 YearMonth.parse(month).atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
             }.getOrNull() ?: return@flatMap emptyList()
-            val (known, removed) = stats.songPlayCounts.filterValues { it > 0 }.entries.partition { (id, _) ->
-                id in songsById || id.startsWith("song:")
-            }
+            val heard = (stats.songPlayCounts.keys + stats.songListeningMs.keys)
+                .associateWith { stats.songPlayCounts[it] ?: 0 }
+                .filter { (id, plays) -> plays > 0 || (stats.songListeningMs[id] ?: 0L) > 0 }
+            val (known, removed) = heard.entries.partition { (id, _) -> id in songsById || id.startsWith("song:") }
             val songs = known.map { (id, plays) ->
                 val song = songsById[id]
                 val named = id.removePrefix("song:").split('\u001f')
@@ -692,21 +698,25 @@ class DesktopRemoteRepository private constructor(context: Context) {
                     genre = song?.genres?.firstOrNull().orEmpty(),
                     ms = (stats.songListeningMs[id] ?: 0L).coerceAtLeast(1L),
                     songId = id,
+                    counted = plays > 0,
                     plays = plays
                 )
             }
-            // Songs since removed from the phone still count in its Stats without being listed, so they go as one
-            // untitled total for the month.
-            val removedTotal = removed.takeIf { it.isNotEmpty() }?.let { entries ->
-                Listen(
-                    at = at,
-                    title = "",
-                    artist = "",
-                    ms = entries.sumOf { stats.songListeningMs[it.key] ?: 0L }.coerceAtLeast(1L),
-                    plays = entries.sumOf { it.value }
-                )
-            }
-            songs + listOfNotNull(removedTotal)
+            // Songs since removed from the phone still count in its Stats without being listed, so they go as untitled
+            // totals for the month. The second is a millisecond later, as a computer tells listens apart by time and title.
+            val (played, unplayed) = removed.partition { it.value > 0 }
+            fun total(entries: List<Map.Entry<String, Int>>, at: Long, counted: Boolean) =
+                entries.takeIf { it.isNotEmpty() }?.let {
+                    Listen(
+                        at = at,
+                        title = "",
+                        artist = "",
+                        ms = it.sumOf { entry -> stats.songListeningMs[entry.key] ?: 0L }.coerceAtLeast(1L),
+                        counted = counted,
+                        plays = it.sumOf { entry -> entry.value }
+                    )
+                }
+            songs + listOfNotNull(total(played, at, counted = true), total(unplayed, at + 1, counted = false))
         }
     }
 
