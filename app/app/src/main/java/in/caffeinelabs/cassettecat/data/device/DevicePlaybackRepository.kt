@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val POLL_INTERVAL_MS = 2000L
 // A phone's Wi-Fi can nap for a moment, as when the screen locks; a device counts as gone after this many misses.
@@ -29,6 +30,8 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     // Each command opens its own connection, so sent side by side they could land out of order; one at a time, a
     // dragged slider ends where it was let go.
     private val commands = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    // The status is fetched once a run of quick presses has gone out, so each skip doesn't wait for a round trip.
+    private val waitingCommands = AtomicInteger()
     // A volume waiting to go out; newer values for the same computer replace it, so held volume keys don't queue up
     // every step.
     // Both are read and changed together under volumeLock, so a finished send can't clear a newer volume.
@@ -70,8 +73,10 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     }
 
     private fun sendThenRefresh(host: String, port: Int, network: Network?, token: String?, send: suspend () -> Boolean) {
+        waitingCommands.incrementAndGet()
         commands.trySend {
-            if (send() && pollJob?.isActive == true) {
+            val sent = send()
+            if (waitingCommands.decrementAndGet() == 0 && sent && pollJob?.isActive == true) {
                 val changesBefore = synchronized(volumeLock) { volumeChanges }
                 apiClient.getPlaybackStatus(host, port, network, token)?.let { publish(it, changesBefore) }
             }
