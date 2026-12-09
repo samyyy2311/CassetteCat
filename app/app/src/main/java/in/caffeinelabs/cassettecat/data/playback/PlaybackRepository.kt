@@ -848,6 +848,7 @@ internal fun Song.toMediaItem(context: Context? = null): MediaItem {
                 .setIsBrowsable(false)
                 .setIsPlayable(true)
                 .setArtworkUri(resolvedArtUri)
+                .setDurationMs(durationMs.takeIf { it > 0L })
                 .setExtras(extras)
                 .build()
         )

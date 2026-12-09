@@ -150,6 +150,8 @@ class PlaybackService : MediaLibraryService() {
         override fun onReceive(context: Context?, intent: Intent?) {
             // The player fades out before it pauses and puts its volume back only once paused.
             if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && isPauseOnDisconnectEnabled) {
+                // Unplugged during a call, the music would otherwise resume through the speaker when it ends.
+                pausedForCall = false
                 mediaSession?.player?.pause()
             }
         }
@@ -211,6 +213,12 @@ class PlaybackService : MediaLibraryService() {
 
         registerReceiver(becomingNoisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         watchCalls()
+        navigationPlayer.addListener(object : Player.Listener {
+            // Music started again during a call is no longer the call's to resume, so a later pause stays paused.
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady) pausedForCall = false
+            }
+        })
 
         shakeDetector = ShakeDetector(this) {
             serviceScope.launch(Dispatchers.Main) {
@@ -501,7 +509,8 @@ class PlaybackService : MediaLibraryService() {
 
     private fun onCallChanged(inCall: Boolean) {
         val p = mediaSession?.player ?: return
-        if (inCall && !isPauseForOtherAppsEnabled && p.isPlaying) {
+        // playWhenReady rather than isPlaying, so a stream still buffering doesn't start during the call.
+        if (inCall && !isPauseForOtherAppsEnabled && p.playWhenReady) {
             pausedForCall = true
             p.pause()
         } else if (!inCall && pausedForCall) {
@@ -1091,7 +1100,8 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
         if (!wrappedPlayer.isPlaying) return
         crossfadeJob = scope.launch {
             while (true) {
-                val duration = duration
+                // A stream may not know its length yet, so the song's own length stands in.
+                val duration = duration.takeIf { it != C.TIME_UNSET } ?: currentMediaItem?.mediaMetadata?.durationMs ?: C.TIME_UNSET
                 val position = currentPosition
                 crossfadeMultiplier = if (duration == C.TIME_UNSET) 1f else {
                     (minOf(position, duration - position).toFloat() / crossfadeMs).coerceIn(0f, 1f)
