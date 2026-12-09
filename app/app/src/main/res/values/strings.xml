@@ -717,6 +717,8 @@
     <string name="customization_autoplay_description">Keep playing similar songs when the queue ends</string>
     <string name="customization_pause_disconnect">Pause on Disconnect</string>
     <string name="customization_pause_disconnect_description">Pause when headphones or Bluetooth audio disconnect</string>
+    <string name="customization_pause_for_other_apps">Pause for Other Apps</string>
+    <string name="customization_pause_for_other_apps_description">Pause when another app plays sound. Calls always pause music</string>
     <string name="customization_drive_mode">Auto Drive Mode</string>
     <string name="customization_drive_mode_description">Open Drive Mode when car Bluetooth audio connects</string>
     <string name="customization_haptics">Tactile Haptic Feedback</string>

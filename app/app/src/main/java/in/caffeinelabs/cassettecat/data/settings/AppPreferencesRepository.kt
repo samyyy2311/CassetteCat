@@ -79,6 +79,7 @@ private val REWIND_NOTIFIED = stringPreferencesKey("rewind_notified")
 private val RESUME_QUEUE_ON_LAUNCH = booleanPreferencesKey("resume_queue_on_launch")
 private val REPLAY_GAIN_ENABLED = booleanPreferencesKey("replay_gain_enabled")
 private val PAUSE_ON_DISCONNECT = booleanPreferencesKey("pause_on_disconnect")
+private val PAUSE_FOR_OTHER_APPS = booleanPreferencesKey("pause_for_other_apps")
 private val KEEP_SCREEN_ON_LYRICS = booleanPreferencesKey("keep_screen_on_lyrics")
 private val LYRICS_FONT_SIZE = stringPreferencesKey("lyrics_font_size")
 private val LOCAL_LRC_PRIORITY = booleanPreferencesKey("local_lrc_priority")
@@ -230,6 +231,7 @@ data class AppPreferences(
     val resumeQueueOnLaunch: Boolean = true,
     val replayGainEnabled: Boolean = true,
     val pauseOnHeadphoneDisconnect: Boolean = true,
+    val pauseForOtherApps: Boolean = true,
     val keepScreenOnLyrics: Boolean = false,
     val lyricsFontSize: LyricsFontSize = LyricsFontSize.MEDIUM,
     val localLrcPriority: Boolean = true,
@@ -349,6 +351,7 @@ class AppPreferencesRepository(private val context: Context) {
             resumeQueueOnLaunch = prefs[RESUME_QUEUE_ON_LAUNCH] ?: true,
             replayGainEnabled = prefs[REPLAY_GAIN_ENABLED] ?: true,
             pauseOnHeadphoneDisconnect = prefs[PAUSE_ON_DISCONNECT] ?: true,
+            pauseForOtherApps = prefs[PAUSE_FOR_OTHER_APPS] ?: true,
             autoDriveModeBluetooth = prefs[AUTO_DRIVE_MODE_BLUETOOTH] ?: false,
             keepScreenOnLyrics = prefs[KEEP_SCREEN_ON_LYRICS] ?: false,
             lyricsFontSize = try {
@@ -646,6 +649,10 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[PAUSE_ON_DISCONNECT] = enabled }
     }
 
+    suspend fun setPauseForOtherApps(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { it[PAUSE_FOR_OTHER_APPS] = enabled }
+    }
+
     suspend fun setKeepScreenOnLyrics(enabled: Boolean) {
         context.appPreferencesDataStore.edit { it[KEEP_SCREEN_ON_LYRICS] = enabled }
     }
@@ -815,6 +822,7 @@ class AppPreferencesRepository(private val context: Context) {
             resumeQueueOnLaunch = current.resumeQueueOnLaunch,
             replayGainEnabled = current.replayGainEnabled,
             pauseOnHeadphoneDisconnect = current.pauseOnHeadphoneDisconnect,
+            pauseForOtherApps = current.pauseForOtherApps,
             keepScreenOnLyrics = current.keepScreenOnLyrics,
             lyricsFontSize = current.lyricsFontSize.name,
             localLrcPriority = current.localLrcPriority,
@@ -907,6 +915,7 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[RESUME_QUEUE_ON_LAUNCH] = backup.resumeQueueOnLaunch
             prefs[REPLAY_GAIN_ENABLED] = backup.replayGainEnabled
             prefs[PAUSE_ON_DISCONNECT] = backup.pauseOnHeadphoneDisconnect
+            prefs[PAUSE_FOR_OTHER_APPS] = backup.pauseForOtherApps
             prefs[KEEP_SCREEN_ON_LYRICS] = backup.keepScreenOnLyrics
             prefs[LYRICS_FONT_SIZE] = backup.lyricsFontSize
             prefs[LOCAL_LRC_PRIORITY] = backup.localLrcPriority

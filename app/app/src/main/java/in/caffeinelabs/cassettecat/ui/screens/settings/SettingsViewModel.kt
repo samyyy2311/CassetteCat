@@ -129,6 +129,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { appPreferencesRepository.setPauseOnHeadphoneDisconnect(enabled) }
     }
 
+    fun setPauseForOtherApps(enabled: Boolean) {
+        viewModelScope.launch { appPreferencesRepository.setPauseForOtherApps(enabled) }
+    }
+
     fun setKeepScreenOnLyrics(enabled: Boolean) {
         viewModelScope.launch { appPreferencesRepository.setKeepScreenOnLyrics(enabled) }
     }

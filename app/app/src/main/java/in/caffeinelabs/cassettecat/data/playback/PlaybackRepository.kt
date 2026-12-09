@@ -407,8 +407,7 @@ class PlaybackRepository(private val context: Context) {
         volumeOverrideActive = active
     }
 
-    // A share of the song's own volume, after ReplayGain and the Volume Limit: for the crossfade approximation, which
-    // fades in and out around track boundaries rather than overlapping songs, and the sleep timer's fade.
+    // A share of the song's own volume, after ReplayGain and the Volume Limit, for the sleep timer's fade.
     fun setFadeFraction(fraction: Float) {
         controller?.volume = replayGainVolume * volumeLimitMultiplier * fraction.coerceIn(0f, 1f)
     }

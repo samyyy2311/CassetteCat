@@ -89,6 +89,7 @@ data class BackupAppPreferences(
     val resumeQueueOnLaunch: Boolean = true,
     val replayGainEnabled: Boolean = true,
     val pauseOnHeadphoneDisconnect: Boolean = true,
+    val pauseForOtherApps: Boolean = true,
     val keepScreenOnLyrics: Boolean = false,
     val lyricsFontSize: String = "MEDIUM",
     val localLrcPriority: Boolean = true,

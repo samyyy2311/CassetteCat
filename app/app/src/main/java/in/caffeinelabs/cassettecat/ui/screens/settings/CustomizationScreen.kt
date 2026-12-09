@@ -867,6 +867,14 @@ fun CustomizationPlaybackScreen(
             )
             SettingsDivider()
             ToggleRow(
+                title = stringResource(AppR.string.customization_pause_for_other_apps),
+                subtitle = stringResource(AppR.string.customization_pause_for_other_apps_description),
+                checked = prefs.pauseForOtherApps,
+                onCheckedChange = viewModel::setPauseForOtherApps,
+                iconRes = R.drawable.lucide_ic_volume_2,
+            )
+            SettingsDivider()
+            ToggleRow(
                 title = stringResource(AppR.string.customization_drive_mode),
                 subtitle = stringResource(AppR.string.customization_drive_mode_description),
                 checked = prefs.autoDriveModeBluetooth,
