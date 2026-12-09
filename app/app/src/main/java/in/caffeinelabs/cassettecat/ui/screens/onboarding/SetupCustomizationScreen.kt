@@ -30,6 +30,9 @@ import `in`.caffeinelabs.cassettecat.data.settings.DefaultStartScreen
 import `in`.caffeinelabs.cassettecat.data.settings.NowPlayingBackdropStyle
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.AccentSwatchItem
+import `in`.caffeinelabs.cassettecat.ui.screens.settings.AppThemeRow
+import `in`.caffeinelabs.cassettecat.ui.screens.settings.accentSwatchColor
+import `in`.caffeinelabs.cassettecat.ui.screens.settings.availableAccents
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.BackdropStylePreviewDot
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.SettingsDivider
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.SettingsViewModel
@@ -66,7 +69,7 @@ fun SetupCustomizationScreen(onFinish: () -> Unit, modifier: Modifier = Modifier
         Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Text(stringResource(AppR.string.onboarding_accent_label), style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(14.dp))
-            val accents = ThemeAccent.entries.filter { it != ThemeAccent.CUSTOM }
+            val accents = availableAccents().filter { it != ThemeAccent.CUSTOM }
             val accentColumns = 4
             accents.chunked(accentColumns).forEachIndexed { rowIndex, row ->
                 Row(Modifier.fillMaxWidth()) {
@@ -74,7 +77,7 @@ fun SetupCustomizationScreen(onFinish: () -> Unit, modifier: Modifier = Modifier
                         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                             val isSelected = prefs.themeAccent == accent
                             AccentSwatchItem(
-                                color = Color(accent.colorValue),
+                                color = accentSwatchColor(accent),
                                 label = themeAccentShortLabel(accent),
                                 isSelected = isSelected,
                                 iconRes = if (isSelected) R.drawable.lucide_ic_check else null,
@@ -89,13 +92,7 @@ fun SetupCustomizationScreen(onFinish: () -> Unit, modifier: Modifier = Modifier
             }
             Spacer(Modifier.height(8.dp))
             SettingsDivider(startPadding = 0.dp, endPadding = 0.dp)
-            ToggleRow(
-                title = stringResource(AppR.string.onboarding_amoled_title),
-                subtitle = stringResource(AppR.string.onboarding_amoled_subtitle),
-                checked = prefs.amoledDarkTheme,
-                onCheckedChange = viewModel::setAmoledDarkTheme,
-                iconRes = R.drawable.lucide_ic_moon,
-            )
+            AppThemeRow(prefs.appTheme, viewModel::setAppTheme)
             SettingsDivider(startPadding = 0.dp, endPadding = 0.dp)
             SheetPickerRow(
                 title = stringResource(AppR.string.onboarding_typography_title),

@@ -579,7 +579,7 @@ fun MainShell(
     CassetteCatTheme(
         accent = if (artworkAccent != null) ThemeAccent.CUSTOM else preferences.themeAccent,
         customAccentColor = artworkAccent ?: preferences.customAccentColor,
-        isAmoled = preferences.amoledDarkTheme,
+        appTheme = preferences.appTheme,
         appFontFamily = preferences.appFontFamily
     ) {
     CompositionLocalProvider(

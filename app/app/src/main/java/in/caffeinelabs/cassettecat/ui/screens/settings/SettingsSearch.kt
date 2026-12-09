@@ -40,7 +40,7 @@ private val settingsEntries = listOfNotNull(
     SettingsEntry(AppR.string.customization_app_language, customisation + AppR.string.customization_theme, CustomizationRoute.THEME)
         .takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU },
     SettingsEntry(AppR.string.customization_accent_palette, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
-    SettingsEntry(AppR.string.customization_amoled_title, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
+    SettingsEntry(AppR.string.customization_app_theme, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
     SettingsEntry(AppR.string.customization_artwork_accent, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
     SettingsEntry(AppR.string.customization_app_typography, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
     SettingsEntry(AppR.string.customization_startup_library, customisation, CustomizationRoute.STARTUP_LIBRARY),

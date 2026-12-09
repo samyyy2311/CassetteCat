@@ -17,13 +17,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
+import `in`.caffeinelabs.cassettecat.data.settings.AppTheme
 import `in`.caffeinelabs.cassettecat.data.settings.accentColor
+import `in`.caffeinelabs.cassettecat.data.settings.wallpaperAccentColor
 import `in`.caffeinelabs.cassettecat.ui.widget.CassetteWidgetProvider
 import `in`.caffeinelabs.cassettecat.ui.navigation.CassetteCatNavHost
 import `in`.caffeinelabs.cassettecat.ui.theme.CassetteCatTheme
@@ -61,25 +63,35 @@ class MainActivity : ComponentActivity() {
             null
         }
 
+    // Detail screens draw under the status bar, so keep it transparent, with icons that read on the theme's page.
+    private fun applySystemBars(lightTheme: Boolean) {
+        val style = if (lightTheme) {
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(Color.TRANSPARENT)
+        }
+        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Detail screens draw under the status bar, so keep it transparent with light icons.
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
-        )
+        applySystemBars(lightTheme = false)
         super.onCreate(savedInstanceState)
         handleShortcutIntent(intent)
         requestHighestRefreshRate()
         lifecycleScope.launch {
             AppPreferencesRepository(applicationContext).preferences
-                .map { it.accentColor.toInt() }
+                .map { it.accentColor(wallpaperAccentColor(applicationContext)).toInt() }
                 .distinctUntilChanged()
                 .collect { CassetteWidgetProvider.setAccent(applicationContext, it) }
         }
         setContent {
             val context = LocalContext.current
             val appPreferencesRepository = remember { AppPreferencesRepository(context) }
-            val preferences by appPreferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = AppPreferences())
+            // Waits for the saved preferences, so a Light theme doesn't open on a frame of the default Dark one.
+            val preferences = appPreferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = null).value
+                ?: return@setContent
+            val lightTheme = preferences.appTheme == AppTheme.LIGHT
+            LaunchedEffect(lightTheme) { applySystemBars(lightTheme) }
 
             CompositionLocalProvider(
                 LocalAppPreferences provides preferences,
@@ -88,7 +100,7 @@ class MainActivity : ComponentActivity() {
                 CassetteCatTheme(
                     accent = preferences.themeAccent,
                     customAccentColor = preferences.customAccentColor,
-                    isAmoled = preferences.amoledDarkTheme,
+                    appTheme = preferences.appTheme,
                     appFontFamily = preferences.appFontFamily
                 ) {
                     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

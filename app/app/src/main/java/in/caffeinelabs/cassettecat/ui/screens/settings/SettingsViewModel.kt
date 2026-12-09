@@ -29,6 +29,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.PlayerControlsStyle
 import `in`.caffeinelabs.cassettecat.data.settings.SeekBarStyle
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettings
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
+import `in`.caffeinelabs.cassettecat.data.settings.AppTheme
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
 import `in`.caffeinelabs.cassettecat.data.settings.TrackRowDensity
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
@@ -211,8 +212,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { appPreferencesRepository.setCustomAccentColorAndAccent(colorValue) }
     }
 
-    fun setAmoledDarkTheme(enabled: Boolean) {
-        viewModelScope.launch { appPreferencesRepository.setAmoledDarkTheme(enabled) }
+    fun setAppTheme(theme: AppTheme) {
+        viewModelScope.launch { appPreferencesRepository.setAppTheme(theme) }
     }
 
     fun setDefaultLibraryTab(tab: DefaultLibraryTab) {

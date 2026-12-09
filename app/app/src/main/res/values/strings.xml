@@ -146,8 +146,6 @@
     <string name="onboarding_restore_choose">Choose backup file</string>
     <string name="onboarding_restore_failed">Restore failed: the file may not be a valid CassetteCat backup.</string>
     <string name="onboarding_accent_label">Accent</string>
-    <string name="onboarding_amoled_title">Pure Black (AMOLED Mode)</string>
-    <string name="onboarding_amoled_subtitle">True #000000 background for OLED battery savings and sleek contrast</string>
     <string name="onboarding_typography_title">App Typography</string>
     <string name="onboarding_typography_subtitle">Font family used throughout the app</string>
     <string name="onboarding_backdrop_title">Backdrop Style</string>
@@ -566,7 +564,7 @@
 
     <!-- Customisation -->
     <string name="customization_theme">Look &amp; Feel</string>
-    <string name="customization_theme_summary">%1$s · AMOLED %2$s</string>
+    <string name="customization_theme_summary">%1$s · %2$s</string>
     <string name="customization_startup_library">Navigation &amp; Bottom Bar</string>
     <string name="customization_startup_summary">%1$s · %2$s tab</string>
     <string name="customization_now_playing">Now Playing &amp; Mini-Player</string>
@@ -590,8 +588,12 @@
     <string name="customization_accent_palette">Accent Palette</string>
     <string name="customization_accent_palette_description">Controls highlights, active sliders, and indicators</string>
     <string name="customization_custom_accent">Custom</string>
-    <string name="customization_amoled_title">Pure Black (AMOLED Mode)</string>
-    <string name="customization_amoled_description">Use a true #000000 background on OLED displays</string>
+    <string name="customization_app_theme">Theme</string>
+    <string name="customization_theme_wallpaper">Wallpaper</string>
+    <string name="customization_app_theme_description">Pure Black for dark rooms and OLED screens, Dark with warm grey cards, or Light</string>
+    <string name="app_theme_pure_black">Pure Black</string>
+    <string name="app_theme_dark">Dark</string>
+    <string name="app_theme_light">Light</string>
     <string name="customization_artwork_accent">Artwork Accent</string>
     <string name="customization_artwork_accent_description">Use the current album artwork colour while music is playing</string>
     <string name="customization_mini_progress">Mini-Player Progress</string>

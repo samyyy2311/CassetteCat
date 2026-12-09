@@ -24,6 +24,7 @@ import `in`.caffeinelabs.cassettecat.MainActivity
 import `in`.caffeinelabs.cassettecat.R
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.accentColor
+import `in`.caffeinelabs.cassettecat.data.settings.wallpaperAccentColor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -54,7 +55,7 @@ class CassetteWidgetProvider : AppWidgetProvider() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                setAccent(context, AppPreferencesRepository(context).preferences.first().accentColor.toInt())
+                setAccent(context, AppPreferencesRepository(context).preferences.first().accentColor(wallpaperAccentColor(context)).toInt())
             } finally {
                 pending.finish()
             }
