@@ -456,6 +456,8 @@ private fun ArtistCatalogHero(
         pluralStringResource(AppR.plurals.library_albums, albumCount, albumCount),
         durationText.takeIf { it.isNotBlank() }
     ).joinToString(" · ")
+    // The top buttons sit on the same wash as the status bar icons, so they take the same colour.
+    val topIconTint = if (MaterialTheme.colorScheme.artScrim == Color.Black) Color.White else MaterialTheme.colorScheme.onSurface
 
     Box(modifier = Modifier.fillMaxWidth().height(430.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         ArtistImage(artist = artist, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, thumbnail = false, songTitles = songTitles)
@@ -506,7 +508,7 @@ private fun ArtistCatalogHero(
             iconRes = R.drawable.lucide_ic_chevron_left,
             contentDescription = stringResource(AppR.string.action_back),
             onClick = onBack,
-            tint = Color.White,
+            tint = topIconTint,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
@@ -516,7 +518,7 @@ private fun ArtistCatalogHero(
             iconRes = R.drawable.lucide_ic_image,
             contentDescription = stringResource(AppR.string.artist_photo),
             onClick = onEditPhoto,
-            tint = Color.White,
+            tint = topIconTint,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
