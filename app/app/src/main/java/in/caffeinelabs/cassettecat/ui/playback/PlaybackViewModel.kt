@@ -234,7 +234,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         // Playing anything outside the mix ends it.
         viewModelScope.launch {
             localState.map { it.currentSong?.id }.distinctUntilChanged().collect { id ->
-                if (mix?.songIds?.contains(id) == false) mix = null
+                // No song for a moment, such as while a new queue is put in place, isn't leaving the mix.
+                if (id != null && mix?.songIds?.contains(id) == false) mix = null
             }
         }
         viewModelScope.launch {
@@ -505,11 +506,10 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     fun playInstantMix(seed: Song) {
         if (isFollowingRoomHost()) return
         mixStart?.cancel()
-        val playing = localState.value.currentSong?.id
         mixStart = viewModelScope.launch {
             val picks = pickSongs(seed, setOf(seed.id) + repository.skipTracker.skippedSongIds(), previous = seed)
-            // Stopped, or something else was played while the songs were picked, which wins.
-            if (!isActive || localState.value.currentSong?.id != playing) return@launch
+            // Stopped, or something else was queued while the songs were picked, which wins.
+            if (!isActive) return@launch
             // Set first, so the mix's own first song doesn't read as something else being played.
             mix = InstantMix(seed, picks.mapTo(mutableSetOf(seed.id)) { it.id })
             startQueue(listOf(seed) + picks)
@@ -661,6 +661,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun transferToPhone(library: List<Song>) {
+        mixStart?.cancel()
         val remote = desktop.controlledState.value
         val matched = remote?.currentSong?.let { matchInLibrary(listOf(it) + remote.upNext, library) }.orEmpty()
         desktop.setControlling(false)
@@ -757,8 +758,16 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             !isFollowingRoomHost() -> repository.moveInUpNext(fromIndex, toIndex)
         }
     }
-    fun addToUpNext(songs: List<Song>) { if (!isFollowingRoomHost()) repository.addToUpNext(songs) }
-    fun addToEndOfQueue(songs: List<Song>) { if (!isFollowingRoomHost()) repository.addToEndOfQueue(songs) }
+    // Changing the queue while a mix is still being picked keeps the change, as the mix would replace the queue.
+    fun addToUpNext(songs: List<Song>) {
+        mixStart?.cancel()
+        if (!isFollowingRoomHost()) repository.addToUpNext(songs)
+    }
+
+    fun addToEndOfQueue(songs: List<Song>) {
+        mixStart?.cancel()
+        if (!isFollowingRoomHost()) repository.addToEndOfQueue(songs)
+    }
     fun removeFromUpNext(songId: String) {
         val song = playbackState.value.upNext.firstOrNull { it.id == songId }
         if (song != null && desktop.removeFromQueue(song)) return
@@ -974,8 +983,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         // A long mix runs out of songs it hasn't played, and then may come back to the older ones.
         val picks = pickSongs(seed, exclude + mix?.songIds.orEmpty(), previous)
             .ifEmpty { if (mix != null) pickSongs(seed, exclude, previous) else emptyList() }
-        // The mix was stopped or replaced while these were picked.
-        if (mix != null && mix !== this.mix) return
+        // A mix was stopped, replaced or started while these were picked.
+        if (mix !== this.mix) return
         mix?.songIds?.addAll(picks.map { it.id })
         if (picks.isNotEmpty()) {
             val latest = localState.value
@@ -1100,6 +1109,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun continueQueueElsewhere() {
+        mixStart?.cancel()
         if (isFollowingRoomHost()) return
         val offer = _queueElsewhere.value ?: return
         _queueElsewhere.value = null
