@@ -90,9 +90,7 @@ internal fun NowPlayingScreenSheetsHost(
                 onShareFile = { scope.launch { shareAudioFile(context, currentSong) } },
                 onAddToQueue = { playbackViewModel.addToUpNext(listOf(currentSong)) },
                 instantMixOn = instantMixSeed != null,
-                onToggleInstantMix = {
-                    if (instantMixSeed != null) playbackViewModel.stopInstantMix() else playbackViewModel.playInstantMix(currentSong)
-                },
+                onToggleInstantMix = { playbackViewModel.toggleInstantMix(currentSong) },
                 onDownload = { downloadRepository.download(currentSong) },
                 onOpenCredits = { sheetState.showCredits = true },
                 onOpenOutputPicker = { sheetState.showOutputPicker = true },

@@ -517,8 +517,13 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Stops a mix that's playing or still being picked, else starts one from [song]. */
+    fun toggleInstantMix(song: Song) {
+        if (mix != null || mixStart?.isActive == true) stopInstantMix() else playInstantMix(song)
+    }
+
     /** Stops topping up the queue; the songs already in it stay. */
-    fun stopInstantMix() {
+    private fun stopInstantMix() {
         mixStart?.cancel()
         mix = null
     }
