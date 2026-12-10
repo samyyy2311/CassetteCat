@@ -243,13 +243,15 @@ fun PlaylistDetailScreen(
                 }
 
                 items(sortedSongs, key = { it.id }) { song ->
-                    SongRow(
-                        song = song,
-                        onMoreClick = { songForOptions = song },
-                        onClick = {
-                            playbackViewModel.play(sortedSongs, sortedSongs.indexOfFirst { it.id == song.id }, onFirstPlay = onNavigateToNowPlaying)
-                        }
-                    )
+                    QueueSwipeBox(song, playbackViewModel) {
+                        SongRow(
+                            song = song,
+                            onMoreClick = { songForOptions = song },
+                            onClick = {
+                                playbackViewModel.play(sortedSongs, sortedSongs.indexOfFirst { it.id == song.id }, onFirstPlay = onNavigateToNowPlaying)
+                            }
+                        )
+                    }
                 }
             }
         }

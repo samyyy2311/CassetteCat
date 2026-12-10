@@ -949,6 +949,8 @@
     <string name="library_play_next">Play Next</string>
     <string name="library_play_next_on_computer">Play Next on Computer</string>
     <string name="library_play_next_on_computer_description">Queue it after the computer’s current song, if its library has it</string>
+    <string name="toast_playing_next">%1$s plays next</string>
+    <string name="toast_added_to_queue">Added %1$s to the queue</string>
     <string name="toast_playing_next_on_computer">Sent to your computer</string>
     <string name="toast_computer_unreachable">Couldn’t reach your computer</string>
     <string name="library_get_from_computer">Get a playlist from your computer</string>

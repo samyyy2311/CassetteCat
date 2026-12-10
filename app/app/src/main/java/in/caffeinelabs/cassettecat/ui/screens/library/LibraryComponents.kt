@@ -5,6 +5,9 @@ import `in`.caffeinelabs.cassettecat.data.library.AlbumCoverRepository
 import `in`.caffeinelabs.cassettecat.data.library.AlbumCoverStorage
 import `in`.caffeinelabs.cassettecat.ui.components.invalidateAlbumArtCache
 import android.content.Context
+import android.widget.Toast
+import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
+import kotlin.math.abs
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -44,6 +47,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,6 +57,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -403,6 +416,66 @@ fun SongRow(
     albumArtist = albumArtist,
     onClick = onClick
 )
+
+/** Swiping a song right plays it next, and left adds it to the end of the queue; the row then springs back. */
+@Composable
+fun QueueSwipeBox(song: Song, playbackViewModel: PlaybackViewModel, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val playNextLabel = stringResource(AppR.string.library_play_next)
+    val addToQueueLabel = stringResource(AppR.string.library_add_to_queue)
+    fun queue(next: Boolean) {
+        if (next) playbackViewModel.addToUpNext(listOf(song)) else playbackViewModel.addToEndOfQueue(listOf(song))
+        val message = if (next) AppR.string.toast_playing_next else AppR.string.toast_added_to_queue
+        Toast.makeText(context, context.getString(message, song.title), Toast.LENGTH_SHORT).show()
+    }
+    @Suppress("DEPRECATION")
+    val state = rememberSwipeToDismissBoxState(
+        positionalThreshold = { distance -> distance * 0.35f },
+        confirmValueChange = { value ->
+            if (value != SwipeToDismissBoxValue.Settled) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                queue(next = value == SwipeToDismissBoxValue.StartToEnd)
+            }
+            value == SwipeToDismissBoxValue.Settled
+        }
+    )
+    SwipeToDismissBox(
+        state = state,
+        modifier = Modifier.semantics {
+            customActions = listOf(
+                CustomAccessibilityAction(playNextLabel) { queue(next = true); true },
+                CustomAccessibilityAction(addToQueueLabel) { queue(next = false); true }
+            )
+        },
+        backgroundContent = {
+            val offsetPx = runCatching { state.requireOffset() }.getOrNull() ?: 0f
+            if (abs(offsetPx) > 1f) {
+                val playNext = offsetPx > 0
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = if (playNext) Alignment.CenterStart else Alignment.CenterEnd
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(with(LocalDensity.current) { abs(offsetPx).toDp() })
+                            .padding(4.dp)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(if (playNext) R.drawable.lucide_ic_play else R.drawable.lucide_ic_list_plus),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+        }
+    ) { content() }
+}
 
 @Composable
 internal fun SelectionCheckboxIcon(selected: Boolean, modifier: Modifier = Modifier) {

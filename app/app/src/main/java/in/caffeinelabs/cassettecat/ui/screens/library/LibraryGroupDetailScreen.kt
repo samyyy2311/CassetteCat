@@ -289,13 +289,13 @@ private fun ArtistCatalogScreen(
                     ArtistSectionTitle(stringResource(AppR.string.artist_section_most_played))
                 }
                 itemsIndexed(mostPlayed, key = { _, it -> "played:${it.first.id}" }, contentType = { _, _ -> "song" }) { index, (song, plays) ->
-                    ArtistSongRow(song = song, trackIndex = index + 1, plays = plays, onClick = { play(song) })
+                    QueueSwipeBox(song, playbackViewModel) { ArtistSongRow(song = song, trackIndex = index + 1, plays = plays, onClick = { play(song) }) }
                 }
             }
             if (recentTracks.isNotEmpty()) {
                 item(key = "recent-title", contentType = "section_title") { ArtistSectionTitle(stringResource(AppR.string.artist_section_recently_added)) }
                 itemsIndexed(recentTracks, key = { _, it -> "recent:${it.id}" }, contentType = { _, _ -> "song" }) { index, song ->
-                    ArtistSongRow(song = song, trackIndex = index + 1, onClick = { play(song) })
+                    QueueSwipeBox(song, playbackViewModel) { ArtistSongRow(song = song, trackIndex = index + 1, onClick = { play(song) }) }
                 }
             }
             if (albumsOnly.isNotEmpty()) {
@@ -328,7 +328,7 @@ private fun ArtistCatalogScreen(
             if (allSongsSorted.isNotEmpty()) {
                 item(key = "all-songs-title", contentType = "section_title") { ArtistSectionTitle(stringResource(AppR.string.artist_section_all_songs)) }
                 itemsIndexed(allSongsSorted, key = { _, it -> "all:${it.id}" }, contentType = { _, _ -> "song" }) { index, song ->
-                    ArtistSongRow(song = song, trackIndex = index + 1, onClick = { play(song) })
+                    QueueSwipeBox(song, playbackViewModel) { ArtistSongRow(song = song, trackIndex = index + 1, onClick = { play(song) }) }
                 }
             }
             about?.let { biography ->
@@ -1029,13 +1029,15 @@ private fun LibraryGroupDetailScreen(
                 val onSongClick = {
                     playbackViewModel.play(songs, songs.indexOfFirst { it.id == song.id }, onFirstPlay = onNavigateToNowPlaying)
                 }
-                SongRow(
-                    song = song,
-                    onMoreClick = { songForOptions = song },
-                    trackNumber = if (albumHeroSong != null) index + 1 else null,
-                    albumArtist = albumHeroSong?.artist,
-                    onClick = onSongClick
-                )
+                QueueSwipeBox(song, playbackViewModel) {
+                    SongRow(
+                        song = song,
+                        onMoreClick = { songForOptions = song },
+                        trackNumber = if (albumHeroSong != null) index + 1 else null,
+                        albumArtist = albumHeroSong?.artist,
+                        onClick = onSongClick
+                    )
+                }
             }
             if (metadata.isNotEmpty()) {
                 item(contentType = "metadata") { MusicMetadataBlock(metadata) }
