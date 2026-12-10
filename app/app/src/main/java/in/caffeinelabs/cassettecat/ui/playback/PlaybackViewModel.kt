@@ -3,6 +3,7 @@
 package `in`.caffeinelabs.cassettecat.ui.playback
 
 import android.app.Application
+import android.widget.Toast
 import `in`.caffeinelabs.cassettecat.R
 import android.graphics.Bitmap
 import android.media.AudioManager
@@ -227,6 +228,12 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             localState.collect { state ->
                 if (state.isPlaying) startTicker() else { stopTicker(); savePlaybackState() }
                 if (listeningRoom.value.role == ListeningRoomRole.HOST) publishRoomSnapshot()
+            }
+        }
+        // Playing anything outside the mix ends it.
+        viewModelScope.launch {
+            localState.map { it.currentSong?.id }.distinctUntilChanged().collect { id ->
+                if (mix?.songIds?.contains(id) == false) mix = null
             }
         }
         viewModelScope.launch {
@@ -487,8 +494,10 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         if (isFollowingRoomHost()) return
         viewModelScope.launch {
             val picks = pickSongs(seed, setOf(seed.id) + repository.skipTracker.skippedSongIds(), previous = seed)
-            playQueue(listOf(seed) + picks)
+            // Set first, so the mix's own first song doesn't read as something else being played.
             mix = InstantMix(seed, picks.mapTo(mutableSetOf(seed.id)) { it.id })
+            playQueue(listOf(seed) + picks)
+            Toast.makeText(getApplication(), getApplication<Application>().getString(R.string.instant_mix_from, seed.title), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -894,7 +903,13 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     // Keeps topping up from the song it started with, whether or not Autoplay is on.
     private class InstantMix(val seed: Song, val songIds: MutableSet<String>)
+    private val _instantMixSeed = MutableStateFlow<Song?>(null)
+    val instantMixSeed: StateFlow<Song?> = _instantMixSeed.asStateFlow()
     private var mix: InstantMix? = null
+        set(value) {
+            field = value
+            _instantMixSeed.value = value?.seed
+        }
 
     private var autoplayInFlight = false
     // The queue ran out while songs were being picked, so the picks have to start playing again rather than wait.
@@ -905,8 +920,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             if (queueEnded) queueEndedWhilePicking = true
             return
         }
-        // Playing anything outside the mix ends it.
-        if (mix?.songIds?.contains(localState.value.currentSong?.id) == false) mix = null
         if (!appPreferences.value.autoplayEnabled && mix == null) return
         if (listeningRoom.value.role != ListeningRoomRole.NONE) return
         if (localState.value.upNext.size > 1) return
