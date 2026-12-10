@@ -143,9 +143,8 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         is UnknownHostException -> getApplication<Application>().getString(AppR.string.connect_error_unknown_host)
         is ConnectException -> getApplication<Application>().getString(AppR.string.connect_error_unreachable)
         is SocketTimeoutException -> getApplication<Application>().getString(AppR.string.connect_error_timeout)
-        // OpenSubsonic's codes for a key the server doesn't take, and for keys not being supported.
+        // OpenSubsonic's code for a key the server doesn't take.
         is SubsonicApiException if code == 44 -> getApplication<Application>().getString(AppR.string.connect_error_app_key_invalid)
-        is SubsonicApiException if code == 42 -> getApplication<Application>().getString(AppR.string.connect_error_no_app_keys)
         is JellyfinApiException, is SubsonicApiException ->
             message ?: getApplication<Application>().getString(AppR.string.connect_error_generic)
         else -> getApplication<Application>().getString(AppR.string.connect_error_generic)
@@ -163,9 +162,14 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun connectSubsonicWithAppKey(serverUrl: String, awayUrl: String, appKey: String): ConnectionState {
         val client = SubsonicApiClient(serverUrl, SubsonicSignIn.AppKey(appKey))
-        if ("apiKeyAuthentication" !in client.extensionNames()) {
-            throw SubsonicApiException(getApplication<Application>().getString(AppR.string.connect_error_no_app_keys))
+        val noAppKeys = SubsonicApiException(getApplication<Application>().getString(AppR.string.connect_error_no_app_keys))
+        // A server that doesn't know app keys turns down the sign-in (42) or misses the username (10).
+        val extensions = try {
+            client.extensionNames()
+        } catch (e: SubsonicApiException) {
+            throw if (e.code == 42 || e.code == 10) noAppKeys else e
         }
+        if ("apiKeyAuthentication" !in extensions) throw noAppKeys
         val username = client.keyOwner()
         credentialStore.saveSubsonicAppKey(appKey)
         serverRepository.setConfig(

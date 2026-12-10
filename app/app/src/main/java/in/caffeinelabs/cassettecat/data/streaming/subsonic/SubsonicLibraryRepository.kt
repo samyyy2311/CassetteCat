@@ -46,7 +46,8 @@ class SubsonicLibraryRepository(
         client()?.let { client ->
             runCatching { client.getSonicSimilarTracks(songId.removePrefix("subsonic:"), SOUNDS_ALIKE_COUNT) }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
-                ?.associate { "subsonic:${it.entry.id}" to it.similarity }
+                // A server that can't score a match sends -1.
+                ?.associate { "subsonic:${it.entry.id}" to it.similarity.coerceAtLeast(0.0) }
         }.orEmpty()
 
     // Servers without OpenSubsonic don't know the request, which counts as no lyrics.

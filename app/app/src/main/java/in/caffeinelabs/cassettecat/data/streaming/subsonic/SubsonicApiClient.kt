@@ -13,6 +13,7 @@ import okhttp3.Request
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 class SubsonicApiException(message: String, val code: Int? = null) : Exception(message)
 
@@ -78,8 +79,9 @@ class SubsonicApiClient(serverUrl: String, private val signIn: SubsonicSignIn) {
 
     suspend fun getPlayQueue(): SubsonicPlayQueue? = get("getPlayQueue.view").playQueue
 
+    // A slow server only leaves its picks out of the mix; the deadline covers reading the reply too.
     suspend fun getSonicSimilarTracks(songId: String, count: Int): List<SubsonicSonicMatch> =
-        get("getSonicSimilarTracks.view") {
+        get("getSonicSimilarTracks.view", timeoutMs = SOUNDS_ALIKE_TIMEOUT_MS) {
             addQueryParameter("id", songId)
             addQueryParameter("count", count.toString())
         }.sonicMatch
@@ -108,9 +110,15 @@ class SubsonicApiClient(serverUrl: String, private val signIn: SubsonicSignIn) {
             .addQueryParameter("c", clientName)
             .addQueryParameter("f", "json")
 
-    private suspend fun get(path: String, configure: HttpUrl.Builder.() -> Unit = {}): SubsonicResponse = withContext(Dispatchers.IO) {
+    private suspend fun get(
+        path: String,
+        timeoutMs: Long = 0,
+        configure: HttpUrl.Builder.() -> Unit = {}
+    ): SubsonicResponse = withContext(Dispatchers.IO) {
         val url = urlBuilder(path).apply(configure).build()
-        val response = sharedHttpClient.newCall(Request.Builder().url(url).build()).await()
+        val call = sharedHttpClient.newCall(Request.Builder().url(url).build())
+        if (timeoutMs > 0) call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
+        val response = call.await()
         val body = response.use { it.body.string() }
         val result = sharedJson.decodeFromString(SubsonicEnvelope.serializer(), body).response
         if (result.status != "ok") {
@@ -146,3 +154,5 @@ class SubsonicApiClient(serverUrl: String, private val signIn: SubsonicSignIn) {
         private const val PAGE_SIZE = 500
     }
 }
+
+private const val SOUNDS_ALIKE_TIMEOUT_MS = 2_000L
