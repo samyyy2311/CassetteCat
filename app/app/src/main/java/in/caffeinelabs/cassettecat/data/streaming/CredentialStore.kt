@@ -15,16 +15,10 @@ import javax.crypto.spec.GCMParameterSpec
 class CredentialStore(context: Context) {
     private val prefs = context.getSharedPreferences("credentials", Context.MODE_PRIVATE)
 
-    // A server account is signed in with one or the other, so saving one drops the other.
-    fun saveSubsonicPassword(password: String) {
-        save(KEY_SUBSONIC_PASSWORD, password)
-        prefs.edit { remove(KEY_SUBSONIC_APP_KEY) }
-    }
+    // A server account is signed in with one or the other, so saving one drops the other in the same write.
+    fun saveSubsonicPassword(password: String) = save(KEY_SUBSONIC_PASSWORD, password, replacing = KEY_SUBSONIC_APP_KEY)
     fun getSubsonicPassword(): String? = load(KEY_SUBSONIC_PASSWORD)
-    fun saveSubsonicAppKey(key: String) {
-        save(KEY_SUBSONIC_APP_KEY, key)
-        prefs.edit { remove(KEY_SUBSONIC_PASSWORD) }
-    }
+    fun saveSubsonicAppKey(key: String) = save(KEY_SUBSONIC_APP_KEY, key, replacing = KEY_SUBSONIC_PASSWORD)
     fun getSubsonicAppKey(): String? = load(KEY_SUBSONIC_APP_KEY)
 
     fun saveJellyfinAccessToken(token: String) = save(KEY_JELLYFIN_TOKEN, token)
@@ -46,11 +40,14 @@ class CredentialStore(context: Context) {
         }
     }
 
-    private fun save(key: String, value: String) {
+    private fun save(key: String, value: String, replacing: String? = null) {
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, secretKey()) }
         val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
         val encoded = "${cipher.iv.toBase64()}:${ciphertext.toBase64()}"
-        prefs.edit { putString(key, encoded) }
+        prefs.edit {
+            putString(key, encoded)
+            if (replacing != null) remove(replacing)
+        }
     }
 
     private fun load(key: String): String? {
