@@ -503,10 +503,24 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         desktop.setControlling(false)
     }
 
-    fun playInstantMix(seed: Song) {
+    fun playInstantMix(seed: Song) = startMix { seed }
+
+    /** Starts from the most-played of [songs], such as an album or playlist, or any of them when none was played. */
+    fun playInstantMix(songs: List<Song>) {
+        val mixable = songs.filterNot { it.isFromAnotherDevice }
+        if (mixable.isEmpty()) return
+        startMix {
+            val plays = playCounts()
+            mixable.maxBy { plays[it.id] ?: 0 }.takeIf { (plays[it.id] ?: 0) > 0 } ?: mixable.random()
+        }
+    }
+
+    // Choosing the seed is part of the pending start, so a newer queue or mix cancels it too.
+    private fun startMix(pickSeed: suspend () -> Song) {
         if (isFollowingRoomHost()) return
         mixStart?.cancel()
         mixStart = viewModelScope.launch {
+            val seed = pickSeed()
             val picks = pickSongs(seed, setOf(seed.id) + repository.skipTracker.skippedSongIds(), previous = seed)
             // Stopped, or something else was queued while the songs were picked, which wins.
             if (!isActive) return@launch
@@ -764,14 +778,14 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     // Changing the queue while a mix is still being picked keeps the change, as the mix would replace the queue.
-    fun addToUpNext(songs: List<Song>) {
+    fun addToUpNext(songs: List<Song>): Boolean {
         mixStart?.cancel()
-        if (!isFollowingRoomHost()) repository.addToUpNext(songs)
+        return !isFollowingRoomHost() && repository.addToUpNext(songs)
     }
 
-    fun addToEndOfQueue(songs: List<Song>) {
+    fun addToEndOfQueue(songs: List<Song>): Boolean {
         mixStart?.cancel()
-        if (!isFollowingRoomHost()) repository.addToEndOfQueue(songs)
+        return !isFollowingRoomHost() && repository.addToEndOfQueue(songs)
     }
     fun removeFromUpNext(songId: String) {
         val song = playbackState.value.upNext.firstOrNull { it.id == songId }
@@ -1002,6 +1016,14 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private suspend fun playCounts(): Map<String, Int> {
+        val playCounts = HashMap<String, Int>()
+        statsRepository.monthlyStats.first().values.forEach { month ->
+            month.songPlayCounts.forEach { (songId, count) -> playCounts[songId] = (playCounts[songId] ?: 0) + count }
+        }
+        return playCounts
+    }
+
     private suspend fun pickSongs(seed: Song?, exclude: Set<String>, previous: Song?): List<Song> {
         val available = librariesBySource.values.flatMap { library ->
             runCatching { library.getSongs() }.getOrDefault(emptyList())
@@ -1012,10 +1034,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val playedTogether = seed?.let { playedNear(it, listens) }.orEmpty()
         val now = System.currentTimeMillis()
         val playedRecently = listens.filter { now - it.at < PLAYED_RECENTLY_MS }.mapTo(HashSet()) { songMatchKey(it.title, it.artist) }
-        val playCounts = HashMap<String, Int>()
-        statsRepository.monthlyStats.first().values.forEach { month ->
-            month.songPlayCounts.forEach { (songId, count) -> playCounts[songId] = (playCounts[songId] ?: 0) + count }
-        }
+        val playCounts = playCounts()
         val seedArtists = seed?.artist?.splitArtists()?.map { it.lowercase() }?.toSet().orEmpty()
         val seedGenres = seed?.genres?.map { it.lowercase() }?.toSet().orEmpty()
         val seedYear = seed?.releaseYear

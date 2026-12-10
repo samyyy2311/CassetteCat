@@ -949,6 +949,8 @@
     <string name="library_play_next">Play Next</string>
     <string name="library_play_next_on_computer">Play Next on Computer</string>
     <string name="library_play_next_on_computer_description">Queue it after the computer’s current song, if its library has it</string>
+    <string name="toast_playing_next">%1$s plays next</string>
+    <string name="toast_added_to_queue">Added %1$s to the queue</string>
     <string name="toast_playing_next_on_computer">Sent to your computer</string>
     <string name="toast_computer_unreachable">Couldn’t reach your computer</string>
     <string name="library_get_from_computer">Get a playlist from your computer</string>
@@ -1141,7 +1143,6 @@
     <string name="library_sort_high_low">9 → 1</string>
     <string name="artist_section_most_played">Your Most Played</string>
     <string name="artist_like">Like artist</string>
-    <string name="artist_instant_mix">Instant Mix from this artist</string>
     <string name="album_more_by">More by %1$s</string>
     <string name="artist_photo">Artist photo</string>
     <string name="artist_photo_choose">Choose a photo</string>
