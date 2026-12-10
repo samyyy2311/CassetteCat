@@ -433,6 +433,11 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun playQueue(songs: List<Song>, startIndex: Int = 0, shuffle: Boolean = false) {
+        mixStart?.cancel()
+        startQueue(songs, startIndex, shuffle)
+    }
+
+    private fun startQueue(songs: List<Song>, startIndex: Int = 0, shuffle: Boolean = false) {
         if (isFollowingRoomHost()) return
         val picked = if (shuffle) songs.shuffled() else songs.drop(startIndex)
         viewModelScope.launch {
@@ -451,19 +456,27 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setFavorite(song: Song, favorite: Boolean) {
-        viewModelScope.launch { favoritesRepository.setFavorite(song.id, favorite) }
-        // Stations aren't songs, and the computer's songs are loved by the computer.
-        if (song.source != MusicSource.Radio && song.source != MusicSource.Desktop) scrobbleManager.love(listOf(song), favorite)
+        viewModelScope.launch {
+            likeEdits.withLock {
+                favoritesRepository.setFavorite(song.id, favorite)
+                // Stations aren't songs, and the computer's songs are loved by the computer.
+                if (song.source != MusicSource.Radio && song.source != MusicSource.Desktop) scrobbleManager.love(listOf(song), favorite)
+            }
+        }
     }
 
     fun syncLikes(songs: List<Song>) {
         viewModelScope.launch {
-            val liked = favoritesRepository.favoriteIds.first()
-            scrobbleManager.syncLikes(songs.filter { it.source != MusicSource.Desktop && it.source != MusicSource.Radio }, liked)
+            // A like is saved and queued before the sync reads the likes, or else the sync sees it as newer.
+            likeEdits.withLock {
+                val liked = favoritesRepository.favoriteIds.first()
+                scrobbleManager.syncLikes(songs.filter { it.source != MusicSource.Desktop && it.source != MusicSource.Radio }, liked)
+            }
         }
     }
 
     fun shuffleAll(songs: List<Song>) {
+        mixStart?.cancel()
         if (isFollowingRoomHost() || songs.isEmpty()) return
         viewModelScope.launch {
             connection.join()
@@ -499,7 +512,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             if (!isActive || localState.value.currentSong?.id != playing) return@launch
             // Set first, so the mix's own first song doesn't read as something else being played.
             mix = InstantMix(seed, picks.mapTo(mutableSetOf(seed.id)) { it.id })
-            playQueue(listOf(seed) + picks)
+            startQueue(listOf(seed) + picks)
             Toast.makeText(getApplication(), getApplication<Application>().getString(R.string.instant_mix_from, seed.title), Toast.LENGTH_SHORT).show()
         }
     }
@@ -733,7 +746,11 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     fun skipPrevious() { if (!sentToDesktop("previous") && !isFollowingRoomHost()) repository.skipPrevious() }
     fun toggleShuffle() { if (!sentToDesktop("toggle_shuffle") && !isFollowingRoomHost()) repository.toggleShuffle() }
     fun cycleRepeatMode() { if (!sentToDesktop("cycle_repeat") && !isFollowingRoomHost()) repository.cycleRepeatMode() }
-    fun playFromQueue(song: Song) { if (!desktop.playFromQueue(song) && !isFollowingRoomHost()) repository.playFromQueue(song) }
+    fun playFromQueue(song: Song) {
+        mixStart?.cancel()
+        if (!desktop.playFromQueue(song) && !isFollowingRoomHost()) repository.playFromQueue(song)
+    }
+
     fun moveInUpNext(fromIndex: Int, toIndex: Int) {
         when {
             controlledDesktop.value != null -> desktop.moveInQueue(fromIndex, toIndex)
@@ -810,8 +827,10 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 } else {
                     librariesBySource[song.source]?.setFavorite(song.id, newValue)
-                    favoritesRepository.setFavorite(song.id, newValue)
-                    scrobbleManager.love(listOf(song), newValue)
+                    likeEdits.withLock {
+                        favoritesRepository.setFavorite(song.id, newValue)
+                        scrobbleManager.love(listOf(song), newValue)
+                    }
                     if (newValue && autoDownloadFavorites.value && song.source != MusicSource.Local) {
                         `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository.getInstance(getApplication()).download(song)
                     }
@@ -920,6 +939,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             _instantMixSeed.value = value?.seed
         }
     private var mixStart: Job? = null
+    private val likeEdits = Mutex()
 
     private var autoplayInFlight = false
     // The queue ran out while songs were being picked, so the picks have to start playing again rather than wait.
