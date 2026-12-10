@@ -1595,7 +1595,7 @@
     <!-- Scrobbling -->
     <string name="scrobbling_title">Scrobbling</string>
     <string name="scrobbling_services_label">Scrobbler Services</string>
-    <string name="scrobbling_description">Automatically submit your listening history and live now-playing status to your scrobbling profiles.</string>
+    <string name="scrobbling_description">Automatically submit your listening history, live now-playing status and the songs you like to your scrobbling profiles.</string>
 
     <string name="scrobbling_listenbrainz_name" translatable="false">ListenBrainz</string>
     <string name="scrobbling_listenbrainz_section" translatable="false">LISTENBRAINZ</string>
@@ -1606,14 +1606,6 @@
     <string name="queue_removed">Removed %1$s</string>
     <string name="queue_undo">Undo</string>
     <string name="scrobbling_lastfm_unavailable">Last.fm isn’t included in this version of the app. ListenBrainz and Libre.fm work as usual.</string>
-    <string name="scrobbling_loves_section">Loves</string>
-    <string name="scrobbling_sync_likes">Sync Likes</string>
-    <string name="scrobbling_sync_likes_description">Songs you like are marked as loved on your accounts. Sync adds the ones you liked before</string>
-    <string name="scrobbling_sync_likes_done">All likes are synced</string>
-    <plurals name="scrobbling_loves_left">
-        <item quantity="one">%d love left to send</item>
-        <item quantity="other">%d loves left to send</item>
-    </plurals>
     <string name="scrobbling_connected">Connected</string>
     <string name="scrobbling_connected_as">Connected as %1$s</string>
     <string name="scrobbling_not_connected">Not connected</string>

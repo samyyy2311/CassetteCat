@@ -92,6 +92,8 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.radio.RadioFavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.radio.toSong
+import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleAccount
+import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleSettingsRepository
 import `in`.caffeinelabs.cassettecat.ui.components.MiniPlayerRow
 import `in`.caffeinelabs.cassettecat.ui.components.loadSongArtwork
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
@@ -176,6 +178,7 @@ import `in`.caffeinelabs.cassettecat.ui.util.openLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -463,6 +466,16 @@ fun MainShell(
         desktopRemote.syncListens()
     }
     val currentLibrarySongs by rememberUpdatedState(librarySongs)
+    // Likes are loved on every connected account: at launch, and again whenever an account is connected.
+    val scrobbleAccounts by remember {
+        ScrobbleSettingsRepository(context).settings.map { settings ->
+            (listOf(settings.listenBrainz.userToken) + ScrobbleAccount.entries.map { settings.account(it).sessionKey }).filter { it.isNotBlank() }
+        }
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val libraryLoaded = librarySongs.isNotEmpty()
+    LaunchedEffect(scrobbleAccounts, libraryLoaded) {
+        if (libraryLoaded && scrobbleAccounts.isNotEmpty()) playbackViewModel.syncLikes(currentLibrarySongs)
+    }
     LaunchedEffect(desktopRemote) {
         // One move at a time; a request made meanwhile is carried out next, so the last device picked wins.
         desktopRemote.transferRequest.filterNotNull().collect { toDesktop ->
@@ -962,10 +975,7 @@ fun MainShell(
                         )
                     }
                     composable(MainRoute.SCROBBLING) {
-                        val lovesLeft by playbackViewModel.lovesLeft.collectAsStateWithLifecycle()
                         ScrobbleSettingsScreen(
-                            lovesLeft = lovesLeft,
-                            onSyncLikes = { playbackViewModel.syncLikes(librarySongs) },
                             onBack = { navController.popBackStack() },
                             listBottomPadding = contentPadding.calculateBottomPadding()
                         )

@@ -5,7 +5,6 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -61,9 +60,5 @@ class ScrobbleManager(
     fun onTrackPlayed(song: Song) {
         val nowSec = System.currentTimeMillis() / 1000L
         ScrobbleOutbox.add(context, OutboxItem.Kind.SCROBBLE, listOf(song), listenedAtSec = nowSec)
-    }
-
-    companion object {
-        val lovesLeft: StateFlow<Int> get() = ScrobbleOutbox.lovesLeft
     }
 }

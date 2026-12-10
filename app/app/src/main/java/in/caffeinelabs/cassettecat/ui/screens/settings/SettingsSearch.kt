@@ -82,7 +82,6 @@ private val settingsEntries = listOfNotNull(
     SettingsEntry(AppR.string.settings_subsonic_name, emptyList(), MainRoute.connectServer(StreamingProtocol.SUBSONIC)),
     SettingsEntry(AppR.string.settings_jellyfin_name, emptyList(), MainRoute.connectServer(StreamingProtocol.JELLYFIN)),
     SettingsEntry(AppR.string.scrobbling_title, emptyList(), MainRoute.SCROBBLING),
-    SettingsEntry(AppR.string.scrobbling_sync_likes, listOf(AppR.string.scrobbling_title), MainRoute.SCROBBLING),
     SettingsEntry(AppR.string.settings_external_services, emptyList(), MainRoute.EXTERNAL_SERVICES),
     SettingsEntry(AppR.string.desktop_remote_title, emptyList(), MainRoute.DESKTOP_REMOTE),
     SettingsEntry(AppR.string.settings_privacy_security, emptyList(), MainRoute.PRIVACY),

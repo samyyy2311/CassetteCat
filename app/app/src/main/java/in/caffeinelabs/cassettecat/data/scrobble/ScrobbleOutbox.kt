@@ -20,12 +20,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -101,9 +98,6 @@ internal object ScrobbleOutbox {
     // The songs each signed-in account has loved through the app, by service and username, so Sync Likes only
     // sends what an account lacks, and a different account on the same service starts afresh.
     private var lovedOn: Map<String, Map<String, LovedSong>> = emptyMap()
-
-    val lovesLeft: StateFlow<Int> =
-        items.map { list -> list.count { it.kind == OutboxItem.Kind.LOVE } }.stateIn(scope, SharingStarted.Eagerly, 0)
 
     fun start(context: Context) {
         synchronized(this) {
