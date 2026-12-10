@@ -41,6 +41,15 @@ class SubsonicLibraryRepository(
         return queue.takeIf { it.entry.isNotEmpty() && it.changedBy != null && !SubsonicApiClient.isThisInstall(it.changedBy) }
     }
 
+    /** Songs the server finds sound like [songId], by its id here, scored 0 to 1; none when the server can't tell. */
+    suspend fun soundsAlike(songId: String): Map<String, Double> =
+        client()?.let { client ->
+            runCatching { client.getSonicSimilarTracks(songId.removePrefix("subsonic:"), SOUNDS_ALIKE_COUNT) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+                // A server that can't score a match sends -1.
+                ?.associate { "subsonic:${it.entry.id}" to it.similarity.coerceAtLeast(0.0) }
+        }.orEmpty()
+
     // Servers without OpenSubsonic don't know the request, which counts as no lyrics.
     override suspend fun lyrics(songId: String): String? =
         client()?.let { client ->
@@ -50,14 +59,18 @@ class SubsonicLibraryRepository(
 
     private suspend fun client(): SubsonicApiClient? {
         val config = serverRepository.config(StreamingProtocol.SUBSONIC).first()
-        val password = credentialStore.getSubsonicPassword()
-        if (!config.connected || config.serverUrl.isBlank() || password == null) return null
-        return SubsonicApiClient(config.serverUrl, config.username, password)
+        if (!config.connected || config.serverUrl.isBlank()) return null
+        val signIn = credentialStore.getSubsonicAppKey()?.let { SubsonicSignIn.AppKey(it) }
+            ?: credentialStore.getSubsonicPassword()?.let { SubsonicSignIn.Password(config.username, it) }
+            ?: return null
+        return SubsonicApiClient(config.serverUrl, signIn)
     }
 }
 
 // Enough to carry on with, and short enough for the request's address.
 private const val MAX_SAVED_QUEUE = 200
+// A mix takes 20 songs at a time, so this leaves room for the ones skipped or already queued.
+private const val SOUNDS_ALIKE_COUNT = 50
 
 private fun SubsonicSong.toSong(client: SubsonicApiClient, album: SubsonicAlbum): Song {
     val coverArtId = coverArt ?: album.coverArt

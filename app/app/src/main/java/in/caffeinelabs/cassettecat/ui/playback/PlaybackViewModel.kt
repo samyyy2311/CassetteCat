@@ -16,6 +16,8 @@ import androidx.media3.common.C
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerAddresses
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.library.isFromAnotherDevice
@@ -101,6 +103,8 @@ private const val AUTOPLAY_SHARED_GENRE_WEIGHT = 2.0
 private const val AUTOPLAY_RELATED_GENRE_WEIGHT = 1.0
 private const val AUTOPLAY_ERA_PROXIMITY_WEIGHT = 1.0
 private const val AUTOPLAY_FAVORITE_WEIGHT = 1.5
+// Orders the server's sounds-alike picks by its 0-to-1 score, a close match counting about as much as the same artist.
+private const val AUTOPLAY_SOUNDS_ALIKE_WEIGHT = 4.0
 
 private class CurrentListen(val song: Song) {
     var listenedMs = 0L
@@ -521,7 +525,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         mixStart?.cancel()
         mixStart = viewModelScope.launch {
             val seed = pickSeed()
-            val picks = pickSongs(seed, setOf(seed.id) + repository.skipTracker.skippedSongIds(), previous = seed)
+            val picks = pickSongs(seed, setOf(seed.id) + repository.skipTracker.skippedSongIds(), seed, soundsAlike(seed))
             // Stopped, or something else was queued while the songs were picked, which wins.
             if (!isActive) return@launch
             // Set first, so the mix's own first song doesn't read as something else being played.
@@ -1000,8 +1004,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val seed = mix?.seed ?: state.currentSong
         val previous = state.upNext.lastOrNull() ?: state.currentSong
         // A long mix runs out of songs it hasn't played, and then may come back to the older ones.
-        val picks = pickSongs(seed, exclude + mix?.songIds.orEmpty(), previous)
-            .ifEmpty { if (mix != null) pickSongs(seed, exclude, previous) else emptyList() }
+        val soundsAlike = soundsAlike(seed)
+        val picks = pickSongs(seed, exclude + mix?.songIds.orEmpty(), previous, soundsAlike)
+            .ifEmpty { if (mix != null) pickSongs(seed, exclude, previous, soundsAlike) else emptyList() }
         // A mix was stopped, replaced or started while these were picked.
         if (mix !== this.mix) return
         mix?.songIds?.addAll(picks.map { it.id })
@@ -1024,7 +1029,11 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         return playCounts
     }
 
-    private suspend fun pickSongs(seed: Song?, exclude: Set<String>, previous: Song?): List<Song> {
+    private suspend fun soundsAlike(seed: Song?): Map<String, Double> =
+        seed?.takeIf { it.source == MusicSource.Subsonic && StreamingProtocol.SUBSONIC !in ServerAddresses.offline.value }
+            ?.let { subsonicLibrary.soundsAlike(it.id) }.orEmpty()
+
+    private suspend fun pickSongs(seed: Song?, exclude: Set<String>, previous: Song?, soundsAlike: Map<String, Double>): List<Song> {
         val available = librariesBySource.values.flatMap { library ->
             runCatching { library.getSongs() }.getOrDefault(emptyList())
         }.filterNot { it.id in exclude }
@@ -1056,13 +1065,19 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                 weight += AUTOPLAY_ERA_PROXIMITY_WEIGHT
             }
             if (song.isFavorite) weight += AUTOPLAY_FAVORITE_WEIGHT
+            weight += AUTOPLAY_SOUNDS_ALIKE_WEIGHT * (soundsAlike[song.id] ?: 0.0)
             weight += ln((playCounts[song.id] ?: 0) + 1.0)
             val key = songMatchKey(song.title, song.artist)
             weight += AUTOPLAY_PLAYED_TOGETHER_WEIGHT * ln((playedTogether[key] ?: 0) + 1.0)
             if (key in playedRecently) weight *= PLAYED_RECENTLY_FACTOR
             song to weight
         }
-        return SmartShuffle.spreadArtists(weightedSampleWithoutReplacement(weighted, AUTOPLAY_BATCH_SIZE).toMutableList(), previous)
+        // Songs the server says sound alike come first, as its picks are the best guess there is. The rest stay in reach
+        // so spreading out artists can still pull one forward.
+        val (matched, rest) = weighted.partition { it.first.id in soundsAlike }
+        val picks = weightedSampleWithoutReplacement(matched, AUTOPLAY_BATCH_SIZE) +
+            weightedSampleWithoutReplacement(rest, AUTOPLAY_BATCH_SIZE)
+        return SmartShuffle.spreadArtists(picks.toMutableList(), previous).take(AUTOPLAY_BATCH_SIZE)
     }
 
     private fun <T> weightedSampleWithoutReplacement(items: List<Pair<T, Double>>, count: Int): List<T> =

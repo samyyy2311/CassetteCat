@@ -13,17 +13,20 @@ import okhttp3.Request
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
-class SubsonicApiException(message: String) : Exception(message)
+class SubsonicApiException(message: String, val code: Int? = null) : Exception(message)
 
-class SubsonicApiClient(
-    serverUrl: String,
-    private val username: String,
-    private val password: String
-) {
+sealed interface SubsonicSignIn {
+    data class Password(val username: String, val password: String) : SubsonicSignIn
+    /** A key made for this app in the server's settings (OpenSubsonic apiKeyAuthentication), sent without a username. */
+    data class AppKey(val key: String) : SubsonicSignIn
+}
+
+class SubsonicApiClient(serverUrl: String, private val signIn: SubsonicSignIn) {
     private val baseUrl = serverUrl.trimEnd('/')
     private val salt = UUID.randomUUID().toString().replace("-", "").take(12)
-    private val token: String by lazy { md5Hex(password + salt) }
+    private val token: String by lazy { md5Hex((signIn as SubsonicSignIn.Password).password + salt) }
 
     suspend fun ping() {
         get("ping.view")
@@ -76,28 +79,50 @@ class SubsonicApiClient(
 
     suspend fun getPlayQueue(): SubsonicPlayQueue? = get("getPlayQueue.view").playQueue
 
+    // A slow server only leaves its picks out of the mix; the deadline covers reading the reply too.
+    suspend fun getSonicSimilarTracks(songId: String, count: Int): List<SubsonicSonicMatch> =
+        get("getSonicSimilarTracks.view", timeoutMs = SOUNDS_ALIKE_TIMEOUT_MS) {
+            addQueryParameter("id", songId)
+            addQueryParameter("count", count.toString())
+        }.sonicMatch
+
+    suspend fun extensionNames(): Set<String> = get("getOpenSubsonicExtensions.view").openSubsonicExtensions.mapTo(HashSet()) { it.name }
+
+    /** The account an app key belongs to. */
+    suspend fun keyOwner(): String = get("tokenInfo.view").tokenInfo?.username.orEmpty()
+
     fun streamUrl(songId: String): String =
         urlBuilder("stream.view").addQueryParameter("id", songId).build().toString()
 
     fun coverArtUrl(coverArtId: String): String =
         urlBuilder("getCoverArt.view").addQueryParameter("id", coverArtId).build().toString()
 
-    private fun urlBuilder(path: String): HttpUrl.Builder =
-        "$baseUrl/rest/$path".toHttpUrl().newBuilder()
-            .addQueryParameter("u", username)
-            .addQueryParameter("t", token)
-            .addQueryParameter("s", salt)
+    internal fun urlBuilder(path: String): HttpUrl.Builder =
+        "$baseUrl/rest/$path".toHttpUrl().newBuilder().apply {
+            when (signIn) {
+                is SubsonicSignIn.Password -> addQueryParameter("u", signIn.username)
+                    .addQueryParameter("t", token)
+                    .addQueryParameter("s", salt)
+                is SubsonicSignIn.AppKey -> addQueryParameter("apiKey", signIn.key)
+            }
+        }
             .addQueryParameter("v", API_VERSION)
             .addQueryParameter("c", clientName)
             .addQueryParameter("f", "json")
 
-    private suspend fun get(path: String, configure: HttpUrl.Builder.() -> Unit = {}): SubsonicResponse = withContext(Dispatchers.IO) {
+    private suspend fun get(
+        path: String,
+        timeoutMs: Long = 0,
+        configure: HttpUrl.Builder.() -> Unit = {}
+    ): SubsonicResponse = withContext(Dispatchers.IO) {
         val url = urlBuilder(path).apply(configure).build()
-        val response = sharedHttpClient.newCall(Request.Builder().url(url).build()).await()
+        val call = sharedHttpClient.newCall(Request.Builder().url(url).build())
+        if (timeoutMs > 0) call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
+        val response = call.await()
         val body = response.use { it.body.string() }
         val result = sharedJson.decodeFromString(SubsonicEnvelope.serializer(), body).response
         if (result.status != "ok") {
-            throw SubsonicApiException(result.error?.message ?: "Subsonic request to $path failed")
+            throw SubsonicApiException(result.error?.message ?: "Subsonic request to $path failed", result.error?.code)
         }
         result
     }
@@ -129,3 +154,5 @@ class SubsonicApiClient(
         private const val PAGE_SIZE = 500
     }
 }
+
+private const val SOUNDS_ALIKE_TIMEOUT_MS = 2_000L

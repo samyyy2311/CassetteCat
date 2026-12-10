@@ -15,8 +15,11 @@ import javax.crypto.spec.GCMParameterSpec
 class CredentialStore(context: Context) {
     private val prefs = context.getSharedPreferences("credentials", Context.MODE_PRIVATE)
 
-    fun saveSubsonicPassword(password: String) = save(KEY_SUBSONIC_PASSWORD, password)
+    // A server account is signed in with one or the other, so saving one drops the other in the same write.
+    fun saveSubsonicPassword(password: String) = save(KEY_SUBSONIC_PASSWORD, password, replacing = KEY_SUBSONIC_APP_KEY)
     fun getSubsonicPassword(): String? = load(KEY_SUBSONIC_PASSWORD)
+    fun saveSubsonicAppKey(key: String) = save(KEY_SUBSONIC_APP_KEY, key, replacing = KEY_SUBSONIC_PASSWORD)
+    fun getSubsonicAppKey(): String? = load(KEY_SUBSONIC_APP_KEY)
 
     fun saveJellyfinAccessToken(token: String) = save(KEY_JELLYFIN_TOKEN, token)
     fun getJellyfinAccessToken(): String? = load(KEY_JELLYFIN_TOKEN)
@@ -29,18 +32,22 @@ class CredentialStore(context: Context) {
     fun clearScrobbleSessionKey(service: String) = prefs.edit { remove("${service}_session_key") }
 
     fun clear(protocol: StreamingProtocol) {
-        val key = when (protocol) {
-            StreamingProtocol.SUBSONIC -> KEY_SUBSONIC_PASSWORD
-            StreamingProtocol.JELLYFIN -> KEY_JELLYFIN_TOKEN
+        prefs.edit {
+            when (protocol) {
+                StreamingProtocol.SUBSONIC -> remove(KEY_SUBSONIC_PASSWORD).remove(KEY_SUBSONIC_APP_KEY)
+                StreamingProtocol.JELLYFIN -> remove(KEY_JELLYFIN_TOKEN)
+            }
         }
-        prefs.edit { remove(key) }
     }
 
-    private fun save(key: String, value: String) {
+    private fun save(key: String, value: String, replacing: String? = null) {
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, secretKey()) }
         val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
         val encoded = "${cipher.iv.toBase64()}:${ciphertext.toBase64()}"
-        prefs.edit { putString(key, encoded) }
+        prefs.edit {
+            putString(key, encoded)
+            if (replacing != null) remove(replacing)
+        }
     }
 
     private fun load(key: String): String? {
@@ -79,6 +86,7 @@ class CredentialStore(context: Context) {
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val GCM_TAG_BITS = 128
         const val KEY_SUBSONIC_PASSWORD = "subsonic_password"
+        const val KEY_SUBSONIC_APP_KEY = "subsonic_app_key"
         const val KEY_JELLYFIN_TOKEN = "jellyfin_access_token"
         const val KEY_LISTENBRAINZ_TOKEN = "listenbrainz_token"
     }

@@ -78,11 +78,18 @@ fun ConnectServerScreen(
     var showHttpWarning by rememberSaveable { mutableStateOf(false) }
     var pendingQuickConnect by rememberSaveable { mutableStateOf(false) }
     var signedInWithPassword by rememberSaveable { mutableStateOf(false) }
+    var useAppKey by rememberSaveable { mutableStateOf(false) }
+    var appKey by rememberSaveable { mutableStateOf("") }
 
     fun normalizedServerUrl(): String = completeServerUrl(serverUrl)
     fun normalizedAwayUrl(): String = if (awayUrl.isBlank()) "" else completeServerUrl(awayUrl)
     fun usesHttp(): Boolean =
         listOf(normalizedServerUrl(), normalizedAwayUrl()).any { it.toUri().scheme.equals("http", ignoreCase = true) }
+    fun signIn() {
+        signedInWithPassword = !useAppKey
+        if (useAppKey) viewModel.connectWithAppKey(normalizedServerUrl(), normalizedAwayUrl(), appKey.trim())
+        else viewModel.connect(protocol, normalizedServerUrl(), normalizedAwayUrl(), username.trim(), password)
+    }
 
     val autofill = LocalAutofillManager.current
     // Lets the password manager offer to save the sign-in once the server accepts it. Quick Connect has no password.
@@ -205,25 +212,42 @@ fun ConnectServerScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    ServerTextField(
-                        value = username,
-                        onValueChange = { username = it },
-                        label = stringResource(AppR.string.server_username),
-                        placeholder = stringResource(AppR.string.server_username_placeholder),
-                        icon = R.drawable.lucide_ic_user,
-                        modifier = Modifier.semantics { contentType = ContentType.Username }
-                    )
+                    if (useAppKey) {
+                        ServerTextField(
+                            value = appKey,
+                            onValueChange = { appKey = it },
+                            label = stringResource(AppR.string.server_app_key),
+                            placeholder = "••••••••",
+                            icon = R.drawable.lucide_ic_lock,
+                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = { PasswordVisibilityToggle(passwordVisible) { passwordVisible = !passwordVisible } }
+                        )
+                        Text(
+                            stringResource(AppR.string.server_app_key_description),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        ServerTextField(
+                            value = username,
+                            onValueChange = { username = it },
+                            label = stringResource(AppR.string.server_username),
+                            placeholder = stringResource(AppR.string.server_username_placeholder),
+                            icon = R.drawable.lucide_ic_user,
+                            modifier = Modifier.semantics { contentType = ContentType.Username }
+                        )
 
-                    ServerTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        label = stringResource(AppR.string.server_password),
-                        placeholder = "••••••••",
-                        icon = R.drawable.lucide_ic_lock,
-                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = { PasswordVisibilityToggle(passwordVisible) { passwordVisible = !passwordVisible } },
-                        modifier = Modifier.semantics { contentType = ContentType.Password }
-                    )
+                        ServerTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = stringResource(AppR.string.server_password),
+                            placeholder = "••••••••",
+                            icon = R.drawable.lucide_ic_lock,
+                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = { PasswordVisibilityToggle(passwordVisible) { passwordVisible = !passwordVisible } },
+                            modifier = Modifier.semantics { contentType = ContentType.Password }
+                        )
+                    }
 
                     if (current is ConnectionState.Failed) {
                         Surface(
@@ -264,15 +288,10 @@ fun ConnectServerScreen(
 
                 Button(
                     onClick = hapticClick {
-                        if (usesHttp()) {
-                            showHttpWarning = true
-                        } else {
-                            signedInWithPassword = true
-                            viewModel.connect(protocol, normalizedServerUrl(), normalizedAwayUrl(), username.trim(), password)
-                        }
+                        if (usesHttp()) showHttpWarning = true else signIn()
                     },
-                    enabled = current != ConnectionState.Connecting &&
-                        serverUrl.isNotBlank() && username.isNotBlank() && password.isNotBlank(),
+                    enabled = current != ConnectionState.Connecting && serverUrl.isNotBlank() &&
+                        if (useAppKey) appKey.isNotBlank() else username.isNotBlank() && password.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (current is ConnectionState.Connecting) {
@@ -302,6 +321,11 @@ fun ConnectServerScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(stringResource(AppR.string.server_quick_connect_sign_in))
+                    }
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = hapticClick { useAppKey = !useAppKey }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(if (useAppKey) AppR.string.server_use_password else AppR.string.server_use_app_key))
                     }
                 }
 
@@ -356,8 +380,7 @@ fun ConnectServerScreen(
                     signedInWithPassword = false
                     viewModel.startQuickConnect(normalizedServerUrl(), normalizedAwayUrl())
                 } else {
-                    signedInWithPassword = true
-                    viewModel.connect(protocol, normalizedServerUrl(), normalizedAwayUrl(), username.trim(), password)
+                    signIn()
                 }
             }
         )
