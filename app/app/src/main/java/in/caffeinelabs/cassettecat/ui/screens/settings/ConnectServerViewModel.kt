@@ -15,6 +15,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.findUntrustedCertificateCaus
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinApiClient
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinAuthResult
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicApiClient
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicSignIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -68,6 +69,12 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         pendingAttempt = attempt
         runAttempt(attempt)
     }
+    fun connectWithAppKey(serverUrl: String, awayUrl: String, appKey: String) {
+        val attempt: suspend () -> ConnectionState = { connectSubsonicWithAppKey(serverUrl, awayUrl, appKey) }
+        pendingAttempt = attempt
+        runAttempt(attempt)
+    }
+
     fun trustCertificateAndRetry() {
         val untrusted = _connectionState.value as? ConnectionState.UntrustedCertificate ?: return
         val attempt = pendingAttempt ?: return
@@ -136,14 +143,31 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         is UnknownHostException -> getApplication<Application>().getString(AppR.string.connect_error_unknown_host)
         is ConnectException -> getApplication<Application>().getString(AppR.string.connect_error_unreachable)
         is SocketTimeoutException -> getApplication<Application>().getString(AppR.string.connect_error_timeout)
+        // OpenSubsonic's codes for a key the server doesn't take, and for keys not being supported.
+        is SubsonicApiException if code == 44 -> getApplication<Application>().getString(AppR.string.connect_error_app_key_invalid)
+        is SubsonicApiException if code == 42 -> getApplication<Application>().getString(AppR.string.connect_error_no_app_keys)
         is JellyfinApiException, is SubsonicApiException ->
             message ?: getApplication<Application>().getString(AppR.string.connect_error_generic)
         else -> getApplication<Application>().getString(AppR.string.connect_error_generic)
     }
 
     private suspend fun connectSubsonic(serverUrl: String, awayUrl: String, username: String, password: String): ConnectionState {
-        SubsonicApiClient(serverUrl, username, password).ping()
+        SubsonicApiClient(serverUrl, SubsonicSignIn.Password(username, password)).ping()
         credentialStore.saveSubsonicPassword(password)
+        serverRepository.setConfig(
+            StreamingProtocol.SUBSONIC,
+            StreamingServerConfig(serverUrl = serverUrl, username = username, connected = true, awayUrl = awayUrl)
+        )
+        return ConnectionState.Connected(username)
+    }
+
+    private suspend fun connectSubsonicWithAppKey(serverUrl: String, awayUrl: String, appKey: String): ConnectionState {
+        val client = SubsonicApiClient(serverUrl, SubsonicSignIn.AppKey(appKey))
+        if ("apiKeyAuthentication" !in client.extensionNames()) {
+            throw SubsonicApiException(getApplication<Application>().getString(AppR.string.connect_error_no_app_keys))
+        }
+        val username = client.keyOwner()
+        credentialStore.saveSubsonicAppKey(appKey)
         serverRepository.setConfig(
             StreamingProtocol.SUBSONIC,
             StreamingServerConfig(serverUrl = serverUrl, username = username, connected = true, awayUrl = awayUrl)

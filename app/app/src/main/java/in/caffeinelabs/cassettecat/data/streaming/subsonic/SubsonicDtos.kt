@@ -13,8 +13,21 @@ data class SubsonicResponse(
     val albumList2: SubsonicAlbumList2? = null,
     val album: SubsonicAlbum? = null,
     val lyricsList: SubsonicLyricsList? = null,
-    val playQueue: SubsonicPlayQueue? = null
+    val playQueue: SubsonicPlayQueue? = null,
+    val sonicMatch: List<SubsonicSonicMatch> = emptyList(),
+    val openSubsonicExtensions: List<SubsonicExtension> = emptyList(),
+    val tokenInfo: SubsonicTokenInfo? = null
 )
+
+// OpenSubsonic's getSonicSimilarTracks: songs that sound alike, scored from 0 (unlike) to 1 (the same song).
+@Serializable
+data class SubsonicSonicMatch(val entry: SubsonicSong, val similarity: Double = 0.0)
+
+@Serializable
+data class SubsonicExtension(val name: String)
+
+@Serializable
+data class SubsonicTokenInfo(val username: String)
 
 @Serializable
 data class SubsonicPlayQueue(

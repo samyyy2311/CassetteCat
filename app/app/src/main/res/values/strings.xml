@@ -276,6 +276,10 @@
     <string name="server_show_password">Show password</string>
     <string name="server_credentials_encrypted">Credentials are encrypted on-device via Android KeyStore.</string>
     <string name="server_quick_connect_sign_in">Sign in with Quick Connect</string>
+    <string name="server_use_app_key">Sign in with an app key</string>
+    <string name="server_use_password">Sign in with a password</string>
+    <string name="server_app_key">App key</string>
+    <string name="server_app_key_description">Make a key for this phone in your server’s settings. The app keeps the key, never your password, and you can revoke it there at any time.</string>
     <string name="server_untrusted_certificate_title">Untrusted certificate</string>
     <string name="server_untrusted_certificate_message">This server’s certificate isn’t signed by a recognized authority, common for self-hosted servers. Only continue if you trust this server and recognize its fingerprint:\n\n%1$s</string>
     <string name="server_trust_and_connect">Trust &amp; Connect</string>
@@ -561,6 +565,8 @@
     <string name="connect_error_unreachable">Couldn\'t reach the server. Check the URL and that it\'s running.</string>
     <string name="connect_error_timeout">The server took too long to respond. Check the URL and your connection.</string>
     <string name="connect_error_generic">Couldn\'t connect</string>
+    <string name="connect_error_no_app_keys">This server doesn’t support app keys. Sign in with your password instead.</string>
+    <string name="connect_error_app_key_invalid">This app key was revoked or isn’t valid. Make a new one in your server’s settings.</string>
     <string name="connect_error_quick_connect_expired">The Quick Connect code expired. Try again.</string>
 
     <!-- Customisation -->

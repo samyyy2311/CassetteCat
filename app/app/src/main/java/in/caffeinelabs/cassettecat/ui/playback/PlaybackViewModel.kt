@@ -16,6 +16,8 @@ import androidx.media3.common.C
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerAddresses
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.library.isFromAnotherDevice
@@ -64,6 +66,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -101,6 +104,10 @@ private const val AUTOPLAY_SHARED_GENRE_WEIGHT = 2.0
 private const val AUTOPLAY_RELATED_GENRE_WEIGHT = 1.0
 private const val AUTOPLAY_ERA_PROXIMITY_WEIGHT = 1.0
 private const val AUTOPLAY_FAVORITE_WEIGHT = 1.5
+// Scaled by the server's 0-to-1 score, so a close match counts about as much as the same artist.
+private const val AUTOPLAY_SOUNDS_ALIKE_WEIGHT = 4.0
+// A slow server only leaves its picks out; it doesn't hold up the mix.
+private const val SOUNDS_ALIKE_WAIT_MS = 2_000L
 
 private class CurrentListen(val song: Song) {
     var listenedMs = 0L
@@ -1038,6 +1045,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val seedArtists = seed?.artist?.splitArtists()?.map { it.lowercase() }?.toSet().orEmpty()
         val seedGenres = seed?.genres?.map { it.lowercase() }?.toSet().orEmpty()
         val seedYear = seed?.releaseYear
+        val soundsAlike = seed?.takeIf { it.source == MusicSource.Subsonic && StreamingProtocol.SUBSONIC !in ServerAddresses.offline.value }
+            ?.let { withTimeoutOrNull(SOUNDS_ALIKE_WAIT_MS) { subsonicLibrary.soundsAlike(it.id) } }.orEmpty()
 
         val weighted = available.map { song ->
             var weight = 1.0
@@ -1056,6 +1065,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                 weight += AUTOPLAY_ERA_PROXIMITY_WEIGHT
             }
             if (song.isFavorite) weight += AUTOPLAY_FAVORITE_WEIGHT
+            weight += AUTOPLAY_SOUNDS_ALIKE_WEIGHT * (soundsAlike[song.id] ?: 0.0)
             weight += ln((playCounts[song.id] ?: 0) + 1.0)
             val key = songMatchKey(song.title, song.artist)
             weight += AUTOPLAY_PLAYED_TOGETHER_WEIGHT * ln((playedTogether[key] ?: 0) + 1.0)

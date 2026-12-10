@@ -12,6 +12,10 @@ import `in`.caffeinelabs.cassettecat.data.scrobble.AudioscrobblerClient
 import `in`.caffeinelabs.cassettecat.data.scrobble.ListenBrainzClient
 import `in`.caffeinelabs.cassettecat.data.streaming.RemoteAlbumArtLoader
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerAddresses
+import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicApiClient
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicEnvelope
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicSignIn
 import `in`.caffeinelabs.cassettecat.ui.screens.search.nameMatchRank
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamQuality
 import `in`.caffeinelabs.cassettecat.data.streaming.completeServerUrl
@@ -578,6 +582,23 @@ class CoreLogicTest {
         assertEquals(AppTheme.PURE_BLACK, system.shownTheme(systemDark = true))
         assertEquals(AppTheme.LIGHT, system.shownTheme(systemDark = false))
         assertEquals(AppTheme.DARK, AppPreferences(appTheme = AppTheme.DARK).shownTheme(systemDark = false))
+    }
+
+    @Test
+    fun appKeySignInSendsOnlyTheKey() {
+        val keyed = SubsonicApiClient("https://music.example.com/", SubsonicSignIn.AppKey("k3y")).urlBuilder("ping.view").build()
+        assertEquals("k3y", keyed.queryParameter("apiKey"))
+        assertTrue(listOf("u", "t", "s", "p").none { keyed.queryParameter(it) != null })
+        val password = SubsonicApiClient("https://music.example.com", SubsonicSignIn.Password("ann", "pw")).urlBuilder("ping.view").build()
+        assertEquals("ann", password.queryParameter("u"))
+        assertEquals(null, password.queryParameter("apiKey"))
+    }
+
+    @Test
+    fun readsSoundsAlikeMatches() {
+        val body = """{"subsonic-response":{"status":"ok","sonicMatch":[{"entry":{"id":"7","title":"Smoke","artist":"Ann","bitDepth":16},"similarity":0.95}]}}"""
+        val matches = sharedJson.decodeFromString(SubsonicEnvelope.serializer(), body).response.sonicMatch
+        assertEquals(listOf("7" to 0.95), matches.map { it.entry.id to it.similarity })
     }
 
     @Test
