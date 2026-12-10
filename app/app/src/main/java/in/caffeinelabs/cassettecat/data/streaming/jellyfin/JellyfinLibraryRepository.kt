@@ -33,6 +33,9 @@ class JellyfinLibraryRepository(
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
     }
 
+    override suspend fun streamUrl(songId: String): String? =
+        session()?.let { it.client.streamUrl(songId.removePrefix("jellyfin:"), it.accessToken) }
+
     private suspend fun session(): JellyfinSession? {
         val config = serverRepository.config(StreamingProtocol.JELLYFIN).first()
         val accessToken = credentialStore.getJellyfinAccessToken()
