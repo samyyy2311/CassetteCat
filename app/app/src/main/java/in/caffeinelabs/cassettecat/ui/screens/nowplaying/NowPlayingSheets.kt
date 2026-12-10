@@ -135,7 +135,8 @@ internal fun NowPlayingActionsSheet(
     onShare: () -> Unit,
     onShareFile: () -> Unit,
     onAddToQueue: () -> Unit,
-    onStartInstantMix: () -> Unit,
+    instantMixOn: Boolean,
+    onToggleInstantMix: () -> Unit,
     onDownload: () -> Unit,
     onOpenCredits: () -> Unit,
     onOpenOutputPicker: () -> Unit,
@@ -303,10 +304,10 @@ internal fun NowPlayingActionsSheet(
                         QuickActionButton(
                             iconRes = R.drawable.lucide_ic_audio_lines,
                             label = stringResource(AppR.string.now_playing_mix),
-                            accented = false,
+                            accented = instantMixOn,
                             modifier = Modifier.weight(1f),
                             onClick = {
-                                onStartInstantMix()
+                                onToggleInstantMix()
                                 onDismiss()
                             }
                         )

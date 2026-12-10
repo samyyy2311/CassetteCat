@@ -455,8 +455,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         if (song.source != MusicSource.Radio && song.source != MusicSource.Desktop) scrobbleManager.love(listOf(song), favorite)
     }
 
-    val lovesLeft = `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleManager.lovesLeft
-
     fun syncLikes(songs: List<Song>) {
         viewModelScope.launch {
             val liked = favoritesRepository.favoriteIds.first()
@@ -499,6 +497,11 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             playQueue(listOf(seed) + picks)
             Toast.makeText(getApplication(), getApplication<Application>().getString(R.string.instant_mix_from, seed.title), Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /** Stops topping up the queue; the songs already in it stay. */
+    fun stopInstantMix() {
+        mix = null
     }
 
     // Once per process: takes on a queue that's already playing, or restores the saved one into an idle session.
