@@ -571,6 +571,15 @@ class CoreLogicTest {
     }
 
     @Test
+    fun spreadsTwoSongsAwayFromThePreviousArtist() {
+        val spread = SmartShuffle.spreadArtists(
+            mutableListOf(testSong("1", artist = "Ann"), testSong("2", artist = "Bo")),
+            previousSong = testSong("0", artist = "Ann")
+        )
+        assertEquals(listOf("2", "1"), spread.map { it.id })
+    }
+
+    @Test
     fun countsSongsPlayedWithinHalfAnHourOfTheSeed() {
         val seed = testSong("seed", artist = "A", title = "Seed")
         fun listen(minute: Long, title: String, artist: String = "B") = Listen(at = minute * 60_000L, title = title, artist = artist, ms = 1L)
