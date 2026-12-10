@@ -5,9 +5,10 @@ import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
 
 val RecordRed = Color(ThemeAccent.RECORD_RED.colorValue)
 
-val Background = Color(0xFF000000)
-val Surface = Color(0xFF1C1A18)
-val SurfaceVariant = Color(0xFF262320)
+// Neutral charcoal, so Dark reads apart from Midnight without a warm tint.
+val Background = Color(0xFF101010)
+val Surface = Color(0xFF1A1A1A)
+val SurfaceVariant = Color(0xFF242424)
 
 val Silver = Color(0xFFC4C4C0)
 val SilverDim = Color(0xFF6E6C68)
