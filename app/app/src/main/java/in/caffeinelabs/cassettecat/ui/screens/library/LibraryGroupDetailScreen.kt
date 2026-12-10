@@ -278,9 +278,7 @@ private fun ArtistCatalogScreen(
                     onBack = onBack,
                     onPlay = ::playAll,
                     onShuffle = ::shuffleAll,
-                    onMix = songs.filterNot { it.isFromAnotherDevice }.takeIf { it.isNotEmpty() }?.let { mixable ->
-                        { playbackViewModel.playInstantMix(mostPlayed.firstOrNull { !it.first.isFromAnotherDevice }?.first ?: mixable.random()) }
-                    },
+                    onMix = { playbackViewModel.playInstantMix(songs) }.takeIf { songs.any { !it.isFromAnotherDevice } },
                     liked = artist in likedArtists,
                     onToggleLike = { scope.launch { favoritesRepository.setArtistLiked(artist, artist !in likedArtists) } },
                     onEditPhoto = { showPhotoSheet = true }
@@ -596,7 +594,7 @@ private fun CatalogPlaybackActions(
                 iconRes = R.drawable.lucide_ic_audio_lines,
                 size = 56.dp,
                 tint = MaterialTheme.colorScheme.onSurface,
-                contentDescription = stringResource(AppR.string.artist_instant_mix),
+                contentDescription = stringResource(AppR.string.library_instant_mix),
                 onClick = onMix
             )
         }
@@ -946,6 +944,7 @@ private fun LibraryGroupDetailScreen(
         val shuffleAll = {
             playbackViewModel.play(songs, shuffle = true, onFirstPlay = onNavigateToNowPlaying)
         }
+        val mix = { playbackViewModel.playInstantMix(songs) }.takeIf { songs.any { !it.isFromAnotherDevice } }
         val playNext = {
             if (songs.isNotEmpty()) {
                 if (playbackViewModel.playbackState.value.currentSong == null) playAll()
@@ -980,6 +979,7 @@ private fun LibraryGroupDetailScreen(
                         onBack = onBack,
                         onPlayAll = playAll,
                         onShuffleAll = shuffleAll,
+                        onMix = mix,
                         onDownloadAll = { downloadableSongs.forEach(downloadRepository::download) },
                         onChangeCover = onChangeFolderCover,
                         onClearCover = onClearFolderCover
@@ -994,6 +994,7 @@ private fun LibraryGroupDetailScreen(
                         onBack = onBack,
                         onPlayAll = playAll,
                         onShuffleAll = shuffleAll,
+                        onMix = mix,
                         onDownloadAll = { downloadableSongs.forEach(downloadRepository::download) },
                         onMore = { showAlbumActions = true },
                         onChangeCover = { coverSearchSong = albumHeroSong }
@@ -1349,6 +1350,7 @@ private fun AlbumDetailHeader(
     onBack: () -> Unit,
     onPlayAll: () -> Unit,
     onShuffleAll: () -> Unit,
+    onMix: (() -> Unit)?,
     onDownloadAll: () -> Unit,
     onMore: () -> Unit,
     onChangeCover: (() -> Unit)? = null
@@ -1405,6 +1407,7 @@ private fun AlbumDetailHeader(
             details = releaseDetails,
             onPlay = onPlayAll,
             onShuffle = onShuffleAll,
+            onMix = onMix,
             tag = {
                 if (song.source in taggedSources) {
                     val sourceColor = song.source.color()
@@ -1460,6 +1463,7 @@ internal fun CollectionHero(
     details: String,
     onPlay: (() -> Unit)?,
     onShuffle: () -> Unit,
+    onMix: (() -> Unit)? = null,
     tag: @Composable () -> Unit = {},
     cover: @Composable BoxScope.() -> Unit
 ) {
@@ -1526,7 +1530,7 @@ internal fun CollectionHero(
         }
         if (onPlay != null) {
             Spacer(Modifier.height(14.dp))
-            CatalogPlaybackActions(onPlay = onPlay, onShuffle = onShuffle)
+            CatalogPlaybackActions(onPlay = onPlay, onShuffle = onShuffle, onMix = onMix)
         }
     }
 }
@@ -1629,6 +1633,7 @@ private fun FolderDetailHeader(
     onBack: () -> Unit,
     onPlayAll: () -> Unit,
     onShuffleAll: () -> Unit,
+    onMix: (() -> Unit)?,
     onDownloadAll: () -> Unit,
     customCoverPath: String? = null,
     onChangeCover: () -> Unit = {},
@@ -1762,6 +1767,7 @@ private fun FolderDetailHeader(
         CatalogPlaybackActions(
             onPlay = onPlayAll,
             onShuffle = onShuffleAll,
+            onMix = onMix,
             modifier = Modifier.padding(top = 20.dp)
         )
     }

@@ -64,6 +64,7 @@ import `in`.caffeinelabs.cassettecat.data.library.SmartRuleType
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.buildM3u
 import `in`.caffeinelabs.cassettecat.data.library.filterSongsForSmartCriteria
+import `in`.caffeinelabs.cassettecat.data.library.isFromAnotherDevice
 import kotlinx.coroutines.launch
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
@@ -199,7 +200,8 @@ fun PlaylistDetailScreen(
                         onPlay = if (songs.isEmpty()) null else {
                             { playbackViewModel.play(sortedSongs, 0, shuffle = false, onFirstPlay = onNavigateToNowPlaying) }
                         },
-                        onShuffle = { playbackViewModel.play(sortedSongs, shuffle = true, onFirstPlay = onNavigateToNowPlaying) }
+                        onShuffle = { playbackViewModel.play(sortedSongs, shuffle = true, onFirstPlay = onNavigateToNowPlaying) },
+                        onMix = { playbackViewModel.playInstantMix(songs) }.takeIf { songs.any { !it.isFromAnotherDevice } }
                     ) {
                         PlaylistCoverArt(playlist = playlist, fallbackSong = songs.firstOrNull(), modifier = Modifier.fillMaxSize(), thumbnail = false)
                     }

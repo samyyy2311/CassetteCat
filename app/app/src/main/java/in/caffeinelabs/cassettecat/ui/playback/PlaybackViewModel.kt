@@ -499,6 +499,16 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Starts from the most-played of [songs], such as an album or playlist, or any of them when none was played. */
+    fun playInstantMix(songs: List<Song>) {
+        val mixable = songs.filterNot { it.isFromAnotherDevice }
+        if (mixable.isEmpty()) return
+        viewModelScope.launch {
+            val plays = playCounts()
+            playInstantMix(mixable.maxBy { plays[it.id] ?: 0 }.takeIf { (plays[it.id] ?: 0) > 0 } ?: mixable.random())
+        }
+    }
+
     /** Stops topping up the queue; the songs already in it stay. */
     fun stopInstantMix() {
         mix = null
@@ -953,6 +963,14 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private suspend fun playCounts(): Map<String, Int> {
+        val playCounts = HashMap<String, Int>()
+        statsRepository.monthlyStats.first().values.forEach { month ->
+            month.songPlayCounts.forEach { (songId, count) -> playCounts[songId] = (playCounts[songId] ?: 0) + count }
+        }
+        return playCounts
+    }
+
     private suspend fun pickSongs(seed: Song?, exclude: Set<String>, previous: Song?): List<Song> {
         val available = librariesBySource.values.flatMap { library ->
             runCatching { library.getSongs() }.getOrDefault(emptyList())
@@ -963,10 +981,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val playedTogether = seed?.let { playedNear(it, listens) }.orEmpty()
         val now = System.currentTimeMillis()
         val playedRecently = listens.filter { now - it.at < PLAYED_RECENTLY_MS }.mapTo(HashSet()) { songMatchKey(it.title, it.artist) }
-        val playCounts = HashMap<String, Int>()
-        statsRepository.monthlyStats.first().values.forEach { month ->
-            month.songPlayCounts.forEach { (songId, count) -> playCounts[songId] = (playCounts[songId] ?: 0) + count }
-        }
+        val playCounts = playCounts()
         val seedArtists = seed?.artist?.splitArtists()?.map { it.lowercase() }?.toSet().orEmpty()
         val seedGenres = seed?.genres?.map { it.lowercase() }?.toSet().orEmpty()
         val seedYear = seed?.releaseYear
