@@ -306,10 +306,7 @@ internal fun NowPlayingActionsSheet(
                             label = stringResource(AppR.string.now_playing_mix),
                             accented = instantMixOn,
                             modifier = Modifier.weight(1f),
-                            onClick = {
-                                onToggleInstantMix()
-                                onDismiss()
-                            }
+                            onClick = onToggleInstantMix
                         )
                     }
                 }
