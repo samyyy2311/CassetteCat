@@ -3,7 +3,9 @@
 package `in`.caffeinelabs.cassettecat.data.download
 
 import android.content.Context
+import android.net.Uri
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.core.net.toUri
@@ -48,15 +50,22 @@ class SongDownloadRepository private constructor(private val context: Context) {
         context,
         StandaloneDatabaseProvider(context),
         DownloadCache.get(context),
-        ResolvingDataSource.Factory(DefaultHttpDataSource.Factory()) { spec ->
-            // Saved downloads keep no sign-in, so it's added here from the account as it is now.
-            val songId = spec.key.orEmpty()
-            val signed = serverLibraries.entries.firstOrNull { songId.startsWith(it.key) }
-                ?.let { runBlocking { it.value.streamUrl(songId) } }
-            val url = signed ?: spec.uri.toString()
-            val rewritten = ServerAddresses.rewrite(url)
-            if (rewritten == spec.uri.toString()) spec else spec.withUri(rewritten.toUri())
-        },
+        ResolvingDataSource.Factory(DefaultHttpDataSource.Factory(), object : ResolvingDataSource.Resolver {
+            // Saved downloads keep no sign-in, so it's added here from the account as it is now, and only for the
+            // server the download was queued from.
+            override fun resolveDataSpec(spec: DataSpec): DataSpec {
+                val songId = spec.key.orEmpty()
+                val signed = serverLibraries.entries.firstOrNull { songId.startsWith(it.key) }
+                    ?.let { runBlocking { it.value.streamUrl(songId) } }
+                    ?.takeIf { it.toUri().withoutQuery() == spec.uri.withoutQuery() }
+                val url = signed ?: spec.uri.toString()
+                val rewritten = ServerAddresses.rewrite(url)
+                return if (rewritten == spec.uri.toString()) spec else spec.withUri(rewritten.toUri())
+            }
+
+            // The cache records the address it read from, which would otherwise keep the sign-in.
+            override fun resolveReportedUri(uri: Uri): Uri = uri.withoutQuery()
+        }),
         Executor(Runnable::run)
     ).apply { maxParallelDownloads = 3 }
 
@@ -109,7 +118,7 @@ class SongDownloadRepository private constructor(private val context: Context) {
                 )
                 DownloadService.sendSetRequirements(context, SongDownloadService::class.java, requirements, false)
                 val uri = if (serverLibraries.keys.any { song.id.startsWith(it) }) {
-                    song.contentUri.buildUpon().clearQuery().build()
+                    song.contentUri.withoutQuery()
                 } else {
                     song.contentUri
                 }
@@ -151,3 +160,5 @@ class SongDownloadRepository private constructor(private val context: Context) {
             }
     }
 }
+
+private fun Uri.withoutQuery(): Uri = buildUpon().clearQuery().build()
