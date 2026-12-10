@@ -19,6 +19,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -137,6 +138,10 @@ class PlaybackService : MediaLibraryService() {
     private var isPauseForOtherAppsEnabled: Boolean = true
     private var pausedForCall = false
     private var stopWatchingCalls: () -> Unit = {}
+    // Without audio focus Android doesn't tell the player about other sounds, so it watches what is playing instead.
+    private val otherSounds = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) = updateDucking(configs)
+    }
     private var wasPausedByFlip: Boolean = false
     private var flipTimeoutJob: Job? = null
     private var isHapticFeedbackEnabled: Boolean = true
@@ -213,6 +218,7 @@ class PlaybackService : MediaLibraryService() {
 
         registerReceiver(becomingNoisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         watchCalls()
+        getSystemService(AudioManager::class.java).registerAudioPlaybackCallback(otherSounds, Handler(Looper.getMainLooper()))
         navigationPlayer.addListener(object : Player.Listener {
             // Music started again during a call is no longer the call's to resume, so a later pause stays paused.
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -381,6 +387,7 @@ class PlaybackService : MediaLibraryService() {
                 isPauseOnDisconnectEnabled = prefs.pauseOnHeadphoneDisconnect
                 isPauseForOtherAppsEnabled = prefs.pauseForOtherApps
                 player.setAudioAttributes(MUSIC_ATTRIBUTES, prefs.pauseForOtherApps)
+                updateDucking(getSystemService(AudioManager::class.java).activePlaybackConfigurations)
                 player.skipSilenceEnabled = prefs.skipSilence
                 sequentialNavigationPlayer?.autoplayEnabled = prefs.autoplayEnabled
                 sequentialNavigationPlayer?.crossfadeMs = prefs.crossfadeSeconds * 1000L
@@ -507,6 +514,10 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    private fun updateDucking(configs: List<AudioPlaybackConfiguration>) {
+        sequentialNavigationPlayer?.duck(!isPauseForOtherAppsEnabled && configs.any { it.audioAttributes.usage in DUCK_FOR })
+    }
+
     private fun onCallChanged(inCall: Boolean) {
         val p = mediaSession?.player ?: return
         // playWhenReady rather than isPlaying, so a stream still buffering doesn't start during the call.
@@ -527,6 +538,7 @@ class PlaybackService : MediaLibraryService() {
         proximityWaveDetector?.stop()
         runCatching { unregisterReceiver(becomingNoisyReceiver) }
         stopWatchingCalls()
+        getSystemService(AudioManager::class.java).unregisterAudioPlaybackCallback(otherSounds)
         serviceScope.cancel()
         mediaSession?.run {
             player.release()
@@ -1001,6 +1013,12 @@ private fun audioOnlyRenderersFactory(context: Context): DefaultRenderersFactory
 private const val FADE_MS = 150L
 private const val FADE_STEPS = 10
 private const val CROSSFADE_TICK_MS = 100L
+private const val DUCK_VOLUME = 0.2f
+private const val DUCK_MS = 300L
+// Short sounds that music is lowered under. Videos and games play as media, so music carries on over them.
+private val DUCK_FOR = setOf(
+    C.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE, C.USAGE_NOTIFICATION, C.USAGE_NOTIFICATION_EVENT, C.USAGE_ASSISTANT, C.USAGE_ALARM
+)
 private val MUSIC_ATTRIBUTES = AudioAttributes.Builder()
     .setUsage(C.USAGE_MEDIA)
     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -1030,6 +1048,9 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
         }
     private var crossfadeMultiplier = 1f
     private var crossfadeJob: Job? = null
+    private var duckMultiplier = 1f
+    private var duckTarget = 1f
+    private var duckJob: Job? = null
 
     init {
         player.addListener(object : Player.Listener {
@@ -1087,7 +1108,22 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
 
     private fun pauseNow() = super.pause()
 
-    private fun applyVolume() = super.setVolume(baseVolume * fadeMultiplier * crossfadeMultiplier)
+    private fun applyVolume() = super.setVolume(baseVolume * fadeMultiplier * crossfadeMultiplier * duckMultiplier)
+
+    fun duck(ducked: Boolean) {
+        val target = if (ducked) DUCK_VOLUME else 1f
+        if (target == duckTarget) return
+        duckTarget = target
+        duckJob?.cancel()
+        val start = duckMultiplier
+        duckJob = scope.launch {
+            for (step in 1..FADE_STEPS) {
+                delay(DUCK_MS / FADE_STEPS)
+                duckMultiplier = start + (target - start) * step / FADE_STEPS
+                applyVolume()
+            }
+        }
+    }
 
     // Fades out over the end of each song and in over the start of the next, rather than overlapping them.
     private fun updateCrossfade() {
