@@ -353,10 +353,11 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching {
                     val liked = songs.filter { it.isFavorite }.mapTo(HashSet()) { it.id }
                     // Likes changed in the server's own app become loves and unloves too.
+                    // Saved before they're queued, so Sync Likes never reads likes older than a queued change.
                     val before = favoritesRepository.favoriteIds.first()
+                    favoritesRepository.mirror(songs.mapTo(HashSet()) { it.id }, liked)
                     scrobbleManager.love(songs.filter { it.id in liked && it.id !in before }, loved = true)
                     scrobbleManager.love(songs.filter { it.id !in liked && it.id in before }, loved = false)
-                    favoritesRepository.mirror(songs.mapTo(HashSet()) { it.id }, liked)
                 }.onFailure {
                     if (it is CancellationException) throw it
                     Log.w("LibraryViewModel", "Couldn't save $label likes", it)

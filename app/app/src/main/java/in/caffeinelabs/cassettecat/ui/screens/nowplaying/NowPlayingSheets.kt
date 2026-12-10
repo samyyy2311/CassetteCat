@@ -1124,7 +1124,7 @@ private fun QuickActionButton(
         border = BorderStroke(borderWidth, borderColor),
         modifier = modifier
             .tapScale(onClick)
-            .semantics { if (accented) selected = true }
+            .semantics { selected = accented }
             .height(58.dp)
     ) {
         Column(
