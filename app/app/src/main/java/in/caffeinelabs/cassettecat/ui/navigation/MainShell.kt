@@ -148,6 +148,8 @@ import java.time.LocalDate
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.RewindReadySheet
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
+import androidx.compose.foundation.isSystemInDarkTheme
+import `in`.caffeinelabs.cassettecat.data.settings.shownTheme
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.DefaultStartScreen
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
@@ -592,7 +594,7 @@ fun MainShell(
     CassetteCatTheme(
         accent = if (artworkAccent != null) ThemeAccent.CUSTOM else preferences.themeAccent,
         customAccentColor = artworkAccent ?: preferences.customAccentColor,
-        appTheme = preferences.appTheme,
+        appTheme = preferences.shownTheme(isSystemInDarkTheme()),
         appFontFamily = preferences.appFontFamily
     ) {
     CompositionLocalProvider(

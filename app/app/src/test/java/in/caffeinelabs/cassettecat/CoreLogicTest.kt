@@ -44,6 +44,8 @@ import `in`.caffeinelabs.cassettecat.ui.screens.search.lyricMatches
 import `in`.caffeinelabs.cassettecat.ui.screens.search.foldedForSearch
 import `in`.caffeinelabs.cassettecat.data.update.releaseNotesFrom
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
+import `in`.caffeinelabs.cassettecat.data.settings.AppTheme
+import `in`.caffeinelabs.cassettecat.data.settings.shownTheme
 import `in`.caffeinelabs.cassettecat.data.settings.DefaultLibraryTab
 import `in`.caffeinelabs.cassettecat.data.settings.accentColor
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
@@ -568,6 +570,14 @@ class CoreLogicTest {
         assertEquals(ThemeAccent.RECORD_RED.colorValue, normalizeArtworkAccent(0.5, 0.5, 0.5))
         assertFalse(isSeekablePlayback(0L))
         assertTrue(isSeekablePlayback(1L))
+    }
+
+    @Test
+    fun systemThemeFollowsTheDeviceWithTheLastDarkThemePicked() {
+        val system = AppPreferences(appTheme = AppTheme.SYSTEM, systemDarkTheme = AppTheme.PURE_BLACK)
+        assertEquals(AppTheme.PURE_BLACK, system.shownTheme(systemDark = true))
+        assertEquals(AppTheme.LIGHT, system.shownTheme(systemDark = false))
+        assertEquals(AppTheme.DARK, AppPreferences(appTheme = AppTheme.DARK).shownTheme(systemDark = false))
     }
 
     @Test
