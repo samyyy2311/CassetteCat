@@ -137,6 +137,7 @@ class PlaybackService : MediaLibraryService() {
     private var isPauseOnDisconnectEnabled: Boolean = true
     private var isPauseForOtherAppsEnabled: Boolean = true
     private var pausedForCall = false
+    private var inCall = false
     private var stopWatchingCalls: () -> Unit = {}
     // Without audio focus Android doesn't tell the player about other sounds, so it watches what is playing instead.
     private val otherSounds = object : AudioManager.AudioPlaybackCallback() {
@@ -387,6 +388,8 @@ class PlaybackService : MediaLibraryService() {
                 isPauseOnDisconnectEnabled = prefs.pauseOnHeadphoneDisconnect
                 isPauseForOtherAppsEnabled = prefs.pauseForOtherApps
                 player.setAudioAttributes(MUSIC_ATTRIBUTES, prefs.pauseForOtherApps)
+                // Dropping audio focus mid-call lifts the player's own call pause, so the call takes it over.
+                if (inCall) onCallChanged(true)
                 updateDucking(getSystemService(AudioManager::class.java).activePlaybackConfigurations)
                 player.skipSilenceEnabled = prefs.skipSilence
                 sequentialNavigationPlayer?.autoplayEnabled = prefs.autoplayEnabled
@@ -519,6 +522,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun onCallChanged(inCall: Boolean) {
+        this.inCall = inCall
         val p = mediaSession?.player ?: return
         // playWhenReady rather than isPlaying, so a stream still buffering doesn't start during the call.
         if (inCall && !isPauseForOtherAppsEnabled && p.playWhenReady) {

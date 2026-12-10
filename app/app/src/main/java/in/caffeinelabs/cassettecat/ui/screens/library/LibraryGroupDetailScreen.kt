@@ -111,6 +111,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import `in`.caffeinelabs.cassettecat.ui.theme.AppShapes
+import `in`.caffeinelabs.cassettecat.ui.theme.artScrim
 
 private val taggedSources = setOf(MusicSource.Subsonic, MusicSource.Jellyfin, MusicSource.Radio)
 
@@ -462,7 +463,8 @@ private fun ArtistCatalogHero(
             modifier = Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
                     listOf(
-                        Color.Black.copy(alpha = 0.35f),
+                        // Under the status bar, so its icons read: dark on a pale wash on Light, light on black otherwise.
+                        MaterialTheme.colorScheme.artScrim.copy(alpha = if (MaterialTheme.colorScheme.artScrim == Color.Black) 0.35f else 0.6f),
                         Color.Transparent,
                         Color.Transparent,
                         Color.Black.copy(alpha = 0.70f),

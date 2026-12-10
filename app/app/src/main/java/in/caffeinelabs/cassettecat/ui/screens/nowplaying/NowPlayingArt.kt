@@ -611,9 +611,9 @@ internal fun NowPlayingBackdrop(song: Song) {
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    // A pale wash covers art faster than black, so Light lays it on evenly and thinner.
+                                    // Heavier on Light, as dark text needs more of the page under it than light text needs of black.
                                     if (light) {
-                                        listOf(scrim.copy(alpha = 0.5f), scrim.copy(alpha = 0.6f))
+                                        listOf(scrim.copy(alpha = 0.7f), scrim.copy(alpha = 0.85f))
                                     } else {
                                         listOf(Color.Black.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.85f))
                                     }

@@ -63,14 +63,14 @@ class MainActivity : ComponentActivity() {
             null
         }
 
-    // Detail screens draw under the status bar, so keep it transparent, with icons that read on the theme's page.
+    private var lightTheme = false
+    // Detail screens draw under the status bar, so keep it transparent, with icons that read on the theme's page. The
+    // style is asked again on configuration changes, so it reads the theme rather than fixing one.
+    private val systemBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { !lightTheme }
+
     private fun applySystemBars(lightTheme: Boolean) {
-        val style = if (lightTheme) {
-            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-        } else {
-            SystemBarStyle.dark(Color.TRANSPARENT)
-        }
-        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+        this.lightTheme = lightTheme
+        enableEdgeToEdge(statusBarStyle = systemBarStyle, navigationBarStyle = systemBarStyle)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
