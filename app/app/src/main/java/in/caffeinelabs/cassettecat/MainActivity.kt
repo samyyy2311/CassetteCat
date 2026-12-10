@@ -24,6 +24,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.AppTheme
+import `in`.caffeinelabs.cassettecat.data.settings.shownTheme
+import androidx.compose.foundation.isSystemInDarkTheme
 import `in`.caffeinelabs.cassettecat.data.settings.accentColor
 import `in`.caffeinelabs.cassettecat.data.settings.wallpaperAccentColor
 import `in`.caffeinelabs.cassettecat.ui.widget.CassetteWidgetProvider
@@ -90,7 +92,8 @@ class MainActivity : ComponentActivity() {
             // Waits for the saved preferences, so a Light theme doesn't open on a frame of the default Dark one.
             val preferences = appPreferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = null).value
                 ?: return@setContent
-            val lightTheme = preferences.appTheme == AppTheme.LIGHT
+            val theme = preferences.shownTheme(isSystemInDarkTheme())
+            val lightTheme = theme == AppTheme.LIGHT
             LaunchedEffect(lightTheme) { applySystemBars(lightTheme) }
 
             CompositionLocalProvider(
@@ -100,7 +103,7 @@ class MainActivity : ComponentActivity() {
                 CassetteCatTheme(
                     accent = preferences.themeAccent,
                     customAccentColor = preferences.customAccentColor,
-                    appTheme = preferences.appTheme,
+                    appTheme = theme,
                     appFontFamily = preferences.appFontFamily
                 ) {
                     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

@@ -1566,7 +1566,8 @@ fun AppThemeRow(selected: AppTheme, onSelect: (AppTheme) -> Unit) {
 @Composable
 private fun appThemeLabel(theme: AppTheme): String = stringResource(
     when (theme) {
-        AppTheme.PURE_BLACK -> AppR.string.app_theme_pure_black
+        AppTheme.SYSTEM -> AppR.string.app_theme_system
+        AppTheme.PURE_BLACK -> AppR.string.app_theme_midnight
         AppTheme.DARK -> AppR.string.app_theme_dark
         AppTheme.LIGHT -> AppR.string.app_theme_light
     }

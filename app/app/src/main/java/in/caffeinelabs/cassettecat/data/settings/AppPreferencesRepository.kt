@@ -2,6 +2,7 @@ package `in`.caffeinelabs.cassettecat.data.settings
 
 import android.content.Context
 import android.os.Build
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -20,6 +21,7 @@ private val THEME_ACCENT_CUSTOM_COLOR = longPreferencesKey("theme_accent_custom_
 // Read only to carry over the Pure Black switch that came before the theme choice.
 private val AMOLED_DARK_THEME = booleanPreferencesKey("amoled_dark_theme")
 private val APP_THEME = stringPreferencesKey("app_theme")
+private val SYSTEM_DARK_THEME = stringPreferencesKey("system_dark_theme")
 private val DEFAULT_LIBRARY_TAB = stringPreferencesKey("default_library_tab")
 private val ALBUM_ART_CORNER_RADIUS = intPreferencesKey("album_art_corner_radius")
 private val SHOW_REMAINING_TIME = booleanPreferencesKey("show_remaining_time")
@@ -122,7 +124,14 @@ enum class ThemeAccent(val colorValue: Long, val containerValue: Long) {
     CUSTOM(0xFFC23B30, 0xFF3A1512)
 }
 
-enum class AppTheme { PURE_BLACK, DARK, LIGHT }
+enum class AppTheme { SYSTEM, PURE_BLACK, DARK, LIGHT }
+
+/** The theme to show: System resolved to Light by day and its dark theme at night. */
+fun AppPreferences.shownTheme(systemDark: Boolean): AppTheme = when {
+    appTheme != AppTheme.SYSTEM -> appTheme
+    systemDark -> systemDarkTheme
+    else -> AppTheme.LIGHT
+}
 
 enum class DefaultLibraryTab { SONGS, ARTISTS, ALBUMS, GENRES, PLAYLISTS, FOLDERS }
 
@@ -186,6 +195,8 @@ data class AppPreferences(
     val themeAccent: ThemeAccent = ThemeAccent.RECORD_RED,
     val customAccentColor: Long = ThemeAccent.RECORD_RED.colorValue,
     val appTheme: AppTheme = AppTheme.DARK,
+    // The dark theme System follows at night: the last of Midnight or Dark picked.
+    val systemDarkTheme: AppTheme = AppTheme.DARK,
     val defaultLibraryTab: DefaultLibraryTab = DefaultLibraryTab.SONGS,
     val albumArtCornerRadiusDp: Int = 16,
     val showRemainingTime: Boolean = false,
@@ -294,6 +305,7 @@ class AppPreferencesRepository(private val context: Context) {
             customAccentColor = prefs[THEME_ACCENT_CUSTOM_COLOR] ?: ThemeAccent.RECORD_RED.colorValue,
             appTheme = prefs[APP_THEME]?.let { runCatching { AppTheme.valueOf(it) }.getOrNull() }
                 ?: if (prefs[AMOLED_DARK_THEME] == true) AppTheme.PURE_BLACK else AppTheme.DARK,
+            systemDarkTheme = systemDarkTheme(prefs),
             defaultLibraryTab = try {
                 DefaultLibraryTab.valueOf(prefs[DEFAULT_LIBRARY_TAB] ?: DefaultLibraryTab.SONGS.name)
             } catch (_: Exception) {
@@ -414,8 +426,20 @@ class AppPreferencesRepository(private val context: Context) {
         }
     }
 
+    // Before System existed, the dark theme in use is the one to keep for night.
+    private fun systemDarkTheme(prefs: Preferences): AppTheme {
+        val saved = prefs[SYSTEM_DARK_THEME]
+            ?: prefs[APP_THEME]?.takeIf { it != AppTheme.SYSTEM.name }
+            ?: if (prefs[AMOLED_DARK_THEME] == true) AppTheme.PURE_BLACK.name else null
+        return if (saved == AppTheme.PURE_BLACK.name) AppTheme.PURE_BLACK else AppTheme.DARK
+    }
+
     suspend fun setAppTheme(theme: AppTheme) {
-        context.appPreferencesDataStore.edit { it[APP_THEME] = theme.name }
+        context.appPreferencesDataStore.edit {
+            if (it[SYSTEM_DARK_THEME] == null) it[SYSTEM_DARK_THEME] = systemDarkTheme(it).name
+            it[APP_THEME] = theme.name
+            if (theme == AppTheme.PURE_BLACK || theme == AppTheme.DARK) it[SYSTEM_DARK_THEME] = theme.name
+        }
     }
 
     suspend fun setDefaultLibraryTab(tab: DefaultLibraryTab) {
@@ -790,6 +814,7 @@ class AppPreferencesRepository(private val context: Context) {
             customAccentColor = current.customAccentColor,
             appTheme = current.appTheme.name,
             amoledDarkTheme = current.appTheme == AppTheme.PURE_BLACK,
+            systemDarkTheme = current.systemDarkTheme.name,
             defaultLibraryTab = current.defaultLibraryTab.name,
             albumArtCornerRadiusDp = current.albumArtCornerRadiusDp,
             showRemainingTime = current.showRemainingTime,
@@ -877,6 +902,8 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[THEME_ACCENT] = backup.themeAccent
             prefs[THEME_ACCENT_CUSTOM_COLOR] = backup.customAccentColor
             prefs[APP_THEME] = backup.appTheme ?: if (backup.amoledDarkTheme) AppTheme.PURE_BLACK.name else AppTheme.DARK.name
+            // Older backups have none, so it's worked out again from the restored theme.
+            backup.systemDarkTheme?.let { prefs[SYSTEM_DARK_THEME] = it } ?: prefs.remove(SYSTEM_DARK_THEME)
             prefs[DEFAULT_LIBRARY_TAB] = backup.defaultLibraryTab
             prefs[ALBUM_ART_CORNER_RADIUS] = backup.albumArtCornerRadiusDp
             prefs[SHOW_REMAINING_TIME] = backup.showRemainingTime
