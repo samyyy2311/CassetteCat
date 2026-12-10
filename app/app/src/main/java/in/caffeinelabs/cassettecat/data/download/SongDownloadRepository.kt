@@ -7,7 +7,11 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.core.net.toUri
+import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerAddresses
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicLibraryRepository
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
@@ -27,15 +31,29 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class SongDownloadRepository private constructor(private val context: Context) {
+    private val serverLibraries by lazy {
+        val servers = StreamingServerRepository(context)
+        val credentials = CredentialStore(context)
+        mapOf(
+            "subsonic:" to SubsonicLibraryRepository(servers, credentials),
+            "jellyfin:" to JellyfinLibraryRepository(servers, credentials)
+        )
+    }
+
     val downloadManager = DownloadManager(
         context,
         StandaloneDatabaseProvider(context),
         DownloadCache.get(context),
         ResolvingDataSource.Factory(DefaultHttpDataSource.Factory()) { spec ->
-            val url = spec.uri.toString()
+            // Saved downloads keep no sign-in, so it's added here from the account as it is now.
+            val songId = spec.key.orEmpty()
+            val signed = serverLibraries.entries.firstOrNull { songId.startsWith(it.key) }
+                ?.let { runBlocking { it.value.streamUrl(songId) } }
+            val url = signed ?: spec.uri.toString()
             val rewritten = ServerAddresses.rewrite(url)
             if (rewritten == url) spec else spec.withUri(rewritten.toUri())
         },
@@ -90,7 +108,12 @@ class SongDownloadRepository private constructor(private val context: Context) {
                     if (wifiOnly) Requirements.NETWORK_UNMETERED else Requirements.NETWORK
                 )
                 DownloadService.sendSetRequirements(context, SongDownloadService::class.java, requirements, false)
-                val request = DownloadRequest.Builder(song.id, song.contentUri)
+                val uri = if (serverLibraries.keys.any { song.id.startsWith(it) }) {
+                    song.contentUri.buildUpon().clearQuery().build()
+                } else {
+                    song.contentUri
+                }
+                val request = DownloadRequest.Builder(song.id, uri)
                     .setCustomCacheKey(song.id)
                     .setData(song.title.toByteArray())
                     .build()

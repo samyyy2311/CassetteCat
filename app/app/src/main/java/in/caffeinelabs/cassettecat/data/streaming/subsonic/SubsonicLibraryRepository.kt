@@ -57,6 +57,8 @@ class SubsonicLibraryRepository(
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
         }
 
+    override suspend fun streamUrl(songId: String): String? = client()?.streamUrl(songId.removePrefix("subsonic:"))
+
     private suspend fun client(): SubsonicApiClient? {
         val config = serverRepository.config(StreamingProtocol.SUBSONIC).first()
         if (!config.connected || config.serverUrl.isBlank()) return null
