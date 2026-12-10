@@ -62,8 +62,8 @@ private fun darkScheme(accent: ThemeAccent, accentColor: Color, isAmoled: Boolea
         Color(accent.containerValue)
     }
     val backgroundColor = if (isAmoled) Color(0xFF000000) else Background
-    val surfaceColor = if (isAmoled) Color(0xFF080706) else Surface
-    val surfaceVariantColor = if (isAmoled) Color(0xFF12100E) else SurfaceVariant
+    val surfaceColor = if (isAmoled) Color(0xFF080808) else Surface
+    val surfaceVariantColor = if (isAmoled) Color(0xFF111111) else SurfaceVariant
 
     return darkColorScheme(
         primary = Silver,
@@ -85,12 +85,12 @@ private fun darkScheme(accent: ThemeAccent, accentColor: Color, isAmoled: Boolea
         surfaceVariant = surfaceVariantColor,
         onSurfaceVariant = TextSecondary,
         surfaceContainerLowest = Color(0xFF000000),
-        surfaceContainerLow = if (isAmoled) Color(0xFF040404) else Color(0xFF141210),
+        surfaceContainerLow = if (isAmoled) Color(0xFF040404) else Color(0xFF141414),
         surfaceContainer = surfaceColor,
-        surfaceContainerHigh = if (isAmoled) Color(0xFF161412) else Color(0xFF232120),
-        surfaceContainerHighest = if (isAmoled) Color(0xFF1E1C1A) else Color(0xFF2B2826),
+        surfaceContainerHigh = if (isAmoled) Color(0xFF161616) else Color(0xFF222222),
+        surfaceContainerHighest = if (isAmoled) Color(0xFF1C1C1C) else Color(0xFF2B2B2B),
         outline = SilverDim,
-        outlineVariant = Color(0xFF3A3835),
+        outlineVariant = Color(0xFF393939),
         error = accentColor,
         onError = OnRecordRed,
         errorContainer = activeContainer,

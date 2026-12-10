@@ -591,7 +591,7 @@
     <string name="customization_custom_accent">Custom</string>
     <string name="customization_app_theme">Theme</string>
     <string name="customization_theme_wallpaper">Wallpaper</string>
-    <string name="customization_app_theme_description">System follows your phone’s light and dark mode. Midnight is pitch black for dark rooms and OLED screens, Dark has warm grey cards</string>
+    <string name="customization_app_theme_description">System follows your phone’s light and dark mode. Midnight is pitch black for dark rooms and OLED screens, Dark has grey cards</string>
     <string name="app_theme_system">System</string>
     <string name="app_theme_midnight">Midnight</string>
     <string name="app_theme_dark">Dark</string>
