@@ -52,6 +52,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -107,6 +108,7 @@ import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import `in`.caffeinelabs.cassettecat.ui.util.tapScaleSelectable
 import androidx.compose.ui.draw.alpha
 import `in`.caffeinelabs.cassettecat.ui.components.isSongUnavailable
+import `in`.caffeinelabs.cassettecat.data.listeningroom.ListeningRoomRole
 
 internal suspend fun resetAlbumCover(context: Context, song: Song) {
     val repository = AlbumCoverRepository.getInstance(context)
@@ -424,9 +426,12 @@ fun SongRow(
 fun QueueSwipeBox(song: Song, playbackViewModel: PlaybackViewModel, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    // Offered only when there's a queue to add to, and for a song that can be played right now.
+    // Offered only for this phone's own queue while it plays, not a computer it controls or a room it follows,
+    // and for a song that can be played right now.
     val playing = playbackViewModel.playbackState.collectAsStateWithLifecycle().value.currentSong != null
-    val queueable = playing && !isSongUnavailable(song)
+    val controllingDesktop = playbackViewModel.controlledDesktop.collectAsStateWithLifecycle().value != null
+    val roomGuest = playbackViewModel.listeningRoom.collectAsStateWithLifecycle().value.role == ListeningRoomRole.GUEST
+    val queueable = playing && !controllingDesktop && !roomGuest && !isSongUnavailable(song)
     // The swipe state keeps its first callback, so it reads the song as the row shows it now.
     val currentSong by rememberUpdatedState(song)
     val haptics = LocalHapticFeedback.current
@@ -438,16 +443,15 @@ fun QueueSwipeBox(song: Song, playbackViewModel: PlaybackViewModel, content: @Co
         Toast.makeText(context, resources.getString(message, currentSong.title), Toast.LENGTH_SHORT).show()
     }
     @Suppress("DEPRECATION")
-    val state = rememberSwipeToDismissBoxState(
-        positionalThreshold = { distance -> distance * 0.35f },
-        confirmValueChange = { value ->
-            if (value != SwipeToDismissBoxValue.Settled) {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                queue(next = value == SwipeToDismissBoxValue.StartToEnd)
-            }
-            value == SwipeToDismissBoxValue.Settled
-        }
-    )
+    val state = rememberSwipeToDismissBoxState(positionalThreshold = { distance -> distance * 0.35f })
+    // Queued once the swipe has landed, as the value check can run more than once during a drag.
+    LaunchedEffect(state.currentValue) {
+        val value = state.currentValue
+        if (value == SwipeToDismissBoxValue.Settled) return@LaunchedEffect
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        queue(next = value == SwipeToDismissBoxValue.StartToEnd)
+        state.reset()
+    }
     SwipeToDismissBox(
         state = state,
         gesturesEnabled = queueable,
