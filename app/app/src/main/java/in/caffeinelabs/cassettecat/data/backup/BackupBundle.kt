@@ -39,6 +39,7 @@ data class BackupAppPreferences(
     // Kept so a backup still restores Pure Black on versions from before the theme choice.
     val amoledDarkTheme: Boolean = false,
     val appTheme: String? = null,
+    val systemDarkTheme: String? = null,
     val defaultLibraryTab: String = "SONGS",
     val albumArtCornerRadiusDp: Int = 16,
     val showRemainingTime: Boolean = false,
