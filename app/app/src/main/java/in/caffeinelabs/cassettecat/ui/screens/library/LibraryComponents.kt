@@ -55,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -423,15 +424,18 @@ fun SongRow(
 fun QueueSwipeBox(song: Song, playbackViewModel: PlaybackViewModel, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    // A song that can't be played right now isn't offered for the queue.
-    val unavailable = isSongUnavailable(song)
+    // Offered only when there's a queue to add to, and for a song that can be played right now.
+    val playing = playbackViewModel.playbackState.collectAsStateWithLifecycle().value.currentSong != null
+    val queueable = playing && !isSongUnavailable(song)
+    // The swipe state keeps its first callback, so it reads the song as the row shows it now.
+    val currentSong by rememberUpdatedState(song)
     val haptics = LocalHapticFeedback.current
     val playNextLabel = stringResource(AppR.string.library_play_next)
     val addToQueueLabel = stringResource(AppR.string.library_add_to_queue)
     fun queue(next: Boolean) {
-        if (next) playbackViewModel.addToUpNext(listOf(song)) else playbackViewModel.addToEndOfQueue(listOf(song))
+        if (next) playbackViewModel.addToUpNext(listOf(currentSong)) else playbackViewModel.addToEndOfQueue(listOf(currentSong))
         val message = if (next) AppR.string.toast_playing_next else AppR.string.toast_added_to_queue
-        Toast.makeText(context, resources.getString(message, song.title), Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, resources.getString(message, currentSong.title), Toast.LENGTH_SHORT).show()
     }
     @Suppress("DEPRECATION")
     val state = rememberSwipeToDismissBoxState(
@@ -446,9 +450,9 @@ fun QueueSwipeBox(song: Song, playbackViewModel: PlaybackViewModel, content: @Co
     )
     SwipeToDismissBox(
         state = state,
-        gesturesEnabled = !unavailable,
+        gesturesEnabled = queueable,
         modifier = Modifier.semantics {
-            if (!unavailable) customActions = listOf(
+            if (queueable) customActions = listOf(
                 CustomAccessibilityAction(playNextLabel) { queue(next = true); true },
                 CustomAccessibilityAction(addToQueueLabel) { queue(next = false); true }
             )
