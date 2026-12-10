@@ -73,6 +73,7 @@ import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.FolderCoverRepository
 import `in`.caffeinelabs.cassettecat.data.library.FolderCoverStorage
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
+import `in`.caffeinelabs.cassettecat.data.library.isFromAnotherDevice
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistCoverType
 import `in`.caffeinelabs.cassettecat.data.library.Song
@@ -501,6 +502,17 @@ fun LibraryScreen(
                         label = stringResource(AppR.string.library_queue),
                         onClick = { addSelectedToQueue(selectedSongs()) }
                     )
+                    val mixSeed = selectedSongs().singleOrNull()?.takeIf { viewMode == LibraryViewMode.SONGS && !it.isFromAnotherDevice }
+                    if (mixSeed != null) {
+                        SelectionActionChip(
+                            iconRes = R.drawable.lucide_ic_audio_lines,
+                            label = stringResource(AppR.string.library_instant_mix),
+                            onClick = {
+                                playbackViewModel.playInstantMix(mixSeed)
+                                selectedIds = emptySet()
+                            }
+                        )
+                    }
                     SelectionActionChip(
                         iconRes = R.drawable.lucide_ic_list_music,
                         label = stringResource(AppR.string.library_playlist),

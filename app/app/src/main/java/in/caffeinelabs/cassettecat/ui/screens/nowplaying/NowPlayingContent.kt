@@ -48,7 +48,6 @@ import `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.isFromAnotherDevice
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
-import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
@@ -80,7 +79,6 @@ fun NowPlayingContent(
     onNavigateToArtist: (String) -> Unit = {},
     onNavigateToAlbum: (String) -> Unit = {},
     playlists: List<Playlist> = emptyList(),
-    allSongs: List<Song> = emptyList(),
     onSaveQueue: (String, List<String>) -> Unit = { _, _ -> },
     onNavigateToPlaylist: (String) -> Unit = {},
     onNavigateToEqualizer: () -> Unit = {},
@@ -375,7 +373,6 @@ fun NowPlayingContent(
         isFavorite = isFavorite,
         sleepTimerEndMs = sleepTimerEndMs,
         playlists = playlists,
-        allSongs = allSongs,
         queueSongs = queueSongs,
         listeningRoom = listeningRoom,
         playbackViewModel = playbackViewModel,

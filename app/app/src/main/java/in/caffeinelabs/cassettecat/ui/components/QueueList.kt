@@ -91,6 +91,7 @@ fun QueueList(
     onClearHistory: () -> Unit,
     onSaveQueue: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    instantMixSeed: Song? = null,
     onScrollDelta: (Float) -> Unit = {},
     bottomPaddingDp: Dp = 240.dp,
     controlsVisible: Boolean = true,
@@ -188,7 +189,10 @@ fun QueueList(
             }
         }
         item(key = "up-next-header") {
-            SectionHeader(stringResource(AppR.string.queue_section_playing_next)) {
+            SectionHeader(
+                instantMixSeed?.let { stringResource(AppR.string.instant_mix_from, it.title) }
+                    ?: stringResource(AppR.string.queue_section_playing_next)
+            ) {
                 onSaveQueue?.let { save ->
                     Text(
                         stringResource(AppR.string.action_save),
@@ -381,7 +385,10 @@ private fun SectionHeader(title: String, modifier: Modifier = Modifier, action: 
                 fontSize = 18.sp,
                 letterSpacing = (-0.2).sp
             ),
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
         )
         action()
     }

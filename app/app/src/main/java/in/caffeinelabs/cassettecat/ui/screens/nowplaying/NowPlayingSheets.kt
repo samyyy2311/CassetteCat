@@ -44,6 +44,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -135,7 +137,8 @@ internal fun NowPlayingActionsSheet(
     onShare: () -> Unit,
     onShareFile: () -> Unit,
     onAddToQueue: () -> Unit,
-    onStartInstantMix: () -> Unit,
+    instantMixOn: Boolean,
+    onToggleInstantMix: () -> Unit,
     onDownload: () -> Unit,
     onOpenCredits: () -> Unit,
     onOpenOutputPicker: () -> Unit,
@@ -303,12 +306,9 @@ internal fun NowPlayingActionsSheet(
                         QuickActionButton(
                             iconRes = R.drawable.lucide_ic_audio_lines,
                             label = stringResource(AppR.string.now_playing_mix),
-                            accented = false,
+                            accented = instantMixOn,
                             modifier = Modifier.weight(1f),
-                            onClick = {
-                                onStartInstantMix()
-                                onDismiss()
-                            }
+                            onClick = onToggleInstantMix
                         )
                     }
                 }
@@ -1124,6 +1124,7 @@ private fun QuickActionButton(
         border = BorderStroke(borderWidth, borderColor),
         modifier = modifier
             .tapScale(onClick)
+            .semantics { selected = accented }
             .height(58.dp)
     ) {
         Column(

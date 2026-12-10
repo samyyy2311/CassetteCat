@@ -406,6 +406,7 @@
     <string name="greeting_after_hours_rotation">After-hours rotation</string>
     <string name="toast_nothing_to_play">Nothing to play yet</string>
     <string name="toast_queue_saved">Queue saved to %1$s</string>
+    <string name="instant_mix_from">Instant Mix from %1$s</string>
     <string name="tile_playing">Playing</string>
     <string name="tile_paused">Paused</string>
     <string name="bluetooth_device_fallback">Bluetooth device</string>
@@ -885,6 +886,8 @@
     <string name="library_play">Play</string>
     <string name="library_add_to_queue">Add to Queue</string>
     <string name="library_add_to_queue_description">Append to the end of your current queue</string>
+    <string name="library_instant_mix">Instant Mix</string>
+    <string name="library_instant_mix_description">Keep playing songs like this one from your library</string>
     <string name="library_add_to_playlist">Add to Playlist</string>
     <string name="library_add_to_playlist_description">Save track to a custom playlist</string>
     <string name="library_edit_details">Edit Details</string>
@@ -1137,6 +1140,7 @@
     <string name="library_sort_high_low">9 → 1</string>
     <string name="artist_section_most_played">Your Most Played</string>
     <string name="artist_like">Like artist</string>
+    <string name="artist_instant_mix">Instant Mix from this artist</string>
     <string name="album_more_by">More by %1$s</string>
     <string name="artist_photo">Artist photo</string>
     <string name="artist_photo_choose">Choose a photo</string>
@@ -1591,7 +1595,7 @@
     <!-- Scrobbling -->
     <string name="scrobbling_title">Scrobbling</string>
     <string name="scrobbling_services_label">Scrobbler Services</string>
-    <string name="scrobbling_description">Automatically submit your listening history and live now-playing status to your scrobbling profiles.</string>
+    <string name="scrobbling_description">Automatically submit your listening history, live now-playing status and the songs you like to your scrobbling profiles.</string>
 
     <string name="scrobbling_listenbrainz_name" translatable="false">ListenBrainz</string>
     <string name="scrobbling_listenbrainz_section" translatable="false">LISTENBRAINZ</string>
@@ -1602,14 +1606,6 @@
     <string name="queue_removed">Removed %1$s</string>
     <string name="queue_undo">Undo</string>
     <string name="scrobbling_lastfm_unavailable">Last.fm isn’t included in this version of the app. ListenBrainz and Libre.fm work as usual.</string>
-    <string name="scrobbling_loves_section">Loves</string>
-    <string name="scrobbling_sync_likes">Sync Likes</string>
-    <string name="scrobbling_sync_likes_description">Songs you like are marked as loved on your accounts. Sync adds the ones you liked before</string>
-    <string name="scrobbling_sync_likes_done">All likes are synced</string>
-    <plurals name="scrobbling_loves_left">
-        <item quantity="one">%d love left to send</item>
-        <item quantity="other">%d loves left to send</item>
-    </plurals>
     <string name="scrobbling_connected">Connected</string>
     <string name="scrobbling_connected_as">Connected as %1$s</string>
     <string name="scrobbling_not_connected">Not connected</string>

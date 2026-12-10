@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
+import `in`.caffeinelabs.cassettecat.data.library.isFromAnotherDevice
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -509,6 +510,14 @@ internal fun SongOptionsSheet(
                     subtitle = stringResource(AppR.string.library_add_to_queue_description),
                     onClick = { playbackViewModel.addToEndOfQueue(listOf(song)); onDismiss() }
                 )
+                if (song.source != MusicSource.Radio && !song.isFromAnotherDevice) {
+                    SongOptionCardRow(
+                        iconRes = R.drawable.lucide_ic_audio_lines,
+                        title = stringResource(AppR.string.library_instant_mix),
+                        subtitle = stringResource(AppR.string.library_instant_mix_description),
+                        onClick = { playbackViewModel.playInstantMix(song); onDismiss() }
+                    )
+                }
                 SongOptionCardRow(
                     iconRes = R.drawable.lucide_ic_list_music,
                     title = stringResource(AppR.string.library_add_to_playlist),

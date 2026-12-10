@@ -56,7 +56,7 @@ import `in`.caffeinelabs.cassettecat.ui.theme.artworkAccentFromPixels
 import `in`.caffeinelabs.cassettecat.ui.theme.normalizeArtworkAccent
 import `in`.caffeinelabs.cassettecat.data.stats.countsAsPlay
 import `in`.caffeinelabs.cassettecat.ui.playback.countsAsScrobble
-import `in`.caffeinelabs.cassettecat.ui.playback.instantMixAffinity
+import `in`.caffeinelabs.cassettecat.ui.playback.playedNear
 import `in`.caffeinelabs.cassettecat.ui.screens.library.isExtendedCut
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.isSeekablePlayback
 import `in`.caffeinelabs.cassettecat.data.device.DesktopAddress
@@ -571,11 +571,31 @@ class CoreLogicTest {
     }
 
     @Test
-    fun ranksInstantMixCandidatesByLocalMetadata() {
-        assertEquals(3, instantMixAffinity("Seed", listOf("Rock"), "Other", listOf("rock")))
-        assertEquals(2, instantMixAffinity("Seed", listOf("Rock"), "seed", listOf("Jazz")))
-        assertEquals(5, instantMixAffinity("Seed", listOf("Rock"), "Seed", listOf("Rock")))
-        assertEquals(0, instantMixAffinity("Seed", listOf("Rock"), "Other", listOf("Jazz")))
+    fun spreadsTwoSongsAwayFromThePreviousArtist() {
+        val spread = SmartShuffle.spreadArtists(
+            mutableListOf(testSong("1", artist = "Ann"), testSong("2", artist = "Bo")),
+            previousSong = testSong("0", artist = "Ann")
+        )
+        assertEquals(listOf("2", "1"), spread.map { it.id })
+    }
+
+    @Test
+    fun countsSongsPlayedWithinHalfAnHourOfTheSeed() {
+        val seed = testSong("seed", artist = "A", title = "Seed")
+        fun listen(minute: Long, title: String, artist: String = "B") = Listen(at = minute * 60_000L, title = title, artist = artist, ms = 1L)
+        val near = playedNear(
+            seed,
+            listOf(
+                listen(0, "Before"),
+                listen(20, "Seed", "A"),
+                listen(45, "After"),
+                listen(60, "Too late"),
+                listen(100, "Seed", "A"),
+                listen(110, "After"),
+                listen(115, "Total", "B").copy(plays = 3)
+            )
+        )
+        assertEquals(mapOf(songMatchKey("Before", "B") to 1, songMatchKey("After", "B") to 2), near)
     }
 
     @Test
@@ -641,37 +661,6 @@ class CoreLogicTest {
                 assertFalse(antiClustered[i + 1].artist == "Beatles")
             }
         }
-    }
-
-    @Test
-    fun ranksMixCandidatesWithCollaborationsAndEras() {
-        val collabsScore = instantMixAffinity(
-            seedArtist = "Daft Punk feat. Pharrell Williams",
-            seedGenres = emptyList(),
-            candidateArtist = "Pharrell Williams",
-            candidateGenres = emptyList()
-        )
-        assertEquals(1, collabsScore)
-
-        val closeEra = instantMixAffinity(
-            seedArtist = "Artist A",
-            seedGenres = emptyList(),
-            candidateArtist = "Artist B",
-            candidateGenres = emptyList(),
-            seedYear = 2020,
-            candidateYear = 2023
-        )
-        assertEquals(1, closeEra)
-
-        val farEra = instantMixAffinity(
-            seedArtist = "Artist A",
-            seedGenres = emptyList(),
-            candidateArtist = "Artist B",
-            candidateGenres = emptyList(),
-            seedYear = 2020,
-            candidateYear = 1985
-        )
-        assertEquals(0, farEra)
     }
 
     @Test

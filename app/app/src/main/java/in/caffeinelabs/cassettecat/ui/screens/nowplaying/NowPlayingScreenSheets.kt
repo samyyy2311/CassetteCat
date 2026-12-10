@@ -57,7 +57,6 @@ internal fun NowPlayingScreenSheetsHost(
     isFavorite: Boolean,
     sleepTimerEndMs: Long?,
     playlists: List<Playlist>,
-    allSongs: List<Song>,
     queueSongs: List<Song>,
     listeningRoom: ListeningRoomState,
     playbackViewModel: PlaybackViewModel,
@@ -79,6 +78,7 @@ internal fun NowPlayingScreenSheetsHost(
     if (sheetState.showMenu) {
         song?.let { currentSong ->
             val playbackSpeed by playbackViewModel.playbackSpeed.collectAsStateWithLifecycle()
+            val instantMixSeed by playbackViewModel.instantMixSeed.collectAsStateWithLifecycle()
             NowPlayingActionsSheet(
                 song = currentSong,
                 isFavorite = isFavorite,
@@ -89,7 +89,8 @@ internal fun NowPlayingScreenSheetsHost(
                 onShare = { sheetState.showScreenshotSuggestion = true },
                 onShareFile = { scope.launch { shareAudioFile(context, currentSong) } },
                 onAddToQueue = { playbackViewModel.addToUpNext(listOf(currentSong)) },
-                onStartInstantMix = { playbackViewModel.playInstantMix(currentSong, allSongs) },
+                instantMixOn = instantMixSeed != null,
+                onToggleInstantMix = { playbackViewModel.toggleInstantMix(currentSong) },
                 onDownload = { downloadRepository.download(currentSong) },
                 onOpenCredits = { sheetState.showCredits = true },
                 onOpenOutputPicker = { sheetState.showOutputPicker = true },

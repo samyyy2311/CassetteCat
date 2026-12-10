@@ -78,8 +78,8 @@ object SmartShuffle {
         return shuffled
     }
 
-    private fun spreadArtists(pool: MutableList<Song>, previousSong: Song?): List<Song> {
-        if (pool.size <= 2) return pool
+    fun spreadArtists(pool: MutableList<Song>, previousSong: Song?): List<Song> {
+        if (pool.size < 2) return pool
 
         if (previousSong != null && previousSong.artist.isNotBlank()) {
             if (pool[0].artist.equals(previousSong.artist, ignoreCase = true)) {

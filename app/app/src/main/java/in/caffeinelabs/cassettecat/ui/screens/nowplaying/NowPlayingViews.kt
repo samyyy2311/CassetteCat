@@ -297,6 +297,7 @@ internal fun NowPlayingQueueView(
                 onRemoveUpNext = { playbackViewModel.removeFromUpNext(it.id) },
                 onClearHistory = { playbackViewModel.clearHistory() },
                 onSaveQueue = onSaveQueue,
+                instantMixSeed = playbackViewModel.instantMixSeed.collectAsStateWithLifecycle().value,
                 onScrollDelta = onQueueScrollDelta,
                 bottomPaddingDp = 200.dp,
                 controlsVisible = chromeVisible,

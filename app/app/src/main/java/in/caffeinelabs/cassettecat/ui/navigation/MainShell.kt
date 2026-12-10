@@ -92,6 +92,8 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.radio.RadioFavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.radio.toSong
+import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleAccount
+import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleSettingsRepository
 import `in`.caffeinelabs.cassettecat.ui.components.MiniPlayerRow
 import `in`.caffeinelabs.cassettecat.ui.components.loadSongArtwork
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
@@ -176,6 +178,7 @@ import `in`.caffeinelabs.cassettecat.ui.util.openLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -463,6 +466,19 @@ fun MainShell(
         desktopRemote.syncListens()
     }
     val currentLibrarySongs by rememberUpdatedState(librarySongs)
+    // Likes are loved on every account in use: at launch, whenever an account is connected or turned on, and when
+    // songs join the library, such as a music server that answers late.
+    val scrobbleAccounts by remember {
+        ScrobbleSettingsRepository(context).settings.map { settings ->
+            val listenBrainz = settings.listenBrainz.userToken.takeIf { settings.listenBrainz.enabled }
+            (listOf(listenBrainz) + ScrobbleAccount.entries.map { settings.account(it).run { sessionKey.takeIf { enabled } } })
+                .filterNot { it.isNullOrBlank() }
+        }
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val librarySongIds = remember(librarySongs) { librarySongs.mapTo(HashSet()) { it.id } }
+    LaunchedEffect(scrobbleAccounts, librarySongIds) {
+        if (librarySongIds.isNotEmpty() && scrobbleAccounts.isNotEmpty()) playbackViewModel.syncLikes(currentLibrarySongs)
+    }
     LaunchedEffect(desktopRemote) {
         // One move at a time; a request made meanwhile is carried out next, so the last device picked wins.
         desktopRemote.transferRequest.filterNotNull().collect { toDesktop ->
@@ -662,7 +678,6 @@ fun MainShell(
                                         onNavigateToArtist = { artist -> navigateFromNowPlaying(MainRoute.artistDetail(artist)) },
                                         onNavigateToAlbum = { albumId -> navigateFromNowPlaying(MainRoute.albumDetail(albumId)) },
                                         playlists = playlists,
-                                        allSongs = librarySongs,
                                         onSaveQueue = { name, songIds ->
                                             playlistViewModel.create(name, songIds)
                                             Toast.makeText(context, String.format(queueSavedMessageFormat, name), Toast.LENGTH_SHORT).show()
@@ -963,10 +978,7 @@ fun MainShell(
                         )
                     }
                     composable(MainRoute.SCROBBLING) {
-                        val lovesLeft by playbackViewModel.lovesLeft.collectAsStateWithLifecycle()
                         ScrobbleSettingsScreen(
-                            lovesLeft = lovesLeft,
-                            onSyncLikes = { playbackViewModel.syncLikes(librarySongs) },
                             onBack = { navController.popBackStack() },
                             listBottomPadding = contentPadding.calculateBottomPadding()
                         )

@@ -20,12 +20,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -94,6 +91,10 @@ internal object ScrobbleOutbox {
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var started = false
     private var nextId = 0L
+    // Songs liked or unliked while Sync Likes reads the accounts. Their choice is newer than the sync's, so it
+    // leaves them alone.
+    private val editedDuringSync = mutableSetOf<String>()
+    private var syncsRunning = 0
     private var sendsSinceSave = 0
     private var lovedChanged = false
     private lateinit var file: AtomicFile
@@ -101,9 +102,6 @@ internal object ScrobbleOutbox {
     // The songs each signed-in account has loved through the app, by service and username, so Sync Likes only
     // sends what an account lacks, and a different account on the same service starts afresh.
     private var lovedOn: Map<String, Map<String, LovedSong>> = emptyMap()
-
-    val lovesLeft: StateFlow<Int> =
-        items.map { list -> list.count { it.kind == OutboxItem.Kind.LOVE } }.stateIn(scope, SharingStarted.Eagerly, 0)
 
     fun start(context: Context) {
         synchronized(this) {
@@ -165,55 +163,70 @@ internal object ScrobbleOutbox {
 
     // Queued in the outbox's own scope, so it outlives the screen or service that asked. A love replaces one
     // still waiting for the same song, so only the latest choice is sent, and a love skips the services that
-    // already have it: by what the account itself says when [onAccounts] has read it, else by the app's record.
-    // [onAccounts] is keyed by account record, so a list read before someone else signed in isn't used for them.
+    // already have it: by what the account itself says when Sync Likes has read it, else by the app's record.
     fun add(
         context: Context,
         kind: OutboxItem.Kind,
         songs: List<Song>,
         loved: Boolean = false,
-        listenedAtSec: Long = 0L,
-        onAccounts: Map<String, Set<String>> = emptyMap()
+        listenedAtSec: Long = 0L
     ) {
         start(context)
-        scope.launch {
-            loaded.await()
-            if (songs.isEmpty()) return@launch
-            val settings = ScrobbleSettingsRepository(context).settings.first()
-            val services = connectedServices(settings)
-            val records = accountRecords(settings)
-            mutex.withLock {
-                val keys = songs.map { songMatchKey(it.title, it.artist) }.toSet()
-                val kept = if (kind == OutboxItem.Kind.LOVE) {
-                    items.value.filterNot { it.kind == OutboxItem.Kind.LOVE && songMatchKey(it.title, it.artist) in keys }
-                } else {
-                    items.value
-                }
-                val now = System.currentTimeMillis()
-                val waiting = items.value.filter { it.kind == OutboxItem.Kind.LOVE }.associateBy {
-                    songMatchKey(it.title, it.artist)
-                }
-                items.value = kept + songs.mapNotNull { song ->
-                    val key = songMatchKey(song.title, song.artist)
-                    val earlier = waiting[key]
-                    val alreadyLoved = when {
-                        kind != OutboxItem.Kind.LOVE -> emptySet()
-                        // The same choice keeps the accounts that already took it.
-                        earlier != null && earlier.loved == loved -> earlier.delivered
-                        // The opposite choice may be mid-send and about to change the record, so it isn't trusted.
-                        earlier != null || !loved -> emptySet()
-                        else -> services.filterTo(mutableSetOf()) {
-                            onAccounts[records[it]]?.contains(key) ?: (lovedOn[records[it]]?.containsKey(key) == true)
-                        }
-                    }
-                    // Every connected service has it already; a service connected later still gets it from Sync Likes.
-                    if (services.isNotEmpty() && alreadyLoved.containsAll(services)) return@mapNotNull null
-                    OutboxItem(nextId++, kind, song.artist, song.title, song.album, listenedAtSec, loved, alreadyLoved, addedAtMs = now)
-                }
-                save()
-            }
-            wake.trySend(Unit)
+        if (kind == OutboxItem.Kind.LOVE) synchronized(editedDuringSync) {
+            if (syncsRunning > 0) songs.mapTo(editedDuringSync) { songMatchKey(it.title, it.artist) }
         }
+        scope.launch { enqueue(context, kind, songs, loved, listenedAtSec, emptyMap(), fromSync = false) }
+    }
+
+    // [onAccounts] is keyed by account record, so a list read before someone else signed in isn't used for them.
+    private suspend fun enqueue(
+        context: Context,
+        kind: OutboxItem.Kind,
+        requested: List<Song>,
+        loved: Boolean,
+        listenedAtSec: Long,
+        onAccounts: Map<String, Set<String>>,
+        fromSync: Boolean
+    ) {
+        loaded.await()
+        val settings = ScrobbleSettingsRepository(context).settings.first()
+        val services = connectedServices(settings)
+        val records = accountRecords(settings)
+        mutex.withLock {
+            val songs = if (!fromSync) requested else synchronized(editedDuringSync) {
+                requested.filterNot { songMatchKey(it.title, it.artist) in editedDuringSync }
+            }
+            if (songs.isEmpty()) return
+            val keys = songs.map { songMatchKey(it.title, it.artist) }.toSet()
+            val kept = if (kind == OutboxItem.Kind.LOVE) {
+                items.value.filterNot { it.kind == OutboxItem.Kind.LOVE && songMatchKey(it.title, it.artist) in keys }
+            } else {
+                items.value
+            }
+            val now = System.currentTimeMillis()
+            val waiting = items.value.filter { it.kind == OutboxItem.Kind.LOVE }.associateBy {
+                songMatchKey(it.title, it.artist)
+            }
+            items.value = kept + songs.mapNotNull { song ->
+                val key = songMatchKey(song.title, song.artist)
+                val earlier = waiting[key]
+                val alreadyLoved = when {
+                    kind != OutboxItem.Kind.LOVE -> emptySet()
+                    // The same choice keeps the accounts that already took it.
+                    earlier != null && earlier.loved == loved -> earlier.delivered
+                    // The opposite choice may be mid-send and about to change the record, so it isn't trusted.
+                    earlier != null || !loved -> emptySet()
+                    else -> services.filterTo(mutableSetOf()) {
+                        onAccounts[records[it]]?.contains(key) ?: (lovedOn[records[it]]?.containsKey(key) == true)
+                    }
+                }
+                // Every connected service has it already; a service connected later still gets it from Sync Likes.
+                if (services.isNotEmpty() && alreadyLoved.containsAll(services)) return@mapNotNull null
+                OutboxItem(nextId++, kind, song.artist, song.title, song.album, listenedAtSec, loved, alreadyLoved, addedAtMs = now)
+            }
+            save()
+        }
+        wake.trySend(Unit)
     }
 
     // Loves every liked song in the library, and takes back loves the app sent for library songs no longer liked,
@@ -221,12 +234,21 @@ internal object ScrobbleOutbox {
     // server doesn't mean they were unliked.
     fun syncLikes(context: Context, library: List<Song>, likedIds: Set<String>) {
         start(context)
+        synchronized(editedDuringSync) { syncsRunning++ }
         scope.launch {
-            loaded.await()
-            val (liked, notLiked) = library.partition { it.id in likedIds }
-            val lovedKeys = mutex.withLock { lovedOn.values.flatMapTo(mutableSetOf()) { it.keys } }
-            add(context, OutboxItem.Kind.LOVE, liked, loved = true, onAccounts = lovedOnAccounts(context))
-            add(context, OutboxItem.Kind.LOVE, notLiked.filter { songMatchKey(it.title, it.artist) in lovedKeys }, loved = false)
+            try {
+                loaded.await()
+                val (liked, notLiked) = library.partition { it.id in likedIds }
+                val lovedKeys = mutex.withLock { lovedOn.values.flatMapTo(mutableSetOf()) { it.keys } }
+                val onAccounts = lovedOnAccounts(context)
+                enqueue(context, OutboxItem.Kind.LOVE, liked, loved = true, 0L, onAccounts, fromSync = true)
+                enqueue(
+                    context, OutboxItem.Kind.LOVE, notLiked.filter { songMatchKey(it.title, it.artist) in lovedKeys },
+                    loved = false, 0L, emptyMap(), fromSync = true
+                )
+            } finally {
+                synchronized(editedDuringSync) { if (--syncsRunning == 0) editedDuringSync.clear() }
+            }
         }
     }
 
