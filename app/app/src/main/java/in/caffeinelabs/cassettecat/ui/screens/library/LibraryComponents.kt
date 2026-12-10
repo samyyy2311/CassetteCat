@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -421,13 +422,16 @@ fun SongRow(
 @Composable
 fun QueueSwipeBox(song: Song, playbackViewModel: PlaybackViewModel, content: @Composable () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
+    // A song that can't be played right now isn't offered for the queue.
+    val unavailable = isSongUnavailable(song)
     val haptics = LocalHapticFeedback.current
     val playNextLabel = stringResource(AppR.string.library_play_next)
     val addToQueueLabel = stringResource(AppR.string.library_add_to_queue)
     fun queue(next: Boolean) {
         if (next) playbackViewModel.addToUpNext(listOf(song)) else playbackViewModel.addToEndOfQueue(listOf(song))
         val message = if (next) AppR.string.toast_playing_next else AppR.string.toast_added_to_queue
-        Toast.makeText(context, context.getString(message, song.title), Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, resources.getString(message, song.title), Toast.LENGTH_SHORT).show()
     }
     @Suppress("DEPRECATION")
     val state = rememberSwipeToDismissBoxState(
@@ -442,8 +446,9 @@ fun QueueSwipeBox(song: Song, playbackViewModel: PlaybackViewModel, content: @Co
     )
     SwipeToDismissBox(
         state = state,
+        gesturesEnabled = !unavailable,
         modifier = Modifier.semantics {
-            customActions = listOf(
+            if (!unavailable) customActions = listOf(
                 CustomAccessibilityAction(playNextLabel) { queue(next = true); true },
                 CustomAccessibilityAction(addToQueueLabel) { queue(next = false); true }
             )

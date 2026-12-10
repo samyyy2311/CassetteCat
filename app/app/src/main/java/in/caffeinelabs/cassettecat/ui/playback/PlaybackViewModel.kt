@@ -503,10 +503,24 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         desktop.setControlling(false)
     }
 
-    fun playInstantMix(seed: Song) {
+    fun playInstantMix(seed: Song) = startMix { seed }
+
+    /** Starts from the most-played of [songs], such as an album or playlist, or any of them when none was played. */
+    fun playInstantMix(songs: List<Song>) {
+        val mixable = songs.filterNot { it.isFromAnotherDevice }
+        if (mixable.isEmpty()) return
+        startMix {
+            val plays = playCounts()
+            mixable.maxBy { plays[it.id] ?: 0 }.takeIf { (plays[it.id] ?: 0) > 0 } ?: mixable.random()
+        }
+    }
+
+    // Choosing the seed is part of the pending start, so a newer queue or mix cancels it too.
+    private fun startMix(pickSeed: suspend () -> Song) {
         if (isFollowingRoomHost()) return
         mixStart?.cancel()
         mixStart = viewModelScope.launch {
+            val seed = pickSeed()
             val picks = pickSongs(seed, setOf(seed.id) + repository.skipTracker.skippedSongIds(), previous = seed)
             // Stopped, or something else was queued while the songs were picked, which wins.
             if (!isActive) return@launch
@@ -514,16 +528,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             mix = InstantMix(seed, picks.mapTo(mutableSetOf(seed.id)) { it.id })
             startQueue(listOf(seed) + picks)
             Toast.makeText(getApplication(), getApplication<Application>().getString(R.string.instant_mix_from, seed.title), Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    /** Starts from the most-played of [songs], such as an album or playlist, or any of them when none was played. */
-    fun playInstantMix(songs: List<Song>) {
-        val mixable = songs.filterNot { it.isFromAnotherDevice }
-        if (mixable.isEmpty()) return
-        viewModelScope.launch {
-            val plays = playCounts()
-            playInstantMix(mixable.maxBy { plays[it.id] ?: 0 }.takeIf { (plays[it.id] ?: 0) > 0 } ?: mixable.random())
         }
     }
 
