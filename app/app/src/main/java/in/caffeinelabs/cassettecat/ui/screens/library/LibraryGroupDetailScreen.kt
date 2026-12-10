@@ -79,6 +79,7 @@ import `in`.caffeinelabs.cassettecat.data.library.FolderCoverRepository
 import `in`.caffeinelabs.cassettecat.data.library.FolderCoverStorage
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
+import `in`.caffeinelabs.cassettecat.data.library.isFromAnotherDevice
 import `in`.caffeinelabs.cassettecat.ui.components.color
 import `in`.caffeinelabs.cassettecat.ui.components.label
 import `in`.caffeinelabs.cassettecat.ui.components.SourceTag
@@ -277,6 +278,9 @@ private fun ArtistCatalogScreen(
                     onBack = onBack,
                     onPlay = ::playAll,
                     onShuffle = ::shuffleAll,
+                    onMix = songs.filterNot { it.isFromAnotherDevice }.takeIf { it.isNotEmpty() }?.let { mixable ->
+                        { playbackViewModel.playInstantMix(mostPlayed.firstOrNull { !it.first.isFromAnotherDevice }?.first ?: mixable.random()) }
+                    },
                     liked = artist in likedArtists,
                     onToggleLike = { scope.launch { favoritesRepository.setArtistLiked(artist, artist !in likedArtists) } },
                     onEditPhoto = { showPhotoSheet = true }
@@ -445,6 +449,7 @@ private fun ArtistCatalogHero(
     onBack: () -> Unit,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
+    onMix: (() -> Unit)?,
     liked: Boolean,
     onToggleLike: () -> Unit,
     onEditPhoto: () -> Unit
@@ -501,7 +506,7 @@ private fun ArtistCatalogHero(
                 )
             }
             Spacer(Modifier.height(16.dp))
-            CatalogPlaybackActions(onPlay = onPlay, onShuffle = onShuffle, liked = liked, onToggleLike = onToggleLike)
+            CatalogPlaybackActions(onPlay = onPlay, onShuffle = onShuffle, onMix = onMix, liked = liked, onToggleLike = onToggleLike)
         }
 
         PressDepthIconButton(
@@ -561,6 +566,7 @@ private fun CatalogPlaybackActions(
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     modifier: Modifier = Modifier,
+    onMix: (() -> Unit)? = null,
     liked: Boolean = false,
     // Only artists can be liked here; album and folder pages leave the heart out.
     onToggleLike: (() -> Unit)? = null
@@ -585,6 +591,15 @@ private fun CatalogPlaybackActions(
             contentDescription = stringResource(AppR.string.now_playing_shuffle),
             onClick = onShuffle
         )
+        if (onMix != null) {
+            TransportButton(
+                iconRes = R.drawable.lucide_ic_audio_lines,
+                size = 56.dp,
+                tint = MaterialTheme.colorScheme.onSurface,
+                contentDescription = stringResource(AppR.string.artist_instant_mix),
+                onClick = onMix
+            )
+        }
         if (onToggleLike != null) {
             TransportButton(
                 iconRes = R.drawable.lucide_ic_heart,

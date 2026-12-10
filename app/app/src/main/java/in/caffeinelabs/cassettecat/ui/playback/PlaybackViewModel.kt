@@ -16,6 +16,7 @@ import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.library.isFromAnotherDevice
 import `in`.caffeinelabs.cassettecat.data.library.local.LocalLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.download.DownloadSettingsRepository
@@ -33,6 +34,7 @@ import `in`.caffeinelabs.cassettecat.data.listeningroom.RoomTrack
 import `in`.caffeinelabs.cassettecat.data.playback.EqualizerController
 import `in`.caffeinelabs.cassettecat.data.playback.EqualizerSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.playback.EmbeddedLyricsLoader
+import `in`.caffeinelabs.cassettecat.data.playback.SmartShuffle
 import `in`.caffeinelabs.cassettecat.data.playback.LocalLrcLoader
 import `in`.caffeinelabs.cassettecat.data.playback.LrcLibClient
 import `in`.caffeinelabs.cassettecat.data.playback.LyricLine
@@ -106,40 +108,29 @@ private class CurrentListen(val song: Song) {
 }
 private data class LyricsRequest(val song: Song?, val embeddedLyrics: String?, val lrcLibEnabled: Boolean, val tracksLoaded: Boolean)
 
-internal fun instantMixAffinity(
-    seedArtist: String,
-    seedGenres: List<String>,
-    candidateArtist: String,
-    candidateGenres: List<String>,
-    seedYear: Int? = null,
-    candidateYear: Int? = null
-): Int {
-    val normalizedSeedGenres = seedGenres.map { it.lowercase() }.toSet()
-    val sharedGenres = candidateGenres.map { it.lowercase() }.toSet().count { it in normalizedSeedGenres }
-    val seedCollaborators = seedArtist.splitArtists().map { it.lowercase() }.toSet()
-    val candCollaborators = candidateArtist.splitArtists().map { it.lowercase() }.toSet()
-    val artistBonus = if (candidateArtist.equals(seedArtist, ignoreCase = true)) {
-        2
-    } else if (seedCollaborators.intersect(candCollaborators).isNotEmpty()) {
-        1
-    } else {
-        0
-    }
-    val yearBonus = if (seedYear != null && candidateYear != null && kotlin.math.abs(seedYear - candidateYear) <= 5) 1 else 0
-    return sharedGenres * 3 + artistBonus + yearBonus
-}
+private const val AUTOPLAY_PLAYED_TOGETHER_WEIGHT = 3.0
+private const val PLAYED_TOGETHER_WINDOW_MS = 30 * 60 * 1000L
+// Pushed down rather than left out, so a small library still has something to play.
+private const val PLAYED_RECENTLY_FACTOR = 0.2
+private const val PLAYED_RECENTLY_MS = 24 * 60 * 60 * 1000L
 
-internal fun buildInstantMix(seed: Song, library: List<Song>, limit: Int = 25): List<Song> {
-    if (limit <= 0) return emptyList()
-    val candidates = library.distinctBy { it.id }.filter {
-        it.id != seed.id && it.source != MusicSource.Radio && it.source != MusicSource.ListeningRoomHost
+/** How many times each song, by [songMatchKey], was played within half an hour of a play of [seed]. */
+internal fun playedNear(seed: Song, listens: List<Listen>): Map<String, Int> {
+    val seedKey = songMatchKey(seed.title, seed.artist)
+    // Monthly totals from before single listens were kept say nothing about what played together.
+    val plays = listens.filter { it.counted && it.plays == null }.sortedBy { it.at }
+    val keys = plays.map { songMatchKey(it.title, it.artist) }
+    val counts = HashMap<String, Int>()
+    keys.forEachIndexed { i, key ->
+        if (key != seedKey) return@forEachIndexed
+        val at = plays[i].at
+        var j = i - 1
+        while (j >= 0 && at - plays[j].at <= PLAYED_TOGETHER_WINDOW_MS) counts.merge(keys[j--], 1, Int::plus)
+        j = i + 1
+        while (j < plays.size && plays[j].at - at <= PLAYED_TOGETHER_WINDOW_MS) counts.merge(keys[j++], 1, Int::plus)
     }
-    val ranked = candidates.sortedWith(
-        compareByDescending<Song> { candidate ->
-            instantMixAffinity(seed.artist, seed.genres, candidate.artist, candidate.genres, seed.releaseYear, candidate.releaseYear)
-        }.thenBy { (seed.id + it.id).hashCode() }
-    )
-    return (listOf(seed) + ranked).take(limit)
+    counts.remove(seedKey)
+    return counts
 }
 
 // Enough to carry on listening without sending a whole library.
@@ -492,8 +483,13 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         desktop.setControlling(false)
     }
 
-    fun playInstantMix(seed: Song, library: List<Song>) {
-        playQueue(buildInstantMix(seed, library), 0)
+    fun playInstantMix(seed: Song) {
+        if (isFollowingRoomHost()) return
+        viewModelScope.launch {
+            val picks = pickSongs(seed, setOf(seed.id) + repository.skipTracker.skippedSongIds(), previous = seed)
+            playQueue(listOf(seed) + picks)
+            mix = InstantMix(seed, picks.mapTo(mutableSetOf(seed.id)) { it.id })
+        }
     }
 
     // Once per process: takes on a queue that's already playing, or restores the saved one into an idle session.
@@ -896,6 +892,10 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    // Keeps topping up from the song it started with, whether or not Autoplay is on.
+    private class InstantMix(val seed: Song, val songIds: MutableSet<String>)
+    private var mix: InstantMix? = null
+
     private var autoplayInFlight = false
     // The queue ran out while songs were being picked, so the picks have to start playing again rather than wait.
     private var queueEndedWhilePicking = false
@@ -905,7 +905,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             if (queueEnded) queueEndedWhilePicking = true
             return
         }
-        if (!appPreferences.value.autoplayEnabled) return
+        // Playing anything outside the mix ends it.
+        if (mix?.songIds?.contains(localState.value.currentSong?.id) == false) mix = null
+        if (!appPreferences.value.autoplayEnabled && mix == null) return
         if (listeningRoom.value.role != ListeningRoomRole.NONE) return
         if (localState.value.upNext.size > 1) return
         autoplayInFlight = true
@@ -918,15 +920,33 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun performAutoplay(queueEnded: Boolean) {
-        val seed = localState.value.currentSong
-        val queueIds = localState.value.upNext.map { it.id }.toSet()
-        val skippedIds = repository.skipTracker.skippedSongIds()
-        val exclude = (localState.value.history.map { it.id } + queueIds + skippedIds + listOfNotNull(seed?.id)).toSet()
+        val state = localState.value
+        val mix = mix
+        val exclude = state.history.map { it.id } + state.upNext.map { it.id } + repository.skipTracker.skippedSongIds() +
+            listOfNotNull(state.currentSong?.id) + mix?.songIds.orEmpty()
+        val picks = pickSongs(mix?.seed ?: state.currentSong, exclude.toSet(), previous = state.upNext.lastOrNull() ?: state.currentSong)
+        mix?.songIds?.addAll(picks.map { it.id })
+        if (picks.isNotEmpty()) {
+            val latest = localState.value
+            val isActivelyPlayingOrPreparing = latest.currentSong != null && (latest.isPlaying || latest.playWhenReady || latest.isBuffering)
+            if (!(queueEnded || queueEndedWhilePicking) || isActivelyPlayingOrPreparing) {
+                repository.addToEndOfQueue(picks)
+            } else {
+                repository.continueWithAutoplay(picks)
+            }
+        }
+    }
+
+    private suspend fun pickSongs(seed: Song?, exclude: Set<String>, previous: Song?): List<Song> {
         val available = librariesBySource.values.flatMap { library ->
             runCatching { library.getSongs() }.getOrDefault(emptyList())
         }.filterNot { it.id in exclude }
-        if (available.isEmpty()) return
+        if (available.isEmpty()) return emptyList()
 
+        val listens = statsRepository.listens.first()
+        val playedTogether = seed?.let { playedNear(it, listens) }.orEmpty()
+        val now = System.currentTimeMillis()
+        val playedRecently = listens.filter { now - it.at < PLAYED_RECENTLY_MS }.mapTo(HashSet()) { songMatchKey(it.title, it.artist) }
         val playCounts = HashMap<String, Int>()
         statsRepository.monthlyStats.first().values.forEach { month ->
             month.songPlayCounts.forEach { (songId, count) -> playCounts[songId] = (playCounts[songId] ?: 0) + count }
@@ -953,19 +973,12 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (song.isFavorite) weight += AUTOPLAY_FAVORITE_WEIGHT
             weight += ln((playCounts[song.id] ?: 0) + 1.0)
+            val key = songMatchKey(song.title, song.artist)
+            weight += AUTOPLAY_PLAYED_TOGETHER_WEIGHT * ln((playedTogether[key] ?: 0) + 1.0)
+            if (key in playedRecently) weight *= PLAYED_RECENTLY_FACTOR
             song to weight
         }
-
-        val picks = weightedSampleWithoutReplacement(weighted, AUTOPLAY_BATCH_SIZE)
-        if (picks.isNotEmpty()) {
-            val state = localState.value
-            val isActivelyPlayingOrPreparing = state.currentSong != null && (state.isPlaying || state.playWhenReady || state.isBuffering)
-            if (!(queueEnded || queueEndedWhilePicking) || isActivelyPlayingOrPreparing) {
-                repository.addToEndOfQueue(picks)
-            } else {
-                repository.continueWithAutoplay(picks)
-            }
-        }
+        return SmartShuffle.spreadArtists(weightedSampleWithoutReplacement(weighted, AUTOPLAY_BATCH_SIZE).toMutableList(), previous)
     }
 
     private fun <T> weightedSampleWithoutReplacement(items: List<Pair<T, Double>>, count: Int): List<T> =

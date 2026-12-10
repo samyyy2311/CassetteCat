@@ -662,7 +662,6 @@ fun MainShell(
                                         onNavigateToArtist = { artist -> navigateFromNowPlaying(MainRoute.artistDetail(artist)) },
                                         onNavigateToAlbum = { albumId -> navigateFromNowPlaying(MainRoute.albumDetail(albumId)) },
                                         playlists = playlists,
-                                        allSongs = librarySongs,
                                         onSaveQueue = { name, songIds ->
                                             playlistViewModel.create(name, songIds)
                                             Toast.makeText(context, String.format(queueSavedMessageFormat, name), Toast.LENGTH_SHORT).show()
