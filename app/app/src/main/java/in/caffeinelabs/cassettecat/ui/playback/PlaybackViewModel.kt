@@ -525,7 +525,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         mixStart?.cancel()
         mixStart = viewModelScope.launch {
             val seed = pickSeed()
-            val picks = pickSongs(seed, setOf(seed.id) + repository.skipTracker.skippedSongIds(), previous = seed)
+            val picks = pickSongs(seed, setOf(seed.id) + repository.skipTracker.skippedSongIds(), seed, soundsAlike(seed))
             // Stopped, or something else was queued while the songs were picked, which wins.
             if (!isActive) return@launch
             // Set first, so the mix's own first song doesn't read as something else being played.
@@ -1004,8 +1004,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val seed = mix?.seed ?: state.currentSong
         val previous = state.upNext.lastOrNull() ?: state.currentSong
         // A long mix runs out of songs it hasn't played, and then may come back to the older ones.
-        val picks = pickSongs(seed, exclude + mix?.songIds.orEmpty(), previous)
-            .ifEmpty { if (mix != null) pickSongs(seed, exclude, previous) else emptyList() }
+        val soundsAlike = soundsAlike(seed)
+        val picks = pickSongs(seed, exclude + mix?.songIds.orEmpty(), previous, soundsAlike)
+            .ifEmpty { if (mix != null) pickSongs(seed, exclude, previous, soundsAlike) else emptyList() }
         // A mix was stopped, replaced or started while these were picked.
         if (mix !== this.mix) return
         mix?.songIds?.addAll(picks.map { it.id })
@@ -1028,7 +1029,11 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         return playCounts
     }
 
-    private suspend fun pickSongs(seed: Song?, exclude: Set<String>, previous: Song?): List<Song> {
+    private suspend fun soundsAlike(seed: Song?): Map<String, Double> =
+        seed?.takeIf { it.source == MusicSource.Subsonic && StreamingProtocol.SUBSONIC !in ServerAddresses.offline.value }
+            ?.let { subsonicLibrary.soundsAlike(it.id) }.orEmpty()
+
+    private suspend fun pickSongs(seed: Song?, exclude: Set<String>, previous: Song?, soundsAlike: Map<String, Double>): List<Song> {
         val available = librariesBySource.values.flatMap { library ->
             runCatching { library.getSongs() }.getOrDefault(emptyList())
         }.filterNot { it.id in exclude }
@@ -1042,8 +1047,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val seedArtists = seed?.artist?.splitArtists()?.map { it.lowercase() }?.toSet().orEmpty()
         val seedGenres = seed?.genres?.map { it.lowercase() }?.toSet().orEmpty()
         val seedYear = seed?.releaseYear
-        val soundsAlike = seed?.takeIf { it.source == MusicSource.Subsonic && StreamingProtocol.SUBSONIC !in ServerAddresses.offline.value }
-            ?.let { subsonicLibrary.soundsAlike(it.id) }.orEmpty()
 
         val weighted = available.map { song ->
             var weight = 1.0
