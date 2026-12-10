@@ -82,7 +82,9 @@ import `in`.caffeinelabs.cassettecat.data.settings.MiniPlayerAction
 import `in`.caffeinelabs.cassettecat.data.settings.NowPlayingBackdropStyle
 import `in`.caffeinelabs.cassettecat.data.settings.PlayerControlsStyle
 import `in`.caffeinelabs.cassettecat.data.settings.SeekBarStyle
+import `in`.caffeinelabs.cassettecat.data.settings.AppTheme
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
+import `in`.caffeinelabs.cassettecat.data.settings.wallpaperAccentColor
 import `in`.caffeinelabs.cassettecat.data.settings.TrackRowDensity
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamQuality
 import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
@@ -137,7 +139,7 @@ fun CustomizationScreen(
                 subtitle = stringResource(
                     AppR.string.customization_theme_summary,
                     themeAccentLabel(prefs.themeAccent),
-                    if (prefs.amoledDarkTheme) statusOn else statusOff
+                    appThemeLabel(prefs.appTheme)
                 ),
                 iconRes = R.drawable.lucide_ic_palette,
                 onClick = { onNavigate(CustomizationRoute.THEME) },
@@ -279,7 +281,7 @@ fun CustomizationThemeScreen(viewModel: SettingsViewModel, onBack: () -> Unit, m
                 Spacer(Modifier.height(14.dp))
                 var showCustomColorSheet by remember { mutableStateOf(false) }
                 val accentColumns = 4
-                val accentRows = ThemeAccent.entries.toList().chunked(accentColumns)
+                val accentRows = availableAccents().chunked(accentColumns)
                 accentRows.forEachIndexed { rowIndex, row ->
                     Row(Modifier.fillMaxWidth()) {
                         row.forEach { accent ->
@@ -297,7 +299,7 @@ fun CustomizationThemeScreen(viewModel: SettingsViewModel, onBack: () -> Unit, m
                                 } else {
                                     val isSelected = prefs.themeAccent == accent
                                     AccentSwatchItem(
-                                        color = Color(accent.colorValue),
+                                        color = accentSwatchColor(accent),
                                         label = themeAccentShortLabel(accent),
                                         isSelected = isSelected,
                                         iconRes = if (isSelected) R.drawable.lucide_ic_check else null,
@@ -323,13 +325,7 @@ fun CustomizationThemeScreen(viewModel: SettingsViewModel, onBack: () -> Unit, m
                 }
             }
             SettingsDivider()
-            ToggleRow(
-                title = stringResource(AppR.string.customization_amoled_title),
-                subtitle = stringResource(AppR.string.customization_amoled_description),
-                checked = prefs.amoledDarkTheme,
-                onCheckedChange = viewModel::setAmoledDarkTheme,
-                iconRes = R.drawable.lucide_ic_moon,
-            )
+            AppThemeRow(prefs.appTheme, viewModel::setAppTheme)
             SettingsDivider()
             ToggleRow(
                 title = stringResource(AppR.string.customization_artwork_accent),
@@ -415,7 +411,7 @@ internal fun AccentSwatchItem(
                 .background(color)
                 .border(
                     width = if (isSelected) 3.dp else 1.dp,
-                    color = if (isSelected) Color.White else Color.Transparent,
+                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
                     shape = CircleShape
                 ),
             contentAlignment = Alignment.Center
@@ -864,6 +860,14 @@ fun CustomizationPlaybackScreen(
                 checked = prefs.pauseOnHeadphoneDisconnect,
                 onCheckedChange = viewModel::setPauseOnHeadphoneDisconnect,
                 iconRes = R.drawable.lucide_ic_headphones,
+            )
+            SettingsDivider()
+            ToggleRow(
+                title = stringResource(AppR.string.customization_pause_for_other_apps),
+                subtitle = stringResource(AppR.string.customization_pause_for_other_apps_description),
+                checked = prefs.pauseForOtherApps,
+                onCheckedChange = viewModel::setPauseForOtherApps,
+                iconRes = R.drawable.lucide_ic_volume_2,
             )
             SettingsDivider()
             ToggleRow(
@@ -1540,6 +1544,35 @@ fun SettingsSliderRow(
 }
 
 @Composable
+internal fun accentSwatchColor(accent: ThemeAccent): Color =
+    Color(if (accent == ThemeAccent.WALLPAPER) wallpaperAccentColor(LocalContext.current) ?: accent.colorValue else accent.colorValue)
+
+internal fun availableAccents(): List<ThemeAccent> =
+    ThemeAccent.entries.filter { it != ThemeAccent.WALLPAPER || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }
+
+@Composable
+fun AppThemeRow(selected: AppTheme, onSelect: (AppTheme) -> Unit) {
+    SheetPickerRow(
+        title = stringResource(AppR.string.customization_app_theme),
+        subtitle = stringResource(AppR.string.customization_app_theme_description),
+        iconRes = R.drawable.lucide_ic_moon,
+        options = AppTheme.entries,
+        selected = selected,
+        label = { appThemeLabel(it) },
+        onSelect = onSelect,
+    )
+}
+
+@Composable
+private fun appThemeLabel(theme: AppTheme): String = stringResource(
+    when (theme) {
+        AppTheme.PURE_BLACK -> AppR.string.app_theme_pure_black
+        AppTheme.DARK -> AppR.string.app_theme_dark
+        AppTheme.LIGHT -> AppR.string.app_theme_light
+    }
+)
+
+@Composable
 private fun themeAccentLabel(accent: ThemeAccent): String = stringResource(
     when (accent) {
         ThemeAccent.RECORD_RED -> AppR.string.customization_theme_record_red
@@ -1548,6 +1581,7 @@ private fun themeAccentLabel(accent: ThemeAccent): String = stringResource(
         ThemeAccent.NEON_EMERALD -> AppR.string.customization_theme_neon_emerald
         ThemeAccent.TAPE_MAGENTA -> AppR.string.customization_theme_tape_magenta
         ThemeAccent.MONOCHROME_SILVER -> AppR.string.customization_theme_monochrome
+        ThemeAccent.WALLPAPER -> AppR.string.customization_theme_wallpaper
         ThemeAccent.CUSTOM -> AppR.string.customization_custom_accent
     }
 )
@@ -1561,6 +1595,7 @@ internal fun themeAccentShortLabel(accent: ThemeAccent): String = stringResource
         ThemeAccent.NEON_EMERALD -> AppR.string.customization_theme_neon_emerald_short
         ThemeAccent.TAPE_MAGENTA -> AppR.string.customization_theme_tape_magenta_short
         ThemeAccent.MONOCHROME_SILVER -> AppR.string.customization_theme_monochrome_short
+        ThemeAccent.WALLPAPER -> AppR.string.customization_theme_wallpaper
         ThemeAccent.CUSTOM -> AppR.string.customization_custom_accent
     }
 )

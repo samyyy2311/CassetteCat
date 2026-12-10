@@ -40,7 +40,7 @@ private val settingsEntries = listOfNotNull(
     SettingsEntry(AppR.string.customization_app_language, customisation + AppR.string.customization_theme, CustomizationRoute.THEME)
         .takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU },
     SettingsEntry(AppR.string.customization_accent_palette, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
-    SettingsEntry(AppR.string.customization_amoled_title, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
+    SettingsEntry(AppR.string.customization_app_theme, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
     SettingsEntry(AppR.string.customization_artwork_accent, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
     SettingsEntry(AppR.string.customization_app_typography, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
     SettingsEntry(AppR.string.customization_startup_library, customisation, CustomizationRoute.STARTUP_LIBRARY),
@@ -64,6 +64,7 @@ private val settingsEntries = listOfNotNull(
     SettingsEntry(AppR.string.customization_skip_silence, customisation + AppR.string.customization_audio_engine, CustomizationRoute.AUDIO_ENGINE),
     SettingsEntry(AppR.string.customization_replaygain, customisation + AppR.string.customization_audio_engine, CustomizationRoute.AUDIO_ENGINE),
     SettingsEntry(AppR.string.customization_playback, customisation, CustomizationRoute.PLAYBACK),
+    SettingsEntry(AppR.string.customization_pause_for_other_apps, customisation + AppR.string.customization_playback, CustomizationRoute.PLAYBACK),
     SettingsEntry(AppR.string.customization_lyrics, customisation, CustomizationRoute.LYRICS),
     SettingsEntry(AppR.string.customization_lyrics_font_size, customisation + AppR.string.customization_lyrics, CustomizationRoute.LYRICS),
     SettingsEntry(AppR.string.customization_lyrics_for_search, customisation + AppR.string.customization_lyrics, CustomizationRoute.LYRICS),

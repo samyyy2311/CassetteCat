@@ -19,6 +19,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -30,6 +31,8 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.service.quicksettings.TileService
+import android.telephony.PhoneStateListener
+import android.telephony.TelephonyManager
 import android.view.KeyEvent
 import androidx.core.content.IntentCompat
 import androidx.core.graphics.scale
@@ -132,6 +135,14 @@ class PlaybackService : MediaLibraryService() {
     private var isFlipToPauseEnabled: Boolean = false
     private var isProximityWaveSkipEnabled: Boolean = false
     private var isPauseOnDisconnectEnabled: Boolean = true
+    private var isPauseForOtherAppsEnabled: Boolean = true
+    private var pausedForCall = false
+    private var inCall = false
+    private var stopWatchingCalls: () -> Unit = {}
+    // Without audio focus Android doesn't tell the player about other sounds, so it watches what is playing instead.
+    private val otherSounds = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) = updateDucking(configs)
+    }
     private var wasPausedByFlip: Boolean = false
     private var flipTimeoutJob: Job? = null
     private var isHapticFeedbackEnabled: Boolean = true
@@ -145,6 +156,8 @@ class PlaybackService : MediaLibraryService() {
         override fun onReceive(context: Context?, intent: Intent?) {
             // The player fades out before it pauses and puts its volume back only once paused.
             if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && isPauseOnDisconnectEnabled) {
+                // Unplugged during a call, the music would otherwise resume through the speaker when it ends.
+                pausedForCall = false
                 mediaSession?.player?.pause()
             }
         }
@@ -196,13 +209,7 @@ class PlaybackService : MediaLibraryService() {
                     )
                     .build()
             )
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .build(),
-                true
-            )
+            .setAudioAttributes(MUSIC_ATTRIBUTES, true)
             .setHandleAudioBecomingNoisy(false)
             // Keeps Wi-Fi awake while the screen is off, for streams and for check-ins with a paired computer.
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -211,6 +218,14 @@ class PlaybackService : MediaLibraryService() {
         sequentialNavigationPlayer = navigationPlayer
 
         registerReceiver(becomingNoisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        watchCalls()
+        getSystemService(AudioManager::class.java).registerAudioPlaybackCallback(otherSounds, Handler(Looper.getMainLooper()))
+        navigationPlayer.addListener(object : Player.Listener {
+            // Music started again during a call is no longer the call's to resume, so a later pause stays paused.
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady) pausedForCall = false
+            }
+        })
 
         shakeDetector = ShakeDetector(this) {
             serviceScope.launch(Dispatchers.Main) {
@@ -371,8 +386,14 @@ class PlaybackService : MediaLibraryService() {
         serviceScope.launch {
             appPreferencesRepository.preferences.collect { prefs ->
                 isPauseOnDisconnectEnabled = prefs.pauseOnHeadphoneDisconnect
+                isPauseForOtherAppsEnabled = prefs.pauseForOtherApps
+                player.setAudioAttributes(MUSIC_ATTRIBUTES, prefs.pauseForOtherApps)
+                // Dropping audio focus mid-call lifts the player's own call pause, so the call takes it over.
+                if (inCall) onCallChanged(true)
+                updateDucking(getSystemService(AudioManager::class.java).activePlaybackConfigurations)
                 player.skipSilenceEnabled = prefs.skipSilence
                 sequentialNavigationPlayer?.autoplayEnabled = prefs.autoplayEnabled
+                sequentialNavigationPlayer?.crossfadeMs = prefs.crossfadeSeconds * 1000L
                 val maxChannels = if (prefs.monoAudio) 1 else Int.MAX_VALUE
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                     .setMaxAudioChannelCount(maxChannels)
@@ -474,6 +495,45 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    // Without audio focus the player isn't paused for calls, so that is done here.
+    private fun watchCalls() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val audioManager = getSystemService(AudioManager::class.java)
+            val listener = AudioManager.OnModeChangedListener { onCallChanged(it != AudioManager.MODE_NORMAL) }
+            audioManager.addOnModeChangedListener(mainExecutor, listener)
+            stopWatchingCalls = { audioManager.removeOnModeChangedListener(listener) }
+        } else {
+            val telephony = getSystemService(TelephonyManager::class.java)
+            @Suppress("DEPRECATION")
+            val listener = object : PhoneStateListener() {
+                @Deprecated("Deprecated in Java")
+                override fun onCallStateChanged(state: Int, phoneNumber: String?) =
+                    onCallChanged(state != TelephonyManager.CALL_STATE_IDLE)
+            }
+            @Suppress("DEPRECATION")
+            telephony.listen(listener, PhoneStateListener.LISTEN_CALL_STATE)
+            @Suppress("DEPRECATION")
+            stopWatchingCalls = { telephony.listen(listener, PhoneStateListener.LISTEN_NONE) }
+        }
+    }
+
+    private fun updateDucking(configs: List<AudioPlaybackConfiguration>) {
+        sequentialNavigationPlayer?.duck(!isPauseForOtherAppsEnabled && configs.any { it.audioAttributes.usage in DUCK_FOR })
+    }
+
+    private fun onCallChanged(inCall: Boolean) {
+        this.inCall = inCall
+        val p = mediaSession?.player ?: return
+        // playWhenReady rather than isPlaying, so a stream still buffering doesn't start during the call.
+        if (inCall && !isPauseForOtherAppsEnabled && p.playWhenReady) {
+            pausedForCall = true
+            p.pause()
+        } else if (!inCall && pausedForCall) {
+            pausedForCall = false
+            p.play()
+        }
+    }
+
     override fun onDestroy() {
         CassetteWidgetProvider.onWidgetsAdded = null
         cancelFlipTimeout()
@@ -481,6 +541,8 @@ class PlaybackService : MediaLibraryService() {
         flipDetector?.stop()
         proximityWaveDetector?.stop()
         runCatching { unregisterReceiver(becomingNoisyReceiver) }
+        stopWatchingCalls()
+        getSystemService(AudioManager::class.java).unregisterAudioPlaybackCallback(otherSounds)
         serviceScope.cancel()
         mediaSession?.run {
             player.release()
@@ -954,6 +1016,17 @@ private fun audioOnlyRenderersFactory(context: Context): DefaultRenderersFactory
 
 private const val FADE_MS = 150L
 private const val FADE_STEPS = 10
+private const val CROSSFADE_TICK_MS = 100L
+private const val DUCK_VOLUME = 0.2f
+private const val DUCK_MS = 300L
+// Short sounds that music is lowered under. Videos and games play as media, so music carries on over them.
+private val DUCK_FOR = setOf(
+    C.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE, C.USAGE_NOTIFICATION, C.USAGE_NOTIFICATION_EVENT, C.USAGE_ASSISTANT, C.USAGE_ALARM
+)
+private val MUSIC_ATTRIBUTES = AudioAttributes.Builder()
+    .setUsage(C.USAGE_MEDIA)
+    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+    .build()
 
 private class SequentialNavigationPlayer(player: Player, private val scope: CoroutineScope) : ForwardingPlayer(player) {
     var autoplayEnabled: Boolean = false
@@ -971,6 +1044,23 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
     private var baseVolume = 1f
     private var fadeMultiplier = 1f
     private var fadeJob: Job? = null
+    // Faded here rather than in the app, so songs still fade in and out with the app closed.
+    var crossfadeMs = 0L
+        set(value) {
+            field = value
+            updateCrossfade()
+        }
+    private var crossfadeMultiplier = 1f
+    private var crossfadeJob: Job? = null
+    private var duckMultiplier = 1f
+    private var duckTarget = 1f
+    private var duckJob: Job? = null
+
+    init {
+        player.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) = updateCrossfade()
+        })
+    }
     // Paused as far as controllers know from the moment the fade-out starts, so the app's
     // button doesn't flick back to Pause while the volume falls. The session only applies
     // the changes it is told about, so the switch is announced both ways.
@@ -1022,7 +1112,45 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
 
     private fun pauseNow() = super.pause()
 
-    private fun applyVolume() = super.setVolume(baseVolume * fadeMultiplier)
+    private fun applyVolume() = super.setVolume(baseVolume * fadeMultiplier * crossfadeMultiplier * duckMultiplier)
+
+    fun duck(ducked: Boolean) {
+        val target = if (ducked) DUCK_VOLUME else 1f
+        if (target == duckTarget) return
+        duckTarget = target
+        duckJob?.cancel()
+        val start = duckMultiplier
+        duckJob = scope.launch {
+            for (step in 1..FADE_STEPS) {
+                delay(DUCK_MS / FADE_STEPS)
+                duckMultiplier = start + (target - start) * step / FADE_STEPS
+                applyVolume()
+            }
+        }
+    }
+
+    // Fades out over the end of each song and in over the start of the next, rather than overlapping them.
+    private fun updateCrossfade() {
+        crossfadeJob?.cancel()
+        if (crossfadeMs <= 0L) {
+            crossfadeMultiplier = 1f
+            applyVolume()
+            return
+        }
+        if (!wrappedPlayer.isPlaying) return
+        crossfadeJob = scope.launch {
+            while (true) {
+                // A stream may not know its length yet, so the song's own length stands in.
+                val duration = duration.takeIf { it != C.TIME_UNSET } ?: currentMediaItem?.mediaMetadata?.durationMs ?: C.TIME_UNSET
+                val position = currentPosition
+                crossfadeMultiplier = if (duration == C.TIME_UNSET) 1f else {
+                    (minOf(position, duration - position).toFloat() / crossfadeMs).coerceIn(0f, 1f)
+                }
+                applyVolume()
+                delay(CROSSFADE_TICK_MS)
+            }
+        }
+    }
 
     private fun fadeTo(target: Float, onDone: () -> Unit) {
         fadeJob?.cancel()

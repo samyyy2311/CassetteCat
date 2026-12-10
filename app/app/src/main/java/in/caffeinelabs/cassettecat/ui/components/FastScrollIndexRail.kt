@@ -42,10 +42,6 @@ import androidx.compose.ui.unit.sp
 import `in`.caffeinelabs.cassettecat.R
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.theme.RecordRed
-import `in`.caffeinelabs.cassettecat.ui.theme.Silver
-import `in`.caffeinelabs.cassettecat.ui.theme.SilverDim
-import `in`.caffeinelabs.cassettecat.ui.theme.TextPrimary
-import `in`.caffeinelabs.cassettecat.ui.theme.TextSecondary
 
 private val LEADING_ARTICLE_REGEX = Regex("""^(the|an|a)\s+""", RegexOption.IGNORE_CASE)
 private val ALL_LETTERS = listOf('#') + ('A'..'Z').toList()
@@ -186,8 +182,8 @@ fun <T> FastScrollIndexRail(
                     ),
                     color = when {
                         isCurrent -> RecordRed
-                        hasItems -> Silver.copy(alpha = 0.85f)
-                        else -> SilverDim.copy(alpha = 0.2f)
+                        hasItems -> MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                        else -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f)
                     },
                     textAlign = TextAlign.Center
                 )
@@ -205,9 +201,9 @@ fun <T> FastScrollIndexRail(
             activeLetter?.let { letter ->
                 val count = sectionMap[letter]?.count ?: 0
                 Surface(
-                    color = Color(0xFF181614),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, Color(0xFF33302C)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     shadowElevation = 8.dp
                 ) {
                     Column(
@@ -222,7 +218,7 @@ fun <T> FastScrollIndexRail(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 26.sp
                             ),
-                            color = if (count > 0) RecordRed else TextSecondary
+                            color = if (count > 0) RecordRed else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = if (count > 0) pluralStringResource(countLabel, count, count) else stringResource(R.string.fast_scroll_none),
@@ -230,7 +226,7 @@ fun <T> FastScrollIndexRail(
                                 fontFamily = IbmPlexMonoFontFamily,
                                 fontSize = 10.sp
                             ),
-                            color = if (count > 0) TextPrimary else SilverDim
+                            color = if (count > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.secondary
                         )
                     }
                 }

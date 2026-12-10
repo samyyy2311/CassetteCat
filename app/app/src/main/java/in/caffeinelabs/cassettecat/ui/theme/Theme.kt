@@ -2,10 +2,18 @@ package `in`.caffeinelabs.cassettecat.ui.theme
 
 import android.graphics.Bitmap
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import `in`.caffeinelabs.cassettecat.data.settings.AppTheme
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
+import `in`.caffeinelabs.cassettecat.data.settings.wallpaperAccentColor
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -14,12 +22,37 @@ import kotlin.math.min
 fun CassetteCatTheme(
     accent: ThemeAccent = ThemeAccent.RECORD_RED,
     customAccentColor: Long = ThemeAccent.RECORD_RED.colorValue,
-    isAmoled: Boolean = false,
+    appTheme: AppTheme = AppTheme.DARK,
     appFontFamily: `in`.caffeinelabs.cassettecat.data.settings.AppFontFamily = `in`.caffeinelabs.cassettecat.data.settings.AppFontFamily.SPACE_GROTESK,
     content: @Composable () -> Unit
 ) {
-    val accentColor = if (accent == ThemeAccent.CUSTOM) Color(customAccentColor) else Color(accent.colorValue)
-    val activeContainer = if (accent == ThemeAccent.CUSTOM) {
+    val context = LocalContext.current
+    val accentColor = Color(
+        when (accent) {
+            ThemeAccent.CUSTOM -> customAccentColor
+            ThemeAccent.WALLPAPER -> wallpaperAccentColor(context) ?: ThemeAccent.RECORD_RED.colorValue
+            else -> accent.colorValue
+        }
+    )
+    val colorScheme = if (appTheme == AppTheme.LIGHT) {
+        lightScheme(accentColor)
+    } else {
+        darkScheme(accent, accentColor, isAmoled = appTheme == AppTheme.PURE_BLACK)
+    }
+
+    val typography = androidx.compose.runtime.remember(appFontFamily) {
+        createAppTypography(appFontFamily)
+    }
+
+    MaterialTheme(
+        colorScheme = colorScheme,
+        typography = typography,
+        content = content
+    )
+}
+
+private fun darkScheme(accent: ThemeAccent, accentColor: Color, isAmoled: Boolean): ColorScheme {
+    val activeContainer = if (accent == ThemeAccent.CUSTOM || accent == ThemeAccent.WALLPAPER) {
         Color(
             red = accentColor.red * 0.32f,
             green = accentColor.green * 0.32f,
@@ -28,12 +61,11 @@ fun CassetteCatTheme(
     } else {
         Color(accent.containerValue)
     }
-
     val backgroundColor = if (isAmoled) Color(0xFF000000) else Background
     val surfaceColor = if (isAmoled) Color(0xFF080706) else Surface
     val surfaceVariantColor = if (isAmoled) Color(0xFF12100E) else SurfaceVariant
 
-    val colorScheme = darkColorScheme(
+    return darkColorScheme(
         primary = Silver,
         onPrimary = backgroundColor,
         primaryContainer = surfaceVariantColor,
@@ -64,16 +96,64 @@ fun CassetteCatTheme(
         errorContainer = activeContainer,
         onErrorContainer = TextPrimary
     )
+}
 
-    val typography = androidx.compose.runtime.remember(appFontFamily) {
-        createAppTypography(appFontFamily)
-    }
+// Warm paper tones, as on the desktop app's Light theme.
+private fun lightScheme(accentColor: Color): ColorScheme {
+    val background = Color(0xFFF1EBE2)
+    val text = Color(0xFF1A1612)
+    // An accent looks flatter on a light page than on a dark one, so it is made a little richer and deeper.
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(accentColor.toArgb(), hsv)
+    hsv[1] = (hsv[1] * 1.15f).coerceAtMost(1f)
+    hsv[2] *= 0.92f
+    // Bright accents such as amber still don't read as text on a light page, so they are darkened until they do.
+    var accentText = Color(android.graphics.Color.HSVToColor(hsv))
+    while (contrast(accentText, background) < 4.5f) accentText = lerp(accentText, Color.Black, 0.1f)
+    val onAccent = if (accentText.luminance() > 0.18f) Color.Black else Color.White
+    val activeContainer = lerp(background, accentText, 0.18f)
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = typography,
-        content = content
+    return lightColorScheme(
+        primary = Color(0xFF3F3A34),
+        onPrimary = background,
+        primaryContainer = Color(0xFFE3DACD),
+        onPrimaryContainer = text,
+        secondary = Color(0xFF4F4841),
+        onSecondary = Color.White,
+        secondaryContainer = Color(0xFFE3DACD),
+        onSecondaryContainer = text,
+        tertiary = accentText,
+        onTertiary = onAccent,
+        tertiaryContainer = activeContainer,
+        onTertiaryContainer = text,
+        background = background,
+        onBackground = text,
+        surface = Color(0xFFFBF8F3),
+        onSurface = text,
+        surfaceVariant = Color(0xFFE3DACD),
+        onSurfaceVariant = Color(0xFF3B352F),
+        surfaceContainerLowest = Color(0xFFFFFFFF),
+        surfaceContainerLow = Color(0xFFF6F1EA),
+        surfaceContainer = Color(0xFFFBF8F3),
+        surfaceContainerHigh = Color(0xFFECE4D8),
+        surfaceContainerHighest = Color(0xFFE3DACD),
+        outline = Color(0xFF4F4841),
+        outlineVariant = Color(0xFFD3C9BB),
+        error = accentText,
+        onError = onAccent,
+        errorContainer = activeContainer,
+        onErrorContainer = text
     )
+}
+
+// What art behind text is pushed toward: black on the dark themes, the page colour on Light.
+val ColorScheme.artScrim: Color
+    get() = if (background.luminance() > 0.5f) background else Color.Black
+
+private fun contrast(a: Color, b: Color): Float {
+    val high = max(a.luminance(), b.luminance())
+    val low = min(a.luminance(), b.luminance())
+    return (high + 0.05f) / (low + 0.05f)
 }
 
 fun dominantArtworkAccent(bitmap: Bitmap): Long? {

@@ -36,7 +36,9 @@ data class BackupBundle(
 data class BackupAppPreferences(
     val themeAccent: String = "RECORD_RED",
     val customAccentColor: Long = ThemeAccent.RECORD_RED.colorValue,
+    // Kept so a backup still restores Pure Black on versions from before the theme choice.
     val amoledDarkTheme: Boolean = false,
+    val appTheme: String? = null,
     val defaultLibraryTab: String = "SONGS",
     val albumArtCornerRadiusDp: Int = 16,
     val showRemainingTime: Boolean = false,
@@ -89,6 +91,7 @@ data class BackupAppPreferences(
     val resumeQueueOnLaunch: Boolean = true,
     val replayGainEnabled: Boolean = true,
     val pauseOnHeadphoneDisconnect: Boolean = true,
+    val pauseForOtherApps: Boolean = true,
     val keepScreenOnLyrics: Boolean = false,
     val lyricsFontSize: String = "MEDIUM",
     val localLrcPriority: Boolean = true,

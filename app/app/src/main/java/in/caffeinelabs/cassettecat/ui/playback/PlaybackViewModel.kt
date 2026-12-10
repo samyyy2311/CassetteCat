@@ -525,8 +525,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     private var sleepTimerJob: Job? = null
-    private var sleepFading = false
-    private var crossfadeFraction = 1f
     private val _sleepTimerEndMs = MutableStateFlow<Long?>(null)
     val sleepTimerEndMs: StateFlow<Long?> = _sleepTimerEndMs.asStateFlow()
 
@@ -596,16 +594,13 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                     delay(preFadeMs)
                 }
                 if (fadeOut && fadeMs > 0) {
-                    sleepFading = true
                     repository.setVolumeOverrideActive(true)
                     fadeStarted = true
                     val steps = 20
                     val stepDelay = fadeMs / steps
-                    // From wherever a crossfade had the volume, so it doesn't jump back up first.
-                    val start = crossfadeFraction
                     for (i in 1..steps) {
                         delay(stepDelay)
-                        repository.setFadeFraction(start * (1f - (i.toFloat() / steps.toFloat())))
+                        repository.setFadeFraction(1f - (i.toFloat() / steps.toFloat()))
                     }
                 }
                 if (localState.value.isPlaying) togglePlayPause()
@@ -613,7 +608,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                 if (fadeStarted) {
                     repository.setFadeFraction(1f)
                     repository.setVolumeOverrideActive(false)
-                    sleepFading = false
                 }
                 if (coroutineContext[Job] === sleepTimerJob) {
                     sleepTimerJob = null
@@ -822,7 +816,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                 val tickDelay = if (hasSubscribers) POSITION_TICK_ACTIVE_MS else POSITION_TICK_IDLE_MS
 
                 _positionMs.value = repository.currentPositionMs()
-                applyCrossfade()
 
                 val nowRealtime = SystemClock.elapsedRealtime()
                 val deltaMs = (nowRealtime - lastTickRealtime).coerceAtLeast(0L)
@@ -875,17 +868,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         )
         statsRepository.record(listen)
         desktop.queueListen(listen)
-    }
-
-    private fun applyCrossfade() {
-        val fadeMs = appPreferences.value.crossfadeSeconds * 1000L
-        val dur = localState.value.durationMs
-        if (fadeMs <= 0 || dur <= 0 || sleepFading) return
-        val pos = _positionMs.value
-        val fadeIn = (pos.toFloat() / fadeMs).coerceIn(0f, 1f)
-        val fadeOut = ((dur - pos).toFloat() / fadeMs).coerceIn(0f, 1f)
-        crossfadeFraction = minOf(fadeIn, fadeOut)
-        repository.setFadeFraction(crossfadeFraction)
     }
 
     private fun stopTicker() {

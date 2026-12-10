@@ -111,6 +111,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import `in`.caffeinelabs.cassettecat.ui.theme.AppShapes
+import `in`.caffeinelabs.cassettecat.ui.theme.artScrim
 
 private val taggedSources = setOf(MusicSource.Subsonic, MusicSource.Jellyfin, MusicSource.Radio)
 
@@ -455,6 +456,8 @@ private fun ArtistCatalogHero(
         pluralStringResource(AppR.plurals.library_albums, albumCount, albumCount),
         durationText.takeIf { it.isNotBlank() }
     ).joinToString(" · ")
+    // The top buttons sit on the same wash as the status bar icons, so they take the same colour.
+    val topIconTint = if (MaterialTheme.colorScheme.artScrim == Color.Black) Color.White else MaterialTheme.colorScheme.onSurface
 
     Box(modifier = Modifier.fillMaxWidth().height(430.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         ArtistImage(artist = artist, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, thumbnail = false, songTitles = songTitles)
@@ -462,7 +465,8 @@ private fun ArtistCatalogHero(
             modifier = Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
                     listOf(
-                        Color.Black.copy(alpha = 0.35f),
+                        // Under the status bar, so its icons read: dark on a pale wash on Light, light on black otherwise.
+                        MaterialTheme.colorScheme.artScrim.copy(alpha = if (MaterialTheme.colorScheme.artScrim == Color.Black) 0.35f else 0.6f),
                         Color.Transparent,
                         Color.Transparent,
                         Color.Black.copy(alpha = 0.70f),
@@ -504,7 +508,7 @@ private fun ArtistCatalogHero(
             iconRes = R.drawable.lucide_ic_chevron_left,
             contentDescription = stringResource(AppR.string.action_back),
             onClick = onBack,
-            tint = Color.White,
+            tint = topIconTint,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
@@ -514,7 +518,7 @@ private fun ArtistCatalogHero(
             iconRes = R.drawable.lucide_ic_image,
             contentDescription = stringResource(AppR.string.artist_photo),
             onClick = onEditPhoto,
-            tint = Color.White,
+            tint = topIconTint,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()

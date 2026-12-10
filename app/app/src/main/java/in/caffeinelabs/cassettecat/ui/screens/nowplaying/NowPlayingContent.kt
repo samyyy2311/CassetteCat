@@ -53,6 +53,7 @@ import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
 import `in`.caffeinelabs.cassettecat.ui.util.ScreenshotCaptureEvents
+import `in`.caffeinelabs.cassettecat.ui.theme.artScrim
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -215,7 +216,7 @@ fun NowPlayingContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = lyricsScrimAlpha))
+                    .background(MaterialTheme.colorScheme.artScrim.copy(alpha = lyricsScrimAlpha))
             )
         }
         Column(

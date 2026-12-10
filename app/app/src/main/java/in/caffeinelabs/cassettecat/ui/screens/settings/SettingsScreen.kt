@@ -220,7 +220,7 @@ fun SettingsScreen(
                     )
                 },
                 iconRes = R.drawable.lucide_ic_folder,
-                iconTint = Color(0xFFC4C4C0),
+                iconTint = MaterialTheme.colorScheme.primary,
                 onClick = onManageScanFolders
             )
             SettingsDivider()
@@ -244,7 +244,7 @@ fun SettingsScreen(
                 title = stringResource(AppR.string.customization_storage),
                 subtitle = stringResource(AppR.string.customization_storage_summary),
                 iconRes = R.drawable.lucide_ic_hard_drive,
-                iconTint = Color(0xFFC4C4C0),
+                iconTint = MaterialTheme.colorScheme.primary,
                 onClick = onNavigateToStorage
             )
         }
@@ -310,7 +310,7 @@ fun SettingsScreen(
                 title = stringResource(AppR.string.settings_player_name),
                 subtitle = stringResource(AppR.string.settings_player_description),
                 iconRes = R.drawable.lucide_ic_cassette_tape,
-                iconTint = Color(0xFFF4F4F5),
+                iconTint = MaterialTheme.colorScheme.onSurface,
                 onClick = onNavigateToPairing
             )
             SettingsDivider()
@@ -318,7 +318,7 @@ fun SettingsScreen(
                 title = stringResource(AppR.string.desktop_remote_title),
                 subtitle = stringResource(AppR.string.desktop_remote_description),
                 iconRes = R.drawable.lucide_ic_monitor,
-                iconTint = Color(0xFFF4F4F5),
+                iconTint = MaterialTheme.colorScheme.onSurface,
                 onClick = onNavigateToDesktopRemote
             )
             SettingsDivider()

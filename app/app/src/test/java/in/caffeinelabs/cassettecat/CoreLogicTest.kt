@@ -185,11 +185,14 @@ class CoreLogicTest {
 
     @Test
     fun widgetAccentFollowsCustomColour() {
-        assertEquals(ThemeAccent.RECORD_RED.colorValue, AppPreferences().accentColor)
+        assertEquals(ThemeAccent.RECORD_RED.colorValue, AppPreferences().accentColor(null))
         assertEquals(
             0xFF123456,
-            AppPreferences(themeAccent = ThemeAccent.CUSTOM, customAccentColor = 0xFF123456).accentColor
+            AppPreferences(themeAccent = ThemeAccent.CUSTOM, customAccentColor = 0xFF123456).accentColor(null)
         )
+        val wallpaper = AppPreferences(themeAccent = ThemeAccent.WALLPAPER)
+        assertEquals(0xFF336699, wallpaper.accentColor(0xFF336699))
+        assertEquals(ThemeAccent.RECORD_RED.colorValue, wallpaper.accentColor(null))
     }
 
     @Test

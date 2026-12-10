@@ -1,6 +1,7 @@
 package `in`.caffeinelabs.cassettecat.data.settings
 
 import android.content.Context
+import android.os.Build
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -16,7 +17,9 @@ private val Context.appPreferencesDataStore by preferencesDataStore(name = "app_
 
 private val THEME_ACCENT = stringPreferencesKey("theme_accent")
 private val THEME_ACCENT_CUSTOM_COLOR = longPreferencesKey("theme_accent_custom_color")
+// Read only to carry over the Pure Black switch that came before the theme choice.
 private val AMOLED_DARK_THEME = booleanPreferencesKey("amoled_dark_theme")
+private val APP_THEME = stringPreferencesKey("app_theme")
 private val DEFAULT_LIBRARY_TAB = stringPreferencesKey("default_library_tab")
 private val ALBUM_ART_CORNER_RADIUS = intPreferencesKey("album_art_corner_radius")
 private val SHOW_REMAINING_TIME = booleanPreferencesKey("show_remaining_time")
@@ -79,6 +82,7 @@ private val REWIND_NOTIFIED = stringPreferencesKey("rewind_notified")
 private val RESUME_QUEUE_ON_LAUNCH = booleanPreferencesKey("resume_queue_on_launch")
 private val REPLAY_GAIN_ENABLED = booleanPreferencesKey("replay_gain_enabled")
 private val PAUSE_ON_DISCONNECT = booleanPreferencesKey("pause_on_disconnect")
+private val PAUSE_FOR_OTHER_APPS = booleanPreferencesKey("pause_for_other_apps")
 private val KEEP_SCREEN_ON_LYRICS = booleanPreferencesKey("keep_screen_on_lyrics")
 private val LYRICS_FONT_SIZE = stringPreferencesKey("lyrics_font_size")
 private val LOCAL_LRC_PRIORITY = booleanPreferencesKey("local_lrc_priority")
@@ -114,8 +118,11 @@ enum class ThemeAccent(val colorValue: Long, val containerValue: Long) {
     NEON_EMERALD(0xFF10B981, 0xFF062E20),
     TAPE_MAGENTA(0xFFEC4899, 0xFF3B0D24),
     MONOCHROME_SILVER(0xFFC4C4C0, 0xFF262624),
+    WALLPAPER(0xFFC23B30, 0xFF3A1512),
     CUSTOM(0xFFC23B30, 0xFF3A1512)
 }
+
+enum class AppTheme { PURE_BLACK, DARK, LIGHT }
 
 enum class DefaultLibraryTab { SONGS, ARTISTS, ALBUMS, GENRES, PLAYLISTS, FOLDERS }
 
@@ -178,7 +185,7 @@ enum class NowPlayingBackdropStyle { ATMOSPHERE_BLUR, LIQUID_GRADIENT, AMBIENT_G
 data class AppPreferences(
     val themeAccent: ThemeAccent = ThemeAccent.RECORD_RED,
     val customAccentColor: Long = ThemeAccent.RECORD_RED.colorValue,
-    val amoledDarkTheme: Boolean = false,
+    val appTheme: AppTheme = AppTheme.DARK,
     val defaultLibraryTab: DefaultLibraryTab = DefaultLibraryTab.SONGS,
     val albumArtCornerRadiusDp: Int = 16,
     val showRemainingTime: Boolean = false,
@@ -230,6 +237,7 @@ data class AppPreferences(
     val resumeQueueOnLaunch: Boolean = true,
     val replayGainEnabled: Boolean = true,
     val pauseOnHeadphoneDisconnect: Boolean = true,
+    val pauseForOtherApps: Boolean = true,
     val keepScreenOnLyrics: Boolean = false,
     val lyricsFontSize: LyricsFontSize = LyricsFontSize.MEDIUM,
     val localLrcPriority: Boolean = true,
@@ -261,8 +269,19 @@ data class AppPreferences(
     val volumeLimit: Float get() = if (volumeLimitEnabled) (maxVolumePercent / 100f).let { it * it } else 1f
 }
 
-val AppPreferences.accentColor: Long
-    get() = if (themeAccent == ThemeAccent.CUSTOM) customAccentColor else themeAccent.colorValue
+// Android 12 and later derive accent colours from the wallpaper; earlier versions don't offer this accent.
+fun wallpaperAccentColor(context: Context): Long? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        context.getColor(android.R.color.system_accent1_200).toLong() and 0xFFFFFFFFL
+    } else {
+        null
+    }
+
+fun AppPreferences.accentColor(wallpaperAccent: Long?): Long = when (themeAccent) {
+    ThemeAccent.CUSTOM -> customAccentColor
+    ThemeAccent.WALLPAPER -> wallpaperAccent ?: ThemeAccent.RECORD_RED.colorValue
+    else -> themeAccent.colorValue
+}
 
 class AppPreferencesRepository(private val context: Context) {
     val preferences: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
@@ -273,7 +292,8 @@ class AppPreferencesRepository(private val context: Context) {
                 ThemeAccent.RECORD_RED
             },
             customAccentColor = prefs[THEME_ACCENT_CUSTOM_COLOR] ?: ThemeAccent.RECORD_RED.colorValue,
-            amoledDarkTheme = prefs[AMOLED_DARK_THEME] ?: false,
+            appTheme = prefs[APP_THEME]?.let { runCatching { AppTheme.valueOf(it) }.getOrNull() }
+                ?: if (prefs[AMOLED_DARK_THEME] == true) AppTheme.PURE_BLACK else AppTheme.DARK,
             defaultLibraryTab = try {
                 DefaultLibraryTab.valueOf(prefs[DEFAULT_LIBRARY_TAB] ?: DefaultLibraryTab.SONGS.name)
             } catch (_: Exception) {
@@ -349,6 +369,7 @@ class AppPreferencesRepository(private val context: Context) {
             resumeQueueOnLaunch = prefs[RESUME_QUEUE_ON_LAUNCH] ?: true,
             replayGainEnabled = prefs[REPLAY_GAIN_ENABLED] ?: true,
             pauseOnHeadphoneDisconnect = prefs[PAUSE_ON_DISCONNECT] ?: true,
+            pauseForOtherApps = prefs[PAUSE_FOR_OTHER_APPS] ?: true,
             autoDriveModeBluetooth = prefs[AUTO_DRIVE_MODE_BLUETOOTH] ?: false,
             keepScreenOnLyrics = prefs[KEEP_SCREEN_ON_LYRICS] ?: false,
             lyricsFontSize = try {
@@ -393,8 +414,8 @@ class AppPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun setAmoledDarkTheme(enabled: Boolean) {
-        context.appPreferencesDataStore.edit { it[AMOLED_DARK_THEME] = enabled }
+    suspend fun setAppTheme(theme: AppTheme) {
+        context.appPreferencesDataStore.edit { it[APP_THEME] = theme.name }
     }
 
     suspend fun setDefaultLibraryTab(tab: DefaultLibraryTab) {
@@ -646,6 +667,10 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[PAUSE_ON_DISCONNECT] = enabled }
     }
 
+    suspend fun setPauseForOtherApps(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { it[PAUSE_FOR_OTHER_APPS] = enabled }
+    }
+
     suspend fun setKeepScreenOnLyrics(enabled: Boolean) {
         context.appPreferencesDataStore.edit { it[KEEP_SCREEN_ON_LYRICS] = enabled }
     }
@@ -763,7 +788,8 @@ class AppPreferencesRepository(private val context: Context) {
         return BackupAppPreferences(
             themeAccent = current.themeAccent.name,
             customAccentColor = current.customAccentColor,
-            amoledDarkTheme = current.amoledDarkTheme,
+            appTheme = current.appTheme.name,
+            amoledDarkTheme = current.appTheme == AppTheme.PURE_BLACK,
             defaultLibraryTab = current.defaultLibraryTab.name,
             albumArtCornerRadiusDp = current.albumArtCornerRadiusDp,
             showRemainingTime = current.showRemainingTime,
@@ -815,6 +841,7 @@ class AppPreferencesRepository(private val context: Context) {
             resumeQueueOnLaunch = current.resumeQueueOnLaunch,
             replayGainEnabled = current.replayGainEnabled,
             pauseOnHeadphoneDisconnect = current.pauseOnHeadphoneDisconnect,
+            pauseForOtherApps = current.pauseForOtherApps,
             keepScreenOnLyrics = current.keepScreenOnLyrics,
             lyricsFontSize = current.lyricsFontSize.name,
             localLrcPriority = current.localLrcPriority,
@@ -849,7 +876,7 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { prefs ->
             prefs[THEME_ACCENT] = backup.themeAccent
             prefs[THEME_ACCENT_CUSTOM_COLOR] = backup.customAccentColor
-            prefs[AMOLED_DARK_THEME] = backup.amoledDarkTheme
+            prefs[APP_THEME] = backup.appTheme ?: if (backup.amoledDarkTheme) AppTheme.PURE_BLACK.name else AppTheme.DARK.name
             prefs[DEFAULT_LIBRARY_TAB] = backup.defaultLibraryTab
             prefs[ALBUM_ART_CORNER_RADIUS] = backup.albumArtCornerRadiusDp
             prefs[SHOW_REMAINING_TIME] = backup.showRemainingTime
@@ -907,6 +934,7 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[RESUME_QUEUE_ON_LAUNCH] = backup.resumeQueueOnLaunch
             prefs[REPLAY_GAIN_ENABLED] = backup.replayGainEnabled
             prefs[PAUSE_ON_DISCONNECT] = backup.pauseOnHeadphoneDisconnect
+            prefs[PAUSE_FOR_OTHER_APPS] = backup.pauseForOtherApps
             prefs[KEEP_SCREEN_ON_LYRICS] = backup.keepScreenOnLyrics
             prefs[LYRICS_FONT_SIZE] = backup.lyricsFontSize
             prefs[LOCAL_LRC_PRIORITY] = backup.localLrcPriority

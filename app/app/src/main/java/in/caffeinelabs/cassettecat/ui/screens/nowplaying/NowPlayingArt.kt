@@ -46,6 +46,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -74,6 +75,7 @@ import `in`.caffeinelabs.cassettecat.ui.components.rememberSongSwipePager
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.loadSongArtwork
 import `in`.caffeinelabs.cassettecat.ui.components.prefetchAlbumArt
+import `in`.caffeinelabs.cassettecat.ui.theme.artScrim
 import `in`.caffeinelabs.cassettecat.ui.theme.ArtworkAtmospherePalette
 import `in`.caffeinelabs.cassettecat.ui.theme.extractArtworkAtmospherePalette
 import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
@@ -538,10 +540,15 @@ internal fun NowPlayingBackdrop(song: Song) {
         }
     }
 
-    val topColorTarget = palette?.topColor ?: Color(0xFF1E1E24)
-    val centerColorTarget = palette?.centerColor ?: Color(0xFF141418)
-    val accentColorTarget = palette?.accentColor ?: Color(0xFF282832)
-    val darkBaseTarget = palette?.darkBase ?: Color(0xFF08080A)
+    // On Light the cover is pushed toward the page colour rather than black, so the theme's dark text reads on it.
+    val scrim = MaterialTheme.colorScheme.artScrim
+    val light = scrim != Color.Black
+    fun tint(color: Color) = if (light) lerp(color, scrim, 0.45f) else color
+
+    val topColorTarget = tint(palette?.topColor ?: Color(0xFF1E1E24))
+    val centerColorTarget = tint(palette?.centerColor ?: Color(0xFF141418))
+    val accentColorTarget = tint(palette?.accentColor ?: Color(0xFF282832))
+    val darkBaseTarget = if (light) scrim else palette?.darkBase ?: Color(0xFF08080A)
 
     val animatedTopColor by animateColorAsState(
         targetValue = topColorTarget,
@@ -581,7 +588,7 @@ internal fun NowPlayingBackdrop(song: Song) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color(0xFF000000))
+                        .background(scrim)
                 )
             }
             NowPlayingBackdropStyle.ATMOSPHERE_BLUR -> {
@@ -604,10 +611,12 @@ internal fun NowPlayingBackdrop(song: Song) {
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(
-                                        Color.Black.copy(alpha = 0.45f),
-                                        Color.Black.copy(alpha = 0.85f)
-                                    )
+                                    // Heavier on Light, as dark text needs more of the page under it than light text needs of black.
+                                    if (light) {
+                                        listOf(scrim.copy(alpha = 0.7f), scrim.copy(alpha = 0.85f))
+                                    } else {
+                                        listOf(Color.Black.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.85f))
+                                    }
                                 )
                             )
                     )
@@ -696,7 +705,7 @@ internal fun NowPlayingBackdrop(song: Song) {
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0.00f to Color.Black.copy(alpha = 0.36f),
+                                0.00f to scrim.copy(alpha = 0.36f),
                                 0.15f to Color.Transparent
                             )
                         )
@@ -708,8 +717,8 @@ internal fun NowPlayingBackdrop(song: Song) {
                         .background(
                             Brush.verticalGradient(
                                 0.46f to Color.Transparent,
-                                0.72f to Color.Black.copy(alpha = 0.35f),
-                                1.00f to Color.Black.copy(alpha = 0.88f)
+                                0.72f to scrim.copy(alpha = 0.35f),
+                                1.00f to scrim.copy(alpha = 0.88f)
                             )
                         )
                 )
