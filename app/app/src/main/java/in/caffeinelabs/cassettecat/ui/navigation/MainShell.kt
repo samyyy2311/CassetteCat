@@ -468,15 +468,18 @@ fun MainShell(
         desktopRemote.syncListens()
     }
     val currentLibrarySongs by rememberUpdatedState(librarySongs)
-    // Likes are loved on every connected account: at launch, and again whenever an account is connected.
+    // Likes are loved on every account in use: at launch, whenever an account is connected or turned on, and when
+    // songs join the library, such as a music server that answers late.
     val scrobbleAccounts by remember {
         ScrobbleSettingsRepository(context).settings.map { settings ->
-            (listOf(settings.listenBrainz.userToken) + ScrobbleAccount.entries.map { settings.account(it).sessionKey }).filter { it.isNotBlank() }
+            val listenBrainz = settings.listenBrainz.userToken.takeIf { settings.listenBrainz.enabled }
+            (listOf(listenBrainz) + ScrobbleAccount.entries.map { settings.account(it).run { sessionKey.takeIf { enabled } } })
+                .filterNot { it.isNullOrBlank() }
         }
     }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val libraryLoaded = librarySongs.isNotEmpty()
-    LaunchedEffect(scrobbleAccounts, libraryLoaded) {
-        if (libraryLoaded && scrobbleAccounts.isNotEmpty()) playbackViewModel.syncLikes(currentLibrarySongs)
+    val librarySongIds = remember(librarySongs) { librarySongs.mapTo(HashSet()) { it.id } }
+    LaunchedEffect(scrobbleAccounts, librarySongIds) {
+        if (librarySongIds.isNotEmpty() && scrobbleAccounts.isNotEmpty()) playbackViewModel.syncLikes(currentLibrarySongs)
     }
     LaunchedEffect(desktopRemote) {
         // One move at a time; a request made meanwhile is carried out next, so the last device picked wins.

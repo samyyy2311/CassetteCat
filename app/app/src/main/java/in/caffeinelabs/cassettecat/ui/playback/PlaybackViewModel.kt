@@ -63,6 +63,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -490,8 +491,12 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     fun playInstantMix(seed: Song) {
         if (isFollowingRoomHost()) return
-        viewModelScope.launch {
+        mixStart?.cancel()
+        val playing = localState.value.currentSong?.id
+        mixStart = viewModelScope.launch {
             val picks = pickSongs(seed, setOf(seed.id) + repository.skipTracker.skippedSongIds(), previous = seed)
+            // Stopped, or something else was played while the songs were picked, which wins.
+            if (!isActive || localState.value.currentSong?.id != playing) return@launch
             // Set first, so the mix's own first song doesn't read as something else being played.
             mix = InstantMix(seed, picks.mapTo(mutableSetOf(seed.id)) { it.id })
             playQueue(listOf(seed) + picks)
@@ -501,6 +506,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Stops topping up the queue; the songs already in it stay. */
     fun stopInstantMix() {
+        mixStart?.cancel()
         mix = null
     }
 
@@ -913,6 +919,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             field = value
             _instantMixSeed.value = value?.seed
         }
+    private var mixStart: Job? = null
 
     private var autoplayInFlight = false
     // The queue ran out while songs were being picked, so the picks have to start playing again rather than wait.
@@ -924,7 +931,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (!appPreferences.value.autoplayEnabled && mix == null) return
-        if (listeningRoom.value.role != ListeningRoomRole.NONE) return
+        // A host's own mix keeps going; Autoplay doesn't run in a room.
+        val role = listeningRoom.value.role
+        if (role == ListeningRoomRole.GUEST || (role == ListeningRoomRole.HOST && mix == null)) return
         if (localState.value.upNext.size > 1) return
         autoplayInFlight = true
         try {
@@ -938,9 +947,15 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun performAutoplay(queueEnded: Boolean) {
         val state = localState.value
         val mix = mix
-        val exclude = state.history.map { it.id } + state.upNext.map { it.id } + repository.skipTracker.skippedSongIds() +
-            listOfNotNull(state.currentSong?.id) + mix?.songIds.orEmpty()
-        val picks = pickSongs(mix?.seed ?: state.currentSong, exclude.toSet(), previous = state.upNext.lastOrNull() ?: state.currentSong)
+        val exclude = (state.history.map { it.id } + state.upNext.map { it.id } + repository.skipTracker.skippedSongIds() +
+            listOfNotNull(state.currentSong?.id)).toSet()
+        val seed = mix?.seed ?: state.currentSong
+        val previous = state.upNext.lastOrNull() ?: state.currentSong
+        // A long mix runs out of songs it hasn't played, and then may come back to the older ones.
+        val picks = pickSongs(seed, exclude + mix?.songIds.orEmpty(), previous)
+            .ifEmpty { if (mix != null) pickSongs(seed, exclude, previous) else emptyList() }
+        // The mix was stopped or replaced while these were picked.
+        if (mix != null && mix !== this.mix) return
         mix?.songIds?.addAll(picks.map { it.id })
         if (picks.isNotEmpty()) {
             val latest = localState.value
