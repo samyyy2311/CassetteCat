@@ -778,14 +778,14 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     // Changing the queue while a mix is still being picked keeps the change, as the mix would replace the queue.
-    fun addToUpNext(songs: List<Song>) {
+    fun addToUpNext(songs: List<Song>): Boolean {
         mixStart?.cancel()
-        if (!isFollowingRoomHost()) repository.addToUpNext(songs)
+        return !isFollowingRoomHost() && repository.addToUpNext(songs)
     }
 
-    fun addToEndOfQueue(songs: List<Song>) {
+    fun addToEndOfQueue(songs: List<Song>): Boolean {
         mixStart?.cancel()
-        if (!isFollowingRoomHost()) repository.addToEndOfQueue(songs)
+        return !isFollowingRoomHost() && repository.addToEndOfQueue(songs)
     }
     fun removeFromUpNext(songId: String) {
         val song = playbackState.value.upNext.firstOrNull { it.id == songId }

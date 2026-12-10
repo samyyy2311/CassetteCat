@@ -438,15 +438,17 @@ fun QueueSwipeBox(song: Song, playbackViewModel: PlaybackViewModel, content: @Co
     val playNextLabel = stringResource(AppR.string.library_play_next)
     val addToQueueLabel = stringResource(AppR.string.library_add_to_queue)
     fun queue(next: Boolean) {
-        if (next) playbackViewModel.addToUpNext(listOf(currentSong)) else playbackViewModel.addToEndOfQueue(listOf(currentSong))
+        val songs = listOf(currentSong)
+        val queued = if (next) playbackViewModel.addToUpNext(songs) else playbackViewModel.addToEndOfQueue(songs)
+        if (!queued) return
         val message = if (next) AppR.string.toast_playing_next else AppR.string.toast_added_to_queue
         Toast.makeText(context, resources.getString(message, currentSong.title), Toast.LENGTH_SHORT).show()
     }
     @Suppress("DEPRECATION")
     val state = rememberSwipeToDismissBoxState(positionalThreshold = { distance -> distance * 0.35f })
-    // Queued once the swipe has landed, as the value check can run more than once during a drag.
-    LaunchedEffect(state.currentValue) {
-        val value = state.currentValue
+    // Queued once the row has come to rest past the threshold, so a swipe dragged back before release does nothing.
+    LaunchedEffect(state.settledValue) {
+        val value = state.settledValue
         if (value == SwipeToDismissBoxValue.Settled) return@LaunchedEffect
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         queue(next = value == SwipeToDismissBoxValue.StartToEnd)

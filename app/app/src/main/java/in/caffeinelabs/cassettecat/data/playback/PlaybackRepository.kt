@@ -505,11 +505,12 @@ class PlaybackRepository(private val context: Context) {
         updateState()
     }
 
-    fun addToUpNext(songs: List<Song>) {
-        if (songs.isEmpty()) return
-        val c = controller ?: return
+    /** Returns whether [songs] went into the queue; there's none to add to while nothing is loaded. */
+    fun addToUpNext(songs: List<Song>): Boolean {
+        if (songs.isEmpty()) return false
+        val c = controller ?: return false
         val currentIndex = c.currentMediaItemIndex
-        if (currentIndex == C.INDEX_UNSET || currentQueue.isEmpty()) return
+        if (currentIndex == C.INDEX_UNSET || currentQueue.isEmpty()) return false
 
         val insertAt = (currentIndex + 1).coerceAtMost(currentQueue.size)
         c.addMediaItems(insertAt, songs.map { it.toMediaItem(context) })
@@ -522,17 +523,20 @@ class PlaybackRepository(private val context: Context) {
             originalQueue + songs
         }
         updateState()
+        return true
     }
 
-    fun addToEndOfQueue(songs: List<Song>) {
-        if (songs.isEmpty()) return
-        val c = controller ?: return
-        if (c.currentMediaItemIndex == C.INDEX_UNSET || currentQueue.isEmpty()) return
+    /** Returns whether [songs] went into the queue; there's none to add to while nothing is loaded. */
+    fun addToEndOfQueue(songs: List<Song>): Boolean {
+        if (songs.isEmpty()) return false
+        val c = controller ?: return false
+        if (c.currentMediaItemIndex == C.INDEX_UNSET || currentQueue.isEmpty()) return false
 
         c.addMediaItems(songs.map { it.toMediaItem(context) })
         currentQueue = currentQueue + songs
         originalQueue = originalQueue + songs
         updateState()
+        return true
     }
 
     fun continueWithAutoplay(songs: List<Song>) {
