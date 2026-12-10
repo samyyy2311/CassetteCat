@@ -55,7 +55,7 @@ class SongDownloadRepository private constructor(private val context: Context) {
                 ?.let { runBlocking { it.value.streamUrl(songId) } }
             val url = signed ?: spec.uri.toString()
             val rewritten = ServerAddresses.rewrite(url)
-            if (rewritten == url) spec else spec.withUri(rewritten.toUri())
+            if (rewritten == spec.uri.toString()) spec else spec.withUri(rewritten.toUri())
         },
         Executor(Runnable::run)
     ).apply { maxParallelDownloads = 3 }
