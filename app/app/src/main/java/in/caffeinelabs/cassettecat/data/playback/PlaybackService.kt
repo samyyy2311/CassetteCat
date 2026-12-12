@@ -2,6 +2,7 @@
 
 package `in`.caffeinelabs.cassettecat.data.playback
 
+import android.annotation.SuppressLint
 import android.util.Log
 import `in`.caffeinelabs.cassettecat.data.library.decodeLocalArtwork
 import `in`.caffeinelabs.cassettecat.data.radio.RadioFavoritesRepository
@@ -18,6 +19,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
 import android.net.Uri
@@ -163,6 +166,20 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    // Android sends ACTION_AUDIO_BECOMING_NOISY only while some app holds audio focus, which this one doesn't with Pause
+    // for Other Apps off, so the headphones going away are watched for as well.
+    private val headphonesRemoved = object : AudioDeviceCallback() {
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
+            if (!isPauseOnDisconnectEnabled || removed.none { it.isSink && it.type in HEADPHONE_OUTPUTS }) return
+            // During a call the earbuds may carry only the call, which still counts as them being there.
+            val left = getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            if (left.any { it.type in HEADPHONE_OUTPUTS || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }) return
+            // Unplugged during a call, the music would otherwise resume through the speaker when it ends.
+            pausedForCall = false
+            mediaSession?.player?.takeIf { it.playWhenReady }?.pause()
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         CassetteWidgetProvider.onWidgetsAdded = { mediaSession?.player?.let(::syncWidgetState) }
@@ -218,6 +235,7 @@ class PlaybackService : MediaLibraryService() {
         sequentialNavigationPlayer = navigationPlayer
 
         registerReceiver(becomingNoisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        getSystemService(AudioManager::class.java).registerAudioDeviceCallback(headphonesRemoved, Handler(Looper.getMainLooper()))
         watchCalls()
         getSystemService(AudioManager::class.java).registerAudioPlaybackCallback(otherSounds, Handler(Looper.getMainLooper()))
         navigationPlayer.addListener(object : Player.Listener {
@@ -541,6 +559,7 @@ class PlaybackService : MediaLibraryService() {
         flipDetector?.stop()
         proximityWaveDetector?.stop()
         runCatching { unregisterReceiver(becomingNoisyReceiver) }
+        getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(headphonesRemoved)
         stopWatchingCalls()
         getSystemService(AudioManager::class.java).unregisterAudioPlaybackCallback(otherSounds)
         serviceScope.cancel()
@@ -1022,6 +1041,13 @@ private const val DUCK_MS = 300L
 // Short sounds that music is lowered under. Videos and games play as media, so music carries on over them.
 private val DUCK_FOR = setOf(
     C.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE, C.USAGE_NOTIFICATION, C.USAGE_NOTIFICATION_EVENT, C.USAGE_ASSISTANT, C.USAGE_ALARM
+)
+// Outputs whose leaving would move the music to the phone's speaker. The newer types are plain numbers older Android ignores.
+@SuppressLint("InlinedApi")
+private val HEADPHONE_OUTPUTS = setOf(
+    AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+    AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_HEARING_AID, AudioDeviceInfo.TYPE_BLE_HEADSET,
+    AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_BLE_HEARING_AID
 )
 private val MUSIC_ATTRIBUTES = AudioAttributes.Builder()
     .setUsage(C.USAGE_MEDIA)
