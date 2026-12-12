@@ -39,7 +39,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           commit="$(git rev-parse HEAD)"
-          release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/nightly" --jq .id 2>/dev/null || true)"
+          # gh api prints the error body on stdout when there's no nightly release yet, so only a successful call counts.
+          release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/nightly" --jq .id 2>/dev/null)" || release_id=""
           body=""
           prerelease="false"
           assets=""
