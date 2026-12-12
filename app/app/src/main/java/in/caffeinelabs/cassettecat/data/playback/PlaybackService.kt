@@ -170,10 +170,12 @@ class PlaybackService : MediaLibraryService() {
     // for Other Apps off, so the headphones going away are watched for as well.
     private val headphonesRemoved = object : AudioDeviceCallback() {
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
-            val audioManager = getSystemService(AudioManager::class.java)
-            if (!isPauseOnDisconnectEnabled || audioManager.mode != AudioManager.MODE_NORMAL) return
-            if (removed.none { it.isSink && it.type in HEADPHONE_OUTPUTS }) return
-            if (audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in HEADPHONE_OUTPUTS }) return
+            if (!isPauseOnDisconnectEnabled || removed.none { it.isSink && it.type in HEADPHONE_OUTPUTS }) return
+            // During a call the earbuds may carry only the call, which still counts as them being there.
+            val left = getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            if (left.any { it.type in HEADPHONE_OUTPUTS || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }) return
+            // Unplugged during a call, the music would otherwise resume through the speaker when it ends.
+            pausedForCall = false
             mediaSession?.player?.takeIf { it.playWhenReady }?.pause()
         }
     }
@@ -1045,7 +1047,7 @@ private val DUCK_FOR = setOf(
 private val HEADPHONE_OUTPUTS = setOf(
     AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
     AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID, AudioDeviceInfo.TYPE_BLE_HEADSET,
-    AudioDeviceInfo.TYPE_BLE_SPEAKER
+    AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_BLE_HEARING_AID
 )
 private val MUSIC_ATTRIBUTES = AudioAttributes.Builder()
     .setUsage(C.USAGE_MEDIA)
