@@ -1,11 +1,11 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.nowplaying
 
+import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -688,40 +688,23 @@ private fun ActiveLyricLine(
     modifier: Modifier
 ) {
     val line = item.lyricLine
-    val progressAnim = remember { Animatable(0f) }
     val safeDuration = item.vocalDurationMs.coerceAtLeast(1L)
     val fill = remember(line, safeDuration) { lineFill(line, safeDuration) }
     val text = fill.text
     val wordRanges = fill.wordRanges
     val wordWeights = fill.slots
-    val currentPositionMs by rememberUpdatedState(positionMs)
-    // Position ticks arrive several times a second; restarting the fill on each one makes it stutter,
-    // so it is only resynced when playback jumps (a seek) away from where the fill expects to be.
-    var resyncToken by remember { mutableIntStateOf(0) }
-    LaunchedEffect(positionMs) {
-        val expectedMs = line.timestampMs + (progressAnim.value * safeDuration).toLong()
-        val fillFinished = progressAnim.value >= 1f && positionMs >= line.timestampMs + safeDuration
-        if (!fillFinished && abs(positionMs - expectedMs) > 400L) resyncToken++
-    }
-
-    LaunchedEffect(line.timestampMs, safeDuration, isPlaying, resyncToken) {
-        val currentElapsed = (currentPositionMs - line.timestampMs).coerceIn(0L, safeDuration)
-        val initialProgress = (currentElapsed.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
-        progressAnim.snapTo(initialProgress)
-        if (isPlaying && initialProgress < 1f) {
-            val remainingMs = ((1f - initialProgress) * safeDuration).toLong().coerceAtLeast(50L)
-            progressAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = remainingMs.toInt(),
-                    easing = LinearEasing
-                )
-            )
-        }
-    }
+    // Read only while drawing, so following the song redraws the lit copy without recomposing the line.
+    val lineEndMs = (line.timestampMs + safeDuration).toFloat()
+    val shownPositionMs = rememberFramePosition(positionMs.toFloat(), isPlaying, lineEndMs)
 
     val onSurface = MaterialTheme.colorScheme.onSurface
     val preferences = LocalAppPreferences.current
+    val context = LocalContext.current
+    // With animations off, or in a pixel font whose soft edges would look wrong, each word lights all at once.
+    val wholeWords = remember(preferences.lyricsFontFamily) {
+        preferences.lyricsFontFamily in PIXEL_LYRICS_FONTS ||
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
     val activeWordColor = if (preferences.lyricsActiveStyle == `in`.caffeinelabs.cassettecat.data.settings.LyricsActiveStyle.ACCENT_GLOW) {
         MaterialTheme.colorScheme.tertiary
     } else {
@@ -758,7 +741,7 @@ private fun ActiveLyricLine(
                 .drawWithContent {
                     drawContent()
                     val bounds = wordBounds ?: return@drawWithContent
-                    val progress = progressAnim.value
+                    val progress = ((shownPositionMs.floatValue - line.timestampMs) / safeDuration).coerceIn(0f, 1f)
                     bounds.forEachIndexed { wordIdx, rects ->
                         val (slotStart, slotEnd) = wordWeights.getOrElse(wordIdx) { 0f to 1f }
                         // Each word lights over its own share of the line, as it's sung; a short word still takes a
@@ -767,7 +750,10 @@ private fun ActiveLyricLine(
                         val span = maxOf(slotEnd - slotStart, 250f / safeDuration).coerceAtMost(1f)
                         val start = minOf(slotStart, 1f - span)
                         val linear = ((progress - start) / span).coerceIn(0f, 1f)
-                        val lit = linear * linear * (3f - 2f * linear)
+                        val lit = when {
+                            wholeWords -> if (progress >= slotStart) 1f else 0f
+                            else -> linear * linear * (3f - 2f * linear)
+                        }
                         if (lit < 1f) {
                             rects.forEach { rect ->
                                 drawRect(
@@ -783,6 +769,8 @@ private fun ActiveLyricLine(
         )
     }
 }
+
+private val PIXEL_LYRICS_FONTS = setOf(LyricsFontFamily.SILKSCREEN, LyricsFontFamily.VT323, LyricsFontFamily.MONOCRAFT)
 
 private class LineFill(val text: String, val wordRanges: List<IntRange>, val slots: List<Pair<Float, Float>>)
 

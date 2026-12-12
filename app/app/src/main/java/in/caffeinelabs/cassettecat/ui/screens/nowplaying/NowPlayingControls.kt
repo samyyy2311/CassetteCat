@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
@@ -291,52 +292,8 @@ internal fun ScrubberControl(
     val safeDuration = durationMs.coerceAtLeast(0L).toFloat()
 
     val targetSliderValue = effectivePositionMs.toFloat().coerceIn(0f, safeDuration.coerceAtLeast(1f))
-    // Position updates come every quarter second, a little early or late, so the bar isn't moved to each one.
-    // Every frame it works out where the song is now, from the last update and the time since, and eases towards
-    // that, so corrections are spread over a few frames instead of showing as steps. A seek, a new song or a pause
-    // puts it at the reported position at once.
-    var shownPositionMs by remember { mutableFloatStateOf(targetSliderValue) }
-    val latestTarget by rememberUpdatedState(targetSliderValue)
-    // The next song can start without a pause, so the loop reads its length afresh rather than keeping the old one.
-    val latestDuration by rememberUpdatedState(safeDuration)
     // While the bar is held or a seek is on its way, it shows that place, and the time held isn't counted as playing.
-    val latestHeld by rememberUpdatedState(isDragging || pendingSeekMs != null)
-    LaunchedEffect(isPlaying, shown) {
-        if (!isPlaying || !shown) {
-            snapshotFlow { latestTarget }.collect { shownPositionMs = it }
-            return@LaunchedEffect
-        }
-        var reported = latestTarget
-        var reportedAtMs = withFrameMillis { it }
-        var lastFrameMs = reportedAtMs
-        while (true) {
-            withFrameMillis { frameMs ->
-                if (latestHeld) {
-                    reported = latestTarget
-                    reportedAtMs = frameMs
-                    lastFrameMs = frameMs
-                    shownPositionMs = latestTarget
-                    return@withFrameMillis
-                }
-                if (latestTarget != reported) {
-                    reported = latestTarget
-                    reportedAtMs = frameMs
-                }
-                val elapsedMs = (frameMs - lastFrameMs).toFloat()
-                lastFrameMs = frameMs
-                val expectedMs = (reported + (frameMs - reportedAtMs)).coerceAtMost(latestDuration.coerceAtLeast(1f))
-                // The gap is measured from where the bar would be after this frame, so time that both the bar and the
-                // report have moved on by isn't counted twice after a late frame.
-                val predictedMs = shownPositionMs + elapsedMs
-                val errorMs = expectedMs - predictedMs
-                shownPositionMs = if (abs(errorMs) > POSITION_JUMP_MS) {
-                    expectedMs
-                } else {
-                    predictedMs + errorMs * (elapsedMs / POSITION_CATCH_UP_MS).coerceAtMost(1f)
-                }
-            }
-        }
-    }
+    var shownPositionMs by rememberFramePosition(targetSliderValue, isPlaying && shown, safeDuration, held = isDragging || pendingSeekMs != null)
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Slider(
@@ -642,4 +599,54 @@ private fun formatTime(ms: Long): String {
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
     return "%d:%02d".format(minutes, seconds)
+}
+
+// Position updates come every quarter second, a little early or late, so what follows the song isn't moved to each one.
+// Every frame it works out where the song is now, from the last update and the time since, and eases towards that, so
+// corrections are spread over a few frames instead of showing as steps. A seek, a new song or a pause puts it at the
+// reported position at once.
+@Composable
+internal fun rememberFramePosition(targetMs: Float, running: Boolean, durationMs: Float, held: Boolean = false): MutableFloatState {
+    val shownPositionMs = remember { mutableFloatStateOf(targetMs) }
+    val latestTarget by rememberUpdatedState(targetMs)
+    // The next song can start without a pause, so the loop reads its length afresh rather than keeping the old one.
+    val latestDuration by rememberUpdatedState(durationMs)
+    val latestHeld by rememberUpdatedState(held)
+    LaunchedEffect(running) {
+        if (!running) {
+            snapshotFlow { latestTarget }.collect { shownPositionMs.floatValue = it }
+            return@LaunchedEffect
+        }
+        var reported = latestTarget
+        var reportedAtMs = withFrameMillis { it }
+        var lastFrameMs = reportedAtMs
+        while (true) {
+            withFrameMillis { frameMs ->
+                if (latestHeld) {
+                    reported = latestTarget
+                    reportedAtMs = frameMs
+                    lastFrameMs = frameMs
+                    shownPositionMs.floatValue = latestTarget
+                    return@withFrameMillis
+                }
+                if (latestTarget != reported) {
+                    reported = latestTarget
+                    reportedAtMs = frameMs
+                }
+                val elapsedMs = (frameMs - lastFrameMs).toFloat()
+                lastFrameMs = frameMs
+                val expectedMs = (reported + (frameMs - reportedAtMs)).coerceAtMost(latestDuration.coerceAtLeast(1f))
+                // The gap is measured from where it would be after this frame, so time that both it and the report have
+                // moved on by isn't counted twice after a late frame.
+                val predictedMs = shownPositionMs.floatValue + elapsedMs
+                val errorMs = expectedMs - predictedMs
+                shownPositionMs.floatValue = if (abs(errorMs) > POSITION_JUMP_MS) {
+                    expectedMs
+                } else {
+                    predictedMs + errorMs * (elapsedMs / POSITION_CATCH_UP_MS).coerceAtMost(1f)
+                }
+            }
+        }
+    }
+    return shownPositionMs
 }
