@@ -328,6 +328,14 @@ fun CustomizationThemeScreen(viewModel: SettingsViewModel, onBack: () -> Unit, m
             AppThemeRow(prefs.appTheme, viewModel::setAppTheme)
             SettingsDivider()
             ToggleRow(
+                title = stringResource(AppR.string.customization_match_computer_look),
+                subtitle = stringResource(AppR.string.customization_match_computer_look_description),
+                checked = prefs.matchComputerLook,
+                onCheckedChange = viewModel::setMatchComputerLook,
+                iconRes = R.drawable.lucide_ic_monitor,
+            )
+            SettingsDivider()
+            ToggleRow(
                 title = stringResource(AppR.string.customization_artwork_accent),
                 subtitle = stringResource(AppR.string.customization_artwork_accent_description),
                 checked = prefs.artworkAccentEnabled,

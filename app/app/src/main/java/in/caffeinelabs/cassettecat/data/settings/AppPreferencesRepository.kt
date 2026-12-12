@@ -3,6 +3,7 @@ package `in`.caffeinelabs.cassettecat.data.settings
 import android.content.Context
 import android.os.Build
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -21,6 +22,9 @@ private val THEME_ACCENT_CUSTOM_COLOR = longPreferencesKey("theme_accent_custom_
 // Read only to carry over the Pure Black switch that came before the theme choice.
 private val AMOLED_DARK_THEME = booleanPreferencesKey("amoled_dark_theme")
 private val APP_THEME = stringPreferencesKey("app_theme")
+private val MATCH_COMPUTER_LOOK = booleanPreferencesKey("match_computer_look")
+// When theme or accent last changed, on this phone or by the paired computer, so the newer change wins.
+private val LOOK_CHANGED_AT = longPreferencesKey("look_changed_at")
 private val SYSTEM_DARK_THEME = stringPreferencesKey("system_dark_theme")
 private val DEFAULT_LIBRARY_TAB = stringPreferencesKey("default_library_tab")
 private val ALBUM_ART_CORNER_RADIUS = intPreferencesKey("album_art_corner_radius")
@@ -131,6 +135,9 @@ enum class ThemeAccent(val colorValue: Long, val containerValue: Long) {
 
 enum class AppTheme { SYSTEM, PURE_BLACK, DARK, LIGHT }
 
+// A look from the paired computer; a value it sent that this phone doesn't know is left null and not changed.
+data class ComputerLook(val theme: AppTheme?, val accent: ThemeAccent?, val customColor: Long?, val changedAt: Long)
+
 /** The theme to show: System resolved to Light by day and its dark theme at night. */
 fun AppPreferences.shownTheme(systemDark: Boolean): AppTheme = when {
     appTheme != AppTheme.SYSTEM -> appTheme
@@ -202,6 +209,8 @@ data class AppPreferences(
     val appTheme: AppTheme = AppTheme.DARK,
     // The dark theme System follows at night: the last of Midnight or Dark picked.
     val systemDarkTheme: AppTheme = AppTheme.DARK,
+    val matchComputerLook: Boolean = false,
+    val lookChangedAt: Long = 0L,
     val defaultLibraryTab: DefaultLibraryTab = DefaultLibraryTab.SONGS,
     val albumArtCornerRadiusDp: Int = 16,
     val showRemainingTime: Boolean = false,
@@ -311,6 +320,8 @@ class AppPreferencesRepository(private val context: Context) {
             appTheme = prefs[APP_THEME]?.let { runCatching { AppTheme.valueOf(it) }.getOrNull() }
                 ?: if (prefs[AMOLED_DARK_THEME] == true) AppTheme.PURE_BLACK else AppTheme.DARK,
             systemDarkTheme = systemDarkTheme(prefs),
+            matchComputerLook = prefs[MATCH_COMPUTER_LOOK] ?: false,
+            lookChangedAt = prefs[LOOK_CHANGED_AT] ?: 0L,
             defaultLibraryTab = try {
                 DefaultLibraryTab.valueOf(prefs[DEFAULT_LIBRARY_TAB] ?: DefaultLibraryTab.SONGS.name)
             } catch (_: Exception) {
@@ -421,13 +432,33 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setThemeAccent(accent: ThemeAccent) {
-        context.appPreferencesDataStore.edit { it[THEME_ACCENT] = accent.name }
+        context.appPreferencesDataStore.edit {
+            it[THEME_ACCENT] = accent.name
+            it[LOOK_CHANGED_AT] = System.currentTimeMillis()
+        }
     }
 
     suspend fun setCustomAccentColorAndAccent(colorValue: Long) {
         context.appPreferencesDataStore.edit {
             it[THEME_ACCENT_CUSTOM_COLOR] = colorValue
             it[THEME_ACCENT] = ThemeAccent.CUSTOM.name
+            it[LOOK_CHANGED_AT] = System.currentTimeMillis()
+        }
+    }
+
+    suspend fun setMatchComputerLook(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { it[MATCH_COMPUTER_LOOK] = enabled }
+    }
+
+    // Takes the computer's look unless this phone's was changed since; it keeps the computer's time, so it isn't
+    // sent back as a new change.
+    suspend fun applyComputerLook(look: ComputerLook) {
+        context.appPreferencesDataStore.edit {
+            if ((it[LOOK_CHANGED_AT] ?: 0L) >= look.changedAt) return@edit
+            look.theme?.let { theme -> it.putAppTheme(theme) }
+            look.accent?.let { accent -> it[THEME_ACCENT] = accent.name }
+            look.customColor?.let { color -> it[THEME_ACCENT_CUSTOM_COLOR] = color }
+            it[LOOK_CHANGED_AT] = look.changedAt
         }
     }
 
@@ -441,10 +472,15 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun setAppTheme(theme: AppTheme) {
         context.appPreferencesDataStore.edit {
-            if (it[SYSTEM_DARK_THEME] == null) it[SYSTEM_DARK_THEME] = systemDarkTheme(it).name
-            it[APP_THEME] = theme.name
-            if (theme == AppTheme.PURE_BLACK || theme == AppTheme.DARK) it[SYSTEM_DARK_THEME] = theme.name
+            it.putAppTheme(theme)
+            it[LOOK_CHANGED_AT] = System.currentTimeMillis()
         }
+    }
+
+    private fun MutablePreferences.putAppTheme(theme: AppTheme) {
+        if (this[SYSTEM_DARK_THEME] == null) this[SYSTEM_DARK_THEME] = systemDarkTheme(this).name
+        this[APP_THEME] = theme.name
+        if (theme == AppTheme.PURE_BLACK || theme == AppTheme.DARK) this[SYSTEM_DARK_THEME] = theme.name
     }
 
     suspend fun setDefaultLibraryTab(tab: DefaultLibraryTab) {

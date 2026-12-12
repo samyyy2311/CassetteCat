@@ -36,6 +36,10 @@ import `in`.caffeinelabs.cassettecat.data.listeningroom.roomCatchUp
 import `in`.caffeinelabs.cassettecat.data.listeningroom.isInvalidLocalRange
 import `in`.caffeinelabs.cassettecat.data.listeningroom.skipFully
 import `in`.caffeinelabs.cassettecat.data.device.DiscoveredDesktop
+import `in`.caffeinelabs.cassettecat.data.settings.ComputerLook
+import `in`.caffeinelabs.cassettecat.data.device.newerThan
+import `in`.caffeinelabs.cassettecat.data.device.sharedLook
+import `in`.caffeinelabs.cassettecat.data.device.SharedLook
 import `in`.caffeinelabs.cassettecat.data.device.parseDiscoveryReply
 import `in`.caffeinelabs.cassettecat.data.playback.adjustLyricsSync
 import `in`.caffeinelabs.cassettecat.data.radio.radioBrowserMirrors
@@ -1160,6 +1164,21 @@ class CoreLogicTest {
         assertEquals(null, parseLrc("[00:02.00]Plain line").single().words)
         // A line of only times has nothing to show.
         assertEquals(emptyList<Any>(), parseLrc("[00:03.00]<00:03.00><00:04.00>"))
+    }
+
+    @Test
+    fun theNewerLookWinsAndOnlySharedValuesTravel() {
+        val custom = AppPreferences(appTheme = AppTheme.PURE_BLACK, themeAccent = ThemeAccent.CUSTOM, customAccentColor = 0xFF12AB34, lookChangedAt = 500L)
+        assertEquals(SharedLook("black", "custom", "#12AB34", 500L), custom.sharedLook())
+        // The wallpaper accent has no match on the computer, so only the theme goes.
+        assertEquals(SharedLook("light", null, null, 0L), AppPreferences(appTheme = AppTheme.LIGHT, themeAccent = ThemeAccent.WALLPAPER).sharedLook())
+
+        assertEquals(null, SharedLook("dark", "amber", null, 500L).newerThan(500L))
+        assertEquals(ComputerLook(AppTheme.DARK, ThemeAccent.CASSETTE_AMBER, null, 900L), SharedLook("dark", "amber", null, 900L).newerThan(500L))
+        assertEquals(ComputerLook(AppTheme.SYSTEM, ThemeAccent.CUSTOM, 0xFF00FF00, 900L), SharedLook("system", "custom", "#00ff00", 900L).newerThan(500L))
+        // Values this phone doesn't know, and a custom accent without a usable colour, leave those settings alone.
+        assertEquals(ComputerLook(null, null, null, 900L), SharedLook("sepia", "custom", "green", 900L).newerThan(500L))
+        assertEquals(ComputerLook(AppTheme.LIGHT, null, null, 900L), SharedLook("light", "plaid", null, 900L).newerThan(500L))
     }
 
     @Test

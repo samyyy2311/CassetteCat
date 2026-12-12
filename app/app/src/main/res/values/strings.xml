@@ -608,6 +608,8 @@
     <string name="app_theme_midnight">Midnight</string>
     <string name="app_theme_dark">Dark</string>
     <string name="app_theme_light">Light</string>
+    <string name="customization_match_computer_look">Match Computer’s Look</string>
+    <string name="customization_match_computer_look_description">Theme and accent follow the paired computer, and the computer follows this phone</string>
     <string name="customization_artwork_accent">Artwork Accent</string>
     <string name="customization_artwork_accent_description">Use the current album artwork colour while music is playing</string>
     <string name="customization_mini_progress">Mini-Player Progress</string>

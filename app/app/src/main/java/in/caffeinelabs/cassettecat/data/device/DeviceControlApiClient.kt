@@ -90,8 +90,13 @@ data class PhoneCheckIn(
     val positionMs: Long = 0,
     val durationMs: Long = 0,
     val volumePercent: Int = -1,
-    val artwork: String? = null
+    val artwork: String? = null,
+    val look: SharedLook? = null
 )
+
+// Theme and accent as both apps name them. An accent the other app lacks, such as the phone's wallpaper one, is left out.
+@Serializable
+data class SharedLook(val theme: String, val accent: String? = null, val customColor: String? = null, val changedAt: Long)
 
 @Serializable
 private data class HandoffReply(val played: Boolean = true)
@@ -101,7 +106,8 @@ data class PhoneCheckInReply(
     val commands: List<String> = emptyList(),
     val playNext: List<HandoffTrack> = emptyList(),
     val likesRevision: Int? = null,
-    val needsArtwork: Boolean = false
+    val needsArtwork: Boolean = false,
+    val look: SharedLook? = null
 )
 
 @Serializable

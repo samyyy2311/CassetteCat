@@ -204,6 +204,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { appPreferencesRepository.setArtworkAccentEnabled(enabled) }
     }
 
+    fun setMatchComputerLook(enabled: Boolean) {
+        viewModelScope.launch { appPreferencesRepository.setMatchComputerLook(enabled) }
+    }
+
     fun setThemeAccent(accent: ThemeAccent) {
         viewModelScope.launch { appPreferencesRepository.setThemeAccent(accent) }
     }

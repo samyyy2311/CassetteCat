@@ -21,8 +21,12 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.library.local.LocalLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.playback.PlaybackUiState
+import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
+import `in`.caffeinelabs.cassettecat.data.settings.AppTheme
+import `in`.caffeinelabs.cassettecat.data.settings.ComputerLook
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
+import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.DesktopCertificate
@@ -119,6 +123,36 @@ internal fun planLikesSync(phoneLiked: Set<String>, desktopLiked: Set<String>, s
     val agreed = if (lastAgreed == null) phone + desktop
     else (phone intersect desktop) + ((phone + desktop) - lastAgreed) + (lastAgreed - shared)
     return LikesSyncPlan(agreed - phone, phone - agreed, agreed - desktop, desktop - agreed, agreed)
+}
+
+private val SHARED_THEMES = mapOf(
+    AppTheme.SYSTEM to "system", AppTheme.PURE_BLACK to "black", AppTheme.DARK to "dark", AppTheme.LIGHT to "light"
+)
+private val SHARED_ACCENTS = mapOf(
+    ThemeAccent.RECORD_RED to "recordRed", ThemeAccent.CASSETTE_AMBER to "amber", ThemeAccent.ELECTRIC_CYAN to "cyan",
+    ThemeAccent.NEON_EMERALD to "emerald", ThemeAccent.TAPE_MAGENTA to "magenta", ThemeAccent.MONOCHROME_SILVER to "silver",
+    ThemeAccent.CUSTOM to "custom"
+)
+private val SHARED_COLOR = Regex("#[0-9a-fA-F]{6}")
+
+internal fun AppPreferences.sharedLook(): SharedLook {
+    val accent = SHARED_ACCENTS[themeAccent]
+    val customColor = if (themeAccent == ThemeAccent.CUSTOM) "#%06X".format(customAccentColor and 0xFFFFFF) else null
+    return SharedLook(SHARED_THEMES.getValue(appTheme), accent, customColor, lookChangedAt)
+}
+
+/** The computer's look when it was changed after the phone's, or null when the phone's is the newer one. */
+internal fun SharedLook.newerThan(phoneChangedAt: Long): ComputerLook? {
+    if (changedAt <= phoneChangedAt) return null
+    var accent = SHARED_ACCENTS.entries.firstOrNull { it.value == this.accent }?.key
+    val color = customColor?.takeIf { SHARED_COLOR.matches(it) }?.let { 0xFF000000 or it.drop(1).toLong(16) }
+    if (accent == ThemeAccent.CUSTOM && color == null) accent = null
+    return ComputerLook(
+        SHARED_THEMES.entries.firstOrNull { it.value == theme }?.key,
+        accent,
+        color.takeIf { accent == ThemeAccent.CUSTOM },
+        changedAt
+    )
 }
 
 internal fun findAllInLibrary(tracks: List<HandoffTrack>, library: List<Song>): List<Song> {
@@ -512,8 +546,11 @@ class DesktopRemoteRepository private constructor(context: Context) {
 
     suspend fun checkIn(song: Song, isPlaying: Boolean, positionMs: Long, volumePercent: Int, artwork: String?): PhoneCheckInReply {
         val desktop = connectedDesktop() ?: return PhoneCheckInReply()
-        val state = PhoneCheckIn(song.title, song.artist, isPlaying, positionMs, song.durationMs, volumePercent, artwork)
+        val preferences = appPreferences.preferences.first()
+        val look = preferences.sharedLook().takeIf { preferences.matchComputerLook }
+        val state = PhoneCheckIn(song.title, song.artist, isPlaying, positionMs, song.durationMs, volumePercent, artwork, look)
         val reply = apiClient.checkIn(desktop.host, desktop.port, desktop.code, state)
+        if (look != null) reply.look?.newerThan(look.changedAt)?.let { appPreferences.applyComputerLook(it) }
         if (reply.likesRevision != null && reply.likesRevision != syncedLikesRevision) scope.launch { syncLikes() }
         return reply
     }
