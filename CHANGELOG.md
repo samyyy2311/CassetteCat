@@ -41,6 +41,7 @@ All notable changes to CassetteCat are documented in this file.
 
 * The song shown no longer gets out of step with the song playing until the app is restarted.
 * Autoplay no longer adds songs picked for the previous queue to an album or playlist you just started.
+* Music pauses when Bluetooth earbuds or other headphones disconnect, instead of sometimes carrying on through the phone's speaker.
 
 ## [1.11.0]
 

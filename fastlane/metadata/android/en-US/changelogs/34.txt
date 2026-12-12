@@ -6,3 +6,4 @@
 • Keep music playing over videos and games
 • Subsonic sign-in with an app key
 • Fixed the song shown getting out of step with the one playing
+• Music pauses every time earbuds disconnect
