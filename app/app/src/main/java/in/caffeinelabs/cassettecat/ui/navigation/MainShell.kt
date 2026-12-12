@@ -603,7 +603,6 @@ fun MainShell(
         }
     }
     val queueSavedMessageFormat = stringResource(AppR.string.toast_queue_saved)
-    var headerDragRevealFraction by remember { mutableFloatStateOf(0f) }
 
     val isSheetExpanded = scaffoldState.bottomSheetState.currentValue == SheetValue.Expanded ||
             scaffoldState.bottomSheetState.targetValue == SheetValue.Expanded ||
@@ -714,7 +713,6 @@ fun MainShell(
                                         onNavigateToPlaylist = { playlistId -> navigateFromNowPlaying(MainRoute.playlistDetail(playlistId)) },
                                         onNavigateToEqualizer = { navigateFromNowPlaying(MainRoute.EQUALIZER) },
                                         onNavigateToDriveMode = { navigateFromNowPlaying(MainRoute.DRIVE_MODE) },
-                                        onHeaderDragProgressChange = { headerDragRevealFraction = it },
                                         onOpenDevices = if (showDevicesButton) { { showDevices = true } } else null
                                     )
                                 }

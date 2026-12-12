@@ -1032,5 +1032,5 @@ private fun <T : Enum<T>> enumValueSet(raw: String?, entries: List<T>): Set<T> {
 private fun <T : Enum<T>> safeHiddenEnumValues(raw: String?, entries: List<T>): Set<T> =
     enumValueSet(raw, entries).let { if (it.size == entries.size) it - entries.first() else it }
 
-private fun <T : Enum<T>> enumValueOrDefault(raw: String?, default: T): T =
-    default.declaringJavaClass.enumConstants.orEmpty().firstOrNull { it.name == raw } ?: default
+private inline fun <reified T : Enum<T>> enumValueOrDefault(raw: String?, default: T): T =
+    enumValues<T>().firstOrNull { it.name == raw } ?: default

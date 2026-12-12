@@ -27,7 +27,7 @@ class ShakeDetector(
     private var firstPulseTimestamp = 0L
     private var lastPulseTimestamp = 0L
 
-    private val gravity = FloatArray(3) { 0f }
+    private val gravity = FloatArray(3)
     private var isGravityInitialized = false
 
     private var currentLinearThresholdG = 0.90f

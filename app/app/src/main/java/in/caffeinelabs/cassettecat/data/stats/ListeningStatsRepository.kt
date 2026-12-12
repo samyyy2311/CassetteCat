@@ -134,8 +134,7 @@ internal fun monthlyStatsOf(listens: List<Listen>, earlier: Map<String, MonthlyS
         var ms = month.listeningMs
         inMonth.forEach { listen ->
             val id = listen.statsSongId
-            // Plays follow Apple Music, counting once most of a song is heard; listening time counts every minute, as
-            // in Apple Music Replay.
+            // A play counts once most of a song is heard, but listening time counts every minute, skips included.
             if (listen.counted) plays.merge(id, 1, Int::plus)
             ms += listen.ms
             songMs.merge(id, listen.ms, Long::plus)

@@ -259,8 +259,6 @@ internal fun NowPlayingQueueView(
     onShowMenu: () -> Unit,
     onShowGoToMenu: () -> Unit,
     onCollapseRequest: () -> Unit,
-    onHeaderDrag: (Float) -> Unit,
-    onHeaderSpringBack: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onPlaySong: (Song) -> Unit,
@@ -283,8 +281,6 @@ internal fun NowPlayingQueueView(
             onArtistClick = onShowGoToMenu,
             onThumbnailClick = { onActiveViewChange(NowPlayingView.PLAYER) },
             onCollapseRequest = onCollapseRequest,
-            onHeaderDrag = onHeaderDrag,
-            onHeaderSpringBack = onHeaderSpringBack,
             enableHeaderDrag = true,
             modifier = Modifier.padding(horizontal = 20.dp)
         )
@@ -454,8 +450,6 @@ internal fun NowPlayingLyricsView(
     onShowMenu: () -> Unit,
     onShowGoToMenu: () -> Unit,
     onCollapseRequest: () -> Unit,
-    onHeaderDrag: (Float) -> Unit,
-    onHeaderSpringBack: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onUserSeekOrInteraction: (Boolean) -> Unit,
@@ -500,8 +494,6 @@ internal fun NowPlayingLyricsView(
                 onArtistClick = onShowGoToMenu,
                 onThumbnailClick = { onActiveViewChange(NowPlayingView.PLAYER) },
                 onCollapseRequest = onCollapseRequest,
-                onHeaderDrag = onHeaderDrag,
-                onHeaderSpringBack = onHeaderSpringBack,
                 enableHeaderDrag = true,
                 modifier = Modifier.padding(horizontal = 20.dp)
             )
