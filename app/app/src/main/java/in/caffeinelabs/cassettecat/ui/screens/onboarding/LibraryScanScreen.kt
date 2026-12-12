@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -30,6 +33,10 @@ import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.FolderFilterConfig
 import `in`.caffeinelabs.cassettecat.data.library.FolderFilterMode
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
+import `in`.caffeinelabs.cassettecat.ui.screens.settings.ServerRow
+import `in`.caffeinelabs.cassettecat.ui.screens.settings.SettingsDivider
+import `in`.caffeinelabs.cassettecat.ui.screens.settings.SettingsViewModel
 import `in`.caffeinelabs.cassettecat.ui.theme.CassetteCatTheme
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
@@ -38,10 +45,13 @@ import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 fun LibraryScanScreen(
     onContinue: () -> Unit,
     onSkip: () -> Unit,
+    onConnectServer: (StreamingProtocol) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: LibraryScanViewModel = viewModel()
+    viewModel: LibraryScanViewModel = viewModel(),
+    settingsViewModel: SettingsViewModel = viewModel()
 ) {
     val config by viewModel.config.collectAsStateWithLifecycle()
+    val settings by settingsViewModel.uiState.collectAsStateWithLifecycle()
 
     Column(modifier = modifier.fillMaxSize().padding(24.dp)) {
         OnboardingHeaderRow(currentStep = 2, totalSteps = 5, onSkip = { viewModel.skip(onSkip) })
@@ -56,14 +66,40 @@ fun LibraryScanScreen(
         )
         Spacer(Modifier.height(10.dp))
 
-        FolderScanConfigBody(
-            config = config,
-            onSetMode = viewModel::setMode,
-            onAddFolder = viewModel::addFolder,
-            onRemoveFolder = viewModel::removeFolder
-        )
+        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Text(stringResource(AppR.string.onboarding_library_phone_label), style = MaterialTheme.typography.bodyMedium)
+            FolderScanConfigBody(
+                config = config,
+                onSetMode = viewModel::setMode,
+                onAddFolder = viewModel::addFolder,
+                onRemoveFolder = viewModel::removeFolder
+            )
 
-        Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(24.dp))
+            Text(stringResource(AppR.string.onboarding_library_server_label), style = MaterialTheme.typography.bodyMedium)
+            SettingsDivider(startPadding = 0.dp, endPadding = 0.dp)
+            ServerRow(
+                title = stringResource(AppR.string.settings_subsonic_name),
+                subtitle = stringResource(AppR.string.settings_subsonic_description),
+                config = settings.subsonic,
+                onConnect = { onConnectServer(StreamingProtocol.SUBSONIC) },
+                onDisconnect = { settingsViewModel.disconnect(StreamingProtocol.SUBSONIC) },
+                iconRes = AppR.drawable.ic_logo_subsonic,
+                iconTint = Color.Unspecified
+            )
+            SettingsDivider(startPadding = 0.dp, endPadding = 0.dp)
+            ServerRow(
+                title = stringResource(AppR.string.settings_jellyfin_name),
+                subtitle = stringResource(AppR.string.settings_jellyfin_description),
+                config = settings.jellyfin,
+                onConnect = { onConnectServer(StreamingProtocol.JELLYFIN) },
+                onDisconnect = { settingsViewModel.disconnect(StreamingProtocol.JELLYFIN) },
+                iconRes = AppR.drawable.ic_logo_jellyfin,
+                iconTint = Color.Unspecified
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
 
         val needsFolder = config.mode == FolderFilterMode.WHITELIST && config.folders.isEmpty()
         Button(
@@ -202,6 +238,6 @@ private fun FolderRow(path: String, onRemove: () -> Unit) {
 @Composable
 private fun LibraryScanScreenPreview() {
     CassetteCatTheme {
-        LibraryScanScreen(onContinue = {}, onSkip = {})
+        LibraryScanScreen(onContinue = {}, onSkip = {}, onConnectServer = {})
     }
 }

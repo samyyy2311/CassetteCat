@@ -27,21 +27,17 @@ import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.settings.AppFontFamily
 import `in`.caffeinelabs.cassettecat.data.settings.DefaultStartScreen
-import `in`.caffeinelabs.cassettecat.data.settings.NowPlayingBackdropStyle
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.AccentSwatchItem
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.AppThemeRow
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.accentSwatchColor
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.availableAccents
-import `in`.caffeinelabs.cassettecat.ui.screens.settings.BackdropStylePreviewDot
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.SettingsDivider
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.SettingsViewModel
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.SheetPickerRow
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.ToggleRow
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.appFontFullLabel
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.appFontShortLabel
-import `in`.caffeinelabs.cassettecat.ui.screens.settings.backdropDescription
-import `in`.caffeinelabs.cassettecat.ui.screens.settings.backdropLabel
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.startScreenLabel
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.themeAccentShortLabel
 import `in`.caffeinelabs.cassettecat.ui.theme.CassetteCatTheme
@@ -103,18 +99,6 @@ fun SetupCustomizationScreen(onFinish: () -> Unit, modifier: Modifier = Modifier
                 label = { appFontShortLabel(it) },
                 sheetLabel = { appFontFullLabel(it) },
                 onSelect = viewModel::setAppFontFamily
-            )
-            SettingsDivider(startPadding = 0.dp, endPadding = 0.dp)
-            SheetPickerRow(
-                title = stringResource(AppR.string.onboarding_backdrop_title),
-                subtitle = stringResource(AppR.string.onboarding_backdrop_subtitle),
-                iconRes = R.drawable.lucide_ic_image,
-                options = NowPlayingBackdropStyle.entries,
-                selected = prefs.nowPlayingBackdropStyle,
-                label = { backdropLabel(it) },
-                sheetSubtitle = { backdropDescription(it) },
-                optionLeading = { item, isSheet -> BackdropStylePreviewDot(item, size = if (isSheet) 24.dp else 12.dp) },
-                onSelect = viewModel::setNowPlayingBackdropStyle
             )
             SettingsDivider(startPadding = 0.dp, endPadding = 0.dp)
             SheetPickerRow(

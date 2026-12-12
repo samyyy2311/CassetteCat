@@ -15,12 +15,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import `in`.caffeinelabs.cassettecat.BuildConfig
 import `in`.caffeinelabs.cassettecat.data.OnboardingRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.update.markReleaseNotesSeen
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
 import `in`.caffeinelabs.cassettecat.ui.screens.onboarding.LibraryScanScreen
@@ -29,6 +32,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.onboarding.PermissionsScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.onboarding.RestoreBackupScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.onboarding.SetupCustomizationScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.onboarding.WelcomeScreen
+import `in`.caffeinelabs.cassettecat.ui.screens.settings.ConnectServerScreen
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -42,8 +46,10 @@ private object OnboardingRoute {
     const val PERMISSIONS = "onboarding/permissions"
     const val RESTORE = "onboarding/restore"
     const val LIBRARY_SCAN = "onboarding/library_scan"
+    const val CONNECT_SERVER = "onboarding/connect/{protocol}"
     const val LISTENING_HISTORY = "onboarding/listening_history"
     const val CUSTOMIZATION = "onboarding/customization"
+    fun connectServer(protocol: StreamingProtocol) = "onboarding/connect/${protocol.name}"
 }
 
 @Composable
@@ -138,7 +144,18 @@ private fun NavGraphBuilder.onboardingGraph(
             LibraryScanScreen(
                 onContinue = toListeningHistory,
                 onSkip = toListeningHistory,
+                onConnectServer = { protocol -> navController.navigate(OnboardingRoute.connectServer(protocol)) },
                 modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+            )
+        }
+        composable(
+            OnboardingRoute.CONNECT_SERVER,
+            arguments = listOf(navArgument("protocol") { type = NavType.StringType })
+        ) { entry ->
+            ConnectServerScreen(
+                protocol = StreamingProtocol.valueOf(requireNotNull(entry.arguments?.getString("protocol"))),
+                onDone = { navController.popBackStack() },
+                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
             )
         }
         composable(OnboardingRoute.LISTENING_HISTORY) {
