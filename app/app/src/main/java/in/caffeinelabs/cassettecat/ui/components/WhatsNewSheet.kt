@@ -21,6 +21,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -79,13 +81,15 @@ fun UpdateSheet(version: String, notes: List<ReleaseSection>, onDownload: () -> 
     }
 }
 
-/** Offered once, a few days after install, so new listeners hear about the community without being asked twice. */
+/** Offered a few days after install, and again after Later, so new listeners hear about the community. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiscordInviteSheet(onJoin: () -> Unit, onDismiss: () -> Unit) {
+    // Closed only by its buttons, so a tap beside it or a back press doesn't lose the invite.
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = {},
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden }),
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Column(
