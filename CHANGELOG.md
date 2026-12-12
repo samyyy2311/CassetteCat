@@ -4,6 +4,13 @@ All notable changes to CassetteCat are documented in this file.
 
 ## [1.12.0]
 
+### First-run setup
+
+* Setup asks where your music is: folders on this phone, a Subsonic or Jellyfin server, or both.
+* Choose Nothing from this phone to listen only from a server. It's also in Settings > Scan Folders.
+* The theme choice is part of setup, and the wording is plainer.
+* The splash screen stays until your settings have loaded, so there's no empty dark frame before the first page.
+
 ### Look and feel
 
 * Choose a theme in Settings > Customisation > Look & Feel: System, Midnight, Dark or Light.
