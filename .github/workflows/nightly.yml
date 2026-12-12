@@ -51,9 +51,11 @@ jobs:
           fi
           tag_commit="$(git ls-remote origin refs/tags/nightly | awk '{print $1}')"
           expected_assets="$(printf '%s\n' CassetteCat-nightly.apk CassetteCat-nightly.apk.sha256 | sort)"
+          # A released commit gets no nightly, so one isn't built again right after its release removes it.
+          released="$(git ls-remote origin 'refs/tags/v*' | awk -v commit="$commit" '$1 == commit')"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          if [ "$tag_commit" = "$commit" ] && [ "$prerelease" = "true" ] &&
-            grep -Fq "Commit: $commit" <<< "$body" && [ "$assets" = "$expected_assets" ]; then
+          if [ -n "$released" ] || { [ "$tag_commit" = "$commit" ] && [ "$prerelease" = "true" ] &&
+            grep -Fq "Commit: $commit" <<< "$body" && [ "$assets" = "$expected_assets" ]; }; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
