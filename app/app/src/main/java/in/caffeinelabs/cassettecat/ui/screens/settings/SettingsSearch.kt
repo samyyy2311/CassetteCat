@@ -52,7 +52,7 @@ private val settingsEntries = listOfNotNull(
     SettingsEntry(AppR.string.customization_now_playing, customisation, CustomizationRoute.NOW_PLAYING),
     SettingsEntry(AppR.string.customization_player_controls, customisation + AppR.string.customization_now_playing, CustomizationRoute.NOW_PLAYING),
     SettingsEntry(AppR.string.customization_seek_bar, customisation + AppR.string.customization_now_playing, CustomizationRoute.NOW_PLAYING),
-    SettingsEntry(AppR.string.customization_mini_action, customisation + AppR.string.customization_now_playing, CustomizationRoute.NOW_PLAYING),
+    SettingsEntry(AppR.string.customization_section_mini_player_buttons, customisation + AppR.string.customization_now_playing, CustomizationRoute.NOW_PLAYING),
     SettingsEntry(AppR.string.customization_gestures, customisation, CustomizationRoute.GESTURES),
     SettingsEntry(AppR.string.customization_mini_swipe, customisation + AppR.string.customization_gestures, CustomizationRoute.GESTURES),
     SettingsEntry(AppR.string.customization_flip_pause, customisation + AppR.string.customization_gestures, CustomizationRoute.GESTURES),

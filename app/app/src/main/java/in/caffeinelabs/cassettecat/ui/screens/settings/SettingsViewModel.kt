@@ -188,8 +188,19 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setMiniPlayerAction(action: MiniPlayerAction) {
-        viewModelScope.launch { appPreferencesRepository.setMiniPlayerAction(action) }
+    fun setMiniPlayerButtonShown(id: MiniPlayerAction, shown: Boolean) {
+        val buttons = uiState.value.preferences.miniPlayerButtons.map { if (it.id == id) it.copy(shown = shown) else it }
+        viewModelScope.launch { appPreferencesRepository.setMiniPlayerButtons(buttons) }
+    }
+
+    fun moveMiniPlayerButton(id: MiniPlayerAction, offset: Int) {
+        val buttons = uiState.value.preferences.miniPlayerButtons.toMutableList()
+        val from = buttons.indexOfFirst { it.id == id }
+        val to = (from + offset).coerceIn(buttons.indices)
+        if (from != -1 && from != to) {
+            buttons.add(to, buttons.removeAt(from))
+            viewModelScope.launch { appPreferencesRepository.setMiniPlayerButtons(buttons) }
+        }
     }
 
     fun setPlayerControlsStyle(style: PlayerControlsStyle) {

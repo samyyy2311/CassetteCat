@@ -55,6 +55,11 @@ import `in`.caffeinelabs.cassettecat.ui.screens.search.foldedForSearch
 import `in`.caffeinelabs.cassettecat.data.update.releaseNotesFrom
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppTheme
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.Json
+import `in`.caffeinelabs.cassettecat.data.settings.miniPlayerButtons
+import `in`.caffeinelabs.cassettecat.data.settings.MiniPlayerButton
+import `in`.caffeinelabs.cassettecat.data.settings.MiniPlayerAction
 import `in`.caffeinelabs.cassettecat.data.settings.shownTheme
 import `in`.caffeinelabs.cassettecat.data.settings.DefaultLibraryTab
 import `in`.caffeinelabs.cassettecat.data.settings.accentColor
@@ -1164,6 +1169,25 @@ class CoreLogicTest {
         assertEquals(null, parseLrc("[00:02.00]Plain line").single().words)
         // A line of only times has nothing to show.
         assertEquals(emptyList<Any>(), parseLrc("[00:03.00]<00:03.00><00:04.00>"))
+    }
+
+    @Test
+    fun miniPlayerButtonsKeepTheirSavedOrderAndLoadOlderSaves() {
+        val (next, previous, favorite, queue, repeat) = MiniPlayerAction.entries
+        // Before the list existed, the one picked button is shown and the rest hidden.
+        assertEquals(
+            listOf(MiniPlayerButton(queue, true), MiniPlayerButton(next, false), MiniPlayerButton(previous, false),
+                MiniPlayerButton(favorite, false), MiniPlayerButton(repeat, false)),
+            miniPlayerButtons(null, queue)
+        )
+        val saved = Json.parseToJsonElement(
+            """[{"id":"REPEAT","shown":true},{"id":"CAST","shown":true},{"id":"NEXT","shown":false},{"id":"REPEAT","shown":false}]"""
+        ).jsonArray
+        assertEquals(
+            listOf(MiniPlayerButton(repeat, true), MiniPlayerButton(next, false), MiniPlayerButton(previous, false),
+                MiniPlayerButton(favorite, false), MiniPlayerButton(queue, false)),
+            miniPlayerButtons(saved, queue)
+        )
     }
 
     @Test

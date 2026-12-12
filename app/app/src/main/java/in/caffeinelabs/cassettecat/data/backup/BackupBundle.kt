@@ -11,6 +11,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 
 @Serializable
 data class BackupBundle(
@@ -108,6 +109,8 @@ data class BackupAppPreferences(
     val homeSectionOrder: List<String> = emptyList(),
     val showMiniPlayerProgress: Boolean = true,
     val miniPlayerAction: String = "NEXT",
+    // Kept as plain JSON so a button this version doesn't know can't stop the backup from loading.
+    val miniPlayerButtons: JsonArray? = null,
     val playerControlsStyle: String = "CLASSIC",
     val seekBarStyle: String = "FADER",
     val artworkAccentEnabled: Boolean = false,

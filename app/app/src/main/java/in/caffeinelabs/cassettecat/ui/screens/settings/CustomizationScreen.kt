@@ -90,6 +90,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.StreamQuality
 import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.components.invalidateAlbumArtCache
+import `in`.caffeinelabs.cassettecat.ui.components.miniPlayerActionLabel
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.FullOpenBottomSheet
 import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
@@ -641,16 +642,20 @@ fun CustomizationNowPlayingScreen(viewModel: SettingsViewModel, onBack: () -> Un
                 onCheckedChange = viewModel::setShowMiniPlayerProgress,
                 iconRes = R.drawable.lucide_ic_activity,
             )
-            SettingsDivider()
-            SheetPickerRow(
-                title = stringResource(AppR.string.customization_mini_action),
-                subtitle = stringResource(AppR.string.customization_mini_action_description),
-                iconRes = R.drawable.lucide_ic_mouse_pointer_click,
-                options = MiniPlayerAction.entries,
-                selected = prefs.miniPlayerAction,
-                label = { miniPlayerActionLabel(it) },
-                onSelect = viewModel::setMiniPlayerAction
-            )
+        }
+        Spacer(Modifier.height(24.dp))
+        SettingsSection(title = stringResource(AppR.string.customization_section_mini_player_buttons)) {
+            prefs.miniPlayerButtons.forEachIndexed { index, button ->
+                OrderableToggleRow(
+                    title = miniPlayerActionLabel(button.id),
+                    checked = button.shown,
+                    canMoveUp = index > 0,
+                    canMoveDown = index < prefs.miniPlayerButtons.lastIndex,
+                    onCheckedChange = { viewModel.setMiniPlayerButtonShown(button.id, it) },
+                    onMoveUp = { viewModel.moveMiniPlayerButton(button.id, -1) },
+                    onMoveDown = { viewModel.moveMiniPlayerButton(button.id, 1) }
+                )
+            }
         }
     }
 }
@@ -1640,17 +1645,6 @@ private fun homeSectionLabel(section: HomeSection): String = stringResource(
         HomeSection.RECENTLY_PLAYED -> AppR.string.customization_home_recently_played
         HomeSection.RECENTLY_ADDED -> AppR.string.customization_home_recently_added
         HomeSection.FORGOTTEN_FAVORITES -> AppR.string.customization_home_forgotten_favorites
-    }
-)
-
-@Composable
-private fun miniPlayerActionLabel(action: MiniPlayerAction): String = stringResource(
-    when (action) {
-        MiniPlayerAction.NEXT -> AppR.string.customization_mini_next
-        MiniPlayerAction.PREVIOUS -> AppR.string.customization_mini_previous
-        MiniPlayerAction.FAVORITE -> AppR.string.customization_mini_favorite
-        MiniPlayerAction.QUEUE -> AppR.string.customization_mini_queue
-        MiniPlayerAction.REPEAT -> AppR.string.customization_mini_repeat
     }
 )
 

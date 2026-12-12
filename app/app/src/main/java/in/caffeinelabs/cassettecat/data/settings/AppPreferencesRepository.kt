@@ -2,8 +2,8 @@ package `in`.caffeinelabs.cassettecat.data.settings
 
 import android.content.Context
 import android.os.Build
-import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -11,9 +11,18 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import `in`.caffeinelabs.cassettecat.data.backup.BackupAppPreferences
+import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 
 private val Context.appPreferencesDataStore by preferencesDataStore(name = "app_preferences")
 
@@ -108,7 +117,9 @@ private val SHOW_HOME_RECENTLY_ADDED = booleanPreferencesKey("show_home_recently
 private val SHOW_HOME_FORGOTTEN_FAVORITES = booleanPreferencesKey("show_home_forgotten_favorites")
 private val HOME_SECTION_ORDER = stringPreferencesKey("home_section_order")
 private val SHOW_MINI_PLAYER_PROGRESS = booleanPreferencesKey("show_mini_player_progress")
+// Only read when no button list is saved, so the single button picked before the list existed stays.
 private val MINI_PLAYER_ACTION = stringPreferencesKey("mini_player_action")
+private val MINI_PLAYER_BUTTONS = stringPreferencesKey("mini_player_buttons")
 private val PLAYER_CONTROLS_STYLE = stringPreferencesKey("player_controls_style")
 private val SEEK_BAR_STYLE = stringPreferencesKey("seek_bar_style")
 private val ARTWORK_ACCENT_ENABLED = booleanPreferencesKey("artwork_accent_enabled")
@@ -160,6 +171,21 @@ enum class NavTab {
 enum class HomeSection { HEAVY_ROTATION, RECENTLY_PLAYED, RECENTLY_ADDED, FORGOTTEN_FAVORITES }
 
 enum class MiniPlayerAction { NEXT, PREVIOUS, FAVORITE, QUEUE, REPEAT }
+
+@Serializable
+data class MiniPlayerButton(val id: MiniPlayerAction, val shown: Boolean)
+
+/** The saved buttons in their saved order, without unknown ids, and any button missing from the save added hidden. */
+internal fun miniPlayerButtons(saved: JsonArray?, legacyAction: MiniPlayerAction): List<MiniPlayerButton> {
+    val known = saved?.mapNotNull { item ->
+        val button = item as? JsonObject ?: return@mapNotNull null
+        val id = MiniPlayerAction.entries.firstOrNull { it.name == button["id"]?.jsonPrimitive?.contentOrNull }
+        id?.let { MiniPlayerButton(it, button["shown"]?.jsonPrimitive?.booleanOrNull ?: false) }
+    }?.distinctBy { it.id } ?: listOf(MiniPlayerButton(legacyAction, true))
+    return known + MiniPlayerAction.entries.filter { action -> known.none { it.id == action } }.map { MiniPlayerButton(it, false) }
+}
+
+private val MINI_PLAYER_BUTTONS_SERIALIZER = ListSerializer(MiniPlayerButton.serializer())
 
 enum class PlayerControlsStyle { CLASSIC, CLICK_WHEEL }
 
@@ -277,7 +303,7 @@ data class AppPreferences(
     val showHomeForgottenFavorites: Boolean = true,
     val homeSectionOrder: List<HomeSection> = HomeSection.entries,
     val showMiniPlayerProgress: Boolean = true,
-    val miniPlayerAction: MiniPlayerAction = MiniPlayerAction.NEXT,
+    val miniPlayerButtons: List<MiniPlayerButton> = miniPlayerButtons(null, MiniPlayerAction.NEXT),
     val playerControlsStyle: PlayerControlsStyle = PlayerControlsStyle.CLASSIC,
     val seekBarStyle: SeekBarStyle = SeekBarStyle.FADER,
     val artworkAccentEnabled: Boolean = false,
@@ -417,7 +443,10 @@ class AppPreferencesRepository(private val context: Context) {
             showHomeForgottenFavorites = prefs[SHOW_HOME_FORGOTTEN_FAVORITES] ?: true,
             homeSectionOrder = orderedEnumValues(prefs[HOME_SECTION_ORDER], HomeSection.entries),
             showMiniPlayerProgress = prefs[SHOW_MINI_PLAYER_PROGRESS] ?: true,
-            miniPlayerAction = enumValueOrDefault(prefs[MINI_PLAYER_ACTION], MiniPlayerAction.NEXT),
+            miniPlayerButtons = miniPlayerButtons(
+                prefs[MINI_PLAYER_BUTTONS]?.let { runCatching { sharedJson.parseToJsonElement(it).jsonArray }.getOrNull() },
+                enumValueOrDefault(prefs[MINI_PLAYER_ACTION], MiniPlayerAction.NEXT)
+            ),
             playerControlsStyle = enumValueOrDefault(prefs[PLAYER_CONTROLS_STYLE], PlayerControlsStyle.CLASSIC),
             seekBarStyle = enumValueOrDefault(prefs[SEEK_BAR_STYLE], SeekBarStyle.FADER),
             artworkAccentEnabled = prefs[ARTWORK_ACCENT_ENABLED] ?: false,
@@ -806,8 +835,8 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[HOME_SECTION_ORDER] = sections.joinToString(",") { section -> section.name } }
     }
 
-    suspend fun setMiniPlayerAction(action: MiniPlayerAction) {
-        context.appPreferencesDataStore.edit { it[MINI_PLAYER_ACTION] = action.name }
+    suspend fun setMiniPlayerButtons(buttons: List<MiniPlayerButton>) {
+        context.appPreferencesDataStore.edit { it[MINI_PLAYER_BUTTONS] = sharedJson.encodeToString(MINI_PLAYER_BUTTONS_SERIALIZER, buttons) }
     }
 
     suspend fun setPlayerControlsStyle(style: PlayerControlsStyle) {
@@ -936,7 +965,8 @@ class AppPreferencesRepository(private val context: Context) {
             showHomeForgottenFavorites = current.showHomeForgottenFavorites,
             homeSectionOrder = current.homeSectionOrder.map { it.name },
             showMiniPlayerProgress = current.showMiniPlayerProgress,
-            miniPlayerAction = current.miniPlayerAction.name,
+            miniPlayerAction = current.miniPlayerButtons.firstOrNull { it.shown }?.id?.name ?: MiniPlayerAction.NEXT.name,
+            miniPlayerButtons = sharedJson.encodeToJsonElement(MINI_PLAYER_BUTTONS_SERIALIZER, current.miniPlayerButtons).jsonArray,
             playerControlsStyle = current.playerControlsStyle.name,
             seekBarStyle = current.seekBarStyle.name,
             artworkAccentEnabled = current.artworkAccentEnabled,
@@ -1034,6 +1064,8 @@ class AppPreferencesRepository(private val context: Context) {
             }
             prefs[SHOW_MINI_PLAYER_PROGRESS] = backup.showMiniPlayerProgress
             prefs[MINI_PLAYER_ACTION] = backup.miniPlayerAction
+            if (backup.miniPlayerButtons != null) prefs[MINI_PLAYER_BUTTONS] = backup.miniPlayerButtons.toString()
+            else prefs.remove(MINI_PLAYER_BUTTONS)
             prefs[PLAYER_CONTROLS_STYLE] = backup.playerControlsStyle
             prefs[SEEK_BAR_STYLE] = backup.seekBarStyle
             prefs[ARTWORK_ACCENT_ENABLED] = backup.artworkAccentEnabled
