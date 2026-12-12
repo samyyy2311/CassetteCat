@@ -988,17 +988,24 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         if (role == ListeningRoomRole.GUEST || (role == ListeningRoomRole.HOST && mix == null)) return
         if (localState.value.upNext.size > 1) return
         autoplayInFlight = true
+        var picksDropped = false
+        var endedWhilePicking = false
         try {
-            performAutoplay(queueEnded)
+            picksDropped = !performAutoplay(queueEnded)
+            endedWhilePicking = queueEndedWhilePicking
         } finally {
             autoplayInFlight = false
             queueEndedWhilePicking = false
         }
+        // The picks were for a queue since replaced, whose own call for songs was turned away while they were picked.
+        if (picksDropped) maybeAutoplay(endedWhilePicking)
     }
 
-    private suspend fun performAutoplay(queueEnded: Boolean) {
+    /** False when the songs picked were for a mix or queue that has since changed, and were dropped. */
+    private suspend fun performAutoplay(queueEnded: Boolean): Boolean {
         val state = localState.value
         val mix = mix
+        val queue = repository.queueGeneration
         val exclude = (state.history.map { it.id } + state.upNext.map { it.id } + repository.skipTracker.skippedSongIds() +
             listOfNotNull(state.currentSong?.id)).toSet()
         val seed = mix?.seed ?: state.currentSong
@@ -1007,8 +1014,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val soundsAlike = soundsAlike(seed)
         val picks = pickSongs(seed, exclude + mix?.songIds.orEmpty(), previous, soundsAlike)
             .ifEmpty { if (mix != null) pickSongs(seed, exclude, previous, soundsAlike) else emptyList() }
-        // A mix was stopped, replaced or started while these were picked.
-        if (mix !== this.mix) return
+        // A mix or another queue was started, or the mix stopped, while these were picked.
+        if (mix !== this.mix || queue != repository.queueGeneration) return false
         mix?.songIds?.addAll(picks.map { it.id })
         if (picks.isNotEmpty()) {
             val latest = localState.value
@@ -1019,6 +1026,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                 repository.continueWithAutoplay(picks)
             }
         }
+        return true
     }
 
     private suspend fun playCounts(): Map<String, Int> {

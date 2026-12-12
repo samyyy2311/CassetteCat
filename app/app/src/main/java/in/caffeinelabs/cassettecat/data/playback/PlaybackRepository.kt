@@ -70,7 +70,8 @@ class PlaybackRepository(private val context: Context) {
 
     private val _state = MutableStateFlow(PlaybackUiState())
     // Counts queues replaced wholesale, so an undo can tell it's still the queue a song came from.
-    private var queueGeneration = 0
+    var queueGeneration = 0
+        private set
     private var tracksSongId: String? = null
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
 
@@ -158,9 +159,11 @@ class PlaybackRepository(private val context: Context) {
                     updateState()
                 }
             }
-            // Safety net: toggleShuffle()/moveInUpNext() already updateState() synchronously,
-            // this just re-syncs if the timeline changes some other way.
-            override fun onTimelineChanged(timeline: Timeline, reason: Int) = updateState()
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                updateState()
+                // Posted, because the app's own edits reach this before they update the queue kept here.
+                repositoryScope.launch { followPlayerQueue() }
+            }
         })
         repositoryScope.launch {
             appPreferencesRepository.preferences.collect { prefs ->
@@ -196,13 +199,15 @@ class PlaybackRepository(private val context: Context) {
             songs to startIndex.coerceIn(0, songs.size - 1)
         }
 
-        currentQueue = finalQueue
         val generation = ++queueGeneration
         shuffleEnabled = shuffle
         resetHistoryTracking(finalQueue.getOrNull(targetIndex))
         val mediaItems = withContext(Dispatchers.Default) { finalQueue.map { it.toMediaItem(context) } }
         // A queue started while these were mapped replaces this one.
         if (generation != queueGeneration) return
+        currentQueue = finalQueue
+        // Again once in place, so nothing read from the queue it replaces while these were mapped counts as this one.
+        queueGeneration++
         controller?.apply {
             shuffleModeEnabled = shuffle
             setMediaItems(mediaItems, targetIndex, startPositionMs)
@@ -239,11 +244,12 @@ class PlaybackRepository(private val context: Context) {
 
     suspend fun restoreQueue(songs: List<Song>, startIndex: Int, positionMs: Long) {
         if (songs.isEmpty() || controller?.currentMediaItem != null) return
-        currentQueue = songs
         val generation = ++queueGeneration
         originalQueue = songs
         val mediaItems = withContext(Dispatchers.Default) { songs.map { it.toMediaItem(context) } }
         if (generation != queueGeneration) return
+        currentQueue = songs
+        queueGeneration++
         controller?.apply {
             setMediaItems(mediaItems, startIndex.coerceIn(0, mediaItems.size - 1), positionMs)
             prepare()
@@ -258,12 +264,13 @@ class PlaybackRepository(private val context: Context) {
         val baseSpeed = hostSpeed ?: currentSpeed
         var catchUp = 0f
         if (!sameQueue) {
-            currentQueue = songs
             val generation = ++queueGeneration
             originalQueue = songs
             shuffleEnabled = false
             val mediaItems = withContext(Dispatchers.Default) { songs.map { it.toMediaItem(context) } }
             if (generation != queueGeneration) return
+            currentQueue = songs
+            queueGeneration++
             val prepareStartedAtMs = SystemClock.elapsedRealtime()
             c.setMediaItems(mediaItems, 0, positionMs.coerceAtLeast(0L))
             c.prepare()
@@ -667,8 +674,23 @@ class PlaybackRepository(private val context: Context) {
         controller = null
     }
 
+    // The song shown is looked up by its place in the queue kept here, so a queue changed from outside the app (the
+    // system's media controls, a car, a watch) would show the wrong song at every place until the app restarted.
+    private fun followPlayerQueue() {
+        val c = controller ?: return
+        // An empty queue here is one the app hasn't taken on yet, which adoptSessionQueue does with the library's songs.
+        if (currentQueue.isEmpty()) return
+        val items = (0 until c.mediaItemCount).map(c::getMediaItemAt)
+        if (items.map { it.mediaId } == currentQueue.map { it.id }) return
+        val known = (currentQueue + originalQueue + history).associateBy { it.id }
+        val songs = items.map { known[it.mediaId] ?: it.toSessionSong() }
+        if (songs.map { it.id }.sorted() != originalQueue.map { it.id }.sorted()) originalQueue = songs
+        currentQueue = songs
+        updateState()
+    }
+
     // currentQueue stays in lockstep with the real timeline via every reorder function
-    // (playQueue, toggleShuffle, moveInUpNext), so a plain slice is correct here.
+    // (playQueue, toggleShuffle, moveInUpNext) and followPlayerQueue, so a plain slice is correct here.
     private fun updateState() {
         val c = controller ?: return
         val index = c.currentMediaItemIndex
