@@ -214,6 +214,10 @@ jobs:
           args=("$TAG" release-assets/*.apk release-assets/*.apk.sha256 --title "$TAG" --notes-file github_notes.md --target "$TARGET")
           [[ "$TAG" == *-* ]] && args+=(--prerelease)
           gh release create "${args[@]}"
+          # The nightly is older than this release now; the next change on main builds a new one.
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release delete nightly --cleanup-tag --yes
+          fi
 
       - name: Announce on Discord
         if: ${{ !contains(inputs.version_name, '-') }}
