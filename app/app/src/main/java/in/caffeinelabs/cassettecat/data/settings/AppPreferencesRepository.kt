@@ -666,8 +666,8 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[REWIND_OFFERED_YEAR] = year }
     }
 
-    // Earlier versions showed it once and kept only that it had been.
-    private fun Preferences.discordInviteShown() = this[DISCORD_INVITE_SHOWN] ?: if (this[DISCORD_INVITE_OFFERED] == true) 1 else 0
+    // Earlier versions showed it once and kept only that it had been, so those listeners get just one more ask.
+    private fun Preferences.discordInviteShown() = this[DISCORD_INVITE_SHOWN] ?: if (this[DISCORD_INVITE_OFFERED] == true) DISCORD_INVITE_TIMES - 1 else 0
 
     suspend fun discordInviteDue(firstDueAt: Long, now: Long): Boolean {
         val prefs = context.appPreferencesDataStore.data.first()
