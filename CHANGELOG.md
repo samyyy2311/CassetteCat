@@ -37,7 +37,6 @@ All notable changes to CassetteCat are documented in this file.
 ### Servers
 
 * Sign in to a Subsonic server with an app key instead of your password, from the Subsonic connect screen.
-* Downloads no longer keep your server sign-in in their saved links.
 * Likes sync to your scrobbling accounts on their own.
 
 ### Controlling a computer
