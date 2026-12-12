@@ -29,6 +29,7 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
     val isAvailable: StateFlow<Boolean> = EqualizerController.isAvailable
     val isBassBoostSupported: StateFlow<Boolean> = EqualizerController.isBassBoostSupported
     val isVirtualizerSupported: StateFlow<Boolean> = EqualizerController.isVirtualizerSupported
+    val isLoudnessEnhancerSupported: StateFlow<Boolean> = EqualizerController.isLoudnessEnhancerSupported
 
     val levelRangeMb: IntRange get() = EqualizerController.levelRangeMb
     val numberOfBands: Int get() = EqualizerController.numberOfBands
