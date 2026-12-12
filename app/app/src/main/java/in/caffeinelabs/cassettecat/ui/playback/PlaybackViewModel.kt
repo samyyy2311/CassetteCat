@@ -999,6 +999,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun performAutoplay(queueEnded: Boolean) {
         val state = localState.value
         val mix = mix
+        val queue = repository.queueGeneration
         val exclude = (state.history.map { it.id } + state.upNext.map { it.id } + repository.skipTracker.skippedSongIds() +
             listOfNotNull(state.currentSong?.id)).toSet()
         val seed = mix?.seed ?: state.currentSong
@@ -1007,8 +1008,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val soundsAlike = soundsAlike(seed)
         val picks = pickSongs(seed, exclude + mix?.songIds.orEmpty(), previous, soundsAlike)
             .ifEmpty { if (mix != null) pickSongs(seed, exclude, previous, soundsAlike) else emptyList() }
-        // A mix was stopped, replaced or started while these were picked.
-        if (mix !== this.mix) return
+        // A mix or another queue was started, or the mix stopped, while these were picked.
+        if (mix !== this.mix || queue != repository.queueGeneration) return
         mix?.songIds?.addAll(picks.map { it.id })
         if (picks.isNotEmpty()) {
             val latest = localState.value

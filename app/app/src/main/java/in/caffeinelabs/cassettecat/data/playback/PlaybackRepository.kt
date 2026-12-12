@@ -70,7 +70,8 @@ class PlaybackRepository(private val context: Context) {
 
     private val _state = MutableStateFlow(PlaybackUiState())
     // Counts queues replaced wholesale, so an undo can tell it's still the queue a song came from.
-    private var queueGeneration = 0
+    var queueGeneration = 0
+        private set
     private var tracksSongId: String? = null
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
 
