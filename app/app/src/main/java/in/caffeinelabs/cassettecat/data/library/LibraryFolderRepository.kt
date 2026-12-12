@@ -18,7 +18,7 @@ private val Context.libraryFolderDataStore by preferencesDataStore(name = "libra
 private val FOLDER_MODE = stringPreferencesKey("folder_filter_mode")
 private val FOLDER_PATHS = stringSetPreferencesKey("folder_filter_paths")
 
-enum class FolderFilterMode { NONE, WHITELIST, BLACKLIST }
+enum class FolderFilterMode { NONE, WHITELIST, BLACKLIST, OFF }
 
 @Serializable
 data class FolderFilterConfig(

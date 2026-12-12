@@ -218,6 +218,7 @@ fun SettingsScreen(
                         folderCount,
                         folderCount
                     )
+                    FolderFilterMode.OFF -> stringResource(AppR.string.onboarding_library_no_phone_title)
                 },
                 iconRes = R.drawable.lucide_ic_folder,
                 iconTint = MaterialTheme.colorScheme.primary,

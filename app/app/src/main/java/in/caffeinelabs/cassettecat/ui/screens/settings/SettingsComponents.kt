@@ -200,7 +200,7 @@ fun ServerRow(
     config: StreamingServerConfig,
     status: String? = null,
     isChecking: Boolean = false,
-    onRetry: () -> Unit = {},
+    onRetry: (() -> Unit)? = null,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     iconRes: Int = R.drawable.lucide_ic_server,
@@ -220,13 +220,15 @@ fun ServerRow(
             if (config.connected) status ?: stringResource(AppR.string.server_connected_as, config.username) else subtitle
         )
         if (config.connected) {
-            IconButton(onClick = hapticClick(onRetry), enabled = !isChecking) {
-                Icon(
-                    painter = painterResource(R.drawable.lucide_ic_refresh_cw),
-                    contentDescription = stringResource(AppR.string.settings_server_retry, title),
-                    tint = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier.size(20.dp)
-                )
+            if (onRetry != null) {
+                IconButton(onClick = hapticClick(onRetry), enabled = !isChecking) {
+                    Icon(
+                        painter = painterResource(R.drawable.lucide_ic_refresh_cw),
+                        contentDescription = stringResource(AppR.string.settings_server_retry, title),
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
             TextButton(onClick = hapticClick(onDisconnect)) {
                 Text(stringResource(AppR.string.action_disconnect))
