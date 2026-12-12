@@ -206,6 +206,8 @@ class PlaybackRepository(private val context: Context) {
         // A queue started while these were mapped replaces this one.
         if (generation != queueGeneration) return
         currentQueue = finalQueue
+        // Again once in place, so nothing read from the queue it replaces while these were mapped counts as this one.
+        queueGeneration++
         controller?.apply {
             shuffleModeEnabled = shuffle
             setMediaItems(mediaItems, targetIndex, startPositionMs)
@@ -247,6 +249,7 @@ class PlaybackRepository(private val context: Context) {
         val mediaItems = withContext(Dispatchers.Default) { songs.map { it.toMediaItem(context) } }
         if (generation != queueGeneration) return
         currentQueue = songs
+        queueGeneration++
         controller?.apply {
             setMediaItems(mediaItems, startIndex.coerceIn(0, mediaItems.size - 1), positionMs)
             prepare()
@@ -267,6 +270,7 @@ class PlaybackRepository(private val context: Context) {
             val mediaItems = withContext(Dispatchers.Default) { songs.map { it.toMediaItem(context) } }
             if (generation != queueGeneration) return
             currentQueue = songs
+            queueGeneration++
             val prepareStartedAtMs = SystemClock.elapsedRealtime()
             c.setMediaItems(mediaItems, 0, positionMs.coerceAtLeast(0L))
             c.prepare()
