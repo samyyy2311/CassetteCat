@@ -2,6 +2,46 @@
 
 All notable changes to CassetteCat are documented in this file.
 
+## [1.12.0]
+
+### Look and feel
+
+* Choose a theme in Settings > Customisation > Look & Feel: System, Midnight, Dark or Light.
+* System follows your phone's light and dark mode. Midnight is pitch black, and is the new name for Pure Black.
+* Dark has warm grey cards, and Light has cream pages with dark text, matching the computer app.
+* A Wallpaper accent takes its colour from your wallpaper, on Android 12 and later.
+
+### Instant Mix
+
+* Start an Instant Mix from a song's menu, or with the button on an album, artist, folder or playlist page.
+* It plays songs like the one you started from, and keeps going after the queue runs out. Tap Mix in the Now Playing menu to stop it.
+* Songs on a Subsonic server start with the ones your server says sound alike.
+
+### Queue
+
+* On album, artist and playlist pages, swipe a song right to play it next, or left to add it to the end of the queue.
+
+### Playback
+
+* Autoplay picks songs you often play together, and doesn't play the same artist twice in a row.
+* Crossfade now fades every song out at its end, with the app open or closed.
+* Turn off Pause for Other Apps in Settings > Customisation > Playback to keep music playing over videos and games. Calls still pause it.
+
+### Servers
+
+* Sign in to a Subsonic server with an app key instead of your password, from the Subsonic connect screen.
+* Downloads no longer keep your server sign-in in their saved links.
+* Likes sync to your scrobbling accounts on their own.
+
+### Controlling a computer
+
+* Pressing next or previous quickly no longer waits for each song before the next press goes out.
+
+### Fixes
+
+* The song shown no longer gets out of step with the song playing until the app is restarted.
+* Autoplay no longer adds songs picked for the previous queue to an album or playlist you just started.
+
 ## [1.11.0]
 
 ### Rewind
