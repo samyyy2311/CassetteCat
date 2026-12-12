@@ -1,0 +1,10 @@
+• Add a Subsonic or Jellyfin server during setup
+• Choose a theme: System, Midnight, Dark or Light
+• Wallpaper accent colour
+• Instant Mix from any song, album, artist, folder or playlist
+• Swipe a song to play it next or add it to the queue
+• Smarter Autoplay, and crossfade at the end of every song
+• Keep music playing over videos and games
+• Subsonic sign-in with an app key
+• Fixed the song shown getting out of step with the one playing
+• Music pauses every time earbuds disconnect
