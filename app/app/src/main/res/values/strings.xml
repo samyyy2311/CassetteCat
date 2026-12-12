@@ -413,6 +413,10 @@
     <string name="toast_nothing_to_play">Nothing to play yet</string>
     <string name="toast_queue_saved">Queue saved to %1$s</string>
     <string name="instant_mix_from">Instant Mix from %1$s</string>
+    <plurals name="resume_picking_up">
+        <item quantity="one">Picking up %1$d minute in</item>
+        <item quantity="other">Picking up %1$d minutes in</item>
+    </plurals>
     <string name="tile_playing">Playing</string>
     <string name="tile_paused">Paused</string>
     <string name="bluetooth_device_fallback">Bluetooth device</string>

@@ -10,6 +10,18 @@ import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 
 private val Context.playbackStateDataStore by preferencesDataStore(name = "playback_state")
 private val PLAYBACK_STATE_KEY = stringPreferencesKey("playback_state_json")
+private val RESUME_POSITIONS_KEY = stringPreferencesKey("resume_positions_json")
+
+// Tracks longer than this, such as mixes and audiobooks, pick up where they were left.
+internal const val LONG_TRACK_MS = 20 * 60_000L
+private const val RESUME_MARGIN_MS = 60_000L
+
+// A long track's place is kept between its first and last minute, and forgotten outside them.
+internal fun updateResumePositions(positions: Map<String, Long>, songId: String, positionMs: Long, durationMs: Long): Map<String, Long> {
+    if (durationMs <= LONG_TRACK_MS) return positions
+    val midway = positionMs > RESUME_MARGIN_MS && positionMs < durationMs - RESUME_MARGIN_MS
+    return if (midway) positions + (songId to positionMs) else positions - songId
+}
 
 @Serializable
 data class SavedPlaybackState(
@@ -27,4 +39,13 @@ class PlaybackStateRepository(private val context: Context) {
     suspend fun load(): SavedPlaybackState? =
         context.playbackStateDataStore.data.first()[PLAYBACK_STATE_KEY]
             ?.let { runCatching { sharedJson.decodeFromString<SavedPlaybackState>(it) }.getOrNull() }
+
+    suspend fun saveResumePositions(positions: Map<String, Long>) {
+        context.playbackStateDataStore.edit { prefs -> prefs[RESUME_POSITIONS_KEY] = sharedJson.encodeToString(positions) }
+    }
+
+    suspend fun loadResumePositions(): Map<String, Long> =
+        context.playbackStateDataStore.data.first()[RESUME_POSITIONS_KEY]
+            ?.let { runCatching { sharedJson.decodeFromString<Map<String, Long>>(it) }.getOrNull() }
+            .orEmpty()
 }

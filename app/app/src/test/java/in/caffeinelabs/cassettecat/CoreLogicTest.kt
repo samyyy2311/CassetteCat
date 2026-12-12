@@ -40,6 +40,7 @@ import `in`.caffeinelabs.cassettecat.data.device.parseDiscoveryReply
 import `in`.caffeinelabs.cassettecat.data.playback.adjustLyricsSync
 import `in`.caffeinelabs.cassettecat.data.radio.radioBrowserMirrors
 import `in`.caffeinelabs.cassettecat.data.playback.parseLrc
+import `in`.caffeinelabs.cassettecat.data.playback.updateResumePositions
 import `in`.caffeinelabs.cassettecat.data.playback.resumableQueue
 import `in`.caffeinelabs.cassettecat.data.scrobble.credentialToMigrate
 import `in`.caffeinelabs.cassettecat.data.update.isNewer
@@ -1142,6 +1143,18 @@ class CoreLogicTest {
         // Two files of one name: a plain line's full path picks between them.
         val other = testSong("s2").copy(filePath = "/storage/emulated/0/Other/track.mp3")
         assertEquals(listOf("s2"), listOf(song, other).matchM3uEntries(parseM3u("/storage/emulated/0/Other/track.mp3\n")))
+    }
+
+    @Test
+    fun longTracksKeepTheirPlaceOnlyBetweenTheFirstAndLastMinute() {
+        val hour = 60 * 60_000L
+        assertEquals(mapOf("mix" to 30 * 60_000L), updateResumePositions(emptyMap(), "mix", 30 * 60_000L, hour))
+        // Songs of ordinary length never get a place.
+        assertEquals(emptyMap<String, Long>(), updateResumePositions(emptyMap(), "song", 2 * 60_000L, 4 * 60_000L))
+        val saved = mapOf("mix" to 30 * 60_000L, "other" to 5 * 60_000L)
+        assertEquals(mapOf("other" to 5 * 60_000L), updateResumePositions(saved, "mix", 30_000L, hour))
+        assertEquals(mapOf("other" to 5 * 60_000L), updateResumePositions(saved, "mix", hour - 30_000L, hour))
+        assertEquals(saved + ("mix" to 40 * 60_000L), updateResumePositions(saved, "mix", 40 * 60_000L, hour))
     }
 
     private fun testSong(

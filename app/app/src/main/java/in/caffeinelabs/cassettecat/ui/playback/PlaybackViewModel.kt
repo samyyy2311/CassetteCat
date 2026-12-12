@@ -43,6 +43,7 @@ import `in`.caffeinelabs.cassettecat.data.playback.LrcLibClient
 import `in`.caffeinelabs.cassettecat.data.playback.LyricLine
 import `in`.caffeinelabs.cassettecat.data.playback.PlaybackRepository
 import `in`.caffeinelabs.cassettecat.data.playback.PlaybackStateRepository
+import `in`.caffeinelabs.cassettecat.data.playback.updateResumePositions
 import `in`.caffeinelabs.cassettecat.data.playback.PlaybackUiState
 import `in`.caffeinelabs.cassettecat.data.playback.QueueRemoval
 import `in`.caffeinelabs.cassettecat.data.playback.parseLrc
@@ -89,6 +90,8 @@ import kotlin.random.Random
 private const val POSITION_TICK_ACTIVE_MS = 250L
 private const val POSITION_TICK_IDLE_MS = 1000L
 private const val SAVE_EVERY_N_TICKS = 40 // ~10s at POSITION_TICK_ACTIVE_MS
+// A song already past this when it starts was started there on purpose, so a saved place doesn't move it.
+private const val GIVEN_START_MS = 3_000L
 private const val SCROBBLE_MAX_WAIT_MS = 4 * 60 * 1000L
 private const val QUEUE_UNDO_MS = 5_000L
 private const val SCROBBLE_MIN_LENGTH_MS = 30_000L
@@ -218,6 +221,12 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private var hasAttemptedRestore = false
     private var currentListen: CurrentListen? = null
 
+    private class HeardPlace(val songId: String, val positionMs: Long, val durationMs: Long)
+    private var resumePositions: Map<String, Long> = emptyMap()
+    private var lastHeard: HeardPlace? = null
+    // A song's place is only kept once it has had its chance to pick up from the saved one.
+    private var resumeCheckedId: String? = null
+
     // Media3 doesn't push continuous position updates, so poll while playing.
     private var tickerJob: Job? = null
     private val queueSaves = Mutex()
@@ -231,7 +240,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             localState.collect { state ->
-                if (state.isPlaying) startTicker() else { stopTicker(); savePlaybackState() }
+                if (state.isPlaying) startTicker() else { stopTicker(); rememberCurrentPlace(); savePlaybackState() }
                 if (listeningRoom.value.role == ListeningRoomRole.HOST) publishRoomSnapshot()
             }
         }
@@ -309,6 +318,10 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                     savePlaybackState()
                 }
             }
+        }
+        viewModelScope.launch {
+            resumePositions = stateRepository.loadResumePositions()
+            localState.map { it.currentSong }.distinctUntilChanged().collect(::resumeWhereLeft)
         }
         viewModelScope.launch {
             serviceSettingsRepository.settings.map { it.offlineBlackoutMode }
@@ -897,12 +910,16 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                     it.listenedMs += deltaMs
                     it.positionMs = positionMs
                 }
+                val heard = listenable?.let { HeardPlace(it.id, positionMs, localState.value.durationMs) }
+                lastHeard?.takeIf { it.songId != heard?.songId }?.let(::rememberPlace)
+                lastHeard = heard
                 tick++
                 if (tick % 5 == 0 && listeningRoom.value.role == ListeningRoomRole.HOST) {
                     publishRoomSnapshot()
                 }
                 val saveInterval = if (hasSubscribers) SAVE_EVERY_N_TICKS else 10
                 if (tick % saveInterval == 0) {
+                    rememberCurrentPlace()
                     savePlaybackState()
                 }
                 maybeRecordPlay()
@@ -938,6 +955,27 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private fun stopTicker() {
         tickerJob?.cancel()
         tickerJob = null
+    }
+
+    private fun resumeWhereLeft(song: Song?) {
+        resumeCheckedId = song?.id
+        val resumeAt = song?.let { resumePositions[it.id] } ?: return
+        if (listeningRoom.value.role == ListeningRoomRole.GUEST || repository.currentPositionMs() > GIVEN_START_MS) return
+        repository.seekTo(resumeAt)
+        val minutes = (resumeAt / 60_000).toInt()
+        Toast.makeText(getApplication(), getApplication<Application>().resources.getQuantityString(R.plurals.resume_picking_up, minutes, minutes), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun rememberCurrentPlace() {
+        val song = localState.value.currentSong?.takeIf { it.source != MusicSource.Radio && it.id == resumeCheckedId } ?: return
+        rememberPlace(HeardPlace(song.id, repository.currentPositionMs(), localState.value.durationMs))
+    }
+
+    private fun rememberPlace(place: HeardPlace) {
+        val updated = updateResumePositions(resumePositions, place.songId, place.positionMs, place.durationMs)
+        if (updated == resumePositions) return
+        resumePositions = updated
+        viewModelScope.launch { stateRepository.saveResumePositions(updated) }
     }
 
     private fun savePlaybackState() {
