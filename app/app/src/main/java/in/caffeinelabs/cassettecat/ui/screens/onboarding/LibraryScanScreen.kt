@@ -141,8 +141,14 @@ fun FolderScanConfigBody(
             selected = config.mode == FolderFilterMode.BLACKLIST,
             onClick = { onSetMode(FolderFilterMode.BLACKLIST) }
         )
+        ScanModeOption(
+            title = stringResource(AppR.string.onboarding_library_no_phone_title),
+            description = stringResource(AppR.string.onboarding_library_no_phone_description),
+            selected = config.mode == FolderFilterMode.OFF,
+            onClick = { onSetMode(FolderFilterMode.OFF) }
+        )
 
-        if (config.mode != FolderFilterMode.NONE) {
+        if (config.mode == FolderFilterMode.WHITELIST || config.mode == FolderFilterMode.BLACKLIST) {
             Spacer(Modifier.height(8.dp))
             if (config.folders.isEmpty() && config.mode == FolderFilterMode.WHITELIST) {
                 Text(
