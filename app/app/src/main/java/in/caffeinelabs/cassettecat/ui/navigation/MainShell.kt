@@ -453,12 +453,12 @@ fun MainShell(
         }
         // Never stacked on another launch sheet, and only once the app has been in use for a few days.
         val installedAt = context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
+        val now = System.currentTimeMillis()
         if (whatsNew.isEmpty() && updatePrompt == null && rewindOffer == null &&
-            System.currentTimeMillis() - installedAt > DISCORD_INVITE_DELAY_MS && !appPreferencesRepository.discordInviteOffered()
+            appPreferencesRepository.discordInviteDue(installedAt + DISCORD_INVITE_DELAY_MS, now)
         ) {
             discordInvite = true
-            // Saved as it's shown, like the Rewind offer, so it never comes back.
-            appPreferencesRepository.setDiscordInviteOffered()
+            appPreferencesRepository.setDiscordInviteShown(now)
         }
     }
     LaunchedEffect(desktopRemote) {
@@ -1223,6 +1223,7 @@ fun MainShell(
                 onJoin = {
                     openLink(context, DISCORD_INVITE_URL)
                     discordInvite = false
+                    scope.launch { appPreferencesRepository.setDiscordInviteJoined() }
                 },
                 onDismiss = { discordInvite = false }
             )
