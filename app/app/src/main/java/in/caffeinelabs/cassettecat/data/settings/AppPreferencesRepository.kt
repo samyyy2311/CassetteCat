@@ -79,6 +79,11 @@ private val DEFAULT_START_SCREEN = stringPreferencesKey("default_start_screen")
 private val LAST_OPENED_ROUTE = stringPreferencesKey("last_opened_route")
 private val REWIND_OFFERED_YEAR = intPreferencesKey("rewind_offered_year")
 private val DISCORD_INVITE_OFFERED = booleanPreferencesKey("discord_invite_offered")
+private val DISCORD_INVITE_SHOWN = intPreferencesKey("discord_invite_shown")
+private val DISCORD_INVITE_NEXT_AT = longPreferencesKey("discord_invite_next_at")
+// Later brings the invite back a week on, twice; Join ends it.
+private const val DISCORD_INVITE_TIMES = 3
+private const val DISCORD_INVITE_AGAIN_MS = 7 * 24 * 60 * 60 * 1000L
 private val HOME_REWIND_DISMISSED = stringPreferencesKey("home_rewind_dismissed")
 private val REWIND_NOTIFIED = stringPreferencesKey("rewind_notified")
 private val RESUME_QUEUE_ON_LAUNCH = booleanPreferencesKey("resume_queue_on_launch")
@@ -661,10 +666,24 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[REWIND_OFFERED_YEAR] = year }
     }
 
-    suspend fun discordInviteOffered(): Boolean = context.appPreferencesDataStore.data.first()[DISCORD_INVITE_OFFERED] == true
+    // Earlier versions showed it once and kept only that it had been.
+    private fun Preferences.discordInviteShown() = this[DISCORD_INVITE_SHOWN] ?: if (this[DISCORD_INVITE_OFFERED] == true) 1 else 0
 
-    suspend fun setDiscordInviteOffered() {
-        context.appPreferencesDataStore.edit { it[DISCORD_INVITE_OFFERED] = true }
+    suspend fun discordInviteDue(firstDueAt: Long, now: Long): Boolean {
+        val prefs = context.appPreferencesDataStore.data.first()
+        return prefs.discordInviteShown() < DISCORD_INVITE_TIMES && now >= (prefs[DISCORD_INVITE_NEXT_AT] ?: firstDueAt)
+    }
+
+    /** Saved as it's shown, so closing the app over it doesn't bring it straight back. */
+    suspend fun setDiscordInviteShown(now: Long) {
+        context.appPreferencesDataStore.edit {
+            it[DISCORD_INVITE_SHOWN] = it.discordInviteShown() + 1
+            it[DISCORD_INVITE_NEXT_AT] = now + DISCORD_INVITE_AGAIN_MS
+        }
+    }
+
+    suspend fun setDiscordInviteJoined() {
+        context.appPreferencesDataStore.edit { it[DISCORD_INVITE_SHOWN] = DISCORD_INVITE_TIMES }
     }
 
     suspend fun homeRewindDismissed(): String? = context.appPreferencesDataStore.data.first()[HOME_REWIND_DISMISSED]
