@@ -40,6 +40,7 @@ import `in`.caffeinelabs.cassettecat.data.device.parseDiscoveryReply
 import `in`.caffeinelabs.cassettecat.data.playback.adjustLyricsSync
 import `in`.caffeinelabs.cassettecat.data.radio.radioBrowserMirrors
 import `in`.caffeinelabs.cassettecat.data.playback.parseLrc
+import `in`.caffeinelabs.cassettecat.data.playback.TimedWord
 import `in`.caffeinelabs.cassettecat.data.playback.updateResumePositions
 import `in`.caffeinelabs.cassettecat.data.playback.resumableQueue
 import `in`.caffeinelabs.cassettecat.data.scrobble.credentialToMigrate
@@ -1143,6 +1144,22 @@ class CoreLogicTest {
         // Two files of one name: a plain line's full path picks between them.
         val other = testSong("s2").copy(filePath = "/storage/emulated/0/Other/track.mp3")
         assertEquals(listOf("s2"), listOf(song, other).matchM3uEntries(parseM3u("/storage/emulated/0/Other/track.mp3\n")))
+    }
+
+    @Test
+    fun enhancedLrcTimesEachWordAndShowsNoTags() {
+        val line = parseLrc("[00:12.00]<00:12.30>Hello <00:12.80>world<00:13.50>").single()
+        assertEquals("Hello world", line.text)
+        assertEquals(listOf(TimedWord(0..4, 300L), TimedWord(6..10, 800L)), line.words)
+        assertEquals(1_500L, line.wordsEndOffsetMs)
+        // Without a closing time the last word runs to the line's end; plain lines carry no words.
+        val open = parseLrc("[00:01.00] <00:01.00>One <00:01.40>two").single()
+        assertEquals("One two", open.text)
+        assertEquals(listOf(TimedWord(0..2, 0L), TimedWord(4..6, 400L)), open.words)
+        assertEquals(null, open.wordsEndOffsetMs)
+        assertEquals(null, parseLrc("[00:02.00]Plain line").single().words)
+        // A line of only times has nothing to show.
+        assertEquals(emptyList<Any>(), parseLrc("[00:03.00]<00:03.00><00:04.00>"))
     }
 
     @Test

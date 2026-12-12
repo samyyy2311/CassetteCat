@@ -747,7 +747,7 @@
     <string name="customization_lyrics_alignment">Lyrics Text Alignment</string>
     <string name="customization_lyrics_alignment_description">Choose centred or left-aligned lyrics</string>
     <string name="customization_lyrics_active_style">Active Line Focus Style</string>
-    <string name="customization_lyrics_active_style_description">Choose how the current lyric line is highlighted</string>
+    <string name="customization_lyrics_active_style_description">Choose how the current lyric line is highlighted. Words light up right on time when the lyrics time each word, as your own .lrc files and server lyrics often do.</string>
     <string name="customization_keep_awake">Keep Screen Awake for Lyrics</string>
     <string name="customization_keep_awake_description">Prevent the display from sleeping while lyrics are open</string>
     <string name="customization_local_lrc">Prioritize Local .lrc Sidecars</string>

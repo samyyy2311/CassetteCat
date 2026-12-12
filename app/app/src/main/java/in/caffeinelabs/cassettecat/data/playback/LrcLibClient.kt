@@ -16,9 +16,14 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Request
 
 private val LRC_LINE_REGEX = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]\s*(.*)""")
+private val WORD_TIME_REGEX = Regex("""<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>""")
 private val CLEAN_TITLE_REGEX = Regex("""\s*[\(\[\{](?:feat\.?|ft\.?|remaster(?:ed)?|bonus|explicit|version|deluxe|edit|live|mono|stereo|single).*?[\)\]\}]""", RegexOption.IGNORE_CASE)
 
-data class LyricLine(val timestampMs: Long, val text: String)
+// Where a word sits in its line's text, and when it's sung, counted from the line's own time.
+data class TimedWord(val range: IntRange, val offsetMs: Long)
+
+// Words and the end of the last one are known only for lyrics that time each word.
+data class LyricLine(val timestampMs: Long, val text: String, val words: List<TimedWord>? = null, val wordsEndOffsetMs: Long? = null)
 
 @Serializable
 data class CachedLyrics(
@@ -352,12 +357,50 @@ fun parseLrc(lrc: String): List<LyricLine> =
         .flatMap { line -> LRC_LINE_REGEX.findAll(line).asSequence() }
         .mapNotNull { match ->
             val (min, sec, fraction, text) = match.destructured
-            if (text.isBlank()) return@mapNotNull null
-            val millis = fraction.ifBlank { "0" }.padEnd(3, '0').take(3).toLong()
-            LyricLine(min.toLong() * 60_000 + sec.toLong() * 1000 + millis, text.trim())
+            lyricLine(stampMs(min, sec, fraction), text)
         }
         .sortedBy { it.timestampMs }
         .toList()
+
+private fun stampMs(minutes: String, seconds: String, fraction: String): Long =
+    minutes.toLong() * 60_000 + seconds.toLong() * 1000 + fraction.ifBlank { "0" }.padEnd(3, '0').take(3).toLong()
+
+// Enhanced LRC times each word, as in "<00:12.30>Hello <00:12.80>world<00:13.50>"; a closing time with no word after
+// it says when the last word ends.
+private fun lyricLine(timestampMs: Long, raw: String): LyricLine? {
+    val tags = WORD_TIME_REGEX.findAll(raw).toList()
+    if (tags.isEmpty()) return raw.trim().takeIf { it.isNotEmpty() }?.let { LyricLine(timestampMs, it) }
+    val text = StringBuilder()
+    val words = mutableListOf<TimedWord>()
+    var startMs: Long? = null
+    fun take(chunk: String) {
+        val leading = chunk.indexOfFirst { !it.isWhitespace() }
+        val sungAt = startMs
+        if (leading >= 0 && sungAt != null) {
+            val start = text.length + leading
+            words += TimedWord(start until start + chunk.trim().length, (sungAt - timestampMs).coerceAtLeast(0))
+        }
+        text.append(chunk)
+    }
+    var last = 0
+    tags.forEach { tag ->
+        take(raw.substring(last, tag.range.first))
+        val (min, sec, fraction) = tag.destructured
+        startMs = stampMs(min, sec, fraction)
+        last = tag.range.last + 1
+    }
+    val tail = raw.substring(last)
+    take(tail)
+    val trimmed = text.indexOfFirst { !it.isWhitespace() }
+    if (trimmed < 0) return null
+    val endOffsetMs = startMs?.takeIf { tail.isBlank() && words.isNotEmpty() }?.let { (it - timestampMs).coerceAtLeast(0) }
+    return LyricLine(
+        timestampMs,
+        text.toString().trim(),
+        words.map { it.copy(range = it.range.first - trimmed..it.range.last - trimmed) }.takeIf { it.isNotEmpty() },
+        endOffsetMs
+    )
+}
 
 fun lyricsText(lines: List<Pair<Long?, String>>, timed: Boolean): String? {
     val shown = lines.filter { it.second.isNotBlank() }

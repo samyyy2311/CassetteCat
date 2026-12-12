@@ -215,7 +215,9 @@ internal fun LyricsView(
                             val words = line.text.split(" ").filter { it.isNotBlank() }
                             // How long a line is sung is only a guess, so it's generous: slow singers hold words, and a
                             // break shown while they're still singing is worse than one shown a little late.
-                            val sungMs = (words.size * 500L + 1_000L).coerceIn(2_500L, 8_000L)
+                            // Lyrics that time each word say when the last one ends.
+                            val knownSungMs = line.words?.let { line.wordsEndOffsetMs ?: (it.last().offsetMs + 500L) }
+                            val sungMs = knownSungMs ?: (words.size * 500L + 1_000L).coerceIn(2_500L, 8_000L)
                             if (nextMs != null) {
                                 val lineInterval = (nextMs - line.timestampMs).coerceAtLeast(100L)
                                 if (lineInterval >= sungMs + 5_000L) {
@@ -230,7 +232,9 @@ internal fun LyricsView(
                                     val maxAllowed = maxOf(400L, lineInterval - 120L)
                                     val minTarget = (words.size * 180L).coerceAtLeast(250L)
                                     val rawCalculated = (lineInterval * 0.84f).toLong()
-                                    val vocalDuration = if (maxAllowed >= minTarget) {
+                                    val vocalDuration = if (knownSungMs != null) {
+                                        knownSungMs.coerceIn(1L, lineInterval)
+                                    } else if (maxAllowed >= minTarget) {
                                         rawCalculated.coerceIn(minTarget, maxAllowed)
                                     } else {
                                         maxAllowed
@@ -684,19 +688,12 @@ private fun ActiveLyricLine(
     modifier: Modifier
 ) {
     val line = item.lyricLine
-    val words = remember(line.text) { line.text.split(" ").filter { it.isNotBlank() } }
-    val wordWeights = remember(words) {
-        val total = words.sumOf { it.length + 1 }.toFloat().coerceAtLeast(1f)
-        var acc = 0f
-        words.map { word ->
-            val start = acc / total
-            acc += word.length + 1
-            start to (acc / total)
-        }
-    }
-
     val progressAnim = remember { Animatable(0f) }
     val safeDuration = item.vocalDurationMs.coerceAtLeast(1L)
+    val fill = remember(line, safeDuration) { lineFill(line, safeDuration) }
+    val text = fill.text
+    val wordRanges = fill.wordRanges
+    val wordWeights = fill.slots
     val currentPositionMs by rememberUpdatedState(positionMs)
     // Position ticks arrive several times a second; restarting the fill on each one makes it stutter,
     // so it is only resynced when playback jumps (a seek) away from where the fill expects to be.
@@ -733,11 +730,6 @@ private fun ActiveLyricLine(
 
     // The line is laid out once and drawn twice, dim and lit. Each frame only the lit copy's mask changes, which
     // is a cheap redraw; rebuilding the styled text every frame meant a new text layout each time.
-    val text = remember(words) { words.joinToString(" ") }
-    val wordRanges = remember(words) {
-        var start = 0
-        words.map { word -> (start until start + word.length).also { start += word.length + 1 } }
-    }
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     // Each word dims its own tile of the line: out to halfway to its neighbours and across its whole row. The tiles
     // cover the line with no gaps, so ink outside a word's box, like a vowel mark below the line or the tail of a J,
@@ -790,6 +782,34 @@ private fun ActiveLyricLine(
                 }
         )
     }
+}
+
+private class LineFill(val text: String, val wordRanges: List<IntRange>, val slots: List<Pair<Float, Float>>)
+
+// Each word's share of the line, as fractions of its length: from the word times when the lyrics have them, otherwise
+// spread over the line by how long each word is.
+private fun lineFill(line: LyricLine, durationMs: Long): LineFill {
+    val timed = line.words
+    if (timed != null) {
+        val ends = timed.drop(1).map { it.offsetMs } + (line.wordsEndOffsetMs ?: durationMs)
+        val slots = timed.zip(ends) { word, endMs ->
+            (word.offsetMs.toFloat() / durationMs).coerceIn(0f, 1f) to (endMs.toFloat() / durationMs).coerceIn(0f, 1f)
+        }
+        return LineFill(line.text, timed.map { it.range }, slots)
+    }
+    val words = line.text.split(" ").filter { it.isNotBlank() }
+    val total = words.sumOf { it.length + 1 }.toFloat().coerceAtLeast(1f)
+    var acc = 0f
+    var start = 0
+    val ranges = mutableListOf<IntRange>()
+    val slots = words.map { word ->
+        ranges += start until start + word.length
+        start += word.length + 1
+        val slotStart = acc / total
+        acc += word.length + 1
+        slotStart to (acc / total)
+    }
+    return LineFill(words.joinToString(" "), ranges, slots)
 }
 
 // One tile per row a word covers, so a long word without spaces, as in Japanese, dims on every row it wraps onto.
