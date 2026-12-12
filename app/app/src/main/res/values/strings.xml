@@ -371,6 +371,7 @@
     <string name="home_section_recently_played_desc">Pick up where you left off</string>
     <string name="home_section_recently_added_desc">Fresh in your library</string>
     <string name="home_section_forgotten_favorites_desc">Rediscover what you loved</string>
+    <string name="home_section_on_this_day_desc">Played on %1$s in earlier years</string>
     <string name="home_favorites">Favorites</string>
     <string name="home_favorites_desc">Songs you’ve loved</string>
     <string name="home_rewind_title">Your %1$s Rewind</string>
@@ -805,6 +806,7 @@
     <string name="customization_home_recently_played">Recently Played</string>
     <string name="customization_home_recently_added">Recently Added</string>
     <string name="customization_home_forgotten_favorites">Forgotten Favorites</string>
+    <string name="customization_home_on_this_day">On This Day</string>
 
     <string name="customization_mini_next">Next track</string>
     <string name="customization_mini_previous">Previous track</string>

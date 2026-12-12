@@ -106,6 +106,7 @@ data class BackupAppPreferences(
     val showHomeHeavyRotation: Boolean = true,
     val showHomeRecentlyAdded: Boolean = true,
     val showHomeForgottenFavorites: Boolean = true,
+    val showHomeOnThisDay: Boolean = true,
     val homeSectionOrder: List<String> = emptyList(),
     val showMiniPlayerProgress: Boolean = true,
     val miniPlayerAction: String = "NEXT",

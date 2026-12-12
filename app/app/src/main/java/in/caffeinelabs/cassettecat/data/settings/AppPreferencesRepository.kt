@@ -115,6 +115,7 @@ private val SHOW_HOME_RECENTLY_PLAYED = booleanPreferencesKey("show_home_recentl
 private val SHOW_HOME_HEAVY_ROTATION = booleanPreferencesKey("show_home_heavy_rotation")
 private val SHOW_HOME_RECENTLY_ADDED = booleanPreferencesKey("show_home_recently_added")
 private val SHOW_HOME_FORGOTTEN_FAVORITES = booleanPreferencesKey("show_home_forgotten_favorites")
+private val SHOW_HOME_ON_THIS_DAY = booleanPreferencesKey("show_home_on_this_day")
 private val HOME_SECTION_ORDER = stringPreferencesKey("home_section_order")
 private val SHOW_MINI_PLAYER_PROGRESS = booleanPreferencesKey("show_mini_player_progress")
 // Only read when no button list is saved, so the single button picked before the list existed stays.
@@ -168,7 +169,7 @@ enum class NavTab {
     val optional: Boolean get() = this == STATS
 }
 
-enum class HomeSection { HEAVY_ROTATION, RECENTLY_PLAYED, RECENTLY_ADDED, FORGOTTEN_FAVORITES }
+enum class HomeSection { HEAVY_ROTATION, RECENTLY_PLAYED, ON_THIS_DAY, RECENTLY_ADDED, FORGOTTEN_FAVORITES }
 
 enum class MiniPlayerAction { NEXT, PREVIOUS, FAVORITE, QUEUE, REPEAT }
 
@@ -301,6 +302,7 @@ data class AppPreferences(
     val showHomeHeavyRotation: Boolean = true,
     val showHomeRecentlyAdded: Boolean = true,
     val showHomeForgottenFavorites: Boolean = true,
+    val showHomeOnThisDay: Boolean = true,
     val homeSectionOrder: List<HomeSection> = HomeSection.entries,
     val showMiniPlayerProgress: Boolean = true,
     val miniPlayerButtons: List<MiniPlayerButton> = miniPlayerButtons(null, MiniPlayerAction.NEXT),
@@ -441,6 +443,7 @@ class AppPreferencesRepository(private val context: Context) {
             showHomeHeavyRotation = prefs[SHOW_HOME_HEAVY_ROTATION] ?: true,
             showHomeRecentlyAdded = prefs[SHOW_HOME_RECENTLY_ADDED] ?: true,
             showHomeForgottenFavorites = prefs[SHOW_HOME_FORGOTTEN_FAVORITES] ?: true,
+            showHomeOnThisDay = prefs[SHOW_HOME_ON_THIS_DAY] ?: true,
             homeSectionOrder = orderedEnumValues(prefs[HOME_SECTION_ORDER], HomeSection.entries),
             showMiniPlayerProgress = prefs[SHOW_MINI_PLAYER_PROGRESS] ?: true,
             miniPlayerButtons = miniPlayerButtons(
@@ -827,6 +830,10 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[SHOW_HOME_FORGOTTEN_FAVORITES] = enabled }
     }
 
+    suspend fun setShowHomeOnThisDay(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { it[SHOW_HOME_ON_THIS_DAY] = enabled }
+    }
+
     suspend fun setShowMiniPlayerProgress(enabled: Boolean) {
         context.appPreferencesDataStore.edit { it[SHOW_MINI_PLAYER_PROGRESS] = enabled }
     }
@@ -963,6 +970,7 @@ class AppPreferencesRepository(private val context: Context) {
             showHomeHeavyRotation = current.showHomeHeavyRotation,
             showHomeRecentlyAdded = current.showHomeRecentlyAdded,
             showHomeForgottenFavorites = current.showHomeForgottenFavorites,
+            showHomeOnThisDay = current.showHomeOnThisDay,
             homeSectionOrder = current.homeSectionOrder.map { it.name },
             showMiniPlayerProgress = current.showMiniPlayerProgress,
             miniPlayerAction = current.miniPlayerButtons.firstOrNull { it.shown }?.id?.name ?: MiniPlayerAction.NEXT.name,
@@ -1059,6 +1067,7 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[SHOW_HOME_HEAVY_ROTATION] = backup.showHomeHeavyRotation
             prefs[SHOW_HOME_RECENTLY_ADDED] = backup.showHomeRecentlyAdded
             prefs[SHOW_HOME_FORGOTTEN_FAVORITES] = backup.showHomeForgottenFavorites
+            prefs[SHOW_HOME_ON_THIS_DAY] = backup.showHomeOnThisDay
             if (backup.homeSectionOrder.isNotEmpty()) {
                 prefs[HOME_SECTION_ORDER] = backup.homeSectionOrder.joinToString(",")
             }

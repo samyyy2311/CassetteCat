@@ -82,6 +82,7 @@ import `in`.caffeinelabs.cassettecat.data.device.findAllInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.matchInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.planLikesSync
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
+import `in`.caffeinelabs.cassettecat.ui.screens.home.onThisDay
 import `in`.caffeinelabs.cassettecat.data.stats.HistoryImport
 import `in`.caffeinelabs.cassettecat.data.stats.csvRows
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.genreKey
@@ -1169,6 +1170,30 @@ class CoreLogicTest {
         assertEquals(null, parseLrc("[00:02.00]Plain line").single().words)
         // A line of only times has nothing to show.
         assertEquals(emptyList<Any>(), parseLrc("[00:03.00]<00:03.00><00:04.00>"))
+    }
+
+    @Test
+    fun onThisDayFindsEarlierYearsOfTodayMostPlayedFirst() {
+        val zone = ZoneId.of("UTC")
+        val today = LocalDate.of(2026, 12, 12)
+        fun at(date: LocalDate) = date.atTime(20, 0).atZone(zone).toInstant().toEpochMilli()
+        val once = testSong("a", artist = "Ann", title = "Once")
+        val twice = testSong("b", artist = "Bo", title = "Twice")
+        val alsoOnce = testSong("c", artist = "Cy", title = "Also")
+        val listens = listOf(
+            Listen(at(LocalDate.of(2024, 12, 12)), "Once", "Ann", ms = 200_000, songId = "a"),
+            // Matched by title and artist when the play has no song id.
+            Listen(at(LocalDate.of(2023, 12, 12)), "Twice", "Bo", ms = 200_000),
+            Listen(at(LocalDate.of(2025, 12, 12)), "Twice", "Bo", ms = 200_000, songId = "b"),
+            Listen(at(LocalDate.of(2025, 12, 12)), "Also", "Cy", ms = 200_000, songId = "c"),
+            Listen(at(today), "Also", "Cy", ms = 200_000, songId = "c"),
+            Listen(at(today), "Also", "Cy", ms = 200_000, songId = "c"),
+            Listen(at(LocalDate.of(2025, 12, 13)), "Also", "Cy", ms = 200_000, songId = "c"),
+            Listen(at(LocalDate.of(2025, 12, 12)), "Also", "Cy", ms = 10_000, songId = "c", counted = false),
+            Listen(at(LocalDate.of(2025, 12, 12)), "Also", "Cy", ms = 900_000, songId = "c", plays = 5),
+            Listen(at(LocalDate.of(2025, 12, 12)), "Gone", "Dee", ms = 200_000, songId = "gone")
+        )
+        assertEquals(listOf(twice, once, alsoOnce), onThisDay(listens, listOf(once, twice, alsoOnce), today, zone))
     }
 
     @Test

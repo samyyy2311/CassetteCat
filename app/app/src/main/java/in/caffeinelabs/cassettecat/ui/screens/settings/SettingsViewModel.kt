@@ -174,6 +174,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { appPreferencesRepository.setShowHomeForgottenFavorites(enabled) }
     }
 
+    fun setShowHomeOnThisDay(enabled: Boolean) {
+        viewModelScope.launch { appPreferencesRepository.setShowHomeOnThisDay(enabled) }
+    }
+
     fun setShowMiniPlayerProgress(enabled: Boolean) {
         viewModelScope.launch { appPreferencesRepository.setShowMiniPlayerProgress(enabled) }
     }

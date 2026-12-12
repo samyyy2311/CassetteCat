@@ -121,13 +121,15 @@ fun CustomizationScreen(
         prefs.showHomeRecentlyPlayed,
         prefs.showHomeHeavyRotation,
         prefs.showHomeRecentlyAdded,
-        prefs.showHomeForgottenFavorites
+        prefs.showHomeForgottenFavorites,
+        prefs.showHomeOnThisDay
     ) {
         listOf(
             prefs.showHomeRecentlyPlayed,
             prefs.showHomeHeavyRotation,
             prefs.showHomeRecentlyAdded,
-            prefs.showHomeForgottenFavorites
+            prefs.showHomeForgottenFavorites,
+            prefs.showHomeOnThisDay
         ).count { it }
     }
 
@@ -1097,6 +1099,7 @@ fun CustomizationHomeFeedScreen(viewModel: SettingsViewModel, onBack: () -> Unit
                     HomeSection.RECENTLY_PLAYED -> prefs.showHomeRecentlyPlayed
                     HomeSection.RECENTLY_ADDED -> prefs.showHomeRecentlyAdded
                     HomeSection.FORGOTTEN_FAVORITES -> prefs.showHomeForgottenFavorites
+                    HomeSection.ON_THIS_DAY -> prefs.showHomeOnThisDay
                 }
                 OrderableToggleRow(
                     title = homeSectionLabel(section),
@@ -1109,6 +1112,7 @@ fun CustomizationHomeFeedScreen(viewModel: SettingsViewModel, onBack: () -> Unit
                             HomeSection.RECENTLY_PLAYED -> viewModel.setShowHomeRecentlyPlayed(enabled)
                             HomeSection.RECENTLY_ADDED -> viewModel.setShowHomeRecentlyAdded(enabled)
                             HomeSection.FORGOTTEN_FAVORITES -> viewModel.setShowHomeForgottenFavorites(enabled)
+                            HomeSection.ON_THIS_DAY -> viewModel.setShowHomeOnThisDay(enabled)
                         }
                     },
                     onMoveUp = { viewModel.moveHomeSection(section, -1) },
@@ -1645,6 +1649,7 @@ private fun homeSectionLabel(section: HomeSection): String = stringResource(
         HomeSection.RECENTLY_PLAYED -> AppR.string.customization_home_recently_played
         HomeSection.RECENTLY_ADDED -> AppR.string.customization_home_recently_added
         HomeSection.FORGOTTEN_FAVORITES -> AppR.string.customization_home_forgotten_favorites
+        HomeSection.ON_THIS_DAY -> AppR.string.customization_home_on_this_day
     }
 )
 
