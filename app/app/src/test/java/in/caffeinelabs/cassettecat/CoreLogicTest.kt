@@ -1129,6 +1129,7 @@ class CoreLogicTest {
         val noPodcasts = FolderFilterConfig(FolderFilterMode.BLACKLIST, setOf("/storage/emulated/0/Podcasts/"))
         assertFalse("/storage/emulated/0/Podcasts/b.mp3".matchesFolderFilter(noPodcasts))
         assertTrue("/storage/emulated/0/Podcasts Old/b.mp3".matchesFolderFilter(noPodcasts))
+        assertFalse("/storage/emulated/0/Music/a.mp3".matchesFolderFilter(FolderFilterConfig(FolderFilterMode.OFF)))
     }
 
     @Test

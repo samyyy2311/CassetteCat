@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,6 +20,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +69,7 @@ class MainActivity : ComponentActivity() {
         }
 
     private var lightTheme = false
+    private var preferencesLoaded = false
     // Detail screens draw under the status bar, so keep it transparent, with icons that read on the theme's page. The
     // style is asked again on configuration changes, so it reads the theme rather than fixing one.
     private val systemBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { !lightTheme }
@@ -80,6 +84,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         handleShortcutIntent(intent)
         requestHighestRefreshRate()
+        holdSplashUntilPreferencesLoad()
         lifecycleScope.launch {
             AppPreferencesRepository(applicationContext).preferences
                 .map { it.accentColor(wallpaperAccentColor(applicationContext)).toInt() }
@@ -92,9 +97,21 @@ class MainActivity : ComponentActivity() {
             // Waits for the saved preferences, so a Light theme doesn't open on a frame of the default Dark one.
             val preferences = appPreferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = null).value
                 ?: return@setContent
+            SideEffect { preferencesLoaded = true }
             val theme = preferences.shownTheme(isSystemInDarkTheme())
             val lightTheme = theme == AppTheme.LIGHT
             LaunchedEffect(lightTheme) { applySystemBars(lightTheme) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                LaunchedEffect(preferences.appTheme) {
+                    splashScreen.setSplashScreenTheme(
+                        when (preferences.appTheme) {
+                            AppTheme.LIGHT -> R.style.Theme_CassetteCat_SplashLight
+                            AppTheme.SYSTEM -> R.style.Theme_CassetteCat_SplashSystem
+                            AppTheme.DARK, AppTheme.PURE_BLACK -> R.style.Theme_CassetteCat
+                        }
+                    )
+                }
+            }
 
             CompositionLocalProvider(
                 LocalAppPreferences provides preferences,
@@ -124,6 +141,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    // Keeps the splash up until the saved theme is known, so it hands straight over to the page in its own colours.
+    private fun holdSplashUntilPreferencesLoad() {
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!preferencesLoaded) return false
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
     }
 
     override fun onNewIntent(intent: Intent) {

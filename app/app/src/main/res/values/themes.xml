@@ -6,4 +6,11 @@
         <item name="android:enforceNavigationBarContrast" tools:targetApi="29">false</item>
         <item name="android:windowBackground">#0F0D0C</item>
     </style>
+    <!-- Android 13+ remembers one of these for the next launch, so the splash opens on the page colour the app will show. -->
+    <style name="Theme.CassetteCat.SplashLight">
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">#F1EBE2</item>
+    </style>
+    <style name="Theme.CassetteCat.SplashSystem">
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/splash_system_background</item>
+    </style>
 </resources>
