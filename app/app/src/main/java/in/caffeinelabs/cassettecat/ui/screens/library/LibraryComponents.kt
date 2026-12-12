@@ -7,6 +7,7 @@ import `in`.caffeinelabs.cassettecat.ui.components.invalidateAlbumArtCache
 import android.content.Context
 import android.widget.Toast
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
+import androidx.compose.ui.platform.LocalConfiguration
 import kotlin.math.abs
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -1131,7 +1132,7 @@ internal fun PlaylistGrid(
     modifier: Modifier = Modifier
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
+        columns = GridCells.Fixed(adaptiveColumns(2)),
         modifier = modifier,
         contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = listBottomPadding + 16.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -1368,3 +1369,10 @@ fun SourceFilterRow(
 }
 
 private const val UNAVAILABLE_ALPHA = 0.4f
+
+// Column settings are for a phone held upright; wider windows add columns of the same size instead of stretching them.
+@Composable
+internal fun adaptiveColumns(phoneColumns: Int): Int =
+    maxOf(phoneColumns, phoneColumns * LocalConfiguration.current.screenWidthDp / UPRIGHT_PHONE_WIDTH_DP)
+
+private const val UPRIGHT_PHONE_WIDTH_DP = 480

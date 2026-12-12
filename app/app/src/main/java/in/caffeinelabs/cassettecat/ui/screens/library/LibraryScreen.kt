@@ -629,7 +629,7 @@ fun LibraryScreen(
                                     Column(modifier = Modifier.fillMaxSize()) { repeat(8) { SongRowSkeleton(skeletonColor) } }
                                 } else if (collectionLayout == CollectionLayout.GRID) {
                                     LazyVerticalGrid(
-                                        columns = GridCells.Fixed(2),
+                                        columns = GridCells.Fixed(adaptiveColumns(2)),
                                         modifier = Modifier.fillMaxSize(),
                                         contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = listBottomPadding + 16.dp),
                                         horizontalArrangement = Arrangement.spacedBy(16.dp),

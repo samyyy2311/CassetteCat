@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
+import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -472,152 +473,169 @@ internal fun NowPlayingLyricsView(
         selectedIndices = emptySet()
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        TitleRow(
-            song = song,
-            isFavorite = isFavorite,
-            showThumbnail = true,
-            audioFormat = state.audioFormat,
-            onToggleFavorite = onToggleFavorite,
-            onShowMenu = onShowMenu,
-            onArtistClick = onShowGoToMenu,
-            onThumbnailClick = { onActiveViewChange(NowPlayingView.PLAYER) },
-            onCollapseRequest = onCollapseRequest,
-            onHeaderDrag = onHeaderDrag,
-            onHeaderSpringBack = onHeaderSpringBack,
-            enableHeaderDrag = true,
-            modifier = Modifier.padding(horizontal = 20.dp)
-        )
-        if (!syncedLyrics.isNullOrEmpty()) {
-            Row(
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    Row(modifier = Modifier.fillMaxSize()) {
+        // Sideways there's room for the cover beside the lyrics, so the header drops its thumbnail.
+        if (isLandscape) {
+            AlbumArt(
+                song = song,
+                thumbnail = false,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (showSyncTuner) {
-                    LyricsSyncTunerBar(
-                        syncOffsetMs = syncOffsetMs,
-                        onNudge = { delta -> syncOffsetMs = (syncOffsetMs + delta).coerceIn(-10_000L, 10_000L) },
-                        onReset = { syncOffsetMs = 0L },
-                        onClose = { showSyncTuner = false }
-                    )
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f))
-                            .clickable { showSyncTuner = true }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.lucide_ic_timer),
-                            contentDescription = stringResource(AppR.string.lyrics_sync_tune),
-                            tint = if (syncOffsetMs != 0L) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(13.dp)
+                    .align(Alignment.CenterVertically)
+                    .padding(start = 20.dp)
+                    .fillMaxHeight(0.85f)
+                    .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                    .clip(RoundedCornerShape(LocalAppPreferences.current.albumArtCornerRadiusDp.dp))
+                    .clickable { onActiveViewChange(NowPlayingView.PLAYER) }
+            )
+        }
+        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            TitleRow(
+                song = song,
+                isFavorite = isFavorite,
+                showThumbnail = !isLandscape,
+                audioFormat = state.audioFormat,
+                onToggleFavorite = onToggleFavorite,
+                onShowMenu = onShowMenu,
+                onArtistClick = onShowGoToMenu,
+                onThumbnailClick = { onActiveViewChange(NowPlayingView.PLAYER) },
+                onCollapseRequest = onCollapseRequest,
+                onHeaderDrag = onHeaderDrag,
+                onHeaderSpringBack = onHeaderSpringBack,
+                enableHeaderDrag = true,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+            if (!syncedLyrics.isNullOrEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (showSyncTuner) {
+                        LyricsSyncTunerBar(
+                            syncOffsetMs = syncOffsetMs,
+                            onNudge = { delta -> syncOffsetMs = (syncOffsetMs + delta).coerceIn(-10_000L, 10_000L) },
+                            onReset = { syncOffsetMs = 0L },
+                            onClose = { showSyncTuner = false }
                         )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = if (syncOffsetMs == 0L) {
-                                stringResource(AppR.string.lyrics_sync_label)
-                            } else {
-                                stringResource(AppR.string.lyrics_sync_offset_short, syncOffsetMs)
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-                            color = if (syncOffsetMs != 0L) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f))
+                                .clickable { showSyncTuner = true }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.lucide_ic_timer),
+                                contentDescription = stringResource(AppR.string.lyrics_sync_tune),
+                                tint = if (syncOffsetMs != 0L) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (syncOffsetMs == 0L) {
+                                    stringResource(AppR.string.lyrics_sync_label)
+                                } else {
+                                    stringResource(AppR.string.lyrics_sync_offset_short, syncOffsetMs)
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+                                color = if (syncOffsetMs != 0L) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
-        }
-        Spacer(Modifier.height(4.dp))
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            LyricsView(
-                // The player's raw tag text may be timed LRC, which is shown as synced lyrics once read.
-                lyrics = fallbackLyrics,
-                syncedLyrics = syncedLyrics,
-                positionMs = positionMs,
-                durationMs = state.durationMs,
-                syncOffsetMs = syncOffsetMs,
-                artist = song.artist,
-                lyricsProvider = lyricsProvider,
-                isLoading = isLoadingLyrics,
-                isPlaying = state.isPlaying,
-                scrollState = lyricsScrollState,
-                listState = lyricsListState,
-                controlsVisible = chromeVisible && !selectionMode,
-                selectionMode = selectionMode,
-                selectedIndices = selectedIndices,
-                onToggleLineSelection = { idx ->
-                    selectedIndices = if (selectedIndices.contains(idx)) {
-                        val remaining = selectedIndices - idx
-                        if (remaining.isEmpty()) {
-                            selectionMode = false
-                            emptySet()
-                        } else {
-                            remaining
-                        }
-                    } else {
-                        if (selectedIndices.size < 5) {
-                            selectedIndices + idx
-                        } else {
-                            setOf(idx)
-                        }
-                    }
-                },
-                onStartSelection = { idx ->
-                    selectionMode = true
-                    selectedIndices = setOf(idx)
-                },
-                onSeekToLine = {
-                    playbackViewModel.seekTo(it)
-                    onUserSeekOrInteraction(true)
-                },
-                onInteraction = {
-                    if (selectionMode) {
-                        selectionMode = false
-                        selectedIndices = emptySet()
-                    } else {
-                        onUserSeekOrInteraction(false)
-                    }
-                },
-                onScrollDelta = onScrollDelta,
-                onSearchLyrics = { showLrcLibSearchSheet = true },
-                onReturnToPlayer = { onActiveViewChange(NowPlayingView.PLAYER) },
-                modifier = Modifier.fillMaxSize()
-            )
-
-            if (selectionMode) {
-                FloatingLyricSelectionBar(
-                    selectedCount = selectedIndices.size,
-                    onCancel = {
-                        selectionMode = false
-                        selectedIndices = emptySet()
-                    },
-                    onShare = {
-                        if (selectedIndices.isNotEmpty()) {
-                            showShareSheet = true
-                        }
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 24.dp)
-                )
-            } else {
-                NowPlayingBottomControls(
-                    state = state,
+            Spacer(Modifier.height(4.dp))
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LyricsView(
+                    // The player's raw tag text may be timed LRC, which is shown as synced lyrics once read.
+                    lyrics = fallbackLyrics,
+                    syncedLyrics = syncedLyrics,
                     positionMs = positionMs,
-                    chromeVisible = chromeVisible,
-                    activeView = activeView,
-                    playbackViewModel = playbackViewModel,
-                    onActiveViewChange = onActiveViewChange,
-                    onSkipNext = onSkipNext,
-                    onSkipPrevious = onSkipPrevious
+                    durationMs = state.durationMs,
+                    syncOffsetMs = syncOffsetMs,
+                    artist = song.artist,
+                    lyricsProvider = lyricsProvider,
+                    isLoading = isLoadingLyrics,
+                    isPlaying = state.isPlaying,
+                    scrollState = lyricsScrollState,
+                    listState = lyricsListState,
+                    controlsVisible = chromeVisible && !selectionMode,
+                    selectionMode = selectionMode,
+                    selectedIndices = selectedIndices,
+                    onToggleLineSelection = { idx ->
+                        selectedIndices = if (selectedIndices.contains(idx)) {
+                            val remaining = selectedIndices - idx
+                            if (remaining.isEmpty()) {
+                                selectionMode = false
+                                emptySet()
+                            } else {
+                                remaining
+                            }
+                        } else {
+                            if (selectedIndices.size < 5) {
+                                selectedIndices + idx
+                            } else {
+                                setOf(idx)
+                            }
+                        }
+                    },
+                    onStartSelection = { idx ->
+                        selectionMode = true
+                        selectedIndices = setOf(idx)
+                    },
+                    onSeekToLine = {
+                        playbackViewModel.seekTo(it)
+                        onUserSeekOrInteraction(true)
+                    },
+                    onInteraction = {
+                        if (selectionMode) {
+                            selectionMode = false
+                            selectedIndices = emptySet()
+                        } else {
+                            onUserSeekOrInteraction(false)
+                        }
+                    },
+                    onScrollDelta = onScrollDelta,
+                    onSearchLyrics = { showLrcLibSearchSheet = true },
+                    onReturnToPlayer = { onActiveViewChange(NowPlayingView.PLAYER) },
+                    modifier = Modifier.fillMaxSize()
                 )
+
+                if (selectionMode) {
+                    FloatingLyricSelectionBar(
+                        selectedCount = selectedIndices.size,
+                        onCancel = {
+                            selectionMode = false
+                            selectedIndices = emptySet()
+                        },
+                        onShare = {
+                            if (selectedIndices.isNotEmpty()) {
+                                showShareSheet = true
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 24.dp)
+                    )
+                } else {
+                    NowPlayingBottomControls(
+                        state = state,
+                        positionMs = positionMs,
+                        chromeVisible = chromeVisible,
+                        activeView = activeView,
+                        playbackViewModel = playbackViewModel,
+                        onActiveViewChange = onActiveViewChange,
+                        onSkipNext = onSkipNext,
+                        onSkipPrevious = onSkipPrevious
+                    )
+                }
             }
         }
     }

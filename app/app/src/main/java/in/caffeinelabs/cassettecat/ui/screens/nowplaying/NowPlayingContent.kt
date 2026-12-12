@@ -1,5 +1,8 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.nowplaying
 
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.CubicBezierEasing
@@ -10,6 +13,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -23,6 +29,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -217,10 +224,15 @@ fun NowPlayingContent(
                     .background(MaterialTheme.colorScheme.artScrim.copy(alpha = lyricsScrimAlpha))
             )
         }
+        // Upright on a tablet, the player keeps a phone's width; sideways it lays out across the window.
+        val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         Column(
             modifier = Modifier
+                .align(Alignment.TopCenter)
+                .widthIn(max = if (isLandscape) Dp.Unspecified else NOW_PLAYING_MAX_WIDTH)
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(top = 12.dp, bottom = 20.dp)
         ) {
             if (song == null) {
@@ -391,6 +403,7 @@ fun NowPlayingContent(
     )
 }
 
+private val NOW_PLAYING_MAX_WIDTH = 640.dp
 internal val HEADER_COLLAPSE_DRAG_THRESHOLD = 80.dp
 private val HEADER_DRAG_REVEAL_DISTANCE = 250.dp
 internal val HEADER_COLLAPSE_FLING_VELOCITY = 900.dp
