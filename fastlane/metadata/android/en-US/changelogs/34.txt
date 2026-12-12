@@ -1,4 +1,4 @@
-• Set up a Subsonic or Jellyfin server during first-run setup
+• Add a Subsonic or Jellyfin server during setup
 • Choose a theme: System, Midnight, Dark or Light
 • Wallpaper accent colour
 • Instant Mix from any song, album, artist, folder or playlist
