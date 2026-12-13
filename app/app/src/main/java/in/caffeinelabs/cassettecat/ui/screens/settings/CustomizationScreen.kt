@@ -79,6 +79,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.LyricsAlignment
 import `in`.caffeinelabs.cassettecat.data.settings.LyricsFontFamily
 import `in`.caffeinelabs.cassettecat.data.settings.LyricsFontSize
 import `in`.caffeinelabs.cassettecat.data.settings.MiniPlayerAction
+import `in`.caffeinelabs.cassettecat.data.settings.VisualizerStyle
 import `in`.caffeinelabs.cassettecat.data.settings.NowPlayingBackdropStyle
 import `in`.caffeinelabs.cassettecat.data.settings.PlayerControlsStyle
 import `in`.caffeinelabs.cassettecat.data.settings.SeekBarStyle
@@ -603,6 +604,16 @@ fun CustomizationNowPlayingScreen(viewModel: SettingsViewModel, onBack: () -> Un
                 checked = prefs.showRemainingTime,
                 onCheckedChange = viewModel::setShowRemainingTime,
                 iconRes = R.drawable.lucide_ic_timer,
+            )
+            SettingsDivider()
+            SheetPickerRow(
+                title = stringResource(AppR.string.customization_now_playing_visualizer),
+                subtitle = stringResource(AppR.string.customization_now_playing_visualizer_description),
+                iconRes = R.drawable.lucide_ic_audio_lines,
+                options = VisualizerStyle.entries,
+                selected = prefs.nowPlayingVisualizer,
+                label = { visualizerStyleLabel(it) },
+                onSelect = viewModel::setNowPlayingVisualizer
             )
         }
         Spacer(Modifier.height(24.dp))
@@ -1660,6 +1671,16 @@ private fun seekBarStyleLabel(style: SeekBarStyle): String = stringResource(
         SeekBarStyle.LINE -> AppR.string.customization_seek_bar_line
         SeekBarStyle.WAVY -> AppR.string.customization_seek_bar_wavy
         SeekBarStyle.WAVEFORM -> AppR.string.customization_seek_bar_waveform
+    }
+)
+
+@Composable
+private fun visualizerStyleLabel(style: VisualizerStyle): String = stringResource(
+    when (style) {
+        VisualizerStyle.OFF -> AppR.string.now_playing_off
+        VisualizerStyle.METER -> AppR.string.customization_visualizer_meter
+        VisualizerStyle.DOTS -> AppR.string.customization_visualizer_dots
+        VisualizerStyle.LINES -> AppR.string.customization_visualizer_lines
     }
 )
 

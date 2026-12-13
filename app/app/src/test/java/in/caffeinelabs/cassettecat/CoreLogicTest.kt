@@ -82,6 +82,7 @@ import `in`.caffeinelabs.cassettecat.data.device.findAllInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.matchInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.planLikesSync
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
+import `in`.caffeinelabs.cassettecat.data.playback.spectrumBands
 import `in`.caffeinelabs.cassettecat.ui.screens.home.onThisDay
 import `in`.caffeinelabs.cassettecat.data.stats.HistoryImport
 import `in`.caffeinelabs.cassettecat.data.stats.csvRows
@@ -120,6 +121,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import kotlin.math.pow
 import org.junit.Test
 import `in`.caffeinelabs.cassettecat.data.library.parseM3u
 import `in`.caffeinelabs.cassettecat.data.library.matchM3uEntries
@@ -1170,6 +1172,16 @@ class CoreLogicTest {
         assertEquals(null, parseLrc("[00:02.00]Plain line").single().words)
         // A line of only times has nothing to show.
         assertEquals(emptyList<Any>(), parseLrc("[00:03.00]<00:03.00><00:04.00>"))
+    }
+
+    @Test
+    fun aFullScaleToneFillsItsBandAndLeavesTheEndsLow() {
+        val sampleRate = 44_100
+        val tone = FloatArray(2048) { kotlin.math.sin(2 * Math.PI * 1000 * it / sampleRate).toFloat() }
+        val bands = spectrumBands(tone, sampleRate)
+        val toneBand = (0 until 32).first { 40.0 * 400.0.pow((it + 1) / 32.0) > 1000 }
+        assertTrue("1 kHz band at ${bands[toneBand]}", bands[toneBand] > 0.95f)
+        assertTrue("ends at ${bands.first()} and ${bands.last()}", bands.first() < 0.2f && bands.last() < 0.2f)
     }
 
     @Test

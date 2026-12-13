@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -41,18 +43,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import androidx.compose.ui.platform.LocalDensity
@@ -60,22 +71,35 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.listeningroom.ListeningRoomRole
 import `in`.caffeinelabs.cassettecat.data.listeningroom.ListeningRoomState
+import `in`.caffeinelabs.cassettecat.data.playback.AudioSpectrum
 import `in`.caffeinelabs.cassettecat.data.playback.LyricLine
 import `in`.caffeinelabs.cassettecat.data.playback.PlaybackUiState
+import `in`.caffeinelabs.cassettecat.data.playback.SPECTRUM_BANDS
 import `in`.caffeinelabs.cassettecat.data.playback.adjustLyricsSync
+import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
 import `in`.caffeinelabs.cassettecat.data.settings.PlayerControlsStyle
+import `in`.caffeinelabs.cassettecat.data.settings.VisualizerStyle
 import `in`.caffeinelabs.cassettecat.ui.components.QueueList
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
+import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
+import `in`.caffeinelabs.cassettecat.ui.util.rememberSystemAnimationsOff
 
 @Composable
 internal fun NowPlayingPlayerView(
@@ -100,6 +124,20 @@ internal fun NowPlayingPlayerView(
     val preferences = LocalAppPreferences.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val isClickWheel = preferences.playerControlsStyle == PlayerControlsStyle.CLICK_WHEEL
+    // Like the app's other motion it needs full effects, and with system animations off it isn't drawn or analysed.
+    val animationsOff = rememberSystemAnimationsOff()
+    val visualizerStyle = preferences.nowPlayingVisualizer
+        .takeUnless { animationsOff || LocalEffectsLevel.current != EffectsLevel.FULL } ?: VisualizerStyle.OFF
+    var artWidthPx by remember { mutableIntStateOf(0) }
+    val visualizer: @Composable ColumnScope.() -> Unit = {
+        if (visualizerStyle != VisualizerStyle.OFF) {
+            CoverVisualizer(
+                style = visualizerStyle,
+                width = with(LocalDensity.current) { artWidthPx.toDp() },
+                listening = state.isPlaying && LocalNowPlayingShown.current
+            )
+        }
+    }
 
     val art: @Composable (Modifier) -> Unit = { modifier ->
         AlbumArtCarousel(
@@ -116,7 +154,7 @@ internal fun NowPlayingPlayerView(
                 }
             },
             isPlaying = state.isPlaying,
-            modifier = modifier
+            modifier = modifier.onSizeChanged { artWidthPx = it.width }
         )
     }
 
@@ -171,11 +209,14 @@ internal fun NowPlayingPlayerView(
                 .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            art(
-                Modifier
-                    .fillMaxHeight(0.85f)
-                    .aspectRatio(1f, matchHeightConstraintsFirst = true)
-            )
+            Column(Modifier.fillMaxHeight(0.85f), horizontalAlignment = Alignment.CenterHorizontally) {
+                art(
+                    Modifier
+                        .weight(1f, fill = false)
+                        .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                )
+                visualizer()
+            }
             Spacer(Modifier.width(28.dp))
             Column(
                 modifier = Modifier
@@ -202,6 +243,7 @@ internal fun NowPlayingPlayerView(
                         .weight(1f, fill = false)
                         .aspectRatio(1f, matchHeightConstraintsFirst = true)
                 )
+                visualizer()
                 Spacer(Modifier.height(24.dp))
             } else {
                 Spacer(Modifier.weight(4f))
@@ -210,6 +252,7 @@ internal fun NowPlayingPlayerView(
                         .align(Alignment.CenterHorizontally)
                         .aspectRatio(1f)
                 )
+                visualizer()
                 Spacer(Modifier.weight(3f))
             }
             info()
@@ -217,6 +260,135 @@ internal fun NowPlayingPlayerView(
             Spacer(Modifier.height(if (isClickWheel) 8.dp else 64.dp))
             LyricsQueueToggleRow(activeView, onActiveViewChange, onOpenDevices, deviceName)
         }
+    }
+}
+
+private const val VISUALIZER_EASE_NANOS = 70_000_000f
+private const val VISUALIZER_FLAT = 0.01f
+private const val METER_ROWS = 8
+// Seconds a peak takes to fall the meter's full height.
+private const val METER_PEAK_FALL_S = 1.6f
+private const val DOT_ROWS = 4
+
+@Composable
+private fun ColumnScope.CoverVisualizer(style: VisualizerStyle, width: Dp, listening: Boolean) {
+    LifecycleStartEffect(listening) {
+        AudioSpectrum.listening = listening
+        onStopOrDispose { AudioSpectrum.listening = false }
+    }
+    // The analysis updates 30 times a second; easing toward it on every frame keeps the motion from stepping.
+    val levels = remember { FloatArray(SPECTRUM_BANDS) }
+    val peaks = remember { FloatArray(SPECTRUM_BANDS) }
+    var frameNanos by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(listening) {
+        var last = 0L
+        // On pause the shape eases down to flat before it disappears, rather than vanishing mid-movement.
+        while (listening || levels.any { it > VISUALIZER_FLAT }) {
+            withFrameNanos { now ->
+                val seconds = if (last == 0L) 0f else (now - last) / 1e9f
+                val step = if (last == 0L) 0f else 1f - exp(-(now - last) / VISUALIZER_EASE_NANOS)
+                last = now
+                val target = AudioSpectrum.bars.value
+                for (i in levels.indices) {
+                    levels[i] += ((if (listening) target[i] else 0f) - levels[i]) * step
+                    peaks[i] = if (listening) max(levels[i], peaks[i] - seconds / METER_PEAK_FALL_S) else levels[i]
+                }
+                frameNanos = now
+            }
+        }
+        levels.fill(0f)
+        peaks.fill(0f)
+        frameNanos = 0L
+    }
+    val accent = MaterialTheme.colorScheme.tertiary
+    val peakColor = MaterialTheme.colorScheme.onSurface
+    // The space stays while paused, so the controls below don't jump when the visualizer comes and goes.
+    Canvas(
+        Modifier
+            .align(Alignment.CenterHorizontally)
+            .padding(top = 20.dp, bottom = 8.dp)
+            .width(width)
+            .height(52.dp)
+    ) {
+        if (frameNanos == 0L) return@Canvas
+        when (style) {
+            VisualizerStyle.METER -> drawMeter(levels, peaks, accent, peakColor)
+            VisualizerStyle.DOTS -> drawMirroredDots(levels, accent)
+            VisualizerStyle.LINES -> drawLayeredLines(levels, accent, frameNanos)
+            VisualizerStyle.OFF -> Unit
+        }
+    }
+}
+
+// One column per band, lit segment by segment; the top lit segment is partly lit so small changes still show.
+private fun DrawScope.drawMeter(levels: FloatArray, peaks: FloatArray, accent: Color, peakColor: Color) {
+    val columnGap = 3.dp.toPx()
+    val rowGap = 3.dp.toPx()
+    val cellWidth = (size.width - columnGap * (SPECTRUM_BANDS - 1)) / SPECTRUM_BANDS
+    val cellHeight = (size.height - rowGap * (METER_ROWS - 1)) / METER_ROWS
+    if (cellWidth <= 0f || cellHeight <= 0f) return
+    val radius = CornerRadius(1.5.dp.toPx())
+    val peakMarker = peakColor.copy(alpha = 0.7f)
+    for (band in 0 until SPECTRUM_BANDS) {
+        val left = band * (cellWidth + columnGap)
+        val lit = levels[band] * METER_ROWS
+        for (row in 0 until METER_ROWS) {
+            val top = size.height - (row + 1) * cellHeight - row * rowGap
+            val fill = (lit - row).coerceIn(0f, 1f)
+            if (fill <= 0f) break
+            drawRoundRect(accent.copy(alpha = fill), Offset(left, top), Size(cellWidth, cellHeight), radius)
+        }
+        if (peaks[band] > 0.02f) {
+            val peakRow = (peaks[band] * METER_ROWS).toInt().coerceAtMost(METER_ROWS - 1)
+            val top = size.height - (peakRow + 1) * cellHeight - peakRow * rowGap
+            drawRoundRect(peakMarker, Offset(left, top), Size(cellWidth, cellHeight * 0.25f), radius)
+        }
+    }
+}
+
+// One column per band, growing up and down from a centre row; the outermost dot fades in with the level.
+private fun DrawScope.drawMirroredDots(levels: FloatArray, accent: Color) {
+    val step = size.width / SPECTRUM_BANDS
+    val middle = size.height / 2
+    val rowStep = middle / (DOT_ROWS + 0.5f)
+    val radius = min(step, rowStep) * 0.32f
+    for (band in 0 until SPECTRUM_BANDS) {
+        val x = band * step + step / 2
+        drawCircle(accent.copy(alpha = 0.25f), radius * 0.8f, Offset(x, middle))
+        val lit = levels[band] * DOT_ROWS
+        for (row in 1..DOT_ROWS) {
+            val fill = (lit - row + 1).coerceIn(0f, 1f)
+            if (fill <= 0f) break
+            // Dots further out are a little fainter, so the shape reads from the centre.
+            val color = accent.copy(alpha = fill * (1f - 0.12f * (row - 1)))
+            drawCircle(color, radius, Offset(x, middle - row * rowStep))
+            drawCircle(color, radius, Offset(x, middle + row * rowStep))
+        }
+    }
+}
+
+// Bass, mids and highs each drawn as a line whose height along its length follows those bands' levels.
+private fun DrawScope.drawLayeredLines(levels: FloatArray, accent: Color, frameNanos: Long) {
+    val seconds = frameNanos / 1e9
+    val groups = listOf(0 until 8, 8 until 20, 20 until SPECTRUM_BANDS)
+    val middle = size.height / 2
+    groups.forEachIndexed { index, bands ->
+        val path = Path()
+        val points = 96
+        for (point in 0..points) {
+            val u = point.toFloat() / points
+            val position = bands.first + u * (bands.count() - 1)
+            val low = position.toInt().coerceAtMost(bands.last)
+            val high = (low + 1).coerceAtMost(bands.last)
+            val level = levels[low] + (levels[high] - levels[low]) * (position - low)
+            // Tapered at both ends so each line starts and finishes on the centre.
+            val envelope = sin(PI * u).toFloat()
+            val wave = sin(u * (4 + index * 3) * PI + seconds * (2.4 + index * 0.9) + index).toFloat()
+            val x = u * size.width
+            val y = middle + wave * envelope * level * middle * 0.9f
+            if (point == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, accent.copy(alpha = 1f - index * 0.28f), style = Stroke(width = (if (index == 0) 2f else 1.5f).dp.toPx()))
     }
 }
 

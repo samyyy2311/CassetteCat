@@ -57,6 +57,7 @@ data class BackupAppPreferences(
     val defaultSortMetric: String = "TITLE",
     val showAudioQualityBadge: Boolean = true,
     val showNowPlayingBlur: Boolean = true,
+    val nowPlayingVisualizer: String = "OFF",
     val effectsAutomatic: Boolean = true,
     val effectsLevel: String = "FULL",
     val libraryTabOrder: List<String> = emptyList(),

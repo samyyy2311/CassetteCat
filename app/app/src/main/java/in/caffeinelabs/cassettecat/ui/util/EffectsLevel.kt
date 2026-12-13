@@ -5,7 +5,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -36,4 +40,23 @@ fun rememberEffectsLevel(preferences: AppPreferences): EffectsLevel {
     }
     val lowRam = remember { context.getSystemService(ActivityManager::class.java).isLowRamDevice }
     return if (lowRam || batterySaver) EffectsLevel.LITE else EffectsLevel.FULL
+}
+
+/** Whether system animations are turned off, kept current if that changes while the app is open. */
+@Composable
+fun rememberSystemAnimationsOff(): Boolean {
+    val context = LocalContext.current
+    val resolver = context.contentResolver
+    fun read() = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    var off by remember { mutableStateOf(read()) }
+    DisposableEffect(resolver) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                off = read()
+            }
+        }
+        resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
+        onDispose { resolver.unregisterContentObserver(observer) }
+    }
+    return off
 }

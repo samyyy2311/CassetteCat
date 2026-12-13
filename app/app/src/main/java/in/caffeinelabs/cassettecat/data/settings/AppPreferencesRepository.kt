@@ -53,6 +53,7 @@ private val TRACK_ROW_DENSITY = stringPreferencesKey("track_row_density")
 private val DEFAULT_SORT_METRIC = stringPreferencesKey("default_sort_metric")
 private val SHOW_AUDIO_QUALITY_BADGE = booleanPreferencesKey("show_audio_quality_badge")
 private val SHOW_NOW_PLAYING_BLUR = booleanPreferencesKey("show_now_playing_blur")
+private val NOW_PLAYING_VISUALIZER = stringPreferencesKey("now_playing_visualizer_style")
 private val EFFECTS_AUTOMATIC = booleanPreferencesKey("effects_automatic")
 private val EFFECTS_LEVEL = stringPreferencesKey("effects_level")
 private val LIBRARY_TAB_ORDER = stringPreferencesKey("library_tab_order")
@@ -190,6 +191,8 @@ private val MINI_PLAYER_BUTTONS_SERIALIZER = ListSerializer(MiniPlayerButton.ser
 
 enum class PlayerControlsStyle { CLASSIC, CLICK_WHEEL }
 
+enum class VisualizerStyle { OFF, METER, DOTS, LINES }
+
 enum class SeekBarStyle { FADER, LINE, WAVY, WAVEFORM }
 
 enum class AlbumArtCornerStyle(val radiusDp: Int) {
@@ -254,6 +257,7 @@ data class AppPreferences(
     val defaultSortMetric: DefaultSortMetric = DefaultSortMetric.TITLE,
     val showAudioQualityBadge: Boolean = true,
     val showNowPlayingBlur: Boolean = true,
+    val nowPlayingVisualizer: VisualizerStyle = VisualizerStyle.OFF,
     val effectsAutomatic: Boolean = true,
     val effectsLevel: EffectsLevel = EffectsLevel.FULL,
     val libraryTabOrder: List<DefaultLibraryTab> = DefaultLibraryTab.entries,
@@ -378,6 +382,7 @@ class AppPreferencesRepository(private val context: Context) {
             },
             showAudioQualityBadge = prefs[SHOW_AUDIO_QUALITY_BADGE] ?: true,
             showNowPlayingBlur = prefs[SHOW_NOW_PLAYING_BLUR] ?: true,
+            nowPlayingVisualizer = enumValueOrDefault(prefs[NOW_PLAYING_VISUALIZER], VisualizerStyle.OFF),
             effectsAutomatic = prefs[EFFECTS_AUTOMATIC] ?: true,
             effectsLevel = enumValueOrDefault(prefs[EFFECTS_LEVEL], EffectsLevel.FULL),
             libraryTabOrder = orderedEnumValues(prefs[LIBRARY_TAB_ORDER], DefaultLibraryTab.entries),
@@ -577,6 +582,10 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun setShowNowPlayingBlur(enabled: Boolean) {
         context.appPreferencesDataStore.edit { it[SHOW_NOW_PLAYING_BLUR] = enabled }
+    }
+
+    suspend fun setNowPlayingVisualizer(style: VisualizerStyle) {
+        context.appPreferencesDataStore.edit { it[NOW_PLAYING_VISUALIZER] = style.name }
     }
 
     /** A level, or null for Automatic. */
@@ -922,6 +931,7 @@ class AppPreferencesRepository(private val context: Context) {
             defaultSortMetric = current.defaultSortMetric.name,
             showAudioQualityBadge = current.showAudioQualityBadge,
             showNowPlayingBlur = current.showNowPlayingBlur,
+            nowPlayingVisualizer = current.nowPlayingVisualizer.name,
             effectsAutomatic = current.effectsAutomatic,
             effectsLevel = current.effectsLevel.name,
             libraryTabOrder = current.libraryTabOrder.map { it.name },
@@ -1013,6 +1023,7 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[DEFAULT_SORT_METRIC] = backup.defaultSortMetric
             prefs[SHOW_AUDIO_QUALITY_BADGE] = backup.showAudioQualityBadge
             prefs[SHOW_NOW_PLAYING_BLUR] = backup.showNowPlayingBlur
+            prefs[NOW_PLAYING_VISUALIZER] = backup.nowPlayingVisualizer
             prefs[EFFECTS_AUTOMATIC] = backup.effectsAutomatic
             prefs[EFFECTS_LEVEL] = backup.effectsLevel
             if (backup.libraryTabOrder.isNotEmpty()) {

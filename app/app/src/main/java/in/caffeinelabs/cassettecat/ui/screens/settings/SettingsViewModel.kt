@@ -24,6 +24,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.LyricsAlignment
 import `in`.caffeinelabs.cassettecat.data.settings.LyricsFontFamily
 import `in`.caffeinelabs.cassettecat.data.settings.LyricsFontSize
 import `in`.caffeinelabs.cassettecat.data.settings.MiniPlayerAction
+import `in`.caffeinelabs.cassettecat.data.settings.VisualizerStyle
 import `in`.caffeinelabs.cassettecat.data.settings.NowPlayingBackdropStyle
 import `in`.caffeinelabs.cassettecat.data.settings.PlayerControlsStyle
 import `in`.caffeinelabs.cassettecat.data.settings.SeekBarStyle
@@ -331,6 +332,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setShowNowPlayingBlur(enabled: Boolean) {
         viewModelScope.launch { appPreferencesRepository.setShowNowPlayingBlur(enabled) }
+    }
+
+    fun setNowPlayingVisualizer(style: VisualizerStyle) {
+        viewModelScope.launch { appPreferencesRepository.setNowPlayingVisualizer(style) }
     }
 
     fun setSwipeUpLyricsEnabled(enabled: Boolean) {
