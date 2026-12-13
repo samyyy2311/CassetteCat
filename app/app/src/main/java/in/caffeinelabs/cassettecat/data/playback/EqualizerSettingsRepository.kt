@@ -6,6 +6,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.pow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -38,6 +41,51 @@ data class EqualizerLevels(
     val customPresets: List<CustomEqualizerPreset> = emptyList()
 )
 
+// The same curves as the desktop's presets, in dB per band.
+enum class EqPreset(val bandsDb: List<Int>) {
+    FLAT(listOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)),
+    BASS_BOOST(listOf(6, 5, 4, 2, 0, 0, 0, 0, 0, 0)),
+    TREBLE_BOOST(listOf(0, 0, 0, 0, 0, 0, 1, 3, 5, 6)),
+    VOCAL(listOf(-2, -2, -1, 0, 2, 3, 3, 2, 0, -1)),
+    LOUDNESS(listOf(4, 3, 1, 0, -1, -1, 0, 1, 3, 4))
+}
+
+const val EQ_LIMIT_MB = 1200
+
+fun EqualizerLevels.curve() = EqualizerCurve(
+    enabled = enabled,
+    filters = bandLevelsMb.mapIndexed { band, mb ->
+        EqFilter(EqFilterType.PEAK, EQ_BAND_HZ[band].toFloat(), mb.coerceIn(-EQ_LIMIT_MB, EQ_LIMIT_MB) / 100f, EQ_BAND_Q)
+    },
+    preampDb = preampGainMb.coerceIn(-EQ_LIMIT_MB, EQ_LIMIT_MB) / 100f
+)
+
+// Saves from before the app had its own equalizer hold the phone's bands, almost always five at these centres.
+private val PHONE_BAND_HZ = listOf(60.0, 230.0, 910.0, 3600.0, 14000.0)
+
+/** Brings levels saved for the phone's equalizer onto the ten bands, each taking the nearest old band. */
+internal fun toTenBands(levelsMb: List<Int>): List<Int> {
+    if (levelsMb.isEmpty() || levelsMb.size == EQ_BAND_HZ.size) return levelsMb
+    val oldHz = if (levelsMb.size == PHONE_BAND_HZ.size) {
+        PHONE_BAND_HZ
+    } else {
+        List(levelsMb.size) { 60.0 * (14000.0 / 60.0).pow(it / (levelsMb.size - 1).coerceAtLeast(1).toDouble()) }
+    }
+    return EQ_BAND_HZ.map { hz ->
+        levelsMb[oldHz.indices.minBy { abs(ln(oldHz[it] / hz)) }].coerceIn(-EQ_LIMIT_MB, EQ_LIMIT_MB)
+    }
+}
+
+private fun EqualizerLevels.withTenBands(): EqualizerLevels {
+    if (bandLevelsMb.isEmpty() || bandLevelsMb.size == EQ_BAND_HZ.size) return this
+    // The old preset index pointed into the phone's own preset list.
+    return copy(
+        bandLevelsMb = toTenBands(bandLevelsMb),
+        selectedPresetIndex = -1,
+        customPresets = customPresets.map { it.copy(bandLevelsMb = toTenBands(it.bandLevelsMb)) }
+    )
+}
+
 class EqualizerSettingsRepository(private val context: Context) {
     val levels: Flow<EqualizerLevels> = context.equalizerDataStore.data.map { prefs -> prefs.decode() }
 
@@ -45,13 +93,14 @@ class EqualizerSettingsRepository(private val context: Context) {
         context.equalizerDataStore.edit { prefs -> prefs[EQUALIZER_STATE] = sharedJson.encodeToString(settings) }
     }
 
-    suspend fun setBandLevels(levels: List<Int>, presetIndex: Int = -1, customPresetId: String? = null) {
+    suspend fun setBandLevels(levels: List<Int>, presetIndex: Int = -1, customPresetId: String? = null, preampGainMb: Int? = null) {
         context.equalizerDataStore.edit { prefs ->
             val current = prefs.decode()
             val updated = current.copy(
                 bandLevelsMb = levels,
                 selectedPresetIndex = presetIndex,
-                selectedCustomPresetId = customPresetId
+                selectedCustomPresetId = customPresetId,
+                preampGainMb = preampGainMb ?: current.preampGainMb
             )
             prefs[EQUALIZER_STATE] = sharedJson.encodeToString(updated)
         }
@@ -137,5 +186,6 @@ class EqualizerSettingsRepository(private val context: Context) {
     }
 
     private fun Preferences.decode(): EqualizerLevels =
-        this[EQUALIZER_STATE]?.let { runCatching { sharedJson.decodeFromString<EqualizerLevels>(it) }.getOrNull() } ?: EqualizerLevels()
+        (this[EQUALIZER_STATE]?.let { runCatching { sharedJson.decodeFromString<EqualizerLevels>(it) }.getOrNull() } ?: EqualizerLevels())
+            .withTenBands()
 }

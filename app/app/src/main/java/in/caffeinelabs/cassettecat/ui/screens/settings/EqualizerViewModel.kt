@@ -6,18 +6,22 @@ import androidx.lifecycle.viewModelScope
 import `in`.caffeinelabs.cassettecat.data.playback.AutoEqProfile
 import `in`.caffeinelabs.cassettecat.data.playback.AutoEqProfiles
 import `in`.caffeinelabs.cassettecat.data.playback.CustomEqualizerPreset
+import `in`.caffeinelabs.cassettecat.data.playback.EQ_BAND_HZ
+import `in`.caffeinelabs.cassettecat.data.playback.EQ_LIMIT_MB
+import `in`.caffeinelabs.cassettecat.data.playback.EqPreset
 import `in`.caffeinelabs.cassettecat.data.playback.EqualizerController
+import `in`.caffeinelabs.cassettecat.data.playback.EqualizerEngine
 import `in`.caffeinelabs.cassettecat.data.playback.EqualizerLevels
 import `in`.caffeinelabs.cassettecat.data.playback.EqualizerSettingsRepository
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-
+import `in`.caffeinelabs.cassettecat.data.playback.curve
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = EqualizerSettingsRepository(app)
@@ -26,31 +30,34 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
     val levels: StateFlow<EqualizerLevels> =
         repository.levels.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), EqualizerLevels())
 
-    val isAvailable: StateFlow<Boolean> = EqualizerController.isAvailable
     val isBassBoostSupported: StateFlow<Boolean> = EqualizerController.isBassBoostSupported
     val isVirtualizerSupported: StateFlow<Boolean> = EqualizerController.isVirtualizerSupported
     val isLoudnessEnhancerSupported: StateFlow<Boolean> = EqualizerController.isLoudnessEnhancerSupported
 
-    val levelRangeMb: IntRange get() = EqualizerController.levelRangeMb
-    val numberOfBands: Int get() = EqualizerController.numberOfBands
-    val presetNames: List<String> get() = EqualizerController.presetNames
-
-    fun centerFreqHz(band: Int): Int = EqualizerController.centerFreqHz(band)
-
     fun setMasterEnabled(enabled: Boolean) {
         EqualizerController.setMasterEnabled(enabled)
+        EqualizerEngine.curve = levels.value.copy(enabled = enabled).curve()
         viewModelScope.launch { repository.setEnabled(enabled) }
     }
 
+    // While a slider moves only the sound changes; the setting is saved once it's let go.
     fun setBandLevelLive(band: Int, levelMb: Int) {
-        audioDspScope.launch { EqualizerController.setBandLevel(band, levelMb) }
+        EqualizerEngine.curve = levels.value.copy(bandLevelsMb = bandsWith(band, levelMb)).curve()
     }
 
     fun setBandLevel(band: Int, levelMb: Int) {
-        EqualizerController.setBandLevel(band, levelMb)
-        val padded = paddedLevels()
-        val updated = padded.toMutableList().apply { this[band] = levelMb }
-        viewModelScope.launch { repository.setBandLevels(updated, presetIndex = -1) }
+        val updated = bandsWith(band, levelMb)
+        EqualizerEngine.curve = levels.value.copy(bandLevelsMb = updated).curve()
+        viewModelScope.launch { repository.setBandLevels(updated) }
+    }
+
+    fun setPreampLive(gainMb: Int) {
+        EqualizerEngine.curve = levels.value.copy(preampGainMb = gainMb).curve()
+    }
+
+    fun setPreamp(gainMb: Int) {
+        EqualizerEngine.curve = levels.value.copy(preampGainMb = gainMb).curve()
+        viewModelScope.launch { repository.setPreampGainMb(gainMb) }
     }
 
     fun setBassBoostStrengthLive(strength: Int) {
@@ -71,27 +78,17 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.setVirtualizerStrength(strength) }
     }
 
-    fun setPreampGainMbLive(gainMb: Int) {
-        audioDspScope.launch { EqualizerController.setPreampGainMb(gainMb) }
-    }
-
-    fun applyPreset(index: Int) {
-        val newLevels = EqualizerController.applyPreset(index) ?: return
-        viewModelScope.launch { repository.setBandLevels(newLevels, presetIndex = index, customPresetId = null) }
-    }
+    fun applyPreset(preset: EqPreset) = applyCurve(preset.bandsDb.map { it * 100 }, presetIndex = preset.ordinal)
 
     fun applyCustomPreset(preset: CustomEqualizerPreset) {
-        for (band in 0 until numberOfBands) {
-            EqualizerController.setBandLevel(band, preset.bandLevelsMb.getOrElse(band) { 0 })
-        }
+        val bands = List(EQ_BAND_HZ.size) { preset.bandLevelsMb.getOrElse(it) { 0 } }
+        EqualizerEngine.curve = levels.value.copy(bandLevelsMb = bands, preampGainMb = preset.preampGainMb).curve()
         EqualizerController.setBassBoostStrength(preset.bassBoostStrength)
         EqualizerController.setVirtualizerStrength(preset.virtualizerStrength)
-        EqualizerController.setPreampGainMb(preset.preampGainMb)
         viewModelScope.launch {
-            repository.setBandLevels(preset.bandLevelsMb, presetIndex = -1, customPresetId = preset.id)
+            repository.setBandLevels(bands, customPresetId = preset.id, preampGainMb = preset.preampGainMb)
             repository.setBassBoostStrength(preset.bassBoostStrength)
             repository.setVirtualizerStrength(preset.virtualizerStrength)
-            repository.setPreampGainMb(preset.preampGainMb)
         }
     }
 
@@ -100,7 +97,7 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repository.saveCustomPreset(
                 name = name,
-                bandLevelsMb = paddedLevels(),
+                bandLevelsMb = bands(),
                 bassBoost = current.bassBoostStrength,
                 virtualizer = current.virtualizerStrength,
                 preamp = current.preampGainMb
@@ -109,56 +106,45 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteCustomPreset(id: String) {
-        viewModelScope.launch {
-            repository.deleteCustomPreset(id)
-        }
+        viewModelScope.launch { repository.deleteCustomPreset(id) }
     }
 
-    fun applyAutoEq(profile: AutoEqProfile) {
-        val freqs = List(numberOfBands) { centerFreqHz(it) }
-        val gains = AutoEqProfiles.calculateBandGains(profile, freqs, levelRangeMb)
-        gains.forEachIndexed { band, level -> EqualizerController.setBandLevel(band, level) }
-        viewModelScope.launch { repository.setBandLevels(gains, presetIndex = -1, customPresetId = null) }
-    }
-
-    fun setPreampGainMb(gainMb: Int) {
-        EqualizerController.setPreampGainMb(gainMb)
-        viewModelScope.launch { repository.setPreampGainMb(gainMb) }
-    }
+    fun applyAutoEq(profile: AutoEqProfile) =
+        applyCurve(AutoEqProfiles.calculateBandGains(profile, EQ_BAND_HZ, -EQ_LIMIT_MB..EQ_LIMIT_MB), presetIndex = -1)
 
     fun setLoudnessNormalization(enabled: Boolean) {
-        EqualizerController.setLoudnessNormalization(enabled, levels.value.preampGainMb)
+        EqualizerController.setLoudnessNormalization(enabled)
         viewModelScope.launch { repository.setLoudnessNormalization(enabled) }
     }
 
     fun reset() {
-        val flat = List(numberOfBands) { 0 }
-        flat.forEachIndexed { band, level -> EqualizerController.setBandLevel(band, level) }
+        val flat = List(EQ_BAND_HZ.size) { 0 }
         EqualizerController.setBassBoostStrength(0)
         EqualizerController.setVirtualizerStrength(0)
-        EqualizerController.setPreampGainMb(0)
-        EqualizerController.setLoudnessNormalization(false, 0)
-        viewModelScope.launch {
-            repository.saveSettings(
-                EqualizerLevels(
-                    bandLevelsMb = flat,
-                    enabled = levels.value.enabled,
-                    bassBoostStrength = 0,
-                    virtualizerStrength = 0,
-                    selectedPresetIndex = -1,
-                    selectedCustomPresetId = null,
-                    preampGainMb = 0,
-                    loudnessNormalization = false,
-                    customPresets = levels.value.customPresets
-                )
-            )
-        }
+        EqualizerController.setLoudnessNormalization(false)
+        val updated = levels.value.copy(
+            bandLevelsMb = flat,
+            bassBoostStrength = 0,
+            virtualizerStrength = 0,
+            selectedPresetIndex = -1,
+            selectedCustomPresetId = null,
+            preampGainMb = 0,
+            loudnessNormalization = false
+        )
+        EqualizerEngine.curve = updated.curve()
+        viewModelScope.launch { repository.saveSettings(updated) }
     }
 
-    private fun paddedLevels(): List<Int> {
-        val current = levels.value.bandLevelsMb
-        return if (current.size < numberOfBands) List(numberOfBands) { current.getOrElse(it) { 0 } } else current
+    // A boost would clip loud songs, so a whole new curve lowers the preamp by its largest boost.
+    private fun applyCurve(bandsMb: List<Int>, presetIndex: Int) {
+        val preamp = -(bandsMb.maxOrNull() ?: 0).coerceAtLeast(0)
+        EqualizerEngine.curve = levels.value.copy(bandLevelsMb = bandsMb, preampGainMb = preamp).curve()
+        viewModelScope.launch { repository.setBandLevels(bandsMb, presetIndex = presetIndex, preampGainMb = preamp) }
     }
+
+    private fun bands(): List<Int> = List(EQ_BAND_HZ.size) { levels.value.bandLevelsMb.getOrElse(it) { 0 } }
+
+    private fun bandsWith(band: Int, levelMb: Int): List<Int> = bands().toMutableList().apply { this[band] = levelMb }
 
     override fun onCleared() {
         audioDspScope.cancel()

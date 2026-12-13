@@ -438,14 +438,12 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                     audioSessionId = sessionId,
                     bassBoostActive = levels.bassBoostStrength > 0,
                     virtualizerActive = levels.virtualizerStrength > 0,
-                    loudnessActive = levels.loudnessNormalization || levels.preampGainMb > 0
+                    loudnessActive = levels.loudnessNormalization
                 )
                 EqualizerController.setMasterEnabled(levels.enabled)
-                levels.bandLevelsMb.forEachIndexed { band, levelMb -> EqualizerController.setBandLevel(band, levelMb) }
                 EqualizerController.setBassBoostStrength(levels.bassBoostStrength)
                 EqualizerController.setVirtualizerStrength(levels.virtualizerStrength)
-                EqualizerController.setPreampGainMb(levels.preampGainMb)
-                EqualizerController.setLoudnessNormalization(levels.loudnessNormalization, levels.preampGainMb)
+                EqualizerController.setLoudnessNormalization(levels.loudnessNormalization)
             }
         }
     }

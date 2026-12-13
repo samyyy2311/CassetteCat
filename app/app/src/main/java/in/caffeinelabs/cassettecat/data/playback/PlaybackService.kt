@@ -405,6 +405,10 @@ class PlaybackService : MediaLibraryService() {
         }
 
         serviceScope.launch {
+            EqualizerSettingsRepository(this@PlaybackService).levels.collect { EqualizerEngine.curve = it.curve() }
+        }
+
+        serviceScope.launch {
             appPreferencesRepository.preferences.collect { prefs ->
                 isPauseOnDisconnectEnabled = prefs.pauseOnHeadphoneDisconnect
                 isPauseForOtherAppsEnabled = prefs.pauseForOtherApps
@@ -1012,7 +1016,7 @@ private fun audioOnlyRenderersFactory(context: Context): DefaultRenderersFactory
             DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setAudioProcessors(arrayOf(TeeAudioProcessor(AudioSpectrum)))
+                .setAudioProcessors(arrayOf(EqualizerProcessor(), TeeAudioProcessor(AudioSpectrum)))
                 .build()
 
         override fun buildVideoRenderers(
