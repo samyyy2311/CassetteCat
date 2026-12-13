@@ -546,7 +546,7 @@ private fun presetLabel(preset: EqPreset): String = stringResource(
     }
 )
 
-private fun formatFreqLabel(hz: Int): String =
+internal fun formatFreqLabel(hz: Int): String =
     if (hz >= 1000) String.format(Locale.US, "%.1f kHz", hz / 1000f) else "$hz Hz"
 
 // A saved preset also gets a delete button, so its chip sits a little tighter.
@@ -614,7 +614,7 @@ private fun PresetChip(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BipolarEqualizerBandSlider(
+internal fun BipolarEqualizerBandSlider(
     label: String,
     valueMb: Int,
     rangeMb: IntRange,
@@ -683,14 +683,15 @@ private fun BipolarEqualizerBandSlider(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UnipolarAudioSlider(
+internal fun UnipolarAudioSlider(
     label: String,
     value: Int,
     maxVal: Int,
     enabled: Boolean,
     displayFormatter: (Int) -> String,
     onValueLiveChange: (Int) -> Unit,
-    onValueCommit: (Int) -> Unit
+    onValueCommit: (Int) -> Unit,
+    resetValue: Int = 0
 ) {
     val haptics = LocalHapticFeedback.current
     var dragValue by remember { mutableStateOf<Float?>(null) }
@@ -711,14 +712,14 @@ private fun UnipolarAudioSlider(
             Text(
                 text = displayFormatter(displayedValue.roundToInt()),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
-                color = if (displayedValue.roundToInt() > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (displayedValue.roundToInt() != resetValue) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .clickable(enabled = enabled) {
                         haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         dragValue = null
-                        onValueLiveChange(0)
-                        onValueCommit(0)
+                        onValueLiveChange(resetValue)
+                        onValueCommit(resetValue)
                     }
                     .padding(horizontal = 4.dp, vertical = 2.dp)
             )
