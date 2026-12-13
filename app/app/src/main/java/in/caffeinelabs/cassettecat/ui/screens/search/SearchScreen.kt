@@ -758,7 +758,7 @@ private fun GenreGrid(genres: List<GenreGroup>, onGenreClick: (String) -> Unit) 
 }
 
 @Composable
-private fun SearchSectionHeader(title: String) {
+internal fun SearchSectionHeader(title: String) {
     Text(
         title.uppercase(),
         style = MaterialTheme.typography.labelSmall.copy(

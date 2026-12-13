@@ -47,6 +47,9 @@ private object CertificatePinStore {
     @Volatile var desktop: DesktopCertificate? = null
     // Trusted in memory while a computer is being paired, and saved only once pairing succeeds.
     @Volatile var pairingDesktop: DesktopCertificate? = null
+    // The computer whose party this phone last asked to join. It stays trusted after the party, as a resumed TLS
+    // session would skip the check that trusts it again, and is replaced when the phone joins another computer.
+    @Volatile var partyDesktop: DesktopCertificate? = null
 }
 
 fun trustDesktopCertificate(certificate: DesktopCertificate?) {
@@ -59,7 +62,11 @@ fun trustPairingCertificate(certificate: DesktopCertificate?) {
 
 val pairingCertificate: DesktopCertificate? get() = CertificatePinStore.pairingDesktop
 
-private fun desktopCertificates() = listOfNotNull(CertificatePinStore.desktop, CertificatePinStore.pairingDesktop)
+fun trustPartyCertificate(certificate: DesktopCertificate?) {
+    CertificatePinStore.partyDesktop = certificate
+}
+
+private fun desktopCertificates() = listOfNotNull(CertificatePinStore.desktop, CertificatePinStore.pairingDesktop, CertificatePinStore.partyDesktop)
 
 private fun pinEntry(host: String, fingerprint: String) = "${host.lowercase()} $fingerprint"
 

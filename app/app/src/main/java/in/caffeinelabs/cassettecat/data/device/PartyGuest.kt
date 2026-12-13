@@ -1,0 +1,112 @@
+package `in`.caffeinelabs.cassettecat.data.device
+
+import `in`.caffeinelabs.cassettecat.data.streaming.trustPartyCertificate
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+private const val PARTY_POLL_MS = 3_000L
+private const val PARTY_SEARCH_LIMIT = 50
+
+enum class PartyNotice { NOT_LET_IN, PARTY_OFF, BUSY, UNREACHABLE, ENDED, QUEUED, LIMIT, GONE }
+
+data class PartyGuestState(
+    val desktop: DiscoveredDesktop? = null,
+    val waiting: Boolean = false,
+    val code: String? = null,
+    val view: PartyView? = null,
+    val added: Set<String> = emptySet(),
+    val notice: PartyNotice? = null
+)
+
+/**
+ * This phone as a guest at a computer's party. The guest code is kept apart from the paired computer's code, and only
+ * in memory: a guest who leaves, or whose party ends, has to be let in again.
+ */
+object PartyGuest {
+    private val apiClient = DeviceControlApiClient(trustPairingCertificate = ::trustPartyCertificate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val _state = MutableStateFlow(PartyGuestState())
+    val state: StateFlow<PartyGuestState> = _state.asStateFlow()
+    private var joining: Job? = null
+
+    fun join(desktop: DiscoveredDesktop) {
+        if (joining?.isActive == true) return
+        _state.value = PartyGuestState(desktop = desktop, waiting = true)
+        joining = scope.launch {
+            val ask = apiClient.requestPairing(desktop.host, desktop.port, guest = true)
+            if (ask !is PairingAsk.Sent) {
+                return@launch stop(
+                    desktop,
+                    when (ask) {
+                        PairingAsk.PartyOff -> PartyNotice.PARTY_OFF
+                        PairingAsk.Busy -> PartyNotice.BUSY
+                        PairingAsk.Unreachable -> PartyNotice.UNREACHABLE
+                        else -> PartyNotice.NOT_LET_IN
+                    }
+                )
+            }
+            val status = apiClient.awaitPairingAnswer(desktop, ask.id) ?: return@launch stop(desktop, PartyNotice.UNREACHABLE)
+            val code = status.code.takeIf { status.status == "allowed" } ?: return@launch stop(desktop, PartyNotice.NOT_LET_IN)
+            _state.value = PartyGuestState(desktop = desktop, code = code)
+            refresh()
+        }
+    }
+
+    /** Keeps the party view current while the party screen is open. */
+    suspend fun follow() {
+        while (_state.value.code != null) {
+            refresh()
+            delay(PARTY_POLL_MS)
+        }
+    }
+
+    private suspend fun refresh() {
+        val (desktop, code) = joined() ?: return
+        when (val reply = apiClient.getParty(desktop.host, desktop.port, code)) {
+            is PartyReply.Shown -> _state.update { it.copy(view = reply.view) }
+            PartyReply.Ended -> stop(desktop, PartyNotice.ENDED)
+            else -> Unit
+        }
+    }
+
+    suspend fun search(query: String): List<DesktopLibraryTrack> {
+        val (desktop, code) = joined() ?: return emptyList()
+        val result = apiClient.getLibrary(desktop.host, desktop.port, code, query, offset = 0, limit = PARTY_SEARCH_LIMIT)
+        return (result as? ComputerLibraryResult.Loaded)?.page?.tracks.orEmpty()
+    }
+
+    fun add(track: DesktopLibraryTrack) {
+        val (desktop, code) = joined() ?: return
+        scope.launch {
+            when (val reply = apiClient.addToParty(desktop.host, desktop.port, code, track.id)) {
+                is PartyReply.Shown -> _state.update { it.copy(view = reply.view, added = it.added + track.id, notice = null) }
+                PartyReply.Queued -> _state.update { it.copy(added = it.added + track.id, notice = PartyNotice.QUEUED) }
+                PartyReply.Limit -> _state.update { it.copy(notice = PartyNotice.LIMIT) }
+                PartyReply.Gone -> _state.update { it.copy(notice = PartyNotice.GONE) }
+                PartyReply.Unreachable -> _state.update { it.copy(notice = PartyNotice.UNREACHABLE) }
+                PartyReply.Ended -> stop(desktop, PartyNotice.ENDED)
+            }
+        }
+    }
+
+    fun leave() {
+        joining?.cancel()
+        _state.value = PartyGuestState()
+    }
+
+    private fun joined(): Pair<DiscoveredDesktop, String>? = _state.value.let { state ->
+        state.desktop?.let { desktop -> state.code?.let { desktop to it } }
+    }
+
+    private fun stop(desktop: DiscoveredDesktop, notice: PartyNotice) {
+        _state.value = PartyGuestState(desktop = desktop, notice = notice)
+    }
+}
