@@ -593,7 +593,7 @@
     <string name="customization_storage">Storage &amp; Cache</string>
     <string name="customization_storage_summary">Streaming cache, saved favourites and custom covers</string>
     <string name="customization_home_feed">Home Feed</string>
-    <string name="customization_home_summary">%1$d of 4 sections shown</string>
+    <string name="customization_home_summary">%1$d of %2$d sections shown</string>
     <string name="customization_on">on</string>
     <string name="customization_off">off</string>
     <string name="customization_crossfade_off">Crossfade off</string>

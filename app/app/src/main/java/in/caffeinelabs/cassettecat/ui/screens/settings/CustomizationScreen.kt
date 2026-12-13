@@ -117,21 +117,13 @@ fun CustomizationScreen(
     }
     val statusOn = stringResource(AppR.string.customization_on)
     val statusOff = stringResource(AppR.string.customization_off)
-    val homeFeedCount = remember(
+    val homeFeedShown = listOf(
         prefs.showHomeRecentlyPlayed,
         prefs.showHomeHeavyRotation,
         prefs.showHomeRecentlyAdded,
         prefs.showHomeForgottenFavorites,
         prefs.showHomeOnThisDay
-    ) {
-        listOf(
-            prefs.showHomeRecentlyPlayed,
-            prefs.showHomeHeavyRotation,
-            prefs.showHomeRecentlyAdded,
-            prefs.showHomeForgottenFavorites,
-            prefs.showHomeOnThisDay
-        ).count { it }
-    }
+    )
 
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_title), onBack)
@@ -161,7 +153,7 @@ fun CustomizationScreen(
             SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.customization_home_feed),
-                subtitle = stringResource(AppR.string.customization_home_summary, homeFeedCount),
+                subtitle = stringResource(AppR.string.customization_home_summary, homeFeedShown.count { it }, homeFeedShown.size),
                 iconRes = R.drawable.lucide_ic_history,
                 onClick = { onNavigate(CustomizationRoute.HOME_FEED) },
             )
