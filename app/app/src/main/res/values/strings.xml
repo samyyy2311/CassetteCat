@@ -1603,6 +1603,8 @@
     <string name="equalizer_mode_advanced">Advanced</string>
     <string name="equalizer_mode_simple_description">Ten sliders, with presets and headphone corrections</string>
     <string name="equalizer_mode_advanced_description">Up to ten filters, each with its own frequency, gain and width</string>
+    <string name="equalizer_per_output">Separate for Each Output</string>
+    <string name="equalizer_per_output_description">Speakers, headphones and each other output keep their own equalizer; a new one starts from the current settings</string>
     <string name="equalizer_curve_hint">Drag a point to set its frequency and gain. Pinch it to make it narrower or wider.</string>
     <string name="equalizer_curve_empty">No filters yet. Add one, or import a headphone correction file.</string>
     <plurals name="equalizer_curve_description">

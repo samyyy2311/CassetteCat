@@ -1,6 +1,7 @@
 package `in`.caffeinelabs.cassettecat.data.playback
 
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -42,8 +43,45 @@ data class EqualizerLevels(
     val customPresets: List<CustomEqualizerPreset> = emptyList(),
     val advanced: Boolean = false,
     val advancedPreampDb: Float = 0f,
-    val filters: List<EqFilter> = emptyList()
+    val filters: List<EqFilter> = emptyList(),
+    val perOutput: Boolean = false,
+    val output: String? = null,
+    val outputProfiles: Map<String, OutputEqualizer> = emptyMap()
 )
+
+/** The equalizer one output keeps when each output has its own. */
+@Serializable
+data class OutputEqualizer(
+    val enabled: Boolean,
+    val bandLevelsMb: List<Int>,
+    val preampGainMb: Int,
+    val selectedPresetIndex: Int,
+    val selectedCustomPresetId: String?,
+    val advanced: Boolean,
+    val advancedPreampDb: Float,
+    val filters: List<EqFilter>
+)
+
+private fun EqualizerLevels.profile() =
+    OutputEqualizer(enabled, bandLevelsMb, preampGainMb, selectedPresetIndex, selectedCustomPresetId, advanced, advancedPreampDb, filters)
+
+private fun EqualizerLevels.using(profile: OutputEqualizer) = copy(
+    enabled = profile.enabled,
+    bandLevelsMb = profile.bandLevelsMb,
+    preampGainMb = profile.preampGainMb,
+    selectedPresetIndex = profile.selectedPresetIndex,
+    selectedCustomPresetId = profile.selectedCustomPresetId,
+    advanced = profile.advanced,
+    advancedPreampDb = profile.advancedPreampDb,
+    filters = profile.filters
+)
+
+/** Moves to [key]'s own equalizer when each output keeps one; an output seen for the first time starts from the current one. */
+internal fun EqualizerLevels.onOutput(key: String): EqualizerLevels {
+    if (key == output) return this
+    val profile = outputProfiles[key]
+    return (if (perOutput && profile != null) using(profile) else this).copy(output = key)
+}
 
 // The same curves as the desktop's presets, in dB per band.
 enum class EqPreset(val bandsDb: List<Int>) {
@@ -154,7 +192,7 @@ class EqualizerSettingsRepository(private val context: Context) {
     val levels: Flow<EqualizerLevels> = context.equalizerDataStore.data.map { prefs -> prefs.decode() }
 
     suspend fun saveSettings(settings: EqualizerLevels) {
-        context.equalizerDataStore.edit { prefs -> prefs[EQUALIZER_STATE] = sharedJson.encodeToString(settings) }
+        context.equalizerDataStore.edit { prefs -> prefs.save(settings) }
     }
 
     suspend fun setBandLevels(levels: List<Int>, presetIndex: Int = -1, customPresetId: String? = null, preampGainMb: Int? = null) {
@@ -166,7 +204,7 @@ class EqualizerSettingsRepository(private val context: Context) {
                 selectedCustomPresetId = customPresetId,
                 preampGainMb = preampGainMb ?: current.preampGainMb
             )
-            prefs[EQUALIZER_STATE] = sharedJson.encodeToString(updated)
+            prefs.save(updated)
         }
     }
 
@@ -192,7 +230,7 @@ class EqualizerSettingsRepository(private val context: Context) {
                 selectedPresetIndex = -1,
                 selectedCustomPresetId = newPreset.id
             )
-            prefs[EQUALIZER_STATE] = sharedJson.encodeToString(updated)
+            prefs.save(updated)
         }
         return newPreset
     }
@@ -205,7 +243,7 @@ class EqualizerSettingsRepository(private val context: Context) {
                 customPresets = updatedList,
                 selectedCustomPresetId = if (current.selectedCustomPresetId == id) null else current.selectedCustomPresetId
             )
-            prefs[EQUALIZER_STATE] = sharedJson.encodeToString(updated)
+            prefs.save(updated)
         }
     }
 
@@ -213,7 +251,7 @@ class EqualizerSettingsRepository(private val context: Context) {
         context.equalizerDataStore.edit { prefs ->
             val current = prefs.decode()
             val updated = current.copy(enabled = enabled)
-            prefs[EQUALIZER_STATE] = sharedJson.encodeToString(updated)
+            prefs.save(updated)
         }
     }
 
@@ -226,7 +264,7 @@ class EqualizerSettingsRepository(private val context: Context) {
                 filters = filters,
                 enabled = enabled ?: current.enabled
             )
-            prefs[EQUALIZER_STATE] = sharedJson.encodeToString(updated)
+            prefs.save(updated)
         }
     }
 
@@ -234,7 +272,7 @@ class EqualizerSettingsRepository(private val context: Context) {
         context.equalizerDataStore.edit { prefs ->
             val current = prefs.decode()
             val updated = current.copy(bassBoostStrength = strength)
-            prefs[EQUALIZER_STATE] = sharedJson.encodeToString(updated)
+            prefs.save(updated)
         }
     }
 
@@ -242,7 +280,7 @@ class EqualizerSettingsRepository(private val context: Context) {
         context.equalizerDataStore.edit { prefs ->
             val current = prefs.decode()
             val updated = current.copy(virtualizerStrength = strength)
-            prefs[EQUALIZER_STATE] = sharedJson.encodeToString(updated)
+            prefs.save(updated)
         }
     }
 
@@ -250,7 +288,7 @@ class EqualizerSettingsRepository(private val context: Context) {
         context.equalizerDataStore.edit { prefs ->
             val current = prefs.decode()
             val updated = current.copy(preampGainMb = gainMb)
-            prefs[EQUALIZER_STATE] = sharedJson.encodeToString(updated)
+            prefs.save(updated)
         }
     }
 
@@ -258,8 +296,26 @@ class EqualizerSettingsRepository(private val context: Context) {
         context.equalizerDataStore.edit { prefs ->
             val current = prefs.decode()
             val updated = current.copy(loudnessNormalization = enabled)
-            prefs[EQUALIZER_STATE] = sharedJson.encodeToString(updated)
+            prefs.save(updated)
         }
+    }
+
+    suspend fun setPerOutput(perOutput: Boolean) {
+        context.equalizerDataStore.edit { prefs -> prefs.save(prefs.decode().copy(perOutput = perOutput)) }
+    }
+
+    suspend fun useOutput(key: String) {
+        context.equalizerDataStore.edit { prefs -> prefs.save(prefs.decode().onOutput(key)) }
+    }
+
+    // Every change is also kept as the current output's own equalizer, so switching back finds it as it was left.
+    private fun MutablePreferences.save(levels: EqualizerLevels) {
+        val saved = if (levels.perOutput && levels.output != null) {
+            levels.copy(outputProfiles = levels.outputProfiles + (levels.output to levels.profile()))
+        } else {
+            levels
+        }
+        this[EQUALIZER_STATE] = sharedJson.encodeToString(saved)
     }
 
     private fun Preferences.decode(): EqualizerLevels =

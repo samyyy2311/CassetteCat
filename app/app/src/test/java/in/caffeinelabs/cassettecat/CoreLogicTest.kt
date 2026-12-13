@@ -70,6 +70,9 @@ import `in`.caffeinelabs.cassettecat.data.playback.responseDb
 import `in`.caffeinelabs.cassettecat.data.playback.toTenBands
 import `in`.caffeinelabs.cassettecat.data.playback.equalizerFromText
 import `in`.caffeinelabs.cassettecat.data.playback.equalizerText
+import `in`.caffeinelabs.cassettecat.data.playback.EqualizerLevels
+import `in`.caffeinelabs.cassettecat.data.playback.OutputEqualizer
+import `in`.caffeinelabs.cassettecat.data.playback.onOutput
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import java.nio.ByteBuffer
@@ -1350,6 +1353,17 @@ class CoreLogicTest {
         )
         assertEquals(imported, equalizerFromText(equalizerText(imported.preampDb, imported.filters)))
         assertEquals(null, equalizerFromText("not a profile"))
+    }
+
+
+    @Test
+    fun eachOutputGetsBackItsOwnEqualizerAndANewOneKeepsTheCurrent() {
+        val headphones = OutputEqualizer(true, List(10) { 300 }, -300, -1, null, false, 0f, emptyList())
+        val onSpeaker = EqualizerLevels(bandLevelsMb = List(10) { 0 }, perOutput = true, output = "speaker", outputProfiles = mapOf("4:Buds" to headphones))
+        assertEquals(List(10) { 300 }, onSpeaker.onOutput("4:Buds").bandLevelsMb)
+        assertEquals(List(10) { 0 }, onSpeaker.onOutput("8:Car").bandLevelsMb)
+        assertEquals("8:Car", onSpeaker.onOutput("8:Car").output)
+        assertEquals(List(10) { 0 }, onSpeaker.copy(perOutput = false).onOutput("4:Buds").bandLevelsMb)
     }
 
 }

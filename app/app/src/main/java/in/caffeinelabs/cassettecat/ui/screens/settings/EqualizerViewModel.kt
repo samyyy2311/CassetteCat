@@ -150,6 +150,10 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.setAdvanced(updated.advanced, updated.advancedPreampDb, updated.filters) }
     }
 
+    fun setPerOutput(perOutput: Boolean) {
+        viewModelScope.launch { repository.setPerOutput(perOutput) }
+    }
+
     fun setBassBoostStrengthLive(strength: Int) {
         audioDspScope.launch { EqualizerController.setBassBoostStrength(strength) }
     }

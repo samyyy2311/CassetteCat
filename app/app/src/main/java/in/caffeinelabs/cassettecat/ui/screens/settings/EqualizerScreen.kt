@@ -164,6 +164,15 @@ fun EqualizerScreen(
                 label = { stringResource(if (it) AppR.string.equalizer_mode_advanced else AppR.string.equalizer_mode_simple) },
                 onSelect = viewModel::setAdvanced
             )
+            Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                ToggleRow(
+                    title = stringResource(AppR.string.equalizer_per_output),
+                    subtitle = stringResource(AppR.string.equalizer_per_output_description),
+                    checked = levels.perOutput,
+                    onCheckedChange = viewModel::setPerOutput,
+                    iconRes = R.drawable.lucide_ic_headphones
+                )
+            }
             Spacer(Modifier.height(8.dp))
 
             if (levels.advanced) {

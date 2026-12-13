@@ -183,6 +183,23 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    // Registering reports every output already there as added, so this also picks the first one.
+    private val outputChanged = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = useCurrentOutput()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = useCurrentOutput()
+    }
+
+    private fun useCurrentOutput() {
+        val audioManager = getSystemService(AudioManager::class.java)
+        val output = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            audioManager.getAudioDevicesForAttributes(MUSIC_ATTRIBUTES.audioAttributesV21.audioAttributes).firstOrNull()
+        } else {
+            audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type in HEADPHONE_OUTPUTS }
+        }
+        val key = if (output == null || output.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) "speaker" else "${output.type}:${output.productName}"
+        serviceScope.launch { EqualizerSettingsRepository(this@PlaybackService).useOutput(key) }
+    }
+
     override fun onCreate() {
         super.onCreate()
         CassetteWidgetProvider.onWidgetsAdded = { mediaSession?.player?.let(::syncWidgetState) }
@@ -239,6 +256,7 @@ class PlaybackService : MediaLibraryService() {
 
         registerReceiver(becomingNoisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         getSystemService(AudioManager::class.java).registerAudioDeviceCallback(headphonesRemoved, Handler(Looper.getMainLooper()))
+        getSystemService(AudioManager::class.java).registerAudioDeviceCallback(outputChanged, Handler(Looper.getMainLooper()))
         watchCalls()
         getSystemService(AudioManager::class.java).registerAudioPlaybackCallback(otherSounds, Handler(Looper.getMainLooper()))
         navigationPlayer.addListener(object : Player.Listener {
@@ -567,6 +585,7 @@ class PlaybackService : MediaLibraryService() {
         proximityWaveDetector?.stop()
         runCatching { unregisterReceiver(becomingNoisyReceiver) }
         getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(headphonesRemoved)
+        getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(outputChanged)
         stopWatchingCalls()
         getSystemService(AudioManager::class.java).unregisterAudioPlaybackCallback(otherSounds)
         serviceScope.cancel()
