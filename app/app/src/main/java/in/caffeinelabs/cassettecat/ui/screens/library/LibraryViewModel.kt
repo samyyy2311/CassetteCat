@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import `in`.caffeinelabs.cassettecat.R as AppR
+import `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
@@ -459,6 +460,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             val songs = if (liked == null) loadedSongs else loadedSongs.map { song ->
                 if (song.isFavorite == (song.id in liked)) song else song.copy(isFavorite = song.id in liked)
             }
+            SongDownloadRepository.getInstance(getApplication()).useLibrary(songs)
             LibraryUiState.Loaded(songs.sortedWith(comparator), loadedWarnings)
         }
     }

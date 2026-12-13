@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.backup
 
+import `in`.caffeinelabs.cassettecat.data.download.DownloadRules
 import `in`.caffeinelabs.cassettecat.data.library.FolderFilterConfig
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistCoverType
 import `in`.caffeinelabs.cassettecat.data.library.SmartPlaylistCriteria
@@ -30,7 +31,8 @@ data class BackupBundle(
     val listeningLog: List<Listen> = emptyList(),
     // keyed by StreamingProtocol.name
     val streamingServers: Map<String, StreamingServerConfig>,
-    val appPreferences: BackupAppPreferences? = null
+    val appPreferences: BackupAppPreferences? = null,
+    val downloadRules: DownloadRules? = null
 )
 
 @Serializable

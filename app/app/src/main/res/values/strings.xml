@@ -768,12 +768,29 @@
     <string name="customization_lyrics_for_search_mobile_data_description">Also look lyrics up on mobile data and metered Wi-Fi, such as a phone’s hotspot</string>
     <string name="customization_lyrics_for_search_done">%1$d of %2$d songs have lyrics</string>
 
-    <string name="customization_streaming_cache">Streaming Cache Quota</string>
-    <string name="customization_streaming_cache_description">Maximum storage used for cached streamed audio</string>
-    <string name="customization_mb">%1$d MB</string>
     <string name="customization_gb">%1$d GB</string>
-    <string name="customization_auto_cache">Auto-Cache Favourite Tracks</string>
-    <string name="customization_auto_cache_description">Cache tracks automatically when you mark them as favourite</string>
+    <string name="download_rules_liked">Liked Songs</string>
+    <string name="download_rules_liked_description">Keep every server song you like on this phone</string>
+    <string name="download_rules_most_played">Most Played</string>
+    <string name="download_rules_most_played_description">Keep the server songs you play most on this phone</string>
+    <string name="download_rules_recently_played">Recently Played</string>
+    <string name="download_rules_recently_played_description">Keep the server songs you played last on this phone</string>
+    <string name="download_rules_off">Off</string>
+    <string name="download_rules_top">Top %1$d</string>
+    <string name="download_rules_last">Last %1$d</string>
+    <string name="download_rules_quality">Download Quality</string>
+    <string name="download_rules_quality_description">A lower quality fits more songs in the same space</string>
+    <string name="download_rules_space">Space</string>
+    <string name="download_rules_space_description">Includes your own downloads, which are never removed</string>
+    <string name="download_rules_on_this_phone">On This Phone</string>
+    <plurals name="download_rules_on_phone">
+        <item quantity="one">%1$d song · %2$s</item>
+        <item quantity="other">%1$d songs · %2$s</item>
+    </plurals>
+    <string name="download_rules_to_download">%1$d to download</string>
+    <string name="download_rules_held_offline">Waiting for Offline Blackout to end</string>
+    <string name="download_rules_held_metered">Waiting for Wi-Fi</string>
+    <string name="download_rules_remove_all_message">This removes every downloaded song and turns off Liked Songs, Most Played and Recently Played.</string>
     <string name="customization_ignore_short">Ignore Short Audio Clips</string>
     <string name="customization_ignore_short_description">Hide audio shorter than 30 seconds, such as ringtones and voice notes</string>
     <string name="customization_custom_covers">Custom Album Covers</string>
@@ -1214,8 +1231,6 @@
     <string name="downloads_remove_all_description">Remove all downloads</string>
     <string name="downloads_wifi_only">Wi-Fi only</string>
     <string name="downloads_wifi_only_description">Wait for an unmetered network before downloading.</string>
-    <string name="downloads_auto_favorites">Auto-download Favorites</string>
-    <string name="downloads_auto_favorites_description">Automatically download newly favorited streaming songs.</string>
     <string name="downloads_liked_title">Download Liked Songs</string>
     <plurals name="downloads_liked_available">
         <item quantity="one">%d remote liked song available for download</item>
@@ -1232,7 +1247,6 @@
     <string name="downloads_in_progress">In progress</string>
     <string name="downloads_downloaded">Downloaded</string>
     <string name="downloads_remove_all_title">Remove all downloads?</string>
-    <string name="downloads_remove_all_message">This frees up storage but you’ll need a connection to play these songs again.</string>
     <string name="downloads_remove_all_action">Remove All</string>
     <string name="downloads_remove_oldest_title">Remove oldest download?</string>
     <string name="downloads_remove_oldest_message">This removes %1$s from offline storage.</string>
@@ -1241,7 +1255,6 @@
     <string name="downloads_current_limit">Current limit</string>
     <string name="downloads_offline_storage">Offline music storage</string>
     <string name="downloads_selected">Selected</string>
-    <string name="downloads_limit_restart_note">Changes apply the next time the download cache starts.</string>
     <string name="downloads_status_downloading_percent">Downloading %1$d%%</string>
     <string name="downloads_status_downloading">Downloading</string>
     <string name="downloads_status_restarting">Restarting</string>

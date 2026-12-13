@@ -6,11 +6,9 @@ import android.content.Context
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.CacheKeyFactory
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import java.io.File
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 // SimpleCache must only be opened once per process for a directory.
@@ -20,10 +18,10 @@ object DownloadCache {
 
     fun get(context: Context): SimpleCache = cache ?: synchronized(this) {
         cache ?: run {
-            val maxBytes = runBlocking { DownloadSettingsRepository(context).maxCacheBytes.first() }
+            // The download rules keep within the space limit themselves, and never remove a song downloaded by hand.
             SimpleCache(
                 File(context.filesDir, "song_downloads"),
-                LeastRecentlyUsedCacheEvictor(maxBytes),
+                NoOpCacheEvictor(),
                 StandaloneDatabaseProvider(context)
             ).also { cache = it }
         }
