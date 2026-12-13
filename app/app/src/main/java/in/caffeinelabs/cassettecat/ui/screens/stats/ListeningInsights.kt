@@ -6,8 +6,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -66,8 +64,6 @@ import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import `in`.caffeinelabs.cassettecat.ui.components.ArtistImage
-import `in`.caffeinelabs.cassettecat.ui.components.PillButton
-import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import java.io.File
@@ -426,7 +422,6 @@ internal fun ComparisonMeters(mine: FriendYear, theirs: FriendYear, myLabel: Str
  * Saves this year to send to a friend, and opens theirs to show beside it. Their year is kept only while the app is
  * open: it's someone else's listening, so it never goes into this person's record.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, friend: FriendYear?, onOpen: (FriendYear) -> Unit) {
     val context = LocalContext.current
@@ -457,21 +452,9 @@ internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, 
         Spacer(Modifier.height(16.dp))
     }
     SectionHeader(stringResource(AppR.string.stats_compare_with_friend))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.padding(horizontal = 24.dp)
-    ) {
-        PillButton(
-            text = stringResource(AppR.string.stats_save_my_year),
-            onClick = { scope.launch { shareYear(context, mine) } },
-            style = PillStyle.PLAIN
-        )
-        PillButton(
-            text = stringResource(AppR.string.stats_open_friend_year),
-            onClick = { openYear.launch(arrayOf("application/json", "text/*", "application/octet-stream")) },
-            style = PillStyle.PLAIN
-        )
+    ViewAllRow(stringResource(AppR.string.stats_save_my_year)) { scope.launch { shareYear(context, mine) } }
+    ViewAllRow(stringResource(AppR.string.stats_open_friend_year)) {
+        openYear.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
     }
     message?.let {
         Text(
