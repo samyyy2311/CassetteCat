@@ -74,6 +74,9 @@ import `in`.caffeinelabs.cassettecat.data.playback.EqualizerLevels
 import `in`.caffeinelabs.cassettecat.data.playback.OutputEqualizer
 import `in`.caffeinelabs.cassettecat.data.download.DownloadRules
 import `in`.caffeinelabs.cassettecat.data.download.plannedDownloads
+import `in`.caffeinelabs.cassettecat.data.stats.FriendYear
+import `in`.caffeinelabs.cassettecat.data.stats.friendYearFromJson
+import `in`.caffeinelabs.cassettecat.data.stats.toJson
 import `in`.caffeinelabs.cassettecat.data.playback.onOutput
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
@@ -1391,6 +1394,26 @@ class CoreLogicTest {
         assertEquals(emptyList<Song>(), plannedDownloads(DownloadRules(), songs, listens, 0, size))
         assertEquals(1024L * 1024 * 1024, DownloadRules(limitBytes = 512L * 1024 * 1024, mostPlayed = 30).validated().limitBytes)
         assertEquals(25, DownloadRules(mostPlayed = 30).validated().mostPlayed)
+    }
+
+
+    @Test
+    fun aSavedYearOpensAgainAndAnythingElseIsTurnedAway() {
+        val year = FriendYear(2026, 36_000_000, 812, 14, listOf("Ann", "Bo"))
+        assertEquals(year, friendYearFromJson(year.toJson()))
+        fun file(body: String) = """{"kind":"cassettecat-year","version":1,$body}"""
+        val good = """"year":2026,"listenedMs":1,"plays":2,"longestStreak":3,"topArtists":[{"name":"Ann"}]"""
+        assertEquals(2026, friendYearFromJson(file(good))?.year)
+        listOf(
+            """{"kind":"playlist","year":2026,"listenedMs":1,"plays":2,"longestStreak":3,"topArtists":[]}""",
+            file(good.replace("2026", "\"2026\"")),
+            file(good.replace("2026", "2026.5")),
+            file(good.replace("\"plays\":2", "\"plays\":-2")),
+            file(good.replace("\"plays\":2", "\"plays\":1e400")),
+            file(good.replace("{\"name\":\"Ann\"}", List(6) { "{\"name\":\"Ann\"}" }.joinToString(","))),
+            file(good.replace("\"Ann\"", "7")),
+            "not json"
+        ).forEach { assertEquals(it, null, friendYearFromJson(it)) }
     }
 
 }

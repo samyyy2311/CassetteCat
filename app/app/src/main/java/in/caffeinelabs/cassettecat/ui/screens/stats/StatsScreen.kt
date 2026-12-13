@@ -1,6 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
 import android.widget.Toast
+import `in`.caffeinelabs.cassettecat.data.stats.FriendYear
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
 import androidx.compose.foundation.background
@@ -232,6 +233,7 @@ fun StatsScreen(
     fun showRewind(next: RecordPeriod) {
         rewindKey = next.key
     }
+    var friendYear by remember { mutableStateOf<FriendYear?>(null) }
 
     // Ranking every listen takes a while on a long record, so it's worked out off the main thread.
     val allTimeRecord by produceState(kept.allTime, loadedMonthlyStats, loadedListens, allSongsById) {
@@ -642,6 +644,14 @@ fun StatsScreen(
                                         item {
                                             SectionHeader(stringResource(AppR.string.stats_compared_with, year - 1))
                                             YearComparison(year, record, lastYear) { showRewind(RecordPeriod.Year(year - 1)) }
+                                        }
+                                    }
+                                    if (shownPeriod is RecordPeriod.Year && record.stats.songPlayCounts.isNotEmpty()) {
+                                        item {
+                                            CompareWithFriend(record.yearNumbers(year), availableYears, friendYear) { opened ->
+                                                friendYear = opened
+                                                showRewind(RecordPeriod.Year(opened.year))
+                                            }
                                         }
                                     }
                                 }
