@@ -4,32 +4,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,23 +31,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -66,14 +50,16 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
+import `in`.caffeinelabs.cassettecat.data.playback.EQ_ADVANCED_PREAMP_DB
+import `in`.caffeinelabs.cassettecat.data.playback.EQ_BAND_Q
+import `in`.caffeinelabs.cassettecat.data.playback.EQ_FILTER_GAIN_DB
+import `in`.caffeinelabs.cassettecat.data.playback.EQ_FILTER_HZ
 import `in`.caffeinelabs.cassettecat.data.playback.EQ_FILTER_Q
 import `in`.caffeinelabs.cassettecat.data.playback.EQ_MAX_FILTERS
 import `in`.caffeinelabs.cassettecat.data.playback.EqFilter
 import `in`.caffeinelabs.cassettecat.data.playback.EqFilterType
 import `in`.caffeinelabs.cassettecat.data.playback.EqualizerLevels
 import `in`.caffeinelabs.cassettecat.data.playback.responseDb
-import `in`.caffeinelabs.cassettecat.ui.components.PillButton
-import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import java.util.Locale
 import kotlin.math.ln
@@ -98,11 +84,10 @@ private class CurveGeometry(private val width: Float, height: Float, density: De
 
 private fun roundHz(hz: Float) = if (hz < 1000) hz.roundToInt().toFloat() else (hz / 10).roundToInt() * 10f
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewModel: EqualizerViewModel) {
     var selected by rememberSaveable { mutableIntStateOf(0) }
-    // Held while a point is dragged, so the curve follows the finger before anything is saved.
+    // Held while a point or slider is dragged, so the curve follows before anything is saved.
     var dragged by remember { mutableStateOf<List<EqFilter>?>(null) }
     val filters = dragged ?: levels.filters
     val shown = selected.coerceIn(0, (filters.size - 1).coerceAtLeast(0))
@@ -113,6 +98,14 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         uri?.let(viewModel::exportFilters)
     }
+    fun live(changed: List<EqFilter>) {
+        dragged = changed
+        viewModel.setFiltersLive(changed)
+    }
+    fun commit(changed: List<EqFilter>) {
+        viewModel.setFilters(changed)
+        dragged = null
+    }
 
     Column(Modifier.padding(horizontal = 24.dp)) {
         EqualizerCurve(
@@ -120,14 +113,8 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
             selected = shown,
             enabled = enabled,
             onSelect = { selected = it },
-            onDrag = {
-                dragged = it
-                viewModel.setFiltersLive(it)
-            },
-            onRelease = {
-                viewModel.setFilters(it)
-                dragged = null
-            }
+            onDrag = ::live,
+            onRelease = ::commit
         )
         Text(
             stringResource(if (filters.isEmpty()) AppR.string.equalizer_curve_empty else AppR.string.equalizer_curve_hint),
@@ -135,83 +122,138 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp)
         )
+    }
 
-        filters.getOrNull(shown)?.let { filter ->
-            fun update(change: (EqFilter) -> EqFilter) =
-                viewModel.setFilters(filters.mapIndexed { i, f -> if (i == shown) change(f) else f })
-            Spacer(Modifier.height(20.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(AppR.string.equalizer_filter_number, shown + 1),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f)
-                )
-                PillButton(
-                    text = stringResource(AppR.string.equalizer_filter_remove),
-                    onClick = { viewModel.removeFilter(shown) },
-                    style = PillStyle.PLAIN,
-                    enabled = enabled
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilterTypeField(filter.type, enabled, Modifier.weight(1f)) { type -> update { it.copy(type = type) } }
-                EqNumberField(stringResource(AppR.string.equalizer_filter_frequency), filter.hz, 0, enabled, Modifier.weight(1f)) { hz ->
-                    update { it.copy(hz = hz) }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                EqNumberField(stringResource(AppR.string.equalizer_filter_gain), filter.gainDb, 1, enabled, Modifier.weight(1f)) { gain ->
-                    update { it.copy(gainDb = gain) }
-                }
-                EqNumberField(stringResource(AppR.string.equalizer_filter_width), filter.q, 2, enabled, Modifier.weight(1f)) { q ->
-                    update { it.copy(q = q) }
-                }
-            }
-        }
-
+    filters.getOrNull(shown)?.let { filter ->
+        fun changed(change: (EqFilter) -> EqFilter) = filters.mapIndexed { i, f -> if (i == shown) change(f) else f }
         Spacer(Modifier.height(20.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            itemVerticalAlignment = Alignment.Bottom
-        ) {
-            EqNumberField(
-                stringResource(AppR.string.equalizer_preamp),
-                levels.advancedPreampDb,
-                1,
-                enabled,
-                Modifier.width(112.dp),
-                onCommit = viewModel::setAdvancedPreamp
+        SectionLabel(stringResource(AppR.string.equalizer_filter_number, shown + 1))
+        SheetPickerRow(
+            title = stringResource(AppR.string.equalizer_filter_type),
+            subtitle = stringResource(AppR.string.equalizer_filter_type_description),
+            iconRes = R.drawable.lucide_ic_audio_lines,
+            options = EqFilterType.entries,
+            selected = filter.type,
+            label = { filterTypeLabel(it) },
+            onSelect = { type -> if (enabled) commit(changed { it.copy(type = type) }) }
+        )
+        Column(Modifier.padding(horizontal = 24.dp)) {
+            UnipolarAudioSlider(
+                label = stringResource(AppR.string.equalizer_filter_frequency),
+                value = sliderStep(filter.hz, EQ_FILTER_HZ),
+                maxVal = SLIDER_STEPS,
+                enabled = enabled,
+                displayFormatter = { formatFreqLabel(roundHz(fromSliderStep(it, EQ_FILTER_HZ)).roundToInt()) },
+                onValueLiveChange = { step -> live(changed { it.copy(hz = roundHz(fromSliderStep(step, EQ_FILTER_HZ))) }) },
+                onValueCommit = { step -> commit(changed { it.copy(hz = roundHz(fromSliderStep(step, EQ_FILTER_HZ))) }) },
+                resetValue = sliderStep(1000f, EQ_FILTER_HZ)
             )
-            PillButton(stringResource(AppR.string.equalizer_prevent_clipping), viewModel::preventClipping, style = PillStyle.PLAIN, enabled = enabled)
-            if (filters.size < EQ_MAX_FILTERS) {
-                PillButton(
-                    text = stringResource(AppR.string.equalizer_add_filter),
-                    onClick = { selected = viewModel.addFilter() },
-                    enabled = enabled,
-                    iconRes = R.drawable.lucide_ic_plus
-                )
-            }
-            PillButton(stringResource(AppR.string.equalizer_import), { importLauncher.launch(arrayOf("text/*")) }, style = PillStyle.PLAIN, enabled = enabled)
-            PillButton(
-                stringResource(AppR.string.equalizer_export),
-                { exportLauncher.launch("equalizer.txt") },
-                style = PillStyle.PLAIN,
-                enabled = enabled && filters.isNotEmpty()
+            Spacer(Modifier.height(8.dp))
+            BipolarEqualizerBandSlider(
+                label = stringResource(AppR.string.equalizer_filter_gain),
+                valueMb = (filter.gainDb * 100).roundToInt(),
+                rangeMb = (EQ_FILTER_GAIN_DB.start * 100).roundToInt()..(EQ_FILTER_GAIN_DB.endInclusive * 100).roundToInt(),
+                enabled = enabled,
+                onValueLiveChange = { mb -> live(changed { it.copy(gainDb = mb / 100f) }) },
+                onValueCommit = { mb -> commit(changed { it.copy(gainDb = mb / 100f) }) }
             )
-            PillButton(stringResource(AppR.string.equalizer_clear), viewModel::clearFilters, style = PillStyle.PLAIN, enabled = enabled && filters.isNotEmpty())
+            Spacer(Modifier.height(8.dp))
+            UnipolarAudioSlider(
+                label = stringResource(AppR.string.equalizer_filter_width),
+                value = sliderStep(filter.q, EQ_FILTER_Q),
+                maxVal = SLIDER_STEPS,
+                enabled = enabled,
+                displayFormatter = { String.format(Locale.US, "Q %.2f", fromSliderStep(it, EQ_FILTER_Q)) },
+                onValueLiveChange = { step -> live(changed { it.copy(q = fromSliderStep(step, EQ_FILTER_Q)) }) },
+                onValueCommit = { step -> commit(changed { it.copy(q = fromSliderStep(step, EQ_FILTER_Q)) }) },
+                resetValue = sliderStep(EQ_BAND_Q, EQ_FILTER_Q)
+            )
         }
-        fileMessage?.let {
-            Text(
-                stringResource(it),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp)
+        Column(Modifier.padding(horizontal = 4.dp)) {
+            ActionRow(
+                title = stringResource(AppR.string.equalizer_filter_remove),
+                subtitle = stringResource(AppR.string.equalizer_filter_remove_description),
+                iconRes = R.drawable.lucide_ic_trash_2,
+                onClick = { if (enabled) viewModel.removeFilter(shown) }
             )
         }
     }
+
+    Spacer(Modifier.height(20.dp))
+    SectionLabel(stringResource(AppR.string.equalizer_filters_section))
+    Column(Modifier.padding(horizontal = 24.dp)) {
+        BipolarEqualizerBandSlider(
+            label = stringResource(AppR.string.equalizer_preamp),
+            valueMb = (levels.advancedPreampDb * 100).roundToInt(),
+            rangeMb = (EQ_ADVANCED_PREAMP_DB.start * 100).roundToInt()..(EQ_ADVANCED_PREAMP_DB.endInclusive * 100).roundToInt(),
+            enabled = enabled,
+            onValueLiveChange = { mb -> viewModel.setAdvancedPreampLive(mb / 100f) },
+            onValueCommit = { mb -> viewModel.setAdvancedPreamp(mb / 100f) }
+        )
+    }
+    Column(Modifier.padding(horizontal = 4.dp)) {
+        if (filters.size < EQ_MAX_FILTERS) {
+            ActionRow(
+                title = stringResource(AppR.string.equalizer_add_filter),
+                subtitle = stringResource(AppR.string.equalizer_add_filter_description),
+                iconRes = R.drawable.lucide_ic_plus,
+                onClick = { if (enabled) selected = viewModel.addFilter() }
+            )
+        }
+        ActionRow(
+            title = stringResource(AppR.string.equalizer_prevent_clipping),
+            subtitle = stringResource(AppR.string.equalizer_prevent_clipping_description),
+            iconRes = R.drawable.lucide_ic_shield_check,
+            onClick = { if (enabled) viewModel.preventClipping() }
+        )
+        ActionRow(
+            title = stringResource(AppR.string.equalizer_import),
+            subtitle = stringResource(AppR.string.equalizer_import_description),
+            iconRes = R.drawable.lucide_ic_upload,
+            onClick = { if (enabled) importLauncher.launch(arrayOf("text/*")) }
+        )
+        if (filters.isNotEmpty()) {
+            ActionRow(
+                title = stringResource(AppR.string.equalizer_export),
+                subtitle = stringResource(AppR.string.equalizer_export_description),
+                iconRes = R.drawable.lucide_ic_download,
+                onClick = { if (enabled) exportLauncher.launch("equalizer.txt") }
+            )
+            ActionRow(
+                title = stringResource(AppR.string.equalizer_clear),
+                subtitle = stringResource(AppR.string.equalizer_clear_description),
+                iconRes = R.drawable.lucide_ic_rotate_ccw,
+                onClick = { if (enabled) viewModel.clearFilters() }
+            )
+        }
+    }
+    fileMessage?.let {
+        Text(
+            stringResource(it),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+        )
+    }
+}
+
+private const val SLIDER_STEPS = 1000
+
+// Frequency and width are spread on a log scale, as each step up the slider should sound like the same change.
+private fun sliderStep(value: Float, range: ClosedFloatingPointRange<Float>): Int =
+    (ln(value / range.start) / ln(range.endInclusive / range.start) * SLIDER_STEPS).roundToInt()
+
+private fun fromSliderStep(step: Int, range: ClosedFloatingPointRange<Float>): Float =
+    range.start * (range.endInclusive / range.start).pow(step.toFloat() / SLIDER_STEPS)
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+    )
 }
 
 @Composable
@@ -333,90 +375,3 @@ private fun filterTypeLabel(type: EqFilterType): String = stringResource(
         EqFilterType.HIGH_SHELF -> AppR.string.equalizer_filter_high_shelf
     }
 )
-
-@Composable
-private fun FilterTypeField(type: EqFilterType, enabled: Boolean, modifier: Modifier, onSelect: (EqFilterType) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Column(modifier) {
-        FieldLabel(stringResource(AppR.string.equalizer_filter_type))
-        Box {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
-                    .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(filterTypeLabel(type), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Icon(
-                    painter = painterResource(R.drawable.lucide_ic_chevron_down),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                EqFilterType.entries.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(filterTypeLabel(option)) },
-                        onClick = {
-                            open = false
-                            onSelect(option)
-                        }
-                    )
-                }
-            }
-        }
-    }
-}
-
-// The value is applied when the keyboard's Done is pressed or the field loses focus, so a half-typed number isn't heard.
-@Composable
-private fun EqNumberField(label: String, value: Float, decimals: Int, enabled: Boolean, modifier: Modifier, onCommit: (Float) -> Unit) {
-    val formatted = String.format(Locale.US, "%.${decimals}f", value)
-    var text by remember(formatted) { mutableStateOf(formatted) }
-    var focused by remember { mutableStateOf(false) }
-    val focusManager = LocalFocusManager.current
-    fun commit() {
-        if (text == formatted) return
-        val parsed = text.replace(',', '.').toFloatOrNull()
-        if (parsed == null) text = formatted else onCommit(parsed)
-    }
-    Column(modifier) {
-        FieldLabel(label)
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            enabled = enabled,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = IbmPlexMonoFontFamily),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-            shape = RoundedCornerShape(14.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.tertiary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = label }
-                .onFocusChanged {
-                    if (focused && !it.isFocused) commit()
-                    focused = it.isFocused
-                }
-        )
-    }
-}
-
-@Composable
-private fun FieldLabel(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = 4.dp)
-    )
-}

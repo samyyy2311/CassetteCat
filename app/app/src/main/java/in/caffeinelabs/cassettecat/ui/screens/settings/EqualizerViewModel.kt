@@ -106,6 +106,10 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearFilters() = saveAdvanced(levels.value.copy(filters = emptyList(), advancedPreampDb = 0f))
 
+    fun setAdvancedPreampLive(db: Float) {
+        EqualizerEngine.curve = levels.value.copy(advancedPreampDb = db.coerceIn(EQ_ADVANCED_PREAMP_DB)).curve()
+    }
+
     fun setAdvancedPreamp(db: Float) = saveAdvanced(levels.value.copy(advancedPreampDb = db.coerceIn(EQ_ADVANCED_PREAMP_DB)))
 
     /** Lowers the preamp by the curve's largest boost, rounded up to a tenth of a dB, so it can't clip. */
