@@ -1096,16 +1096,8 @@ fun CustomizationStorageScreen(
             ActionRow(
                 title = stringResource(AppR.string.download_rules_on_this_phone),
                 subtitle = status,
-                iconRes = R.drawable.lucide_ic_trash_2,
-                iconTint = MaterialTheme.colorScheme.error,
-                onClick = { showRemoveDownloads = true },
-                trailing = {
-                    Text(
-                        stringResource(AppR.string.downloads_remove_all_action),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
+                iconRes = R.drawable.lucide_ic_download,
+                onClick = { if (stored.isNotEmpty()) showRemoveDownloads = true }
             )
             SettingsDivider()
             val coverCount = albumCovers.values.toSet().size
