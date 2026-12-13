@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.ln
@@ -38,7 +39,10 @@ data class EqualizerLevels(
     val selectedCustomPresetId: String? = null,
     val preampGainMb: Int = 0,
     val loudnessNormalization: Boolean = false,
-    val customPresets: List<CustomEqualizerPreset> = emptyList()
+    val customPresets: List<CustomEqualizerPreset> = emptyList(),
+    val advanced: Boolean = false,
+    val advancedPreampDb: Float = 0f,
+    val filters: List<EqFilter> = emptyList()
 )
 
 // The same curves as the desktop's presets, in dB per band.
@@ -52,7 +56,20 @@ enum class EqPreset(val bandsDb: List<Int>) {
 
 const val EQ_LIMIT_MB = 1200
 
-fun EqualizerLevels.curve() = EqualizerCurve(
+const val EQ_MAX_FILTERS = 10
+val EQ_FILTER_HZ = 20f..20_000f
+val EQ_FILTER_GAIN_DB = -20f..20f
+val EQ_FILTER_Q = 0.1f..10f
+val EQ_ADVANCED_PREAMP_DB = -30f..12f
+
+/** Keeps at most ten filters and brings each value into range, so an edited save or import can't misbehave. */
+fun normalizedFilters(filters: List<EqFilter>): List<EqFilter> = filters.take(EQ_MAX_FILTERS).map {
+    it.copy(hz = it.hz.coerceIn(EQ_FILTER_HZ), gainDb = it.gainDb.coerceIn(EQ_FILTER_GAIN_DB), q = it.q.coerceIn(EQ_FILTER_Q))
+}
+
+fun EqualizerLevels.curve() = if (advanced) {
+    EqualizerCurve(enabled, filters, advancedPreampDb)
+} else EqualizerCurve(
     enabled = enabled,
     filters = bandLevelsMb.mapIndexed { band, mb ->
         EqFilter(EqFilterType.PEAK, EQ_BAND_HZ[band].toFloat(), mb.coerceIn(-EQ_LIMIT_MB, EQ_LIMIT_MB) / 100f, EQ_BAND_Q)
@@ -76,14 +93,61 @@ internal fun toTenBands(levelsMb: List<Int>): List<Int> {
     }
 }
 
-private fun EqualizerLevels.withTenBands(): EqualizerLevels {
-    if (bandLevelsMb.isEmpty() || bandLevelsMb.size == EQ_BAND_HZ.size) return this
+private fun EqualizerLevels.normalized(): EqualizerLevels {
+    val checked = copy(filters = normalizedFilters(filters), advancedPreampDb = advancedPreampDb.coerceIn(EQ_ADVANCED_PREAMP_DB))
+    if (bandLevelsMb.isEmpty() || bandLevelsMb.size == EQ_BAND_HZ.size) return checked
     // The old preset index pointed into the phone's own preset list.
-    return copy(
+    return checked.copy(
         bandLevelsMb = toTenBands(bandLevelsMb),
         selectedPresetIndex = -1,
         customPresets = customPresets.map { it.copy(bandLevelsMb = toTenBands(it.bandLevelsMb)) }
     )
+}
+
+private val PREAMP_LINE = Regex("""^\s*Preamp:\s*(-?[\d.]+)\s*dB""", RegexOption.IGNORE_CASE)
+private val FILTER_LINE = Regex(
+    """^\s*Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s+(-?[\d.]+)\s*dB)?(?:\s+Q\s+([\d.]+))?""",
+    RegexOption.IGNORE_CASE
+)
+private val FILTER_CODES = mapOf(
+    "PK" to EqFilterType.PEAK, "PEQ" to EqFilterType.PEAK,
+    "LS" to EqFilterType.LOW_SHELF, "LSC" to EqFilterType.LOW_SHELF, "LSQ" to EqFilterType.LOW_SHELF,
+    "HS" to EqFilterType.HIGH_SHELF, "HSC" to EqFilterType.HIGH_SHELF, "HSQ" to EqFilterType.HIGH_SHELF
+)
+
+/**
+ * Reads the "Preamp: X dB" and "Filter N: ON PK Fc 1000 Hz Gain 2.0 dB Q 1.41" text that headphone correction
+ * sites publish, skipping filters that are off or of a type this equalizer doesn't have. Null when there are none.
+ */
+fun equalizerFromText(text: String): EqualizerCurve? {
+    var preamp = 0f
+    val filters = mutableListOf<EqFilter>()
+    for (line in text.lineSequence()) {
+        val preampMatch = PREAMP_LINE.find(line)
+        if (preampMatch != null) {
+            preamp = preampMatch.groupValues[1].toFloatOrNull() ?: 0f
+            continue
+        }
+        val match = FILTER_LINE.find(line) ?: continue
+        val type = FILTER_CODES[match.groupValues[1].uppercase(Locale.ROOT)] ?: continue
+        val hz = match.groupValues[2].toFloatOrNull() ?: continue
+        val defaultQ = if (type == EqFilterType.PEAK) EQ_BAND_Q else 0.71f
+        filters += EqFilter(type, hz, match.groupValues[3].toFloatOrNull() ?: 0f, match.groupValues[4].toFloatOrNull() ?: defaultQ)
+    }
+    if (filters.isEmpty()) return null
+    return EqualizerCurve(enabled = true, filters = normalizedFilters(filters), preampDb = preamp.coerceIn(EQ_ADVANCED_PREAMP_DB))
+}
+
+fun equalizerText(preampDb: Float, filters: List<EqFilter>): String = buildString {
+    append(String.format(Locale.US, "Preamp: %.1f dB\n", preampDb))
+    filters.forEachIndexed { index, filter ->
+        val code = when (filter.type) {
+            EqFilterType.PEAK -> "PK"
+            EqFilterType.LOW_SHELF -> "LSC"
+            EqFilterType.HIGH_SHELF -> "HSC"
+        }
+        append(String.format(Locale.US, "Filter %d: ON %s Fc %.0f Hz Gain %.1f dB Q %.2f\n", index + 1, code, filter.hz, filter.gainDb, filter.q))
+    }
 }
 
 class EqualizerSettingsRepository(private val context: Context) {
@@ -153,6 +217,19 @@ class EqualizerSettingsRepository(private val context: Context) {
         }
     }
 
+    suspend fun setAdvanced(advanced: Boolean, preampDb: Float, filters: List<EqFilter>, enabled: Boolean? = null) {
+        context.equalizerDataStore.edit { prefs ->
+            val current = prefs.decode()
+            val updated = current.copy(
+                advanced = advanced,
+                advancedPreampDb = preampDb,
+                filters = filters,
+                enabled = enabled ?: current.enabled
+            )
+            prefs[EQUALIZER_STATE] = sharedJson.encodeToString(updated)
+        }
+    }
+
     suspend fun setBassBoostStrength(strength: Int) {
         context.equalizerDataStore.edit { prefs ->
             val current = prefs.decode()
@@ -187,5 +264,5 @@ class EqualizerSettingsRepository(private val context: Context) {
 
     private fun Preferences.decode(): EqualizerLevels =
         (this[EQUALIZER_STATE]?.let { runCatching { sharedJson.decodeFromString<EqualizerLevels>(it) }.getOrNull() } ?: EqualizerLevels())
-            .withTenBands()
+            .normalized()
 }

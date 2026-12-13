@@ -68,6 +68,8 @@ import `in`.caffeinelabs.cassettecat.data.playback.EqualizerEngine
 import `in`.caffeinelabs.cassettecat.data.playback.EqualizerProcessor
 import `in`.caffeinelabs.cassettecat.data.playback.responseDb
 import `in`.caffeinelabs.cassettecat.data.playback.toTenBands
+import `in`.caffeinelabs.cassettecat.data.playback.equalizerFromText
+import `in`.caffeinelabs.cassettecat.data.playback.equalizerText
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import java.nio.ByteBuffer
@@ -1324,6 +1326,30 @@ class CoreLogicTest {
         assertEquals(0.5f, peakOut(boost), 0.01f)
         assertEquals(0.25f, peakOut(boost.copy(enabled = false)), 0.001f)
         assertEquals(0.125f, peakOut(boost.copy(filters = emptyList(), preampDb = -6f)), 0.002f)
+    }
+
+
+    @Test
+    fun aHeadphoneProfileReadsItsPreampAndTheFiltersThatAreOn() {
+        val imported = checkNotNull(equalizerFromText(
+            "Preamp: -6.4 dB\n" +
+                "Filter 1: ON LSC Fc 105 Hz Gain 5.5 dB Q 0.70\n" +
+                "Filter 2: OFF PK Fc 200 Hz Gain 3.0 dB Q 1.00\n" +
+                "Filter 3: ON PK Fc 3000 Hz Gain -40 dB Q 2.00\n" +
+                "Filter 4: ON BP Fc 500 Hz\n" +
+                "Filter 5: ON HSC Fc 9000 Hz Gain 2.0 dB\n"
+        ))
+        assertEquals(-6.4f, imported.preampDb, 0.001f)
+        assertEquals(
+            listOf(
+                EqFilter(EqFilterType.LOW_SHELF, 105f, 5.5f, 0.7f),
+                EqFilter(EqFilterType.PEAK, 3000f, -20f, 2f),
+                EqFilter(EqFilterType.HIGH_SHELF, 9000f, 2f, 0.71f)
+            ),
+            imported.filters
+        )
+        assertEquals(imported, equalizerFromText(equalizerText(imported.preampDb, imported.filters)))
+        assertEquals(null, equalizerFromText("not a profile"))
     }
 
 }

@@ -1,11 +1,18 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import `in`.caffeinelabs.cassettecat.data.playback.AutoEqProfile
 import `in`.caffeinelabs.cassettecat.data.playback.AutoEqProfiles
+import `in`.caffeinelabs.cassettecat.R
 import `in`.caffeinelabs.cassettecat.data.playback.CustomEqualizerPreset
+import `in`.caffeinelabs.cassettecat.data.playback.EQ_ADVANCED_PREAMP_DB
+import `in`.caffeinelabs.cassettecat.data.playback.EQ_BAND_Q
+import `in`.caffeinelabs.cassettecat.data.playback.EQ_MAX_FILTERS
+import `in`.caffeinelabs.cassettecat.data.playback.EqFilter
+import `in`.caffeinelabs.cassettecat.data.playback.EqFilterType
 import `in`.caffeinelabs.cassettecat.data.playback.EQ_BAND_HZ
 import `in`.caffeinelabs.cassettecat.data.playback.EQ_LIMIT_MB
 import `in`.caffeinelabs.cassettecat.data.playback.EqPreset
@@ -14,14 +21,21 @@ import `in`.caffeinelabs.cassettecat.data.playback.EqualizerEngine
 import `in`.caffeinelabs.cassettecat.data.playback.EqualizerLevels
 import `in`.caffeinelabs.cassettecat.data.playback.EqualizerSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.playback.curve
+import `in`.caffeinelabs.cassettecat.data.playback.equalizerFromText
+import `in`.caffeinelabs.cassettecat.data.playback.equalizerText
+import `in`.caffeinelabs.cassettecat.data.playback.normalizedFilters
+import `in`.caffeinelabs.cassettecat.data.playback.responseDb
+import kotlin.math.ceil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = EqualizerSettingsRepository(app)
@@ -58,6 +72,82 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
     fun setPreamp(gainMb: Int) {
         EqualizerEngine.curve = levels.value.copy(preampGainMb = gainMb).curve()
         viewModelScope.launch { repository.setPreampGainMb(gainMb) }
+    }
+
+    /** A message about the last import or export, shown under the filter buttons. */
+    val fileMessage = MutableStateFlow<Int?>(null)
+
+    // Advanced mode first opens on the sliders' curve, so switching doesn't change the sound.
+    fun setAdvanced(advanced: Boolean) {
+        val current = levels.value
+        if (advanced && current.filters.isEmpty()) {
+            val filters = EQ_BAND_HZ.indices.map { EqFilter(EqFilterType.PEAK, EQ_BAND_HZ[it].toFloat(), bands()[it] / 100f, EQ_BAND_Q) }
+            saveAdvanced(current.copy(advanced = true, filters = filters, advancedPreampDb = current.preampGainMb / 100f))
+        } else {
+            saveAdvanced(current.copy(advanced = advanced))
+        }
+    }
+
+    // While a point is dragged only the sound changes; the filter is saved once it's let go.
+    fun setFiltersLive(filters: List<EqFilter>) {
+        EqualizerEngine.curve = levels.value.copy(filters = normalizedFilters(filters)).curve()
+    }
+
+    fun setFilters(filters: List<EqFilter>) = saveAdvanced(levels.value.copy(filters = normalizedFilters(filters)))
+
+    fun addFilter(): Int {
+        val filters = levels.value.filters
+        if (filters.size >= EQ_MAX_FILTERS) return filters.lastIndex
+        setFilters(filters + EqFilter(EqFilterType.PEAK, 1000f, 0f, EQ_BAND_Q))
+        return filters.size
+    }
+
+    fun removeFilter(index: Int) = setFilters(levels.value.filters.filterIndexed { i, _ -> i != index })
+
+    fun clearFilters() = saveAdvanced(levels.value.copy(filters = emptyList(), advancedPreampDb = 0f))
+
+    fun setAdvancedPreamp(db: Float) = saveAdvanced(levels.value.copy(advancedPreampDb = db.coerceIn(EQ_ADVANCED_PREAMP_DB)))
+
+    /** Lowers the preamp by the curve's largest boost, rounded up to a tenth of a dB, so it can't clip. */
+    fun preventClipping() {
+        val filters = levels.value.filters
+        val boost = (0..119).maxOf { responseDb(filters, 20.0 * Math.pow(1000.0, it / 119.0)) }.coerceAtLeast(0.0)
+        setAdvancedPreamp(-(ceil(boost * 10) / 10).toFloat())
+    }
+
+    fun importFilters(uri: Uri) {
+        viewModelScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching { getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.reader().readText() } }.getOrNull()
+            }
+            val imported = text?.let(::equalizerFromText)
+            if (imported == null) {
+                fileMessage.value = R.string.equalizer_import_no_filters
+                return@launch
+            }
+            fileMessage.value = null
+            EqualizerEngine.curve = imported
+            repository.setAdvanced(advanced = true, preampDb = imported.preampDb, filters = imported.filters, enabled = true)
+        }
+    }
+
+    fun exportFilters(uri: Uri) {
+        val current = levels.value
+        viewModelScope.launch {
+            val written = withContext(Dispatchers.IO) {
+                runCatching {
+                    checkNotNull(getApplication<Application>().contentResolver.openOutputStream(uri, "wt")).use {
+                        it.write(equalizerText(current.advancedPreampDb, current.filters).toByteArray())
+                    }
+                }.isSuccess
+            }
+            fileMessage.value = if (written) R.string.equalizer_exported else R.string.equalizer_export_failed
+        }
+    }
+
+    private fun saveAdvanced(updated: EqualizerLevels) {
+        EqualizerEngine.curve = updated.curve()
+        viewModelScope.launch { repository.setAdvanced(updated.advanced, updated.advancedPreampDb, updated.filters) }
     }
 
     fun setBassBoostStrengthLive(strength: Int) {

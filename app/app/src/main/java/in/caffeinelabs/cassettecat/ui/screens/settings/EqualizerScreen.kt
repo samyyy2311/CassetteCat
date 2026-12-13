@@ -124,7 +124,7 @@ fun EqualizerScreen(
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.weight(1f)
             )
-            AnimatedVisibility(visible = hasCustomModifications) {
+            AnimatedVisibility(visible = hasCustomModifications && !levels.advanced) {
                 PressDepthIconButton(
                     iconRes = R.drawable.lucide_ic_rotate_ccw,
                     contentDescription = stringResource(AppR.string.equalizer_reset),
@@ -153,150 +153,167 @@ fun EqualizerScreen(
                 .alpha(contentAlpha)
                 .padding(bottom = listBottomPadding + 32.dp)
         ) {
-            Text(
-                stringResource(AppR.string.equalizer_headphone_calibration_section),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+            SheetPickerRow(
+                title = stringResource(AppR.string.equalizer_mode),
+                subtitle = stringResource(
+                    if (levels.advanced) AppR.string.equalizer_mode_advanced_description else AppR.string.equalizer_mode_simple_description
+                ),
+                iconRes = R.drawable.lucide_ic_sliders_horizontal,
+                options = listOf(false, true),
+                selected = levels.advanced,
+                label = { stringResource(if (it) AppR.string.equalizer_mode_advanced else AppR.string.equalizer_mode_simple) },
+                onSelect = viewModel::setAdvanced
             )
+            Spacer(Modifier.height(8.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                    .clickable(enabled = isEnabled) { showAutoEqPicker = true }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.lucide_ic_headphones),
-                    contentDescription = null,
-                    tint = if (selectedAutoEqName != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
+            if (levels.advanced) {
+                AdvancedEqualizer(levels, isEnabled, viewModel)
+            } else {
+                Text(
+                    stringResource(AppR.string.equalizer_headphone_calibration_section),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
                 )
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = selectedAutoEqName ?: stringResource(AppR.string.equalizer_select_headphone),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = if (selectedAutoEqName != null) IbmPlexMonoFontFamily else MaterialTheme.typography.bodyMedium.fontFamily),
-                        color = MaterialTheme.colorScheme.onSurface
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        .clickable(enabled = isEnabled) { showAutoEqPicker = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.lucide_ic_headphones),
+                        contentDescription = null,
+                        tint = if (selectedAutoEqName != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
                     )
-                    Text(
-                        text = if (selectedAutoEqName != null) {
-                            stringResource(AppR.string.equalizer_autoeq_applied)
-                        } else {
-                            stringResource(AppR.string.equalizer_calibrated_models, AutoEqProfiles.profiles.size)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = selectedAutoEqName ?: stringResource(AppR.string.equalizer_select_headphone),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = if (selectedAutoEqName != null) IbmPlexMonoFontFamily else MaterialTheme.typography.bodyMedium.fontFamily),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (selectedAutoEqName != null) {
+                                stringResource(AppR.string.equalizer_autoeq_applied)
+                            } else {
+                                stringResource(AppR.string.equalizer_calibrated_models, AutoEqProfiles.profiles.size)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        painter = painterResource(R.drawable.lucide_ic_chevron_right),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-                Icon(
-                    painter = painterResource(R.drawable.lucide_ic_chevron_right),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
+
+                Spacer(Modifier.height(20.dp))
+
+                Text(
+                    stringResource(AppR.string.equalizer_presets_section),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
                 )
-            }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable(enabled = isEnabled) { showSavePresetDialog = true }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.lucide_ic_plus),
+                                contentDescription = stringResource(AppR.string.equalizer_save_preset),
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stringResource(AppR.string.equalizer_save_preset),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                        }
+                    }
 
-            Spacer(Modifier.height(20.dp))
-
-            Text(
-                stringResource(AppR.string.equalizer_presets_section),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-            )
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                item {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .clickable(enabled = isEnabled) { showSavePresetDialog = true }
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.lucide_ic_plus),
-                            contentDescription = stringResource(AppR.string.equalizer_save_preset),
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(16.dp)
+                    items(levels.customPresets, key = { it.id }) { preset ->
+                        val isSelected = levels.selectedCustomPresetId == preset.id
+                        PresetChip(
+                            name = preset.name,
+                            selected = isSelected,
+                            enabled = isEnabled,
+                            onClick = {
+                                selectedAutoEqName = null
+                                viewModel.applyCustomPreset(preset)
+                            },
+                            onDelete = { viewModel.deleteCustomPreset(preset.id) }
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            stringResource(AppR.string.equalizer_save_preset),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.tertiary
+                    }
+
+                    items(EqPreset.entries) { preset ->
+                        PresetChip(
+                            name = presetLabel(preset),
+                            selected = levels.selectedPresetIndex == preset.ordinal && levels.selectedCustomPresetId == null,
+                            enabled = isEnabled,
+                            onClick = {
+                                selectedAutoEqName = null
+                                viewModel.applyPreset(preset)
+                            }
                         )
                     }
                 }
+                Spacer(Modifier.height(20.dp))
 
-                items(levels.customPresets, key = { it.id }) { preset ->
-                    val isSelected = levels.selectedCustomPresetId == preset.id
-                    PresetChip(
-                        name = preset.name,
-                        selected = isSelected,
-                        enabled = isEnabled,
-                        onClick = {
-                            selectedAutoEqName = null
-                            viewModel.applyCustomPreset(preset)
-                        },
-                        onDelete = { viewModel.deleteCustomPreset(preset.id) }
-                    )
-                }
-
-                items(EqPreset.entries) { preset ->
-                    PresetChip(
-                        name = presetLabel(preset),
-                        selected = levels.selectedPresetIndex == preset.ordinal && levels.selectedCustomPresetId == null,
-                        enabled = isEnabled,
-                        onClick = {
-                            selectedAutoEqName = null
-                            viewModel.applyPreset(preset)
-                        }
-                    )
-                }
-            }
-            Spacer(Modifier.height(20.dp))
-
-            Text(
-                stringResource(AppR.string.equalizer_frequency_bands_section),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-            )
-
-            Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-                BipolarEqualizerBandSlider(
-                    label = stringResource(AppR.string.equalizer_preamp),
-                    valueMb = levels.preampGainMb,
-                    rangeMb = range,
-                    enabled = isEnabled,
-                    onValueLiveChange = viewModel::setPreampLive,
-                    onValueCommit = viewModel::setPreamp
+                Text(
+                    stringResource(AppR.string.equalizer_frequency_bands_section),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
                 )
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(vertical = 12.dp)
-                )
-                EQ_BAND_HZ.forEachIndexed { band, hz ->
+
+                Column(modifier = Modifier.padding(horizontal = 24.dp)) {
                     BipolarEqualizerBandSlider(
-                        label = formatFreqLabel(hz),
-                        valueMb = levels.bandLevelsMb.getOrElse(band) { 0 },
+                        label = stringResource(AppR.string.equalizer_preamp),
+                        valueMb = levels.preampGainMb,
                         rangeMb = range,
                         enabled = isEnabled,
-                        onValueLiveChange = { levelMb -> viewModel.setBandLevelLive(band, levelMb) },
-                        onValueCommit = { levelMb -> viewModel.setBandLevel(band, levelMb) }
+                        onValueLiveChange = viewModel::setPreampLive,
+                        onValueCommit = viewModel::setPreamp
                     )
-                    if (band != EQ_BAND_HZ.lastIndex) {
-                        Spacer(Modifier.height(8.dp))
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                    EQ_BAND_HZ.forEachIndexed { band, hz ->
+                        BipolarEqualizerBandSlider(
+                            label = formatFreqLabel(hz),
+                            valueMb = levels.bandLevelsMb.getOrElse(band) { 0 },
+                            rangeMb = range,
+                            enabled = isEnabled,
+                            onValueLiveChange = { levelMb -> viewModel.setBandLevelLive(band, levelMb) },
+                            onValueCommit = { levelMb -> viewModel.setBandLevel(band, levelMb) }
+                        )
+                        if (band != EQ_BAND_HZ.lastIndex) {
+                            Spacer(Modifier.height(8.dp))
+                        }
                     }
                 }
             }
