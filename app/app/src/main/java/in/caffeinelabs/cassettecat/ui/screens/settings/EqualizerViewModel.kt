@@ -114,11 +114,13 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Lowers the preamp by the curve's largest boost, rounded up to a tenth of a dB, so it can't clip. */
     fun preventClipping() {
-        val filters = levels.value.filters
+        setAdvancedPreamp(-(ceil(largestBoostDb(levels.value.filters) * 10) / 10).toFloat())
+    }
+
+    private fun largestBoostDb(filters: List<EqFilter>): Double {
         // A narrow peak can fall between the points spread across the range, so each filter's own frequency is checked too.
         val frequencies = (0..119).map { 20.0 * Math.pow(1000.0, it / 119.0) } + filters.map { it.hz.toDouble() }
-        val boost = frequencies.maxOf { responseDb(filters, it) }.coerceAtLeast(0.0)
-        setAdvancedPreamp(-(ceil(boost * 10) / 10).toFloat())
+        return frequencies.maxOf { responseDb(filters, it) }.coerceAtLeast(0.0)
     }
 
     fun importFilters(uri: Uri) {
@@ -226,9 +228,11 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.resetLevels() }
     }
 
-    // A boost would clip loud songs, so a whole new curve lowers the preamp by its largest boost.
+    // A boost would clip loud songs, so a whole new curve lowers the preamp by its largest boost, where neighbouring
+    // bands add up.
     private fun applyCurve(bandsMb: List<Int>, presetIndex: Int) {
-        val preamp = -(bandsMb.maxOrNull() ?: 0).coerceAtLeast(0)
+        val boostMb = ceil(largestBoostDb(levels.value.copy(bandLevelsMb = bandsMb).curve().filters) * 100).toInt()
+        val preamp = -boostMb.coerceAtMost(EQ_LIMIT_MB)
         EqualizerEngine.curve = levels.value.copy(bandLevelsMb = bandsMb, preampGainMb = preamp).curve()
         viewModelScope.launch { repository.setBandLevels(bandsMb, presetIndex = presetIndex, preampGainMb = preamp) }
     }

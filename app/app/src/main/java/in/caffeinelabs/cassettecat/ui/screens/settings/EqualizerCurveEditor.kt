@@ -79,9 +79,10 @@ private class CurveGeometry(private val width: Float, height: Float, density: De
     private val middle = (height - labelArea) / 2
     val plotHeight = height - labelArea
 
-    fun x(hz: Double) = (ln(hz / 20) / ln(1000.0)).toFloat() * width
+    // Inset like the gains, so a point at 20 Hz or 20 kHz isn't cut in half by the rounded edge.
+    fun x(hz: Double) = inset + (ln(hz / 20) / ln(1000.0)).toFloat() * (width - 2 * inset)
     fun y(db: Double) = middle - (db.coerceIn(-CURVE_RANGE_DB.toDouble(), CURVE_RANGE_DB.toDouble()) / CURVE_RANGE_DB).toFloat() * (middle - inset)
-    fun hz(x: Float) = 20f * 1000f.pow((x / width).coerceIn(0f, 1f))
+    fun hz(x: Float) = 20f * 1000f.pow(((x - inset) / (width - 2 * inset)).coerceIn(0f, 1f))
     fun db(y: Float) = ((middle - y) / (middle - inset) * CURVE_RANGE_DB).coerceIn(-CURVE_RANGE_DB, CURVE_RANGE_DB)
 }
 
@@ -363,8 +364,8 @@ private fun EqualizerCurve(
         val zero = geometry.y(0.0)
         val fill = Path().apply {
             addPath(line)
-            lineTo(size.width, zero)
-            lineTo(0f, zero)
+            lineTo(geometry.x(20_000.0), zero)
+            lineTo(geometry.x(20.0), zero)
             close()
         }
         drawPath(fill, accent.copy(alpha = 0.08f))
