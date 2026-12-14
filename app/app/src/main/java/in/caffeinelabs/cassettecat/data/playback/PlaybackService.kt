@@ -202,7 +202,12 @@ class PlaybackService : MediaLibraryService() {
         } else {
             audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type in HEADPHONE_OUTPUTS }
         }
-        val key = if (output == null || output.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) "speaker" else "${output.type}:${output.productName}"
+        val key = when {
+            output == null || output.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "speaker"
+            // A Bluetooth device's address tells apart two of the same model; wired headphones have none.
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && output.address.isNotBlank() -> "${output.type}:${output.address}"
+            else -> "${output.type}:${output.productName}"
+        }
         if (key == currentOutput) return
         currentOutput = key
         serviceScope.launch { EqualizerSettingsRepository(this@PlaybackService).useOutput(key) }
@@ -431,7 +436,14 @@ class PlaybackService : MediaLibraryService() {
         }
 
         serviceScope.launch {
-            EqualizerSettingsRepository(this@PlaybackService).levels.collect { EqualizerEngine.curve = it.curve() }
+            EqualizerSettingsRepository(this@PlaybackService).levels.collect { levels ->
+                EqualizerEngine.curve = levels.curve()
+                // Switching output brings that output's settings for the phone's own effects too, not just the bands.
+                EqualizerController.setMasterEnabled(levels.enabled)
+                EqualizerController.setBassBoostStrength(levels.bassBoostStrength)
+                EqualizerController.setVirtualizerStrength(levels.virtualizerStrength)
+                EqualizerController.setLoudnessNormalization(levels.loudnessNormalization)
+            }
         }
 
         serviceScope.launch {

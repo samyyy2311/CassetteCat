@@ -1612,6 +1612,7 @@
         <item quantity="other">Equalizer curve with %1$d filters</item>
     </plurals>
     <string name="equalizer_filter_number">FILTER %1$d</string>
+    <string name="equalizer_select_filter">Select filter %1$d</string>
     <string name="equalizer_filters_section">FILTERS</string>
     <string name="equalizer_filter_remove">Remove Filter</string>
     <string name="equalizer_filter_remove_description">Take this filter off the curve</string>
