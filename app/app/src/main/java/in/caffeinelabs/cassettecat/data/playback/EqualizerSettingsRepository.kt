@@ -132,14 +132,15 @@ internal fun toTenBands(levelsMb: List<Int>): List<Int> {
 }
 
 private fun EqualizerLevels.normalized(): EqualizerLevels {
-    val checked = copy(filters = normalizedFilters(filters), advancedPreampDb = advancedPreampDb.coerceIn(EQ_ADVANCED_PREAMP_DB))
-    if (bandLevelsMb.isEmpty() || bandLevelsMb.size == EQ_BAND_HZ.size) return checked
-    // The old preset index pointed into the phone's own preset list.
-    return checked.copy(
-        bandLevelsMb = toTenBands(bandLevelsMb),
-        selectedPresetIndex = -1,
+    // Saved presets are brought over on their own, as a restored backup can leave them on the old bands with none active.
+    val checked = copy(
+        filters = normalizedFilters(filters),
+        advancedPreampDb = advancedPreampDb.coerceIn(EQ_ADVANCED_PREAMP_DB),
         customPresets = customPresets.map { it.copy(bandLevelsMb = toTenBands(it.bandLevelsMb)) }
     )
+    if (bandLevelsMb.isEmpty() || bandLevelsMb.size == EQ_BAND_HZ.size) return checked
+    // The old preset index pointed into the phone's own preset list.
+    return checked.copy(bandLevelsMb = toTenBands(bandLevelsMb), selectedPresetIndex = -1)
 }
 
 private val PREAMP_LINE = Regex("""^\s*Preamp:\s*(-?[\d.]+)\s*dB""", RegexOption.IGNORE_CASE)
@@ -244,6 +245,23 @@ class EqualizerSettingsRepository(private val context: Context) {
                 selectedCustomPresetId = if (current.selectedCustomPresetId == id) null else current.selectedCustomPresetId
             )
             prefs.save(updated)
+        }
+    }
+
+    /** Flattens the bands and turns the phone's effects off, leaving the output and the other outputs' settings as they are. */
+    suspend fun resetLevels() {
+        context.equalizerDataStore.edit { prefs ->
+            prefs.save(
+                prefs.decode().copy(
+                    bandLevelsMb = List(EQ_BAND_HZ.size) { 0 },
+                    bassBoostStrength = 0,
+                    virtualizerStrength = 0,
+                    selectedPresetIndex = -1,
+                    selectedCustomPresetId = null,
+                    preampGainMb = 0,
+                    loudnessNormalization = false
+                )
+            )
         }
     }
 

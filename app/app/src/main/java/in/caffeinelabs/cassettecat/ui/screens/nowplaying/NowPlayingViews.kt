@@ -70,6 +70,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -652,7 +654,10 @@ internal fun NowPlayingLyricsView(
                     .fillMaxHeight(0.85f)
                     .aspectRatio(1f, matchHeightConstraintsFirst = true)
                     .clip(RoundedCornerShape(LocalAppPreferences.current.albumArtCornerRadiusDp.dp))
-                    .clickable { onActiveViewChange(NowPlayingView.PLAYER) }
+                    .clickable(onClickLabel = stringResource(AppR.string.now_playing_back_to_player)) {
+                        onActiveViewChange(NowPlayingView.PLAYER)
+                    }
+                    .semantics { contentDescription = song.title }
             )
         }
         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {

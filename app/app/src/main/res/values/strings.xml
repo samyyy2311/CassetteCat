@@ -1333,6 +1333,7 @@
     <string name="now_playing_close_lyrics">Close lyrics</string>
     <string name="now_playing_queue">Queue</string>
     <string name="now_playing_close_queue">Close queue</string>
+    <string name="now_playing_back_to_player">Back to player</string>
     <string name="now_playing_live">LIVE</string>
     <string name="now_playing_connecting">CONNECTING…</string>
     <string name="now_playing_paused">PAUSED</string>
@@ -1649,6 +1650,7 @@
         <item quantity="other">Equalizer curve with %1$d filters</item>
     </plurals>
     <string name="equalizer_filter_number">FILTER %1$d</string>
+    <string name="equalizer_select_filter">Select filter %1$d</string>
     <string name="equalizer_filters_section">FILTERS</string>
     <string name="equalizer_filter_remove">Remove Filter</string>
     <string name="equalizer_filter_remove_description">Take this filter off the curve</string>
@@ -1902,6 +1904,7 @@
     <string name="stats_compare_with_friend">COMPARE WITH A FRIEND</string>
     <string name="stats_save_my_year">Save My Year</string>
     <string name="stats_open_friend_year">Open a Friend’s Year</string>
+    <string name="stats_save_year_failed">Couldn’t save your year. Free up some space and try again.</string>
     <string name="stats_friend_file_invalid">That file isn’t a year saved from CassetteCat</string>
     <string name="stats_friend_year_no_listening">Their file is for %1$d, and you have no listening from that year</string>
     <string name="stats_you_and_a_friend">YOU AND A FRIEND</string>
