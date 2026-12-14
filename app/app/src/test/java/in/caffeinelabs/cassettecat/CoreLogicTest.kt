@@ -1384,14 +1384,19 @@ class CoreLogicTest {
         val rules = DownloadRules(liked = true, mostPlayed = 2, recentlyPlayed = 2, limitBytes = 100)
         assertEquals(
             listOf("liked", "top", "second", "recent"),
-            plannedDownloads(rules, songs, listens, byHandBytes = 0, sizeOf = size).map { it.id.removePrefix("subsonic:") }
+            plannedDownloads(rules, songs, listens, byHand = emptyMap(), sizeOf = size).map { it.id.removePrefix("subsonic:") }
         )
         // Songs downloaded by hand use up the space first, and the lowest priority goes.
         assertEquals(
             listOf("liked", "top"),
-            plannedDownloads(rules, songs, listens, byHandBytes = 75, sizeOf = size).map { it.id.removePrefix("subsonic:") }
+            plannedDownloads(rules, songs, listens, byHand = mapOf("other" to 75L), sizeOf = size).map { it.id.removePrefix("subsonic:") }
         )
-        assertEquals(emptyList<Song>(), plannedDownloads(DownloadRules(), songs, listens, 0, size))
+        // A liked song downloaded by hand takes its space once, not again as a liked song.
+        assertEquals(
+            listOf("liked", "top", "second", "recent"),
+            plannedDownloads(rules, songs, listens, byHand = mapOf("subsonic:liked" to 70L), sizeOf = size).map { it.id.removePrefix("subsonic:") }
+        )
+        assertEquals(emptyList<Song>(), plannedDownloads(DownloadRules(), songs, listens, emptyMap(), size))
         assertEquals(1024L * 1024 * 1024, DownloadRules(limitBytes = 512L * 1024 * 1024, mostPlayed = 30).validated().limitBytes)
         assertEquals(25, DownloadRules(mostPlayed = 30).validated().mostPlayed)
     }

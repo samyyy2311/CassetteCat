@@ -58,8 +58,11 @@ class DownloadSettingsRepository(private val context: Context) {
 
     val autoDownloadFavorites: Flow<Boolean> = rules.map { it.liked }
 
-    /** Songs the rules downloaded, which they may also remove; songs downloaded by hand are left alone. */
-    val ruleDownloads: Flow<Set<String>> = context.downloadSettingsDataStore.data.map { it[RULE_DOWNLOADS] ?: emptySet() }
+    /**
+     * Songs the rules downloaded, which they may also remove; songs downloaded by hand are left alone. Null until the
+     * rules first plan, on a phone updated from before they kept this list.
+     */
+    val ruleDownloads: Flow<Set<String>?> = context.downloadSettingsDataStore.data.map { it[RULE_DOWNLOADS] }
 
     suspend fun setMaxCacheBytes(bytes: Long) {
         context.downloadSettingsDataStore.edit { it[MAX_CACHE_BYTES] = bytes }
