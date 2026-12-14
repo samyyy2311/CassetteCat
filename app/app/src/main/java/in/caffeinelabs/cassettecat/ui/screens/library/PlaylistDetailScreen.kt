@@ -129,6 +129,10 @@ fun PlaylistDetailScreen(
     var sortOrder by rememberSaveable { mutableStateOf(PlaylistSortOrder.PLAYLIST_ORDER) }
     var sortDirection by rememberSaveable { mutableStateOf(SortDirection.ASCENDING) }
     val sortedSongs = remember(songs, sortOrder, sortDirection) { songs.sortedForPlaylist(sortOrder, sortDirection) }
+    val rowKeys = remember(sortedSongs) {
+        val copies = HashMap<String, Int>()
+        sortedSongs.map { song -> "${song.id}#${copies.merge(song.id, 1, Int::plus)}" }
+    }
 
     var showActionsSheet by remember { mutableStateOf(false) }
     var showRenameSheet by remember { mutableStateOf(false) }
@@ -243,8 +247,9 @@ fun PlaylistDetailScreen(
                     }
                 }
 
-                // Playlists saved by 1.12.0 can list a song twice, so a row is told apart by its place too.
-                itemsIndexed(sortedSongs, key = { index, song -> "$index:${song.id}" }) { index, song ->
+                // Playlists saved by 1.12.0 can list a song twice, so a copy is told apart by which copy it is, which
+                // stays the same when other songs move.
+                itemsIndexed(sortedSongs, key = { index, _ -> rowKeys[index] }) { index, song ->
                     QueueSwipeBox(song, playbackViewModel) {
                         SongRow(
                             song = song,
