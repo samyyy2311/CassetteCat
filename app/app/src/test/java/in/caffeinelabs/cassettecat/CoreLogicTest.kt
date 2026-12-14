@@ -1431,6 +1431,7 @@ class CoreLogicTest {
             file(good.replace("\"longestStreak\":3", "\"longestStreak\":366")),
             file(good.replace("{\"name\":\"Ann\"}", List(6) { "{\"name\":\"Ann\"}" }.joinToString(","))),
             file(good.replace("\"Ann\"", "7")),
+            file(good).replace("\"version\":1", "\"version\":2"),
             "not json"
         ).forEach { assertEquals(it, null, friendYearFromJson(it)) }
     }

@@ -101,7 +101,10 @@ val EQ_FILTER_Q = 0.1f..10f
 val EQ_ADVANCED_PREAMP_DB = -30f..12f
 
 /** Keeps at most ten filters and brings each value into range, so an edited save or import can't misbehave. */
-fun normalizedFilters(filters: List<EqFilter>): List<EqFilter> = filters.take(EQ_MAX_FILTERS).map {
+// A typed or imported NaN would pass the range checks and turn the audio into NaN, so such a filter is dropped.
+fun normalizedFilters(filters: List<EqFilter>): List<EqFilter> = filters.filter {
+    it.hz.isFinite() && it.gainDb.isFinite() && it.q.isFinite()
+}.take(EQ_MAX_FILTERS).map {
     it.copy(hz = it.hz.coerceIn(EQ_FILTER_HZ), gainDb = it.gainDb.coerceIn(EQ_FILTER_GAIN_DB), q = it.q.coerceIn(EQ_FILTER_Q))
 }
 
