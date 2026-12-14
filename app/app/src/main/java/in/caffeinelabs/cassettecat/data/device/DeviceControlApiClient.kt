@@ -77,6 +77,9 @@ private data class LibraryPlayRequest(val ids: List<String>, val index: Int)
 private data class QueueTrackRequest(val index: Int)
 
 @Serializable
+private data class PartyError(val error: String = "")
+
+@Serializable
 private data class QueueMoveRequest(val from: Int, val to: Int)
 
 @Serializable
@@ -368,7 +371,12 @@ class DeviceControlApiClient(
                         200 -> PartyReply.Shown(sharedJson.decodeFromString<PartyView>(it.body.string()))
                         401, 403 -> PartyReply.Ended
                         409 -> PartyReply.Queued
-                        429 -> PartyReply.Limit
+                        // A phone locked out for wrong codes is also turned away with 429, but with no reason given.
+                        429 -> if (runCatching { sharedJson.decodeFromString<PartyError>(it.body.string()).error }.getOrNull() == "limit") {
+                            PartyReply.Limit
+                        } else {
+                            PartyReply.Unreachable
+                        }
                         400 -> PartyReply.Gone
                         else -> PartyReply.Unreachable
                     }

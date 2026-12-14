@@ -71,8 +71,8 @@ object PartyGuest {
     private suspend fun refresh() {
         val (desktop, code) = joined() ?: return
         when (val reply = apiClient.getParty(desktop.host, desktop.port, code)) {
-            is PartyReply.Shown -> _state.update { it.copy(view = reply.view) }
-            PartyReply.Ended -> stop(desktop, PartyNotice.ENDED)
+            is PartyReply.Shown -> stillIn(desktop, code) { it.copy(view = reply.view) }
+            PartyReply.Ended -> stop(desktop, PartyNotice.ENDED, code)
             else -> Unit
         }
     }
@@ -87,12 +87,12 @@ object PartyGuest {
         val (desktop, code) = joined() ?: return
         scope.launch {
             when (val reply = apiClient.addToParty(desktop.host, desktop.port, code, track.id)) {
-                is PartyReply.Shown -> _state.update { it.copy(view = reply.view, added = it.added + track.id, notice = null) }
-                PartyReply.Queued -> _state.update { it.copy(added = it.added + track.id, notice = PartyNotice.QUEUED) }
-                PartyReply.Limit -> _state.update { it.copy(notice = PartyNotice.LIMIT) }
-                PartyReply.Gone -> _state.update { it.copy(notice = PartyNotice.GONE) }
-                PartyReply.Unreachable -> _state.update { it.copy(notice = PartyNotice.UNREACHABLE) }
-                PartyReply.Ended -> stop(desktop, PartyNotice.ENDED)
+                is PartyReply.Shown -> stillIn(desktop, code) { it.copy(view = reply.view, added = it.added + track.id, notice = null) }
+                PartyReply.Queued -> stillIn(desktop, code) { it.copy(added = it.added + track.id, notice = PartyNotice.QUEUED) }
+                PartyReply.Limit -> stillIn(desktop, code) { it.copy(notice = PartyNotice.LIMIT) }
+                PartyReply.Gone -> stillIn(desktop, code) { it.copy(notice = PartyNotice.GONE) }
+                PartyReply.Unreachable -> stillIn(desktop, code) { it.copy(notice = PartyNotice.UNREACHABLE) }
+                PartyReply.Ended -> stop(desktop, PartyNotice.ENDED, code)
             }
         }
     }
@@ -106,7 +106,10 @@ object PartyGuest {
         state.desktop?.let { desktop -> state.code?.let { desktop to it } }
     }
 
-    private fun stop(desktop: DiscoveredDesktop, notice: PartyNotice) {
-        _state.value = PartyGuestState(desktop = desktop, notice = notice)
-    }
+    // A reply that arrives after the guest left, or joined again, belongs to a party this phone is no longer at.
+    private fun stillIn(desktop: DiscoveredDesktop, code: String?, change: (PartyGuestState) -> PartyGuestState) =
+        _state.update { if (it.desktop == desktop && it.code == code) change(it) else it }
+
+    private fun stop(desktop: DiscoveredDesktop, notice: PartyNotice, code: String? = null) =
+        stillIn(desktop, code) { PartyGuestState(desktop = desktop, notice = notice) }
 }
