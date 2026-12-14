@@ -29,6 +29,7 @@ object EqualizerController {
         runCatching {
             release()
             sessionId = audioSessionId
+            loudnessOn = loudnessActive
 
             val availableTypes = runCatching {
                 AudioEffect.queryEffects()?.map { it.type }?.toSet()
@@ -59,13 +60,14 @@ object EqualizerController {
     }
 
     private var masterEnabled = true
+    private var loudnessOn = false
 
     fun setMasterEnabled(enabled: Boolean) {
         masterEnabled = enabled
         runCatching {
             bassBoost?.enabled = enabled
             virtualizer?.enabled = enabled
-            loudnessEnhancer?.enabled = enabled
+            loudnessEnhancer?.enabled = enabled && loudnessOn
         }
     }
 
@@ -94,6 +96,7 @@ object EqualizerController {
     }
 
     fun setLoudnessNormalization(enabled: Boolean) {
+        loudnessOn = enabled
         val le = loudnessEnhancer ?: if (sessionId > 0 && enabled) {
             runCatching { LoudnessEnhancer(sessionId) }.getOrNull()?.also { loudnessEnhancer = it }
         } else null

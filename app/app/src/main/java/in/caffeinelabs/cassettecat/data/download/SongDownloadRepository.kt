@@ -322,8 +322,8 @@ internal fun plannedDownloads(
     val planned = mutableListOf<Song>()
     for (song in (liked + mostPlayed + recent).distinctBy { it.id }) {
         val size = if (song.id in byHand) 0L else sizeOf(song)
-        if (size > rules.limitBytes) continue
-        if (size > room) break
+        // One too big for the space left is passed over, so smaller ones after it still fit.
+        if (size > room) continue
         room -= size
         planned += song
     }
