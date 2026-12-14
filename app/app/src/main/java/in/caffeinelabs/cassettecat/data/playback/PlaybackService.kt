@@ -147,7 +147,11 @@ class PlaybackService : MediaLibraryService() {
     private var stopWatchingCalls: () -> Unit = {}
     // Without audio focus Android doesn't tell the player about other sounds, so it watches what is playing instead.
     private val otherSounds = object : AudioManager.AudioPlaybackCallback() {
-        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) = updateDucking(configs)
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) {
+            updateDucking(configs)
+            // Music often moves to a new output a moment after the device appears, and is reported here once it has.
+            useCurrentOutput()
+        }
     }
     private var wasPausedByFlip: Boolean = false
     private var flipTimeoutJob: Job? = null
@@ -189,6 +193,8 @@ class PlaybackService : MediaLibraryService() {
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = useCurrentOutput()
     }
 
+    private var currentOutput: String? = null
+
     private fun useCurrentOutput() {
         val audioManager = getSystemService(AudioManager::class.java)
         val output = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -197,6 +203,8 @@ class PlaybackService : MediaLibraryService() {
             audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type in HEADPHONE_OUTPUTS }
         }
         val key = if (output == null || output.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) "speaker" else "${output.type}:${output.productName}"
+        if (key == currentOutput) return
+        currentOutput = key
         serviceScope.launch { EqualizerSettingsRepository(this@PlaybackService).useOutput(key) }
     }
 

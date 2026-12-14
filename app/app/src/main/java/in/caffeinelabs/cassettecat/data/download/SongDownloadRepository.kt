@@ -141,10 +141,15 @@ class SongDownloadRepository private constructor(private val context: Context) {
         val (songs, listens, rules, offline) = input
         // An empty list is a server that hasn't loaded, not one whose songs are all gone.
         if (songs.isEmpty()) return
-        val ruleIds = downloadSettings.ruleDownloads.first()
         val current = _downloads.value
-        val byHandBytes = current.values.filter { it.request.id !in ruleIds }.sumOf { it.bytesDownloaded }
-        val wanted = plannedDownloads(rules, songs, listens, byHandBytes) { song ->
+        // Liked songs used to be downloaded one by one, so on the first plan those downloads become the rules' own.
+        val ruleIds = downloadSettings.ruleDownloads.first() ?: if (rules.liked) {
+            songs.filter { it.isFavorite && current[it.id]?.state == Download.STATE_COMPLETED }.mapTo(HashSet()) { it.id }
+        } else {
+            emptySet()
+        }
+        val byHand = current.values.filter { it.request.id !in ruleIds }.associate { it.request.id to it.bytesDownloaded }
+        val wanted = plannedDownloads(rules, songs, listens, byHand) { song ->
             current[song.id]?.takeIf { it.state == Download.STATE_COMPLETED }?.bytesDownloaded ?: estimatedBytes(song, rules.kbps)
         }
         val wantedIds = wanted.mapTo(HashSet()) { it.id }
@@ -245,12 +250,13 @@ internal fun estimatedBytes(song: Song, kbps: Int): Long {
 /**
  * The server songs the rules want on the phone: liked, then most played, then recently played, until the space left
  * beside the songs downloaded by hand runs out. A song bigger than all the space is passed over rather than ending the list.
+ * [byHand] is each song downloaded by hand and its size; one the rules also want has its space counted there already.
  */
 internal fun plannedDownloads(
     rules: DownloadRules,
     serverSongs: List<Song>,
     listens: List<Listen>,
-    byHandBytes: Long,
+    byHand: Map<String, Long>,
     sizeOf: (Song) -> Long
 ): List<Song> {
     val byId = serverSongs.associateBy { it.id }
@@ -263,10 +269,10 @@ internal fun plannedDownloads(
         .take(rules.mostPlayed)
         .map { it.key }
     val recent = heard.sortedByDescending { it.second.at }.map { it.first }.distinct().take(rules.recentlyPlayed)
-    var room = rules.limitBytes - byHandBytes
+    var room = rules.limitBytes - byHand.values.sum()
     val planned = mutableListOf<Song>()
     for (song in (liked + mostPlayed + recent).distinctBy { it.id }) {
-        val size = sizeOf(song)
+        val size = if (song.id in byHand) 0L else sizeOf(song)
         if (size > rules.limitBytes) continue
         if (size > room) break
         room -= size
