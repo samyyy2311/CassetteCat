@@ -86,8 +86,8 @@ fun MiniPlayerRow(
     val preferences = LocalAppPreferences.current
     val isRadio = song.source == MusicSource.Radio
     val shownActions = preferences.miniPlayerButtons.filter { it.shown }.map { it.id }
-    // A radio stream can't skip, queue or repeat, so it gets one heart in place of the buttons.
-    val actions = if (isRadio) listOfNotNull(MiniPlayerAction.FAVORITE.takeIf { shownActions.isNotEmpty() }) else shownActions
+    // A radio stream can't skip, queue or repeat, so it always gets one heart in place of the buttons.
+    val actions = if (isRadio) listOf(MiniPlayerAction.FAVORITE) else shownActions
 
     BoxWithConstraints(modifier = modifier) {
         // Buttons that don't fit leave room for the song's title; each is also on Now Playing.
