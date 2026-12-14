@@ -4,6 +4,8 @@ package `in`.caffeinelabs.cassettecat.data.download
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSpec
@@ -22,6 +24,7 @@ import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.Requirements
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
@@ -34,7 +37,9 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -65,16 +70,19 @@ class SongDownloadRepository private constructor(private val context: Context) {
             // server the download was queued from.
             override fun resolveDataSpec(spec: DataSpec): DataSpec {
                 val songId = spec.key.orEmpty()
+                val requested = spec.uri.buildUpon().fragment(null).build()
                 val signed = serverLibraries.entries.firstOrNull { songId.startsWith(it.key) }
                     ?.let { runBlocking { it.value.streamUrl(songId) } }
-                    ?.takeIf { it.toUri().withoutQuery() == spec.uri.withoutQuery() }
-                val url = signed ?: spec.uri.toString()
-                val rewritten = StreamQuality.limit(ServerAddresses.rewrite(url), downloadKbps)
+                    ?.takeIf { it.toUri().withoutQuery() == requested.withoutQuery() }
+                val url = signed ?: requested.toString()
+                // A download resumed later carries on at the quality it began with, so its bytes are all one file.
+                val kbps = spec.uri.fragment?.removePrefix(KBPS_FRAGMENT)?.toIntOrNull() ?: downloadKbps
+                val rewritten = StreamQuality.limit(ServerAddresses.rewrite(url), kbps)
                 return if (rewritten == spec.uri.toString()) spec else spec.withUri(rewritten.toUri())
             }
 
             // The cache records the address it read from, which would otherwise keep the sign-in.
-            override fun resolveReportedUri(uri: Uri): Uri = uri.withoutQuery()
+            override fun resolveReportedUri(uri: Uri): Uri = uri.withoutQuery().buildUpon().fragment(null).build()
         }),
         Executor(Runnable::run)
     ).apply { maxParallelDownloads = 1 }
@@ -97,10 +105,14 @@ class SongDownloadRepository private constructor(private val context: Context) {
                 serverSongs,
                 ListeningStatsRepository(context).listens,
                 downloadSettings.rules,
-                serviceSettingsRepository.settings.map { it.offlineBlackoutMode }.distinctUntilChanged()
-            ) { songs, listens, rules, offline ->
+                serviceSettingsRepository.settings.map { it.offlineBlackoutMode }.distinctUntilChanged(),
+                // Wi-Fi coming back starts songs held for it, and a finished song's real size replaces its estimate.
+                combine(meteredNetwork(), _downloads.map { all -> all.values.count { it.state == Download.STATE_COMPLETED } }) { metered, _ ->
+                    metered
+                }
+            ) { songs, listens, rules, offline, metered ->
                 downloadKbps = rules.kbps
-                PlanInput(songs, listens, rules, offline)
+                PlanInput(songs, listens, rules, offline, metered)
             }
                 // Likes, plays and library loads come in bursts, so the plan waits for them to settle.
                 .debounce(5_000)
@@ -138,7 +150,7 @@ class SongDownloadRepository private constructor(private val context: Context) {
     }
 
     private suspend fun plan(input: PlanInput) {
-        val (songs, listens, rules, offline) = input
+        val (songs, listens, rules, offline, metered) = input
         // An empty list is a server that hasn't loaded, not one whose songs are all gone.
         if (songs.isEmpty()) return
         val current = _downloads.value
@@ -157,10 +169,19 @@ class SongDownloadRepository private constructor(private val context: Context) {
         // A failed song is tried again on the next plan, which a failure doesn't start, so one can't fail in a loop.
         val missing = wanted.filter { current[it.id].let { download -> download == null || download.state == Download.STATE_FAILED } }
         val held = when {
-            missing.isEmpty() -> null
+            wanted.all { current[it.id]?.state == Download.STATE_COMPLETED } -> null
             offline -> DownloadPlan.Held.OFFLINE
-            context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered -> DownloadPlan.Held.METERED
+            metered -> DownloadPlan.Held.METERED
             else -> null
+        }
+        // The Wi-Fi only setting covers the whole download service, so rule downloads under way are held off mobile data
+        // one by one, whatever that setting is for songs downloaded by hand.
+        (ruleIds intersect wantedIds).filter { current[it]?.state != Download.STATE_COMPLETED }.forEach { id ->
+            runCatching {
+                DownloadService.sendSetStopReason(
+                    context, SongDownloadService::class.java, id, if (metered) STOPPED_FOR_WIFI else Download.STOP_REASON_NONE, false
+                )
+            }
         }
         val queued = if (held == null) missing else emptyList()
         downloadSettings.setRuleDownloads((ruleIds intersect wantedIds) + queued.map { it.id })
@@ -188,7 +209,12 @@ class SongDownloadRepository private constructor(private val context: Context) {
                 } else {
                     song.contentUri
                 }
-                val request = DownloadRequest.Builder(song.id, uri)
+                val kbps = downloadKbps
+                // Bytes already saved at another quality can't be carried on from, so that download starts afresh.
+                if (current != null && current.request.uri.fragment != "$KBPS_FRAGMENT$kbps") {
+                    DownloadService.sendRemoveDownload(context, SongDownloadService::class.java, song.id, false)
+                }
+                val request = DownloadRequest.Builder(song.id, uri.buildUpon().fragment("$KBPS_FRAGMENT$kbps").build())
                     .setCustomCacheKey(song.id)
                     .setData(song.title.toByteArray())
                     .build()
@@ -203,9 +229,24 @@ class SongDownloadRepository private constructor(private val context: Context) {
         }
     }
 
-    fun removeAll() {
+    /** Removes every download and turns off the rules, so they don't download the songs again. */
+    suspend fun removeAll() {
         runCatching { DownloadService.sendRemoveAllDownloads(context, SongDownloadService::class.java, false) }
+        val rules = downloadSettings.rules.first()
+        downloadSettings.setRules(rules.copy(liked = false, mostPlayed = 0, recentlyPlayed = 0))
     }
+
+    private fun meteredNetwork() = callbackFlow {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        trySend(connectivity.isActiveNetworkMetered)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                trySend(!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+            }
+        }
+        connectivity.registerDefaultNetworkCallback(callback)
+        awaitClose { connectivity.unregisterNetworkCallback(callback) }
+    }.distinctUntilChanged()
 
     private fun refreshFromIndex() {
         _downloads.value = runCatching {
@@ -233,7 +274,11 @@ class SongDownloadRepository private constructor(private val context: Context) {
 
 private fun Uri.withoutQuery(): Uri = buildUpon().clearQuery().build()
 
-private data class PlanInput(val songs: List<Song>, val listens: List<Listen>, val rules: DownloadRules, val offline: Boolean)
+private data class PlanInput(val songs: List<Song>, val listens: List<Listen>, val rules: DownloadRules, val offline: Boolean, val metered: Boolean)
+
+private const val KBPS_FRAGMENT = "kbps="
+// A stop reason of this app's own, for a rule download waiting for Wi-Fi.
+private const val STOPPED_FOR_WIFI = 1
 
 /** The songs the rules want, and why the ones not yet here are waiting, if they are. */
 data class DownloadPlan(val wanted: Set<String> = emptySet(), val held: Held? = null) {
@@ -260,7 +305,11 @@ internal fun plannedDownloads(
     sizeOf: (Song) -> Long
 ): List<Song> {
     val byId = serverSongs.associateBy { it.id }
-    val heard = listens.mapNotNull { listen -> listen.songId?.let(byId::get)?.let { it to listen } }
+    // History from a computer, or from before a rescan, may have no id for the song, so it's matched by name as in stats.
+    val byName = HashMap<String, Song>().apply { serverSongs.forEach { putIfAbsent(songMatchKey(it.title, it.artist), it) } }
+    val heard = listens.mapNotNull { listen ->
+        (listen.songId?.let(byId::get) ?: byName[songMatchKey(listen.title, listen.artist)])?.let { it to listen }
+    }
     val liked = if (rules.liked) serverSongs.filter { it.isFavorite } else emptyList()
     val mostPlayed = heard.filter { it.second.counted }
         .groupingBy { it.first }

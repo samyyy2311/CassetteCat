@@ -61,7 +61,6 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryViewModel
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticToggle
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private val downloadLimitOptions = DOWNLOAD_CACHE_LIMIT_OPTIONS_MB.map { it * 1024L * 1024 }
@@ -307,11 +306,7 @@ fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modi
             confirmStyle = PillStyle.DESTRUCTIVE,
             onConfirm = {
                 showRemoveAllConfirm = false
-                scope.launch {
-                    val rules = downloadSettingsRepository.rules.first()
-                    downloadSettingsRepository.setRules(rules.copy(liked = false, mostPlayed = 0, recentlyPlayed = 0))
-                    downloadRepository.removeAll()
-                }
+                scope.launch { downloadRepository.removeAll() }
             }
         )
     }

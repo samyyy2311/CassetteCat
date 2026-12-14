@@ -233,9 +233,9 @@ class PlaybackService : MediaLibraryService() {
             .setCacheWriteDataSinkFactory(null)
         val downloads = DownloadCache.get(this)
         val routedFactory = DataSource.Factory {
-            // A lower quality is a different file, so only a whole download of the original can stand in for it.
+            // A download part-way through may be at another quality than the stream, so only a whole one stands in for it.
             StreamOnlyCacheDataSource(cacheDataSourceFactory.createDataSource(), directFactory.createDataSource()) { spec ->
-                StreamQuality.currentKbps(this) == 0 || StreamCacheKeyFactory.buildCacheKey(spec).let { key ->
+                StreamCacheKeyFactory.buildCacheKey(spec).let { key ->
                     val length = ContentMetadata.getContentLength(downloads.getContentMetadata(key))
                     length > 0 && downloads.isCached(key, 0, length)
                 }

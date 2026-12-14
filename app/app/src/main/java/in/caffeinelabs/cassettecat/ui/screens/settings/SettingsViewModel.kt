@@ -406,11 +406,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     // The rules go off first, so they don't fetch the songs again.
     fun removeAllDownloads() {
-        viewModelScope.launch {
-            val rules = downloadSettingsRepository.rules.first()
-            downloadSettingsRepository.setRules(rules.copy(liked = false, mostPlayed = 0, recentlyPlayed = 0))
-            SongDownloadRepository.getInstance(getApplication()).removeAll()
-        }
+        viewModelScope.launch { SongDownloadRepository.getInstance(getApplication()).removeAll() }
     }
 
     fun setAutoDriveModeBluetooth(enabled: Boolean) {
