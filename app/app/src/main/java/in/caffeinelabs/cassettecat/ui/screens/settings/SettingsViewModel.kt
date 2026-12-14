@@ -194,17 +194,19 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setMiniPlayerButtonShown(id: MiniPlayerAction, shown: Boolean) {
-        val buttons = uiState.value.preferences.miniPlayerButtons.map { if (it.id == id) it.copy(shown = shown) else it }
-        viewModelScope.launch { appPreferencesRepository.setMiniPlayerButtons(buttons) }
+        viewModelScope.launch {
+            appPreferencesRepository.updateMiniPlayerButtons { buttons -> buttons.map { if (it.id == id) it.copy(shown = shown) else it } }
+        }
     }
 
     fun moveMiniPlayerButton(id: MiniPlayerAction, offset: Int) {
-        val buttons = uiState.value.preferences.miniPlayerButtons.toMutableList()
-        val from = buttons.indexOfFirst { it.id == id }
-        val to = (from + offset).coerceIn(buttons.indices)
-        if (from != -1 && from != to) {
-            buttons.add(to, buttons.removeAt(from))
-            viewModelScope.launch { appPreferencesRepository.setMiniPlayerButtons(buttons) }
+        viewModelScope.launch {
+            appPreferencesRepository.updateMiniPlayerButtons { saved ->
+                val buttons = saved.toMutableList()
+                val from = buttons.indexOfFirst { it.id == id }
+                if (from != -1) buttons.add((from + offset).coerceIn(buttons.indices), buttons.removeAt(from))
+                buttons
+            }
         }
     }
 
