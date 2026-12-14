@@ -1,6 +1,5 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.nowplaying
 
-import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -100,6 +99,7 @@ import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
 import `in`.caffeinelabs.cassettecat.ui.theme.VT323FontFamily
 import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
+import `in`.caffeinelabs.cassettecat.ui.util.rememberSystemAnimationsOff
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import kotlin.math.abs
@@ -699,12 +699,8 @@ private fun ActiveLyricLine(
 
     val onSurface = MaterialTheme.colorScheme.onSurface
     val preferences = LocalAppPreferences.current
-    val context = LocalContext.current
     // With animations off, or in a pixel font whose soft edges would look wrong, each word lights all at once.
-    val wholeWords = remember(preferences.lyricsFontFamily) {
-        preferences.lyricsFontFamily in PIXEL_LYRICS_FONTS ||
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }
+    val wholeWords = preferences.lyricsFontFamily in PIXEL_LYRICS_FONTS || rememberSystemAnimationsOff()
     val activeWordColor = if (preferences.lyricsActiveStyle == `in`.caffeinelabs.cassettecat.data.settings.LyricsActiveStyle.ACCENT_GLOW) {
         MaterialTheme.colorScheme.tertiary
     } else {

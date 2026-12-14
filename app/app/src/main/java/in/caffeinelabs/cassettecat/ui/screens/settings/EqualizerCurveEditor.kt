@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -40,7 +41,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -66,10 +69,10 @@ import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-private const val CURVE_RANGE_DB = 15f
+private val CURVE_RANGE_DB = EQ_FILTER_GAIN_DB.endInclusive
 private const val CURVE_POINTS = 120
 
-/** Where frequencies and gains sit on the curve: 20 Hz to 20 kHz across, ±15 dB up and down. */
+/** Where frequencies and gains sit on the curve: 20 Hz to 20 kHz across, and a filter's full gain range up and down. */
 private class CurveGeometry(private val width: Float, height: Float, density: Density) {
     private val inset = with(density) { 14.dp.toPx() }
     private val labelArea = with(density) { 24.dp.toPx() }
@@ -90,6 +93,8 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
     // Held while a point or slider is dragged, so the curve follows before anything is saved.
     var dragged by remember { mutableStateOf<List<EqFilter>?>(null) }
     val filters = dragged ?: levels.filters
+    // Turning the equalizer off cancels a drag before it's let go, so the curve goes back to what was saved.
+    LaunchedEffect(enabled) { if (!enabled) dragged = null }
     val shown = selected.coerceIn(0, (filters.size - 1).coerceAtLeast(0))
     val fileMessage by viewModel.fileMessage.collectAsStateWithLifecycle()
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -274,7 +279,9 @@ private fun EqualizerCurve(
     val labelStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily, fontSize = 10.sp, color = label)
     val numberStyle = MaterialTheme.typography.labelSmall.copy(color = handleText)
     val currentFilters by rememberUpdatedState(filters)
+    val currentSelected by rememberUpdatedState(selected)
     val description = pluralStringResource(AppR.plurals.equalizer_curve_description, filters.size, filters.size)
+    val selectLabels = filters.indices.map { stringResource(AppR.string.equalizer_select_filter, it + 1) }
 
     Canvas(
         Modifier
@@ -282,7 +289,11 @@ private fun EqualizerCurve(
             .height(240.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-            .semantics { contentDescription = description }
+            .semantics {
+                contentDescription = description
+                // Without a pointer, each filter is picked from the accessibility actions instead of by its point.
+                customActions = selectLabels.mapIndexed { i, label -> CustomAccessibilityAction(label) { onSelect(i); true } }
+            }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
@@ -290,10 +301,14 @@ private fun EqualizerCurve(
                     val geometry = CurveGeometry(size.width.toFloat(), size.height.toFloat(), this)
                     val start = currentFilters
                     val reach = 28.dp.toPx()
-                    val hit = start.indices
+                    val near = start.indices
                         .map { it to (Offset(geometry.x(start[it].hz.toDouble()), geometry.y(start[it].gainDb.toDouble())) - down.position).getDistance() }
                         .filter { it.second <= reach }
-                        .minByOrNull { it.second }?.first ?: return@awaitEachGesture
+                        .sortedBy { it.second }
+                    val closest = near.firstOrNull()?.second ?: return@awaitEachGesture
+                    // Points on top of each other are picked in turn by tapping again.
+                    val stacked = near.filter { it.second <= closest + 1f }.map { it.first }.sorted()
+                    val hit = stacked.getOrNull(stacked.indexOf(currentSelected) + 1) ?: stacked.first()
                     onSelect(hit)
                     down.consume()
                     var working = start
