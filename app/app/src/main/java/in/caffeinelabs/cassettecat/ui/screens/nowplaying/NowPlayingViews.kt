@@ -749,7 +749,7 @@ internal fun NowPlayingLyricsView(
                             if (selectedIndices.size < 5) {
                                 selectedIndices + idx
                             } else {
-                                setOf(idx)
+                                selectedIndices
                             }
                         }
                     },
