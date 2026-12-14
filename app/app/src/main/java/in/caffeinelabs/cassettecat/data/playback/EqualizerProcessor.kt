@@ -74,7 +74,8 @@ class EqualizerProcessor : BaseAudioProcessor() {
     private var applied: EqualizerCurve? = null
     private var coefficients = emptyArray<DoubleArray>()
     private var preamp = 1.0
-    // Two state values per filter per channel; kept when the curve changes so moving a slider doesn't click.
+    // Two state values per filter per channel; kept while the same filters change values so moving a slider doesn't
+    // click. Coming back on, or a filter added or removed, starts afresh, as old state on another filter pops.
     private var state = DoubleArray(0)
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
@@ -95,6 +96,7 @@ class EqualizerProcessor : BaseAudioProcessor() {
         val output = replaceOutputBuffer(size)
         val curve = EqualizerEngine.curve
         if (!curve.enabled) {
+            applied = null
             output.put(inputBuffer).flip()
             return
         }
@@ -124,8 +126,7 @@ class EqualizerProcessor : BaseAudioProcessor() {
     private fun prepare(curve: EqualizerCurve) {
         coefficients = curve.filters.map { biquadFor(it, inputAudioFormat.sampleRate) }.toTypedArray()
         preamp = 10.0.pow(curve.preampDb / 20.0)
-        val needed = coefficients.size * inputAudioFormat.channelCount * 2
-        if (state.size != needed) state = state.copyOf(needed)
+        if (applied?.filters?.size != curve.filters.size) state = DoubleArray(coefficients.size * inputAudioFormat.channelCount * 2)
         applied = curve
     }
 }
