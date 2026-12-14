@@ -1878,6 +1878,7 @@
     <string name="stats_compare_with_friend">COMPARE WITH A FRIEND</string>
     <string name="stats_save_my_year">Save My Year</string>
     <string name="stats_open_friend_year">Open a Friend’s Year</string>
+    <string name="stats_save_year_failed">Couldn’t save your year. Free up some space and try again.</string>
     <string name="stats_friend_file_invalid">That file isn’t a year saved from CassetteCat</string>
     <string name="stats_friend_year_no_listening">Their file is for %1$d, and you have no listening from that year</string>
     <string name="stats_you_and_a_friend">YOU AND A FRIEND</string>

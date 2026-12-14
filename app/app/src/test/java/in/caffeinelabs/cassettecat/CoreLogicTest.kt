@@ -1415,6 +1415,10 @@ class CoreLogicTest {
             file(good.replace("2026", "2026.5")),
             file(good.replace("\"plays\":2", "\"plays\":-2")),
             file(good.replace("\"plays\":2", "\"plays\":1e400")),
+            file(good.replace("\"plays\":2", "\"plays\":2.5")),
+            file(good.replace("\"plays\":2", "\"plays\":1e30")),
+            file(good.replace("\"longestStreak\":3", "\"longestStreak\":2147483648")),
+            file(good.replace("\"longestStreak\":3", "\"longestStreak\":366")),
             file(good.replace("{\"name\":\"Ann\"}", List(6) { "{\"name\":\"Ann\"}" }.joinToString(","))),
             file(good.replace("\"Ann\"", "7")),
             "not json"

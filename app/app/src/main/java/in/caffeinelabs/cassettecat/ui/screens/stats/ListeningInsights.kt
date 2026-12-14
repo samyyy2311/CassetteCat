@@ -67,6 +67,7 @@ import `in`.caffeinelabs.cassettecat.ui.components.ArtistImage
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import java.io.File
+import java.io.IOException
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -452,7 +453,16 @@ internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, 
         Spacer(Modifier.height(16.dp))
     }
     SectionHeader(stringResource(AppR.string.stats_compare_with_friend))
-    ViewAllRow(stringResource(AppR.string.stats_save_my_year)) { scope.launch { shareYear(context, mine) } }
+    ViewAllRow(stringResource(AppR.string.stats_save_my_year)) {
+        scope.launch {
+            message = try {
+                shareYear(context, mine)
+                null
+            } catch (_: IOException) {
+                resources.getString(AppR.string.stats_save_year_failed)
+            }
+        }
+    }
     ViewAllRow(stringResource(AppR.string.stats_open_friend_year)) {
         openYear.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
     }
@@ -482,14 +492,15 @@ private suspend fun shareYear(context: Context, year: FriendYear) {
 // A year file is a few hundred bytes, so a file far bigger than that is the wrong one and isn't read in full.
 private fun readSmallText(context: Context, uri: Uri): String? = runCatching {
     context.contentResolver.openInputStream(uri)?.use { input ->
-        val bytes = ByteArray(64 * 1024)
+        // One byte past the limit, to tell a file that ends there from one that goes on.
+        val bytes = ByteArray(64 * 1024 + 1)
         var read = 0
         while (read < bytes.size) {
             val count = input.read(bytes, read, bytes.size - read)
             if (count < 0) break
             read += count
         }
-        String(bytes, 0, read, Charsets.UTF_8)
+        if (read == bytes.size) null else String(bytes, 0, read, Charsets.UTF_8)
     }
 }.getOrNull()
 
