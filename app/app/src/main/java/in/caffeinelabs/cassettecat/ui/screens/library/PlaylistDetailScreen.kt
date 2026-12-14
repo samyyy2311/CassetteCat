@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -242,14 +243,13 @@ fun PlaylistDetailScreen(
                     }
                 }
 
-                items(sortedSongs, key = { it.id }) { song ->
+                // Playlists saved by 1.12.0 can list a song twice, so a row is told apart by its place too.
+                itemsIndexed(sortedSongs, key = { index, song -> "$index:${song.id}" }) { index, song ->
                     QueueSwipeBox(song, playbackViewModel) {
                         SongRow(
                             song = song,
                             onMoreClick = { songForOptions = song },
-                            onClick = {
-                                playbackViewModel.play(sortedSongs, sortedSongs.indexOfFirst { it.id == song.id }, onFirstPlay = onNavigateToNowPlaying)
-                            }
+                            onClick = { playbackViewModel.play(sortedSongs, index, onFirstPlay = onNavigateToNowPlaying) }
                         )
                     }
                 }
