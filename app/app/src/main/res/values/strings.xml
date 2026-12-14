@@ -1320,6 +1320,7 @@
     <string name="now_playing_close_lyrics">Close lyrics</string>
     <string name="now_playing_queue">Queue</string>
     <string name="now_playing_close_queue">Close queue</string>
+    <string name="now_playing_back_to_player">Back to player</string>
     <string name="now_playing_live">LIVE</string>
     <string name="now_playing_connecting">CONNECTING…</string>
     <string name="now_playing_paused">PAUSED</string>
