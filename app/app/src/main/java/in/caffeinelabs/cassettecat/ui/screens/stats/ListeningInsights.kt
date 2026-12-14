@@ -432,7 +432,7 @@ internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, 
     val openYear = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val opened = withContext(Dispatchers.IO) { readSmallText(context, uri) }?.let(::friendYearFromJson)
+            val opened = withContext(Dispatchers.IO) { readSmallText(context, uri)?.let(::friendYearFromJson) }
             message = when {
                 opened == null -> resources.getString(AppR.string.stats_friend_file_invalid)
                 opened.year !in yearsWithListening -> resources.getString(AppR.string.stats_friend_year_no_listening, opened.year)
@@ -508,7 +508,8 @@ private fun readSmallText(context: Context, uri: Uri): String? = runCatching {
 private fun CompareMeters(label: String, labels: Pair<String, String>, values: Pair<Long, Long>, current: String, previous: String) {
     val (now, before) = values
     val most = maxOf(now, before, 1L).toFloat()
-    val change = if (before > 0) ((now - before) * 100 / before) else null
+    // In doubles, as a friend's file can hold totals big enough to overflow when multiplied.
+    val change = if (before > 0) ((now - before).toDouble() * 100 / before).toLong() else null
     Column(modifier = Modifier.padding(vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))

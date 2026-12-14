@@ -36,6 +36,7 @@ fun friendYearFromJson(text: String): FriendYear? {
     val root = runCatching { Json.parseToJsonElement(text) }.getOrNull() as? JsonObject ?: return null
     fun number(key: String): Long? = (root[key] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it >= 0 }
     if ((root["kind"] as? JsonPrimitive)?.takeIf { it.isString }?.content != YEAR_KIND) return null
+    if (number("version") != 1L) return null
     val year = (root["year"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it in 1..9999 } ?: return null
     val artists = root["topArtists"] as? JsonArray ?: return null
     if (artists.size > 5) return null
