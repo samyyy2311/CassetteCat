@@ -388,7 +388,7 @@ fun PlaylistDetailScreen(
                 songForOptions = null
                 songForTagEdit = s
             },
-            onDelete = if (!playlist.isSmart) {
+            onRemoveFromPlaylist = if (!playlist.isSmart) {
                 {
                     playlistViewModel.removeSong(playlist.id, song.id)
                     songForOptions = null
