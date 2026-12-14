@@ -355,38 +355,38 @@ fun EqualizerScreen(
                             )
                         }
                     }
+                }
 
-                    // Preamp gain and loudness normalization both run on the phone's loudness effect.
-                    if (isLoudnessEnhancerSupported) {
-                        Spacer(Modifier.height(20.dp))
+                // Preamp gain and loudness normalization both run on the phone's loudness effect.
+                if (isLoudnessEnhancerSupported) {
+                    Spacer(Modifier.height(20.dp))
 
-                        Text(
-                            stringResource(AppR.string.equalizer_loudness_dynamics_section),
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                    Text(
+                        stringResource(AppR.string.equalizer_loudness_dynamics_section),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                    )
+
+                    Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+                        UnipolarAudioSlider(
+                            label = stringResource(AppR.string.equalizer_preamp_gain),
+                            value = levels.preampGainMb,
+                            maxVal = 1200,
+                            enabled = isEnabled,
+                            displayFormatter = { String.format(Locale.US, "%+.1f dB", it / 100f) },
+                            onValueLiveChange = { viewModel.setPreampGainMbLive(it) },
+                            onValueCommit = { viewModel.setPreampGainMb(it) }
                         )
-
-                        Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-                            UnipolarAudioSlider(
-                                label = stringResource(AppR.string.equalizer_preamp_gain),
-                                value = levels.preampGainMb,
-                                maxVal = 1200,
-                                enabled = isEnabled,
-                                displayFormatter = { String.format(Locale.US, "%+.1f dB", it / 100f) },
-                                onValueLiveChange = { viewModel.setPreampGainMbLive(it) },
-                                onValueCommit = { viewModel.setPreampGainMb(it) }
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            ToggleRow(
-                                title = stringResource(AppR.string.equalizer_loudness_normalization),
-                                subtitle = stringResource(AppR.string.equalizer_loudness_normalization_description),
-                                checked = levels.loudnessNormalization,
-                                onCheckedChange = { viewModel.setLoudnessNormalization(it) },
-                                iconRes = R.drawable.lucide_ic_volume_2,
-                                enabled = isEnabled
-                            )
-                        }
+                        Spacer(Modifier.height(16.dp))
+                        ToggleRow(
+                            title = stringResource(AppR.string.equalizer_loudness_normalization),
+                            subtitle = stringResource(AppR.string.equalizer_loudness_normalization_description),
+                            checked = levels.loudnessNormalization,
+                            onCheckedChange = { viewModel.setLoudnessNormalization(it) },
+                            iconRes = R.drawable.lucide_ic_volume_2,
+                            enabled = isEnabled
+                        )
                     }
                 }
             }

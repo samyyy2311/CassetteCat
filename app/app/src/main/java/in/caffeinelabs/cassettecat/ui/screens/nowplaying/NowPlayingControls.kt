@@ -643,7 +643,8 @@ internal fun rememberFramePosition(targetMs: Float, running: Boolean, durationMs
                 shownPositionMs.floatValue = if (abs(errorMs) > POSITION_JUMP_MS) {
                     expectedMs
                 } else {
-                    predictedMs + errorMs * (elapsedMs / POSITION_CATCH_UP_MS).coerceAtMost(1f)
+                    (predictedMs + errorMs * (elapsedMs / POSITION_CATCH_UP_MS).coerceAtMost(1f))
+                        .coerceAtMost(latestDuration.coerceAtLeast(1f))
                 }
             }
         }
