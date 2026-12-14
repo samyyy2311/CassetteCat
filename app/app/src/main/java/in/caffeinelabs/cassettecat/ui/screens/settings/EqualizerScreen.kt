@@ -368,27 +368,28 @@ fun EqualizerScreen(
                         )
                     }
                 }
+            }
 
-                if (isLoudnessEnhancerSupported) {
-                    Spacer(Modifier.height(20.dp))
+            // Normalization runs on the phone's loudness effect, which some phones have without bass boost or virtualizer.
+            if (isLoudnessEnhancerSupported) {
+                Spacer(Modifier.height(20.dp))
 
-                    Text(
-                        stringResource(AppR.string.equalizer_loudness_dynamics_section),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                Text(
+                    stringResource(AppR.string.equalizer_loudness_dynamics_section),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                )
+
+                Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+                    ToggleRow(
+                        title = stringResource(AppR.string.equalizer_loudness_normalization),
+                        subtitle = stringResource(AppR.string.equalizer_loudness_normalization_description),
+                        checked = levels.loudnessNormalization,
+                        onCheckedChange = { viewModel.setLoudnessNormalization(it) },
+                        iconRes = R.drawable.lucide_ic_volume_2,
+                        enabled = isEnabled
                     )
-
-                    Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-                        ToggleRow(
-                            title = stringResource(AppR.string.equalizer_loudness_normalization),
-                            subtitle = stringResource(AppR.string.equalizer_loudness_normalization_description),
-                            checked = levels.loudnessNormalization,
-                            onCheckedChange = { viewModel.setLoudnessNormalization(it) },
-                            iconRes = R.drawable.lucide_ic_volume_2,
-                            enabled = isEnabled
-                        )
-                    }
                 }
             }
         }
