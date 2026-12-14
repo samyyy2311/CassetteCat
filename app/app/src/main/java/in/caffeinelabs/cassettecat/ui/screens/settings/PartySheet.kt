@@ -103,10 +103,9 @@ private fun JoinedParty(state: PartyGuestState) {
     var results by remember { mutableStateOf<List<DesktopLibraryTrack>?>(null) }
     // Restarts on every keystroke, so only the search typed last is sent.
     LaunchedEffect(query) {
-        if (query.isBlank()) {
-            results = null
-            return@LaunchedEffect
-        }
+        // The last search's songs go at once, so none can be added for a search no longer typed.
+        results = null
+        if (query.isBlank()) return@LaunchedEffect
         delay(PARTY_SEARCH_DELAY_MS)
         results = PartyGuest.search(query)
     }
@@ -158,7 +157,7 @@ private fun JoinedParty(state: PartyGuestState) {
         view.upNext.forEachIndexed { index, song ->
             val addedBy = when {
                 song.guest.isEmpty() -> ""
-                song.guest == me -> stringResource(AppR.string.stats_you)
+                song.guest.trim() == me -> stringResource(AppR.string.stats_you)
                 else -> stringResource(AppR.string.party_added_by, song.guest)
             }
             SongRow(song = partySong("next$index", song.title, song.artist, addedBy), onClick = {})

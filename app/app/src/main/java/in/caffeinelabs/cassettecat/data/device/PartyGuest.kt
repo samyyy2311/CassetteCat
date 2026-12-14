@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val PARTY_POLL_MS = 3_000L
 private const val PARTY_SEARCH_LIMIT = 50
@@ -36,9 +37,11 @@ object PartyGuest {
     private val _state = MutableStateFlow(PartyGuestState())
     val state: StateFlow<PartyGuestState> = _state.asStateFlow()
     private var joining: Job? = null
+    // Counts views taken from an add, so a poll sent before one can't put back the view from before it.
+    private val addedViews = AtomicInteger()
 
     fun join(desktop: DiscoveredDesktop) {
-        if (joining?.isActive == true) return
+        if (joining?.isActive == true || _state.value.code != null) return
         _state.value = PartyGuestState(desktop = desktop, waiting = true)
         joining = scope.launch {
             val ask = apiClient.requestPairing(desktop.host, desktop.port, guest = true)
@@ -55,7 +58,8 @@ object PartyGuest {
             }
             val status = apiClient.awaitPairingAnswer(desktop, ask.id) ?: return@launch stop(desktop, PartyNotice.UNREACHABLE)
             val code = status.code.takeIf { status.status == "allowed" } ?: return@launch stop(desktop, PartyNotice.NOT_LET_IN)
-            _state.value = PartyGuestState(desktop = desktop, code = code)
+            // Leaving can land just as the answer does, so it's only taken while still waiting at this computer.
+            stillIn(desktop, null) { PartyGuestState(desktop = desktop, code = code) }
             refresh()
         }
     }
@@ -70,24 +74,31 @@ object PartyGuest {
 
     private suspend fun refresh() {
         val (desktop, code) = joined() ?: return
+        val sentAfter = addedViews.get()
         when (val reply = apiClient.getParty(desktop.host, desktop.port, code)) {
-            is PartyReply.Shown -> stillIn(desktop, code) { it.copy(view = reply.view) }
+            is PartyReply.Shown -> if (addedViews.get() == sentAfter) stillIn(desktop, code) { it.copy(view = reply.view) }
             PartyReply.Ended -> stop(desktop, PartyNotice.ENDED, code)
             else -> Unit
         }
     }
 
-    suspend fun search(query: String): List<DesktopLibraryTrack> {
-        val (desktop, code) = joined() ?: return emptyList()
+    /** Null when the computer didn't answer, which is shown as a notice rather than as no songs found. */
+    suspend fun search(query: String): List<DesktopLibraryTrack>? {
+        val (desktop, code) = joined() ?: return null
         val result = apiClient.getLibrary(desktop.host, desktop.port, code, query, offset = 0, limit = PARTY_SEARCH_LIMIT)
-        return (result as? ComputerLibraryResult.Loaded)?.page?.tracks.orEmpty()
+        if (result is ComputerLibraryResult.Loaded) return result.page.tracks
+        stillIn(desktop, code) { it.copy(notice = PartyNotice.UNREACHABLE) }
+        return null
     }
 
     fun add(track: DesktopLibraryTrack) {
         val (desktop, code) = joined() ?: return
         scope.launch {
             when (val reply = apiClient.addToParty(desktop.host, desktop.port, code, track.id)) {
-                is PartyReply.Shown -> stillIn(desktop, code) { it.copy(view = reply.view, added = it.added + track.id, notice = null) }
+                is PartyReply.Shown -> {
+                    addedViews.incrementAndGet()
+                    stillIn(desktop, code) { it.copy(view = reply.view, added = it.added + track.id, notice = null) }
+                }
                 PartyReply.Queued -> stillIn(desktop, code) { it.copy(added = it.added + track.id, notice = PartyNotice.QUEUED) }
                 PartyReply.Limit -> stillIn(desktop, code) { it.copy(notice = PartyNotice.LIMIT) }
                 PartyReply.Gone -> stillIn(desktop, code) { it.copy(notice = PartyNotice.GONE) }
