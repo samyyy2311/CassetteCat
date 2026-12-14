@@ -43,6 +43,7 @@ import `in`.caffeinelabs.cassettecat.data.device.SharedLook
 import `in`.caffeinelabs.cassettecat.data.device.parseDiscoveryReply
 import `in`.caffeinelabs.cassettecat.data.playback.adjustLyricsSync
 import `in`.caffeinelabs.cassettecat.data.radio.radioBrowserMirrors
+import `in`.caffeinelabs.cassettecat.data.playback.lrcText
 import `in`.caffeinelabs.cassettecat.data.playback.parseLrc
 import `in`.caffeinelabs.cassettecat.data.playback.TimedWord
 import `in`.caffeinelabs.cassettecat.data.playback.updateResumePositions
@@ -55,6 +56,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.search.foldedForSearch
 import `in`.caffeinelabs.cassettecat.data.update.releaseNotesFrom
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppTheme
+import `in`.caffeinelabs.cassettecat.data.settings.HomeSection
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.Json
 import `in`.caffeinelabs.cassettecat.data.settings.miniPlayerButtons
@@ -598,10 +600,15 @@ class CoreLogicTest {
     fun restoresPersistedCustomizationOrderAndArtworkAccent() {
         assertEquals(
             listOf(
-                DefaultLibraryTab.ALBUMS, DefaultLibraryTab.SONGS, DefaultLibraryTab.ARTISTS,
-                DefaultLibraryTab.GENRES, DefaultLibraryTab.PLAYLISTS, DefaultLibraryTab.FOLDERS
+                DefaultLibraryTab.ALBUMS, DefaultLibraryTab.GENRES, DefaultLibraryTab.PLAYLISTS,
+                DefaultLibraryTab.FOLDERS, DefaultLibraryTab.SONGS, DefaultLibraryTab.ARTISTS
             ),
             orderedEnumValues("ALBUMS,SONGS,ALBUMS,REMOVED", DefaultLibraryTab.entries)
+        )
+        // A section added in an update goes where it belongs in an order saved before it.
+        assertEquals(
+            listOf(HomeSection.FORGOTTEN_FAVORITES, HomeSection.RECENTLY_PLAYED, HomeSection.ON_THIS_DAY, HomeSection.HEAVY_ROTATION, HomeSection.RECENTLY_ADDED),
+            orderedEnumValues("FORGOTTEN_FAVORITES,RECENTLY_PLAYED,HEAVY_ROTATION,RECENTLY_ADDED", HomeSection.entries)
         )
 
         val accent = artworkAccentFromPixels(IntArray(16) { 0xFFFF3020.toInt() })
@@ -1194,6 +1201,9 @@ class CoreLogicTest {
         assertEquals(null, parseLrc("[00:02.00]Plain line").single().words)
         // A line of only times has nothing to show.
         assertEquals(emptyList<Any>(), parseLrc("[00:03.00]<00:03.00><00:04.00>"))
+        // Saved lyrics keep their word times.
+        val saved = listOf(open, parseLrc("[00:02.00]Plain line").single(), line)
+        assertEquals(saved, parseLrc(lrcText(saved)))
     }
 
     @Test

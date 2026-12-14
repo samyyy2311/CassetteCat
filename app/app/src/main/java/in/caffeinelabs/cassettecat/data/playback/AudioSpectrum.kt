@@ -96,9 +96,14 @@ object AudioSpectrum : TeeAudioProcessor.AudioBufferSink {
     @Volatile
     var listening = false
         set(value) {
+            if (value && !field) restart = true
             field = value
             if (!value) levels.value = FloatArray(SPECTRUM_BANDS)
         }
+
+    // Cleared on the audio thread, so bars shown again wait for a whole window of new audio.
+    @Volatile
+    private var restart = false
 
     private val recent = FloatArray(WINDOW)
     private var written = 0
@@ -116,6 +121,10 @@ object AudioSpectrum : TeeAudioProcessor.AudioBufferSink {
 
     override fun handleBuffer(buffer: ByteBuffer) {
         if (!listening || channels == 0) return
+        if (restart) {
+            restart = false
+            written = 0
+        }
         val data = buffer.duplicate().order(ByteOrder.nativeOrder())
         when (encoding) {
             C.ENCODING_PCM_16BIT -> while (data.remaining() >= 2 * channels) {

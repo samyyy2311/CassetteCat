@@ -98,7 +98,6 @@ import android.text.format.DateFormat
 import androidx.compose.runtime.produceState
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
-import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -222,8 +221,7 @@ fun HomeScreen(
         allSongs.sortedByDescending { it.dateAddedMs }.take(10)
     }
 
-    val statsRepository = remember { ListeningStatsRepository(context) }
-    val listens by statsRepository.listens.collectAsStateWithLifecycle(initialValue = emptyList())
+    val listens by playbackViewModel.listens.collectAsStateWithLifecycle(initialValue = emptyList())
     val onThisDaySongs by produceState(emptyList<Song>(), listens, allSongs, today) {
         value = withContext(Dispatchers.Default) { onThisDay(listens, allSongs, today, ZoneId.systemDefault()) }
     }

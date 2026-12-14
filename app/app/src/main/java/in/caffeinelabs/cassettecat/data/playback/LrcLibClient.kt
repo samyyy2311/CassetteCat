@@ -402,6 +402,26 @@ private fun lyricLine(timestampMs: Long, raw: String): LyricLine? {
     )
 }
 
+/** Writes lines back as LRC with each word's time, so lyrics timed by the word read back the same. */
+fun lrcText(lines: List<LyricLine>): String = lines.joinToString("\n") { line ->
+    val text = line.words?.let { words ->
+        buildString {
+            var last = 0
+            words.forEach { word ->
+                append(line.text, last, word.range.first)
+                append(lrcStamp(line.timestampMs + word.offsetMs, '<', '>'))
+                last = word.range.first
+            }
+            append(line.text, last, line.text.length)
+            line.wordsEndOffsetMs?.let { append(lrcStamp(line.timestampMs + it, '<', '>')) }
+        }
+    } ?: line.text
+    lrcStamp(line.timestampMs, '[', ']') + text
+}
+
+private fun lrcStamp(ms: Long, open: Char, close: Char) =
+    "%c%02d:%02d.%02d%c".format(java.util.Locale.US, open, ms / 60_000, (ms / 1000) % 60, (ms % 1000) / 10, close)
+
 fun lyricsText(lines: List<Pair<Long?, String>>, timed: Boolean): String? {
     val shown = lines.filter { it.second.isNotBlank() }
     // A line without a time would be dropped from LRC, so then they're all kept as plain lines.

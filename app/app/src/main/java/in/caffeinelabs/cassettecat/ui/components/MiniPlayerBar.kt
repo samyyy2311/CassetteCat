@@ -7,6 +7,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -61,6 +62,9 @@ import kotlinx.coroutines.launch
 private const val MINI_PLAYER_SNAP_MS = 220
 private val SmoothEasing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 
+// The cover, its gap and enough of the title to read.
+private val MIN_TRACK_WIDTH = 120.dp
+
 @Composable
 fun MiniPlayerRow(
     playbackViewModel: PlaybackViewModel,
@@ -85,7 +89,10 @@ fun MiniPlayerRow(
     // A radio stream can't skip, queue or repeat, so it gets one heart in place of the buttons.
     val actions = if (isRadio) listOfNotNull(MiniPlayerAction.FAVORITE.takeIf { shownActions.isNotEmpty() }) else shownActions
 
-    Box(modifier = modifier) {
+    BoxWithConstraints(modifier = modifier) {
+        // Buttons that don't fit leave room for the song's title; each is also on Now Playing.
+        val fixedWidth = 24.dp + 56.dp + (if (onOpenDevices != null) 48.dp else 0.dp) + MIN_TRACK_WIDTH
+        val shown = actions.take(((maxWidth - fixedWidth) / 52.dp).toInt().coerceAtLeast(0))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -138,7 +145,7 @@ fun MiniPlayerRow(
                 onClick = { playbackViewModel.togglePlayPause() },
                 accented = state.playWhenReady
             )
-            actions.forEach { action ->
+            shown.forEach { action ->
                 val selected = when (action) {
                     MiniPlayerAction.FAVORITE -> isFavorite
                     MiniPlayerAction.REPEAT -> state.repeatMode != Player.REPEAT_MODE_OFF
