@@ -1247,6 +1247,10 @@ class CoreLogicTest {
             Listen(at(LocalDate.of(2025, 12, 12)), "Elsewhere", "Eve", ms = 200_000, songId = "a")
         )
         assertEquals(listOf(twice, once, alsoOnce), onThisDay(listens, listOf(once, twice, alsoOnce), today, zone))
+        // An import matches a song by its main artist, so the id it saved still counts.
+        val duet = testSong("d", artist = "Ann & Bob", title = "One")
+        val imported = Listen(at(LocalDate.of(2024, 12, 12)), "One", "Ann", ms = 200_000, songId = "d", imported = true)
+        assertEquals(listOf(duet), onThisDay(listOf(imported), listOf(duet), today, zone))
     }
 
     @Test
@@ -1397,6 +1401,11 @@ class CoreLogicTest {
         assertEquals(1.5f, curve.preampDb)
         assertEquals(EqFilter(EqFilterType.PEAK, 1000f, 2f, 2f), curve.filters.single())
         assertNull(equalizerFromText("Filter 1: ON PK Fc 1${"9".repeat(400)} Hz Gain 2.0 dB"))
+        // A gain or Q given but unreadable leaves the filter out, rather than taking the usual value.
+        assertNull(equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain abc"))
+        assertNull(equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain abc Q 1"))
+        assertNull(equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain 2 dB Q abc"))
+        assertEquals(EqFilter(EqFilterType.PEAK, 1000f, 2f, 1f), equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain 2dB Q 1")!!.filters.single())
     }
 
     @Test
@@ -1442,6 +1451,9 @@ class CoreLogicTest {
         assertEquals(List(10) { 0 }, onSpeaker.onOutput("8:Car").bandLevelsMb)
         assertEquals("8:Car", onSpeaker.onOutput("8:Car").output)
         assertEquals(List(10) { 0 }, onSpeaker.copy(perOutput = false).onOutput("4:Buds").bandLevelsMb)
+        // A profile saved before outputs kept their own effects keeps the current ones.
+        val older = onSpeaker.copy(virtualizerStrength = 400, outputProfiles = mapOf("4:Buds" to headphones.copy(virtualizerStrength = null)))
+        assertEquals(400, older.onOutput("4:Buds").virtualizerStrength)
     }
 
 

@@ -117,12 +117,19 @@ internal fun onThisDay(listens: List<Listen>, library: List<Song>, today: LocalD
         val day = Instant.ofEpochMilli(listen.at).atZone(zone).toLocalDate()
         if (day.year >= today.year || day.monthValue != today.monthValue || day.dayOfMonth != today.dayOfMonth) continue
         val key = songMatchKey(listen.title, listen.artist)
-        // A server's song ids don't name the server, so an id from another server is only taken when the names match.
-        val song = listen.songId?.let(byId::get)?.takeIf { songMatchKey(it.title, it.artist) == key } ?: byKey[key] ?: continue
+        // A server's song ids don't name the server, so an id from another server is only taken when the names match,
+        // and for an imported play as the importer matched them, which takes a song's main artist too.
+        val song = listen.songId?.let(byId::get)
+            ?.takeIf { songMatchKey(it.title, it.artist) == key || (listen.imported && importedMatch(listen, it)) }
+            ?: byKey[key] ?: continue
         plays[song] = (plays[song] ?: 0) + 1
     }
     return plays.entries.sortedByDescending { it.value }.take(ON_THIS_DAY_MAX_SONGS).map { it.key }
 }
+
+private fun importedMatch(listen: Listen, song: Song) =
+    if (listen.artist.isBlank()) listen.title.trim().equals(song.title.trim(), ignoreCase = true)
+    else songMatchKey(listen.title, listen.artist) == songMatchKey(song.title, song.artist.splitArtists().firstOrNull().orEmpty())
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

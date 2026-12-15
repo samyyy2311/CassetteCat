@@ -155,6 +155,8 @@ class SongDownloadRepository private constructor(private val context: Context) {
     }
 
     private suspend fun plan(input: PlanInput) {
+        // Taken before anything here waits, so a Remove all sent while this plan runs cancels the songs it adds.
+        val removalsBefore = removals.get()
         val (songs, listens, rules, offline, metered) = input
         // An empty list is a server that hasn't loaded, not one whose songs are all gone.
         if (songs.isEmpty()) return
@@ -168,10 +170,19 @@ class SongDownloadRepository private constructor(private val context: Context) {
         // held, until it does.
         val loaded = songs.mapTo(HashSet()) { it.id.substringBefore(':') }
         val unloaded = ruleIds.filterTo(HashSet()) { it.substringBefore(':') !in loaded }
-        // A failed download holds no song, so only the others take up space.
+        // A failed download holds no song, so only the others take up space. One made by hand that hasn't finished
+        // holds all it will take, so the rules don't fill the space it is still downloading into.
+        val byId = songs.associateBy { it.id }
         val taken = current.values
             .filter { it.state != Download.STATE_FAILED && (it.request.id !in ruleIds || it.request.id in unloaded) }
-            .associate { it.request.id to it.bytesDownloaded }
+            .associate { download ->
+                val id = download.request.id
+                val whole = download.contentLength.takeIf { it > 0 }
+                    ?: knownBytes["$id#${download.request.uri.fragment}"]
+                    ?: byId[id]?.let { estimatedBytes(it, download.request.uri.fragment?.removePrefix(KBPS_FRAGMENT)?.toIntOrNull() ?: rules.kbps) }
+                val unfinishedByHand = download.state != Download.STATE_COMPLETED && id !in ruleIds
+                id to if (unfinishedByHand && whole != null) maxOf(download.bytesDownloaded, whole) else download.bytesDownloaded
+            }
         // A song already saved stays as it is whatever the quality now, so it counts at its own size.
         val wanted = plannedDownloads(rules, songs, listens, taken) { song ->
             current[song.id]?.takeIf { it.state == Download.STATE_COMPLETED }?.bytesDownloaded
@@ -201,18 +212,18 @@ class SongDownloadRepository private constructor(private val context: Context) {
         // A failed download made by hand is tried again but stays by hand, so turning a rule off can't remove it.
         val claimed = queued.filter { current[it.id] == null || it.id in ruleIds }.map { it.id }
         downloadSettings.setRuleDownloads((ruleIds intersect wantedIds) + unloaded + notRemoved + claimed)
-        queued.forEach(::download)
+        queued.forEach { download(it, removalsBefore) }
         _plan.value = DownloadPlan(wantedIds, held)
     }
 
-    fun download(song: Song) {
+    /** [removalsBefore] is the Remove all count when the download was asked for; one sent since then cancels it. */
+    fun download(song: Song, removalsBefore: Int = removals.get()) {
         val current = _downloads.value[song.id]
         // One under way at another quality starts again at the one chosen now; a finished one is kept as it is.
         val underWay = current?.state == Download.STATE_DOWNLOADING || current?.state == Download.STATE_QUEUED
         if (current?.state == Download.STATE_COMPLETED || (underWay && current?.request?.uri?.fragment == "$KBPS_FRAGMENT$downloadKbps")) {
             return
         }
-        val removalsBefore = removals.get()
         repositoryScope.launch {
             if (serviceSettingsRepository.settings.first().offlineBlackoutMode) {
                 return@launch
@@ -229,17 +240,18 @@ class SongDownloadRepository private constructor(private val context: Context) {
                     song.contentUri
                 }
                 val kbps = downloadKbps
-                // Bytes already saved at another quality can't be carried on from, so that download starts afresh.
-                if (current != null && current.request.uri.fragment != "$KBPS_FRAGMENT$kbps") {
-                    DownloadService.sendRemoveDownload(context, SongDownloadService::class.java, song.id, false)
-                }
                 val request = DownloadRequest.Builder(song.id, uri.buildUpon().fragment("$KBPS_FRAGMENT$kbps").build())
                     .setCustomCacheKey(song.id)
                     .setData(song.title.toByteArray())
                     .build()
                 // A Remove all sent since this was asked for wins, so the song isn't queued again behind it.
                 synchronized(removals) {
-                    if (removals.get() == removalsBefore) DownloadService.sendAddDownload(context, SongDownloadService::class.java, request, false)
+                    if (removals.get() != removalsBefore) return@synchronized
+                    // Bytes already saved at another quality can't be carried on from, so that download starts afresh.
+                    if (current != null && current.request.uri.fragment != "$KBPS_FRAGMENT$kbps") {
+                        DownloadService.sendRemoveDownload(context, SongDownloadService::class.java, song.id, false)
+                    }
+                    DownloadService.sendAddDownload(context, SongDownloadService::class.java, request, false)
                 }
             }
         }

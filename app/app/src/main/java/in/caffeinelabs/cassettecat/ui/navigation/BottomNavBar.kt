@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,22 +65,27 @@ fun BottomNavBar(
     onSearchLongPress: () -> Unit = {}
 ) {
     val activeTabRoute = parentTabRoute(currentRoute)
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(horizontal = 8.dp)
-            .alpha(contentAlpha),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        tabs.map { it.item() }.forEach { item ->
-            NavItemButton(
-                item, activeTabRoute == item.route, contentAlpha > 0.5f, onNavigate, onSearchLongPress,
-                Modifier.weight(1f).fillMaxHeight()
-            )
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+        // The side margin gives way on a narrow window, so each tab stays wide enough to tap.
+        val margin = if (maxWidth - 16.dp >= MIN_TAB_WIDTH * tabs.size) 8.dp else 0.dp
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = margin)
+                .alpha(contentAlpha),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.map { it.item() }.forEach { item ->
+                NavItemButton(
+                    item, activeTabRoute == item.route, contentAlpha > 0.5f, onNavigate, onSearchLongPress,
+                    Modifier.weight(1f).fillMaxHeight()
+                )
+            }
         }
     }
 }
+
+private val MIN_TAB_WIDTH = 48.dp
 
 // Wide windows keep the tabs down the side, leaving the height to the page.
 @Composable

@@ -1910,6 +1910,7 @@
     <string name="stats_save_year_failed">Couldn’t save your year. Free up some space and try again.</string>
     <string name="stats_friend_file_invalid">That file isn’t a year saved from CassetteCat</string>
     <string name="stats_friend_year_no_listening">Their file is for %1$d, and you have no listening from that year</string>
+    <string name="stats_friend_other_year">Their file is for %1$d. Go to %1$d to see your years side by side</string>
     <string name="stats_you_and_a_friend">YOU AND A FRIEND</string>
     <string name="stats_your_year_beside_theirs">Your %1$d beside theirs</string>
     <string name="stats_you">You</string>

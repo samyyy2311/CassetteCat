@@ -441,9 +441,11 @@ internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, 
             message = when {
                 opened == null -> resources.getString(AppR.string.stats_friend_file_invalid)
                 opened.year !in yearsWithListening -> resources.getString(AppR.string.stats_friend_year_no_listening, opened.year)
+                // Kept, but shown only beside that year, so the person is told where to find it.
+                opened.year != mine.year -> resources.getString(AppR.string.stats_friend_other_year, opened.year)
                 else -> null
             }
-            if (message == null && opened != null) onOpen(opened)
+            if (opened != null && opened.year in yearsWithListening) onOpen(opened)
         }
     }
     if (friend != null && friend.year == mine.year) {

@@ -60,9 +60,10 @@ data class OutputEqualizer(
     val advanced: Boolean,
     val advancedPreampDb: Float,
     val filters: List<EqFilter>,
-    val bassBoostStrength: Int = 0,
-    val virtualizerStrength: Int = 0,
-    val loudnessNormalization: Boolean = false
+    // Null in a profile saved before outputs kept their own effects, which then keep the current ones.
+    val bassBoostStrength: Int? = null,
+    val virtualizerStrength: Int? = null,
+    val loudnessNormalization: Boolean? = null
 )
 
 private fun EqualizerLevels.profile() =
@@ -80,9 +81,9 @@ private fun EqualizerLevels.using(profile: OutputEqualizer) = copy(
     advanced = profile.advanced,
     advancedPreampDb = profile.advancedPreampDb,
     filters = profile.filters,
-    bassBoostStrength = profile.bassBoostStrength,
-    virtualizerStrength = profile.virtualizerStrength,
-    loudnessNormalization = profile.loudnessNormalization
+    bassBoostStrength = profile.bassBoostStrength ?: bassBoostStrength,
+    virtualizerStrength = profile.virtualizerStrength ?: virtualizerStrength,
+    loudnessNormalization = profile.loudnessNormalization ?: loudnessNormalization
 )
 
 internal fun EqualizerLevels.reset(): EqualizerLevels {
@@ -177,7 +178,7 @@ private fun EqualizerLevels.normalized(): EqualizerLevels {
 
 private val PREAMP_LINE = Regex("""^\s*Preamp:\s*([+-]?[\d.]+)\s*dB""", RegexOption.IGNORE_CASE)
 private val FILTER_LINE = Regex(
-    """^\s*Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s+(\S+?)\s*dB)?(?:\s+Q\s+(\S+))?""",
+    """^\s*Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s+(\S+?)(?:\s*dB\b|(?=\s|$)))?(?:\s+Q\s+(\S+))?""",
     RegexOption.IGNORE_CASE
 )
 private val FILTER_CODES = mapOf(

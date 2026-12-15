@@ -41,6 +41,9 @@ object PartyGuest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow(PartyGuestState())
     val state: StateFlow<PartyGuestState> = _state.asStateFlow()
+    private val _answers = MutableStateFlow(0)
+    /** Counts the party's answers to a look, so a search that failed knows when to try again. */
+    val answers: StateFlow<Int> = _answers.asStateFlow()
     private var joining: Job? = null
     // Counts views taken from an add, so a poll sent before one can't put back the view from before it.
     private val addedViews = AtomicInteger()
@@ -90,13 +93,14 @@ object PartyGuest {
                 val settled = it.notice in PASSING_NOTICES || (it.notice == PartyNotice.LIMIT && view.waiting < view.limit)
                 it.copy(view = view, notice = it.notice.takeUnless { settled })
             }
+                .also { _answers.update { answers -> answers + 1 } }
             PartyReply.Ended -> stop(desktop, PartyNotice.ENDED, code)
             PartyReply.Unreachable -> stillIn(desktop, code) { it.copy(notice = PartyNotice.UNREACHABLE) }
             else -> Unit
         }
     }
 
-    /** Null when the computer didn't answer, which is shown as a notice rather than as no songs found. */
+    /** Null when the computer didn't answer, which is shown as a notice rather than as no songs found, or when not at a party. */
     suspend fun search(query: String): List<DesktopLibraryTrack>? {
         val (desktop, code) = joined() ?: return null
         val result = apiClient.getLibrary(desktop.host, desktop.port, code, query, offset = 0, limit = PARTY_SEARCH_LIMIT)
