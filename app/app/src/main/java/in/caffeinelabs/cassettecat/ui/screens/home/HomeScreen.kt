@@ -116,7 +116,9 @@ internal fun onThisDay(listens: List<Listen>, library: List<Song>, today: LocalD
         if (listen.plays != null || !listen.counted) continue
         val day = Instant.ofEpochMilli(listen.at).atZone(zone).toLocalDate()
         if (day.year >= today.year || day.monthValue != today.monthValue || day.dayOfMonth != today.dayOfMonth) continue
-        val song = listen.songId?.let(byId::get) ?: byKey[songMatchKey(listen.title, listen.artist)] ?: continue
+        val key = songMatchKey(listen.title, listen.artist)
+        // A server's song ids don't name the server, so an id from another server is only taken when the names match.
+        val song = listen.songId?.let(byId::get)?.takeIf { songMatchKey(it.title, it.artist) == key } ?: byKey[key] ?: continue
         plays[song] = (plays[song] ?: 0) + 1
     }
     return plays.entries.sortedByDescending { it.value }.take(ON_THIS_DAY_MAX_SONGS).map { it.key }

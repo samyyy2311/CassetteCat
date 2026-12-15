@@ -1235,7 +1235,9 @@ class CoreLogicTest {
             Listen(at(LocalDate.of(2025, 12, 13)), "Also", "Cy", ms = 200_000, songId = "c"),
             Listen(at(LocalDate.of(2025, 12, 12)), "Also", "Cy", ms = 10_000, songId = "c", counted = false),
             Listen(at(LocalDate.of(2025, 12, 12)), "Also", "Cy", ms = 900_000, songId = "c", plays = 5),
-            Listen(at(LocalDate.of(2025, 12, 12)), "Gone", "Dee", ms = 200_000, songId = "gone")
+            Listen(at(LocalDate.of(2025, 12, 12)), "Gone", "Dee", ms = 200_000, songId = "gone"),
+            // Another server's song that had the same id is a different song.
+            Listen(at(LocalDate.of(2025, 12, 12)), "Elsewhere", "Eve", ms = 200_000, songId = "a")
         )
         assertEquals(listOf(twice, once, alsoOnce), onThisDay(listens, listOf(once, twice, alsoOnce), today, zone))
     }

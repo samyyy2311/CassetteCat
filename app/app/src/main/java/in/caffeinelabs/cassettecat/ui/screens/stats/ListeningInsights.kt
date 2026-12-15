@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -429,10 +430,14 @@ internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, 
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
+    var latestOpen by remember { mutableIntStateOf(0) }
     val openYear = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val request = ++latestOpen
         scope.launch {
             val opened = withContext(Dispatchers.IO) { readSmallText(context, uri)?.let(::friendYearFromJson) }
+            // A file picked earlier that took longer to read doesn't replace the one picked last.
+            if (request != latestOpen) return@launch
             message = when {
                 opened == null -> resources.getString(AppR.string.stats_friend_file_invalid)
                 opened.year !in yearsWithListening -> resources.getString(AppR.string.stats_friend_year_no_listening, opened.year)

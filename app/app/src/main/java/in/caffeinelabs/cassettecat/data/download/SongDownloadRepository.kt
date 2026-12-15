@@ -30,6 +30,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamQuality
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -93,6 +94,8 @@ class SongDownloadRepository private constructor(private val context: Context) {
     private val serviceSettingsRepository = ServiceSettingsRepository(context)
     private val downloadSettings = DownloadSettingsRepository(context)
     private val serverSongs = MutableStateFlow<List<Song>>(emptyList())
+    // Each finished song's real size, kept after it's removed, so one bigger than its estimate isn't downloaded again.
+    private val knownBytes = ConcurrentHashMap<String, Long>()
     @Volatile private var downloadKbps = 0
 
     private val _plan = MutableStateFlow(DownloadPlan())
@@ -154,18 +157,16 @@ class SongDownloadRepository private constructor(private val context: Context) {
         // An empty list is a server that hasn't loaded, not one whose songs are all gone.
         if (songs.isEmpty()) return
         val current = _downloads.value
-        // Liked songs used to be downloaded one by one, so on the first plan those downloads become the rules' own.
-        val ruleIds = downloadSettings.ruleDownloads.first() ?: if (rules.liked) {
-            songs.filter { it.isFavorite && current[it.id]?.state == Download.STATE_COMPLETED }.mapTo(HashSet()) { it.id }
-        } else {
-            emptySet()
-        }
+        // Downloads from before the rules can't be told apart from ones made by hand, so they're all kept as by hand.
+        val ruleIds = downloadSettings.ruleDownloads.first() ?: emptySet()
+        current.values.filter { it.state == Download.STATE_COMPLETED }.forEach { knownBytes[it.request.id] = it.bytesDownloaded }
         val byHand = current.values.filter { it.request.id !in ruleIds }.associate { it.request.id to it.bytesDownloaded }
-        val wanted = plannedDownloads(rules, songs, listens, byHand) { song ->
-            current[song.id]?.takeIf { it.state == Download.STATE_COMPLETED }?.bytesDownloaded ?: estimatedBytes(song, rules.kbps)
-        }
+        val wanted = plannedDownloads(rules, songs, listens, byHand) { song -> knownBytes[song.id] ?: estimatedBytes(song, rules.kbps) }
         val wantedIds = wanted.mapTo(HashSet()) { it.id }
-        (ruleIds - wantedIds).forEach(::remove)
+        // A server that didn't load this time leaves its songs out, so only songs from servers that did are removed.
+        val loaded = songs.mapTo(HashSet()) { it.id.substringBefore(':') }
+        val (unwanted, unloaded) = (ruleIds - wantedIds).partition { it.substringBefore(':') in loaded }
+        unwanted.forEach(::remove)
         // A failed song is tried again on the next plan, which a failure doesn't start, so one can't fail in a loop.
         val missing = wanted.filter { current[it.id].let { download -> download == null || download.state == Download.STATE_FAILED } }
         val held = when {
@@ -184,7 +185,7 @@ class SongDownloadRepository private constructor(private val context: Context) {
             }
         }
         val queued = if (held == null) missing else emptyList()
-        downloadSettings.setRuleDownloads((ruleIds intersect wantedIds) + queued.map { it.id })
+        downloadSettings.setRuleDownloads((ruleIds intersect wantedIds) + unloaded + queued.map { it.id })
         queued.forEach(::download)
         _plan.value = DownloadPlan(wantedIds, held)
     }

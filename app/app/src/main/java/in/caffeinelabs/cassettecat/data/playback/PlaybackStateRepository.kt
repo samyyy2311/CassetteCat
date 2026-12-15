@@ -37,15 +37,16 @@ class PlaybackStateRepository(private val context: Context) {
     }
 
     suspend fun load(): SavedPlaybackState? =
-        context.playbackStateDataStore.data.first()[PLAYBACK_STATE_KEY]
+        runCatching { context.playbackStateDataStore.data.first() }.getOrNull()?.get(PLAYBACK_STATE_KEY)
             ?.let { runCatching { sharedJson.decodeFromString<SavedPlaybackState>(it) }.getOrNull() }
 
     suspend fun saveResumePositions(positions: Map<String, Long>) {
         context.playbackStateDataStore.edit { prefs -> prefs[RESUME_POSITIONS_KEY] = sharedJson.encodeToString(positions) }
     }
 
-    suspend fun loadResumePositions(): Map<String, Long> =
-        context.playbackStateDataStore.data.first()[RESUME_POSITIONS_KEY]
-            ?.let { runCatching { sharedJson.decodeFromString<Map<String, Long>>(it) }.getOrNull() }
-            .orEmpty()
+    /** Null when the saved places can't be read, so they aren't written over with none. */
+    suspend fun loadResumePositions(): Map<String, Long>? =
+        runCatching { context.playbackStateDataStore.data.first() }.getOrNull()?.let { prefs ->
+            prefs[RESUME_POSITIONS_KEY]?.let { runCatching { sharedJson.decodeFromString<Map<String, Long>>(it) }.getOrNull() }.orEmpty()
+        }
 }
