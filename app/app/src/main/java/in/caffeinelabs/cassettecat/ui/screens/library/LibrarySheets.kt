@@ -437,6 +437,7 @@ internal fun SongOptionsSheet(
     onRemoveCustomCover: (() -> Unit)? = null,
     onEditTags: (() -> Unit)? = null,
     onDismiss: () -> Unit,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null
 ) {
     // Share opens a chooser, which needs the screen's context; the rest only needs the app.
@@ -546,6 +547,14 @@ internal fun SongOptionsSheet(
                         title = stringResource(AppR.string.library_reset_cover),
                         subtitle = stringResource(AppR.string.library_reset_cover_description),
                         onClick = { onDismiss(); onRemoveCustomCover() }
+                    )
+                }
+                if (onRemoveFromPlaylist != null) {
+                    SongOptionCardRow(
+                        iconRes = R.drawable.lucide_ic_list_minus,
+                        title = stringResource(AppR.string.playlist_remove_song),
+                        destructive = true,
+                        onClick = { onRemoveFromPlaylist(); onDismiss() }
                     )
                 }
                 if (onDelete != null) {
