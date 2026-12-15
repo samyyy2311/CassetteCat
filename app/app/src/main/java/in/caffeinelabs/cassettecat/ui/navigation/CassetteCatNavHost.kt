@@ -82,6 +82,7 @@ fun CassetteCatNavHost(
             repository.setOnboardingCompleted(true)
             navController.navigate(Graph.MAIN) {
                 popUpTo(Graph.ONBOARDING) { inclusive = true }
+                launchSingleTop = true
             }
         }
     }

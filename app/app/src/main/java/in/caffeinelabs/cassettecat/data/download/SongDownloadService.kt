@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.scheduler.Scheduler
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.MainActivity
 import `in`.caffeinelabs.cassettecat.R as AppR
+import `in`.caffeinelabs.cassettecat.data.streaming.blackoutActive
 
 private const val NOTIFICATION_ID = 2
 private const val SUMMARY_NOTIFICATION_ID = 3
@@ -64,6 +65,8 @@ class SongDownloadService : DownloadService(
 
     override fun onCreate() {
         super.onCreate()
+        // Starting the service resumes every download, even when it was only started to remove one.
+        if (blackoutActive) downloadManager.pauseDownloads()
         downloadManager.addListener(summary)
     }
 
