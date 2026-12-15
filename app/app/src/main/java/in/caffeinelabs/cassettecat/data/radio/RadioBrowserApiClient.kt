@@ -26,7 +26,7 @@ private data class RadioBrowserStationResponse(
 )
 
 @Serializable
-private data class RadioBrowserNamedCountResponse(val name: String, val stationcount: Int = 0)
+private data class RadioBrowserNamedCountResponse(val name: String, val stationcount: Int = 0, val iso_3166_1: String = "")
 
 private object RadioBrowserServers {
     @Volatile private var cached: List<String> = emptyList()
@@ -88,7 +88,8 @@ class RadioBrowserApiClient {
     ): List<RadioStation>? =
         search(country = country, state = state, language = language, tag = tag, sort = sort, reverse = reverse, limit = limit)
 
-    suspend fun countries(): List<String> = getNames("/countries")
+    /** Each country's two-letter code by the name stations are found under. */
+    suspend fun countries(): Map<String, String> = getNamed("/countries").associate { it.name to it.iso_3166_1 }
 
     suspend fun languages(): List<String> = getNames("/languages")
 
@@ -105,15 +106,14 @@ class RadioBrowserApiClient {
         }
     }
 
-    private suspend fun getNames(path: String): List<String> = withContext(Dispatchers.IO) {
+    private suspend fun getNames(path: String): List<String> = getNamed(path).map { it.name }.distinct().sorted()
+
+    private suspend fun getNamed(path: String): List<RadioBrowserNamedCountResponse> = withContext(Dispatchers.IO) {
         tryServers(
             path = "/json$path",
             parse = { body ->
                 sharedJson.decodeFromString<List<RadioBrowserNamedCountResponse>>(body)
                     .filter { it.stationcount > 0 && it.name.isNotBlank() }
-                    .map { it.name }
-                    .distinct()
-                    .sorted()
             }
         ) ?: emptyList()
     }

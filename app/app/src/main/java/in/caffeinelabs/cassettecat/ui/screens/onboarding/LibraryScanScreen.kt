@@ -103,7 +103,7 @@ fun LibraryScanScreen(
 
         val needsFolder = config.mode == FolderFilterMode.WHITELIST && config.folders.isEmpty()
         Button(
-            onClick = hapticClick { viewModel.save(onContinue) },
+            onClick = hapticClick(onContinue),
             enabled = !needsFolder,
             modifier = Modifier.fillMaxWidth()
         ) { Text(stringResource(AppR.string.action_continue)) }

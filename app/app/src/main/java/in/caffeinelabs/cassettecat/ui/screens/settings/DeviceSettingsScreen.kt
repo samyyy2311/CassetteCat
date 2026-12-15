@@ -1,6 +1,8 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,7 +65,7 @@ fun DeviceSettingsScreen(
     val resetMessage = stringResource(AppR.string.device_settings_reset_done)
     val resetFailedMessage = stringResource(AppR.string.device_settings_reset_failed)
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageHeader(stringResource(AppR.string.pairing_device_settings_title), onBack)
 
         SettingsSection(title = stringResource(AppR.string.device_settings_name_section)) {
@@ -78,7 +80,7 @@ fun DeviceSettingsScreen(
                     singleLine = true
                 )
                 Spacer(Modifier.width(12.dp))
-                TextButton(onClick = {
+                TextButton(enabled = nameInput.isNotBlank(), onClick = {
                     pairingViewModel.renameDevice(nameInput) { ok ->
                         statusMessage = if (ok) renamedMessage else renameFailedMessage
                     }

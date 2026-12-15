@@ -1091,7 +1091,7 @@ fun MainShell(
                         ManageScanFoldersScreen(onBack = { navController.popBackStack() }, listBottomPadding = contentPadding.calculateBottomPadding())
                     }
                     composable(MainRoute.EXTERNAL_SERVICES) {
-                        ExternalServicesScreen(onBack = { navController.popBackStack() })
+                        ExternalServicesScreen(onBack = { navController.popBackStack() }, listBottomPadding = contentPadding.calculateBottomPadding())
                     }
                     composable(MainRoute.EQUALIZER) {
                         EqualizerScreen(
@@ -1100,7 +1100,7 @@ fun MainShell(
                         )
                     }
                     composable(MainRoute.BACKUP_RESTORE) {
-                        BackupRestoreScreen(onBack = { navController.popBackStack() })
+                        BackupRestoreScreen(onBack = { navController.popBackStack() }, listBottomPadding = contentPadding.calculateBottomPadding())
                     }
                     composable(MainRoute.FIX_TAGS) {
                         FixTagsScreen(
@@ -1117,7 +1117,11 @@ fun MainShell(
                         )
                     }
                     composable(MainRoute.DOWNLOADS) {
-                        DownloadsScreen(libraryViewModel = libraryViewModel, onBack = { navController.popBackStack() })
+                        DownloadsScreen(
+                            libraryViewModel = libraryViewModel,
+                            onBack = { navController.popBackStack() },
+                            listBottomPadding = contentPadding.calculateBottomPadding()
+                        )
                     }
                     composable(MainRoute.SLEEP_TIMER) {
                         PlaybackPreferencesScreen(
@@ -1127,7 +1131,7 @@ fun MainShell(
                         )
                     }
                     composable(MainRoute.PRIVACY) {
-                        PrivacyScreen(viewModel = viewModel(), onBack = { navController.popBackStack() })
+                        PrivacyScreen(viewModel = viewModel(), onBack = { navController.popBackStack() }, listBottomPadding = contentPadding.calculateBottomPadding())
                     }
                     composable(MainRoute.STATS) {
                         // As the start tab it's the first page; opened from Settings, Settings is behind it.
@@ -1159,7 +1163,8 @@ fun MainShell(
                                 libraryViewModel.refresh()
                                 navController.popBackStack()
                             },
-                            onCancel = { navController.popBackStack() }
+                            onCancel = { navController.popBackStack() },
+                            listBottomPadding = contentPadding.calculateBottomPadding()
                         )
                     }
                 }

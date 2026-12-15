@@ -47,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.composables.icons.lucide.R
@@ -64,6 +65,7 @@ fun ConnectServerScreen(
     onDone: () -> Unit,
     onCancel: () -> Unit = onDone,
     modifier: Modifier = Modifier,
+    listBottomPadding: Dp = 0.dp,
     viewModel: ConnectServerViewModel = viewModel()
 ) {
     val state by viewModel.connectionState.collectAsStateWithLifecycle()
@@ -114,6 +116,7 @@ fun ConnectServerScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 20.dp)
+            .padding(bottom = listBottomPadding)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -324,7 +327,11 @@ fun ConnectServerScreen(
                     }
                 } else {
                     Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = hapticClick { useAppKey = !useAppKey }, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(
+                        onClick = hapticClick { useAppKey = !useAppKey },
+                        enabled = current != ConnectionState.Connecting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Text(stringResource(if (useAppKey) AppR.string.server_use_password else AppR.string.server_use_app_key))
                     }
                 }

@@ -54,6 +54,7 @@ import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import `in`.caffeinelabs.cassettecat.ui.util.hapticToggle
 import `in`.caffeinelabs.cassettecat.ui.util.openLink
+import java.io.IOException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -229,6 +230,7 @@ internal fun ListenBrainzConnectDialog(
     val scope = rememberCoroutineScope()
     val client = remember { ListenBrainzClient() }
     val invalidTokenMessage = stringResource(AppR.string.scrobbling_token_invalid)
+    val unreachableMessage = stringResource(AppR.string.scrobbling_unreachable)
 
     AppDialog(
         title = stringResource(AppR.string.scrobbling_listenbrainz_dialog_title),
@@ -242,13 +244,13 @@ internal fun ListenBrainzConnectDialog(
             isValidating = true
             errorMessage = null
             scope.launch {
-                val userName = client.validateToken(token.trim())
-                isValidating = false
-                if (userName != null) {
-                    onConnect(token.trim(), userName)
-                } else {
-                    errorMessage = invalidTokenMessage
+                try {
+                    val userName = client.validateToken(token.trim())
+                    if (userName != null) onConnect(token.trim(), userName) else errorMessage = invalidTokenMessage
+                } catch (e: IOException) {
+                    errorMessage = unreachableMessage
                 }
+                isValidating = false
             }
         }
     ) {
@@ -378,6 +380,7 @@ internal fun ScrobbleAccountDialog(
     val scope = rememberCoroutineScope()
     val autofill = LocalAutofillManager.current
     val authFailedMessage = stringResource(AppR.string.scrobbling_auth_failed)
+    val unreachableMessage = stringResource(AppR.string.scrobbling_unreachable)
 
     AppDialog(
         title = stringResource(account.text.dialogTitle),
@@ -391,14 +394,18 @@ internal fun ScrobbleAccountDialog(
             isAuthenticating = true
             errorMessage = null
             scope.launch {
-                val sessionKey = account.client?.authenticate(username.trim(), password)
-                isAuthenticating = false
-                if (sessionKey != null) {
-                    autofill?.commit()
-                    onConnect(username.trim(), sessionKey)
-                } else {
-                    errorMessage = authFailedMessage
+                try {
+                    val sessionKey = account.client?.authenticate(username.trim(), password)
+                    if (sessionKey != null) {
+                        autofill?.commit()
+                        onConnect(username.trim(), sessionKey)
+                    } else {
+                        errorMessage = authFailedMessage
+                    }
+                } catch (e: IOException) {
+                    errorMessage = unreachableMessage
                 }
+                isAuthenticating = false
             }
         }
     ) {

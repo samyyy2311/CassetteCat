@@ -15,6 +15,10 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.SongMetadataOverridesRepository
 import `in`.caffeinelabs.cassettecat.data.library.matchesFolderFilter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
@@ -169,6 +173,10 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
         @Volatile private var cacheGeneration: Int = 0
         @Volatile private var observerRegistered = false
 
+        private val _changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        /** Sends whenever music on the phone is added, changed or removed. */
+        val changes: SharedFlow<Unit> = _changes.asSharedFlow()
+
         fun invalidateCache() {
             synchronized(this) {
                 cachedRawSongs = null
@@ -198,6 +206,7 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
                                 cachedRawSongs = null
                                 cacheGeneration++
                             }
+                            _changes.tryEmit(Unit)
                         }
                     }
                 )

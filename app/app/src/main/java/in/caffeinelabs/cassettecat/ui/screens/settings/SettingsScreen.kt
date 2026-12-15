@@ -74,6 +74,7 @@ import `in`.caffeinelabs.cassettecat.ui.theme.RecordRed
 import `in`.caffeinelabs.cassettecat.ui.util.hapticToggle
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import `in`.caffeinelabs.cassettecat.ui.util.openLink
+import `in`.caffeinelabs.cassettecat.ui.util.openSettings
 import java.util.Date
 
 val externalServices = ExternalService.entries.filter { it != ExternalService.GITHUB_UPDATES }
@@ -137,7 +138,7 @@ fun SettingsScreen(
         onPauseOrDispose {}
     }
     val openNotificationSettings = {
-        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        openSettings(context, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
     }
 
     Column(

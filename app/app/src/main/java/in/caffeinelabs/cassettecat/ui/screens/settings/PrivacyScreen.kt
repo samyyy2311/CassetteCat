@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
@@ -51,7 +52,7 @@ import `in`.caffeinelabs.cassettecat.ui.util.openLink
 import kotlinx.coroutines.launch
 
 @Composable
-fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier, listBottomPadding: Dp = 0.dp) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val preferencesRepository = remember { AppPreferencesRepository(context) }
@@ -65,7 +66,7 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
     var showCrashLog by remember { mutableStateOf(false) }
     val shareCrashLogTitle = stringResource(AppR.string.privacy_share_crash_log)
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageHeader(stringResource(AppR.string.privacy_title), onBack)
 
         SettingsSection(title = stringResource(AppR.string.privacy_listening_record)) {
@@ -134,6 +135,7 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
                 onClick = { openLink(context, "https://cassettecat.caffeinelabs.in/privacy.html") }
             )
         }
+        Spacer(Modifier.height(listBottomPadding + 16.dp))
     }
 
     if (showClearRecordConfirm) {

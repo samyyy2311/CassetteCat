@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import `in`.caffeinelabs.cassettecat.ui.screens.onboarding.OnboardingPermissions
+import `in`.caffeinelabs.cassettecat.ui.util.openSettings
 
 private val MUSIC_PERMISSION = OnboardingPermissions.required().first()
 
@@ -41,7 +42,7 @@ fun rememberMusicAccessRequest(onGranted: () -> Unit): (() -> Unit)? {
         // Android stops asking after the second no, and only the app's settings page can change it then.
         val blocked = !allowed && !couldExplain && activity?.shouldShowRequestPermissionRationale(MUSIC_PERMISSION) == false
         if (blocked) {
-            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+            openSettings(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         }
     }
     // Back from either the question or the settings page.

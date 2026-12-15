@@ -115,6 +115,7 @@ object EqualizerController {
         bassBoost = null
         virtualizer = null
         loudnessEnhancer = null
+        sessionId = 0
         masterEnabled = true
         _isBassBoostSupported.value = false
         _isVirtualizerSupported.value = false

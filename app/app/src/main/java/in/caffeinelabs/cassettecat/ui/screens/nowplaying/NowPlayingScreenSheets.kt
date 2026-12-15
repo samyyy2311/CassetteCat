@@ -26,6 +26,7 @@ import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
 import `in`.caffeinelabs.cassettecat.ui.screens.library.OnlineAlbumCoverSearchSheet
 import `in`.caffeinelabs.cassettecat.ui.screens.library.PlaylistNameSheet
 import `in`.caffeinelabs.cassettecat.ui.screens.library.SongTagEditorSheet
+import `in`.caffeinelabs.cassettecat.ui.util.openSettings
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -199,7 +200,7 @@ internal fun NowPlayingScreenSheetsHost(
         AudioOutputSheet(
             onOpenBluetoothSettings = {
                 sheetState.showOutputPicker = false
-                context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                openSettings(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
             },
             onDismiss = { sheetState.showOutputPicker = false }
         )
@@ -258,13 +259,13 @@ private suspend fun shareAudioFile(context: Context, song: Song) {
     ).show()
     val shareUri = withContext(Dispatchers.IO) {
         runCatching {
-            val response = sharedHttpClient.newCall(Request.Builder().url(song.contentUri.toString()).build()).execute()
-            if (!response.isSuccessful) return@runCatching null
-            val cacheDir = File(context.cacheDir, "shared_audio").apply { mkdirs() }
-            val extension = extensionForMimeType(response.header("Content-Type"))
-            val file = File(cacheDir, "share_${song.id.hashCode()}.$extension")
-            response.body.byteStream().use { input -> file.outputStream().use { output -> input.copyTo(output) } }
-            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            sharedHttpClient.newCall(Request.Builder().url(song.contentUri.toString()).build()).execute().use { response ->
+                if (!response.isSuccessful) return@runCatching null
+                val extension = extensionForMimeType(response.header("Content-Type"))
+                val file = File(sharedFilesDir(context, "shared_audio"), "share_${song.id.hashCode()}.$extension")
+                response.body.byteStream().use { input -> file.outputStream().use { output -> input.copyTo(output) } }
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            }
         }.getOrNull()
     }
 

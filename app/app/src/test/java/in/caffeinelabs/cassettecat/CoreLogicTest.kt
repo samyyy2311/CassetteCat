@@ -166,7 +166,9 @@ import `in`.caffeinelabs.cassettecat.data.backup.BackupBundle
 import `in`.caffeinelabs.cassettecat.data.backup.BackupPlaylist
 import `in`.caffeinelabs.cassettecat.data.backup.BackupSong
 import `in`.caffeinelabs.cassettecat.data.backup.withSongIdsOf
+import `in`.caffeinelabs.cassettecat.data.library.isAboutMusic
 import `in`.caffeinelabs.cassettecat.data.library.isSameAlbum
+import `in`.caffeinelabs.cassettecat.data.library.isSameArtistAs
 import `in`.caffeinelabs.cassettecat.data.playback.ListenTracker
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettings
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistCoverType
@@ -1629,4 +1631,13 @@ class CoreLogicTest {
         ).forEach { assertEquals(it, null, friendYearFromJson(it)) }
     }
 
+    @Test
+    fun artistTextIsOnlyTakenForMusicians() {
+        assertTrue(isAboutMusic("Boston is an American rock band formed in 1975."))
+        assertTrue(isAboutMusic("Prince Rogers Nelson was an American singer-songwriter."))
+        assertFalse(isAboutMusic("Boston is the capital and most populous city of Massachusetts."))
+        assertFalse(isAboutMusic("Journey is the act of travelling, and its husband word is travel."))
+        assertTrue("AC/DC".isSameArtistAs("ac dc"))
+        assertFalse("Nirvana UK".isSameArtistAs("Nirvana"))
+    }
 }

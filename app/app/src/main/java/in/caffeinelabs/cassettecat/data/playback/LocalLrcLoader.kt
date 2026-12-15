@@ -9,6 +9,7 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 // MediaStore indexes sidecar .lrc files into readable content URIs under READ_MEDIA_AUDIO permissions.
 class LocalLrcLoader(private val context: Context) {
@@ -25,9 +26,12 @@ class LocalLrcLoader(private val context: Context) {
     }
 
     private suspend fun loadLrc(path: String): List<LyricLine>? {
-        val uri = suspendCancellableCoroutine<Uri?> { cont ->
-            MediaScannerConnection.scanFile(context, arrayOf(path), null) { _, scannedUri ->
-                if (cont.isActive) cont.resume(scannedUri)
+        // Android's scanner can be busy for long, or never answer.
+        val uri = withTimeoutOrNull(5_000) {
+            suspendCancellableCoroutine<Uri?> { cont ->
+                MediaScannerConnection.scanFile(context, arrayOf(path), null) { _, scannedUri ->
+                    if (cont.isActive) cont.resume(scannedUri)
+                }
             }
         }
         val text = uri?.let {

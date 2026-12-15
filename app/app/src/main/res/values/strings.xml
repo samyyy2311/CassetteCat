@@ -1738,7 +1738,10 @@
     <string name="scrobbling_listenbrainz_dialog_description">Paste your ListenBrainz User Token to enable scrobbling.</string>
     <string name="scrobbling_user_token">User Token</string>
     <string name="scrobbling_get_listenbrainz_token">Get user token from ListenBrainz website</string>
-    <string name="scrobbling_token_invalid">Invalid user token or network error</string>
+    <string name="scrobbling_token_invalid">Invalid user token</string>
+    <string name="scrobbling_unreachable">Couldn\'t reach the service. Check your connection and try again.</string>
+    <string name="scan_folder_unsupported">This folder can\'t be used. Choose one on your phone\'s storage or SD card.</string>
+    <string name="downloads_not_in_library">Not in your library right now</string>
 
     <string name="scrobbling_librefm_dialog_title">Connect Libre.fm</string>
     <string name="scrobbling_librefm_dialog_description">Log in with your Libre.fm account credentials.</string>

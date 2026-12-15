@@ -28,6 +28,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
@@ -131,8 +132,11 @@ class BackupRepository(private val context: Context) {
         }.getOrNull()
     }
 
-    /** Fails with a [SecurityException] when the backup names songs on the phone and the app may not read them. */
-    suspend fun restoreBackup(content: String): Result<Unit> = withContext(Dispatchers.IO) {
+    /**
+     * Carries on if the screen is left, so it's never half restored. Fails with a [SecurityException] when the backup
+     * names songs on the phone and the app may not read them.
+     */
+    suspend fun restoreBackup(content: String): Result<Unit> = withContext(Dispatchers.IO + NonCancellable) {
         runCatching {
             val saved = sharedJson.decodeFromString<BackupBundle>(content)
             // Without the phone's songs to match, the likes and playlists would end up on whichever songs have those ids.

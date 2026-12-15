@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
+import `in`.caffeinelabs.cassettecat.data.library.LibraryFolderRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
@@ -26,6 +27,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -35,10 +37,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -150,6 +155,7 @@ private inline fun <reified T : Enum<T>> enumFromNameOrDefault(name: String, def
 
 private data class LabeledSource(val label: String, val repository: LibraryRepository)
 
+@OptIn(FlowPreview::class)
 class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     private val serverRepository = StreamingServerRepository(app)
     private val credentialStore = CredentialStore(app)
@@ -275,6 +281,16 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 .collect { (sub, jelly) -> updateAvailableSources(sub, jelly) }
         }
         viewModelScope.launch {
+            merge(
+                LocalLibraryRepository.changes,
+                LibraryFolderRepository(app).folderFilterConfig.distinctUntilChanged().drop(1),
+                appPreferencesRepository.preferences.map { it.ignoreShortAudioClips }.distinctUntilChanged().drop(1)
+            )
+                // Copying an album on sends a change for every file.
+                .debounce(2_000)
+                .collect { reloadPhoneSongs() }
+        }
+        viewModelScope.launch {
             favoritesRepository.favoriteIds.collect {
                 favoriteIds = it
                 if (_uiState.value is LibraryUiState.Loaded) publishLoadedSongs()
@@ -321,6 +337,16 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 _isRefreshing.value = false
             }
         }
+    }
+
+    private suspend fun reloadPhoneSongs() {
+        refreshJob?.join()
+        val phoneSongs = runCatching { sources.first { it.label == "Local" }.repository.getSongs() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull() ?: return
+        rawSongs = phoneSongs + rawSongs.filter { it.source != MusicSource.Local }
+        loadedSongs = metadataOverridesRepo.applyTo(rawSongs)
+        publishLoadedSongs()
     }
 
     private suspend fun loadSongs() {

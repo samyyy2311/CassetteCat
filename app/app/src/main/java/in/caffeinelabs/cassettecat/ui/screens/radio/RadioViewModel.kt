@@ -111,7 +111,13 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     refresh()
                     if (_countries.value.isEmpty()) {
-                        _countries.value = apiClient.countries()
+                        val countries = apiClient.countries()
+                        _countries.value = countries.keys.sorted()
+                        // Some countries go by another name there, such as "The United States Of America".
+                        val device = Locale.getDefault()
+                        if (countries.isNotEmpty() && _selectedCountry.value.let { it != null && it !in countries && it == device.getDisplayCountry(Locale.ENGLISH) }) {
+                            setCountry(countries.entries.firstOrNull { it.value.equals(device.country, ignoreCase = true) }?.key)
+                        }
                         _languages.value = apiClient.languages()
                         _tags.value = apiClient.tags()
                         _states.value = apiClient.states(_selectedCountry.value)

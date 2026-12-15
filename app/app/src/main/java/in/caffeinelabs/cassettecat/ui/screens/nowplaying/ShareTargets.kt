@@ -52,6 +52,15 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private const val SHARED_FILE_KEPT_MS = 24 * 60 * 60_000L
+
+/** A cache folder for files handed to other apps, cleared of the ones shared more than a day ago. */
+internal fun sharedFilesDir(context: Context, name: String): File = File(context.cacheDir, name).apply {
+    mkdirs()
+    val oldest = System.currentTimeMillis() - SHARED_FILE_KEPT_MS
+    listFiles { file -> file.lastModified() < oldest }?.forEach { it.delete() }
+}
+
 internal enum class ShareTarget { WHATSAPP, INSTAGRAM_STORIES, OTHER }
 
 private val whatsAppPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
@@ -219,7 +228,7 @@ internal fun ShareActionPill(
 
 private suspend fun cacheBitmapAndGetUri(context: Context, bitmap: Bitmap, filenamePrefix: String): Uri =
     withContext(Dispatchers.IO) {
-        val cacheDir = File(context.cacheDir, "shared_images").apply { mkdirs() }
+        val cacheDir = sharedFilesDir(context, "shared_images")
         val file = File(cacheDir, "${filenamePrefix}_${System.currentTimeMillis()}.png")
         file.outputStream().use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)

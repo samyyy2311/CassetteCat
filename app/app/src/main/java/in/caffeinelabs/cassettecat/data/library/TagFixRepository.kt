@@ -103,8 +103,9 @@ class TagFixRepository private constructor(context: Context) {
     suspend fun apply(songs: List<Song>, overrides: SongMetadataOverridesRepository): List<Song> {
         val byId = songs.associateBy { it.id }
         // A check can still be running, so only the fixes reviewed here leave the list; new ones stay.
-        val reviewed = _state.value.fixes.map { it.song.id }.toSet()
-        val results = _state.value.accepted.mapNotNull { fix ->
+        val shown = _state.value
+        val reviewed = shown.fixes.map { it.song.id }.toSet()
+        val results = shown.accepted.mapNotNull { fix ->
             val song = byId[fix.song.id] ?: return@mapNotNull null
             fun to(field: TagField) = fix.changes.firstOrNull { it.field == field }?.to
             val year = to(TagField.YEAR)
@@ -136,7 +137,7 @@ class TagFixRepository private constructor(context: Context) {
             val current = _state.value
             if (current.checked >= current.queue.size) break
             if (!serviceSettings.settings.first().isEnabled(ExternalService.COVER_ART_ARCHIVE)) {
-                update { it.copy(running = false, problem = TagFixProblem.OFF) }
+                record { it.copy(running = false, problem = TagFixProblem.OFF) }
                 return
             }
             val song = current.queue[current.checked]
@@ -162,7 +163,7 @@ class TagFixRepository private constructor(context: Context) {
                 )
             }
         }
-        update { it.copy(running = false) }
+        record { it.copy(running = false) }
     }
 
     /**
@@ -187,6 +188,10 @@ class TagFixRepository private constructor(context: Context) {
     // that's swapped in, and a crash mid-write keeps the previous copy.
     private fun update(transform: (TagFixState) -> TagFixState) {
         _state.update(transform)
+        scope.launch { save() }
+    }
+
+    private fun save() {
         synchronized(file) {
             val stream = runCatching { file.startWrite() }
                 .onFailure { Log.w("TagFix", "Couldn't save the check", it) }

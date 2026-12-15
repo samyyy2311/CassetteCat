@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -28,16 +29,19 @@ data class FolderFilterConfig(
 )
 
 class LibraryFolderRepository(private val context: Context) {
-    val folderFilterConfig: Flow<FolderFilterConfig> = context.libraryFolderDataStore.data.map { prefs ->
-        FolderFilterConfig(
-            mode = prefs[FOLDER_MODE]?.let { runCatching { FolderFilterMode.valueOf(it) }.getOrNull() }
-                ?: FolderFilterMode.NONE,
-            folders = prefs[FOLDER_PATHS] ?: emptySet()
-        )
-    }
+    val folderFilterConfig: Flow<FolderFilterConfig> = context.libraryFolderDataStore.data.map { it.folderFilter() }
 
-    suspend fun setFolderFilter(config: FolderFilterConfig) {
+    private fun Preferences.folderFilter() = FolderFilterConfig(
+        mode = this[FOLDER_MODE]?.let { runCatching { FolderFilterMode.valueOf(it) }.getOrNull() }
+            ?: FolderFilterMode.NONE,
+        folders = this[FOLDER_PATHS] ?: emptySet()
+    )
+
+    suspend fun setFolderFilter(config: FolderFilterConfig) = updateFolderFilter { config }
+
+    suspend fun updateFolderFilter(change: (FolderFilterConfig) -> FolderFilterConfig) {
         context.libraryFolderDataStore.edit { prefs ->
+            val config = change(prefs.folderFilter())
             prefs[FOLDER_MODE] = config.mode.name
             prefs[FOLDER_PATHS] = config.folders
         }
@@ -55,13 +59,9 @@ fun resolveFolderPath(context: Context, treeUri: Uri): String? {
         return "${Environment.getExternalStorageDirectory().absolutePath}/$relativePath"
     }
 
-    // Secondary volume resolution requires StorageVolume.directory (API 30+).
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        val storageManager = context.getSystemService(StorageManager::class.java)
-        val volumeDir = storageManager?.storageVolumes
-            ?.firstOrNull { it.uuid == volume }
-            ?.directory
-        if (volumeDir != null) return "${volumeDir.absolutePath}/$relativePath"
-    }
-    return null
+    val storageVolume = context.getSystemService(StorageManager::class.java)?.storageVolumes?.firstOrNull { it.uuid == volume }
+        ?: return null
+    // Before Android 11 a volume doesn't say where it is, but SD cards are always under /storage.
+    val volumePath = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) storageVolume.directory?.absolutePath else "/storage/$volume"
+    return volumePath?.let { "$it/$relativePath" }
 }
