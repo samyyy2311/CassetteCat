@@ -59,6 +59,9 @@ private sealed interface UpdateCheckState {
     data object CheckFailed : UpdateCheckState
 }
 
+// Every program for the ESP32 chip in the player starts with this byte.
+private const val ESP32_IMAGE_START = 0xE9
+
 @Composable
 fun DeviceFirmwareScreen(
     pairingViewModel: PairingViewModel,
@@ -81,6 +84,7 @@ fun DeviceFirmwareScreen(
 
     val remoteUpdateStartedMessage = stringResource(AppR.string.device_firmware_remote_started)
     val updateFailedMessage = stringResource(AppR.string.device_firmware_update_failed)
+    val notFirmwareMessage = stringResource(AppR.string.device_firmware_not_firmware)
     val localUpdateDoneMessage = stringResource(AppR.string.device_firmware_local_done)
 
     fun runCheck() {
@@ -119,7 +123,10 @@ fun DeviceFirmwareScreen(
                         } != null
                     }.getOrDefault(false)
                 }
-                if (copied && pick == latestPick) {
+                val isFirmware = copied && withContext(Dispatchers.IO) { cacheFile.inputStream().use { it.read() } == ESP32_IMAGE_START }
+                if (copied && !isFirmware && pick == latestPick) {
+                    resultMessage = notFirmwareMessage
+                } else if (copied && pick == latestPick) {
                     pendingLocalFile?.delete()
                     pendingLocalFile = cacheFile
                     kept = true

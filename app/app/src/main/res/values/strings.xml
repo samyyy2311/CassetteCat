@@ -2091,6 +2091,7 @@
     <string name="device_firmware_remote_started">Update started. The player will restart when it’s done.</string>
     <string name="device_firmware_local_done">Firmware updated. The player will restart.</string>
     <string name="device_firmware_update_failed">Update failed. Make sure the player is still connected and try again.</string>
+    <string name="device_firmware_not_firmware">That file isn’t firmware for the player, so nothing was sent.</string>
 
     <!-- About and legal -->
     <string name="about_title">About &amp; Legal</string>

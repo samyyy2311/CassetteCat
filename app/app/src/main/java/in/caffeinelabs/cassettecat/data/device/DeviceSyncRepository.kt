@@ -9,7 +9,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 sealed interface SyncItemState {
@@ -18,6 +20,8 @@ sealed interface SyncItemState {
     data object Done : SyncItemState
     data object Failed : SyncItemState
 }
+
+val SyncItemState?.isUnderWay: Boolean get() = this is SyncItemState.Queued || this is SyncItemState.Uploading
 
 class DeviceSyncRepository {
     private val apiClient = SyncApiClient()
@@ -34,9 +38,9 @@ class DeviceSyncRepository {
     }
 
     // No manifest fetched yet: treat everything as pending rather than nothing.
-    fun pendingSongs(localSongs: List<Song>): List<Song> {
-        val remoteByPath = _remoteManifest.value?.associateBy { it.path } ?: return localSongs
-        return localSongs.filter { song ->
+    suspend fun pendingSongs(localSongs: List<Song>): List<Song> = withContext(Dispatchers.IO) {
+        val remoteByPath = _remoteManifest.value?.associateBy { it.path } ?: return@withContext localSongs
+        localSongs.filter { song ->
             val path = song.filePath ?: return@filter false
             val file = File(path)
             val entry = remoteByPath[remoteSyncPath(song, file.name)]
@@ -45,15 +49,14 @@ class DeviceSyncRepository {
     }
 
     fun syncSongs(songs: List<Song>, host: String, port: Int, network: Network?) {
-        val pending = songs.filter { it.filePath != null }
-        _syncStates.value = _syncStates.value + pending.associate { it.id to SyncItemState.Queued }
+        val pending = songs.filter { it.filePath != null && !_syncStates.value[it.id].isUnderWay }
+        if (pending.isEmpty()) return
+        _syncStates.update { states -> states + pending.associate { it.id to SyncItemState.Queued } }
         scope.launch {
             for (song in pending) {
-                _syncStates.value = _syncStates.value + (song.id to SyncItemState.Uploading)
+                _syncStates.update { it + (song.id to SyncItemState.Uploading) }
                 val ok = apiClient.uploadSong(host, port, song, network)
-                _syncStates.value = _syncStates.value + (
-                    song.id to if (ok) SyncItemState.Done else SyncItemState.Failed
-                )
+                _syncStates.update { it + (song.id to if (ok) SyncItemState.Done else SyncItemState.Failed) }
             }
             refreshManifest(host, port, network)
         }

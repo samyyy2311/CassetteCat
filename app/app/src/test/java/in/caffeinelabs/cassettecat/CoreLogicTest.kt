@@ -108,6 +108,8 @@ import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.ui.screens.library.isExtendedCut
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.isSeekablePlayback
 import `in`.caffeinelabs.cassettecat.data.device.DesktopAddress
+import `in`.caffeinelabs.cassettecat.data.device.FirmwareUpdateInfo
+import `in`.caffeinelabs.cassettecat.data.device.newestFirmware
 import `in`.caffeinelabs.cassettecat.data.device.HandoffTrack
 import `in`.caffeinelabs.cassettecat.data.device.findAllInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.matchInLibrary
@@ -1670,6 +1672,15 @@ class CoreLogicTest {
         val marked = byteArrayOf(0) + "eng".toByteArray() + byteArrayOf(0, 0xFF.toByte(), 0, 'a'.code.toByte())
         assertEquals("\u00ffa", lyricsFromId3(frame(marked, flags = 0x02), version = 4, flags = 0))
         assertEquals(null, lyricsFromId3(frame(body, flags = 0x08), version = 4, flags = 0))
+    }
+
+    @Test
+    fun firmwareComesFromTheNewestReleaseThatHasIt() {
+        fun release(tag: String, file: String, prerelease: Boolean = false) =
+            """{"tag_name":"$tag","prerelease":$prerelease,"assets":[{"name":"$file","browser_download_url":"https://example.com/$file"}]}"""
+        val releases = listOf(release("v3.0", "app.apk"), release("v2.1", "beta.bin", true), release("v2.0", "new.bin"), release("v1.0", "old.bin"))
+        assertEquals(FirmwareUpdateInfo("2.0", "https://example.com/new.bin"), newestFirmware(releases.joinToString(",", "[", "]")))
+        assertEquals(null, newestFirmware("[${release("v3.0", "app.apk")}]"))
     }
 
     @Test

@@ -63,6 +63,7 @@ class WifiDevicePairingRepository(private val context: Context) {
                 startMdnsDiscovery()
                 searchJob = scope.launch {
                     delay(15000)
+                    stopMdnsDiscovery()
                     if (_pairingState.value is DevicePairingState.Searching) {
                         _pairingState.value = DevicePairingState.Failed(mode, context.getString(R.string.pairing_not_found_wifi))
                     }
@@ -76,7 +77,13 @@ class WifiDevicePairingRepository(private val context: Context) {
             var attempts = 0
             while (attempts < 10) {
                 delay(1200)
-                val status = apiClient.getStatus(SOFT_AP_HOST, SOFT_AP_PORT)
+                // The player's hotspot has no internet, so Android may keep sending everything over mobile data.
+                @Suppress("DEPRECATION")
+                val wifi = connectivityManager.allNetworks.firstOrNull {
+                    connectivityManager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+                }
+                boundNetwork = wifi
+                val status = apiClient.getStatus(SOFT_AP_HOST, SOFT_AP_PORT, wifi)
                 if (status != null) {
                     _pairingState.value = DevicePairingState.DeviceFound(
                         DiscoveredDevice(name = status.deviceName, host = SOFT_AP_HOST, port = SOFT_AP_PORT, connectionType = DeviceConnectionType.SOFT_AP, status = status)
@@ -103,6 +110,7 @@ class WifiDevicePairingRepository(private val context: Context) {
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 boundNetwork = network
+                searchJob?.cancel()
                 searchJob = scope.launch {
                     var attempts = 0
                     while (attempts < 10) {
@@ -204,7 +212,11 @@ class WifiDevicePairingRepository(private val context: Context) {
                             port = port,
                             connectionType = DeviceConnectionType.STATION
                         )
-                        _pairingState.value = DevicePairingState.DeviceFound(device)
+                        // A player that announces itself again, or a second one, doesn't undo the choice already made.
+                        if (_pairingState.value is DevicePairingState.Searching) {
+                            _pairingState.value = DevicePairingState.DeviceFound(device)
+                            stopMdnsDiscovery()
+                        }
                     }
                 }
             })

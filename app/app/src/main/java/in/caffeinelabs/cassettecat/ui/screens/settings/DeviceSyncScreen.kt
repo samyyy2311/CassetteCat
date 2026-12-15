@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.device.SyncItemState
+import `in`.caffeinelabs.cassettecat.data.device.isUnderWay
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
@@ -62,7 +64,8 @@ fun DeviceSyncScreen(
 
     LaunchedEffect(Unit) { pairingViewModel.refreshSyncManifest() }
 
-    val pending = remember(localSongs, remoteManifest) { pairingViewModel.pendingSyncSongs(localSongs) }
+    val pending by produceState(emptyList<Song>(), localSongs, remoteManifest) { value = pairingViewModel.pendingSyncSongs(localSongs) }
+    val syncing = syncStates.values.any { it.isUnderWay }
     val pendingIds = remember(pending) { pending.map { it.id }.toSet() }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -101,6 +104,7 @@ fun DeviceSyncScreen(
             if (pending.isNotEmpty()) {
                 Button(
                     onClick = { pairingViewModel.syncSongs(pending) },
+                    enabled = !syncing,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)
                 ) {
                     Text(stringResource(AppR.string.device_sync_all_missing, pending.size))

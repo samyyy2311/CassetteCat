@@ -392,9 +392,12 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val desktops = discoverDesktops()
         _found.value = desktops
         val current = state.value
-        val moved = desktops.firstOrNull { it.name == current.name } ?: return
         val address = current.address ?: return
-        if (moved.host != address.host || moved.port != address.port) save("${moved.host}:${moved.port}#${address.code}", moved.name)
+        val sameName = desktops.filter { it.name == current.name }
+        // Another computer with the same name doesn't take its place while it's still there.
+        if (sameName.any { it.host == address.host && it.port == address.port }) return
+        val moved = sameName.firstOrNull() ?: return
+        save("${moved.host}:${moved.port}#${address.code}", moved.name)
     }
 
     private fun refindSoon() {
@@ -463,7 +466,8 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
     }
 
-    private fun save(address: String, name: String?, controlling: Boolean? = null, certificate: DesktopCertificate? = null) {
+    // Waited for, so the certificate met while pairing isn't forgotten before the saved one takes over.
+    private suspend fun save(address: String, name: String?, controlling: Boolean? = null, certificate: DesktopCertificate? = null) {
         scope.launch {
             dataStore.edit {
                 if (it[DESKTOP_ADDRESS]?.let(::parseDesktopAddress)?.code != parseDesktopAddress(address)?.code) {
@@ -480,7 +484,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
                 }
                 if (certificate != null) it[DESKTOP_CERTIFICATE] = certificate.fingerprint
             }
-        }
+        }.join()
     }
 
     fun requestTransfer(toDesktop: Boolean) {
