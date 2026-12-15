@@ -71,6 +71,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.blackoutActive
 import `in`.caffeinelabs.cassettecat.data.streaming.decodeSampledBitmap
+import `in`.caffeinelabs.cassettecat.data.streaming.pictureBytes
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedHttpClient
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.components.invalidateAlbumArtCache
@@ -550,7 +551,7 @@ private fun RemoteCoverPreview(url: String, modifier: Modifier = Modifier) {
                     .build()
                 sharedHttpClient.newCall(request).execute().use { response ->
                     if (response.isSuccessful) {
-                        decodeSampledBitmap(response.body.bytes(), maxDimension = 300)
+                        response.body.pictureBytes()?.let { decodeSampledBitmap(it, maxDimension = 300) }
                     } else null
                 }
             }.getOrNull()

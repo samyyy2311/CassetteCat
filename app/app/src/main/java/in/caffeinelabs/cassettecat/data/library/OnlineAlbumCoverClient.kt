@@ -2,6 +2,7 @@ package `in`.caffeinelabs.cassettecat.data.library
 
 import android.graphics.Bitmap
 import `in`.caffeinelabs.cassettecat.data.streaming.decodeSampledBitmap
+import `in`.caffeinelabs.cassettecat.data.streaming.pictureBytes
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedHttpClient
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import java.net.URLEncoder
@@ -145,7 +146,7 @@ class OnlineAlbumCoverClient {
             .build()
         sharedHttpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return@runCatching null
-            val bytes = response.body.bytes()
+            val bytes = response.body.pictureBytes() ?: return@runCatching null
             decodeSampledBitmap(bytes, maxDimension = 1440)
         }
     }.getOrNull()

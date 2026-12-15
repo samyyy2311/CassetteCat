@@ -62,9 +62,10 @@ class CredentialStore(context: Context) {
         }.getOrNull()
     }
 
-    private fun secretKey(): SecretKey {
+    // Two accounts saved at once on a new phone would otherwise each make a key, and the first one saved can't be read.
+    private fun secretKey(): SecretKey = synchronized(CredentialStore::class.java) {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return@synchronized it }
 
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         generator.init(
@@ -74,7 +75,7 @@ class CredentialStore(context: Context) {
                 .setKeySize(256)
                 .build()
         )
-        return generator.generateKey()
+        generator.generateKey()
     }
 
     private fun ByteArray.toBase64(): String = Base64.encodeToString(this, Base64.NO_WRAP)

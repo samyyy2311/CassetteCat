@@ -252,7 +252,9 @@ internal object ScrobbleOutbox {
             try {
                 loaded.await()
                 val (liked, notLiked) = library.partition { it.id in likedIds }
-                val lovedKeys = mutex.withLock { lovedOn.values.flatMapTo(mutableSetOf()) { it.keys } }
+                // Accounts know songs by title and artist, so another copy of a liked one isn't taken back.
+                val likedKeys = liked.mapTo(mutableSetOf()) { songMatchKey(it.title, it.artist) }
+                val lovedKeys = mutex.withLock { lovedOn.values.flatMapTo(mutableSetOf()) { it.keys } } - likedKeys
                 val onAccounts = lovedOnAccounts(context)
                 enqueue(context, OutboxItem.Kind.LOVE, liked, loved = true, 0L, onAccounts, fromSync = true)
                 enqueue(

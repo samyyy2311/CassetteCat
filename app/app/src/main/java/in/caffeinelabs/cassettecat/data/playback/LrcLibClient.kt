@@ -7,6 +7,8 @@ import java.io.IOException
 import java.net.URLEncoder
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -290,7 +292,8 @@ class LrcLibClient(context: Context) {
         }.getOrDefault(false)
     }
 
-    private fun solveChallenge(prefix: String, target: String): String {
+    // Takes millions of tries, as the service means it to, so it only stops early when the sheet is closed.
+    private suspend fun solveChallenge(prefix: String, target: String): String {
         var nonce = 0L
         val targetBytes = target.hexToByteArray()
         val md = MessageDigest.getInstance("SHA-256")
@@ -302,9 +305,8 @@ class LrcLibClient(context: Context) {
                 return nonceStr
             }
             nonce++
-            if (nonce > 5_000_000) break
+            if (nonce % 10_000 == 0L) currentCoroutineContext().ensureActive()
         }
-        return nonce.toString()
     }
 
     private fun isHashValid(hash: ByteArray, target: ByteArray): Boolean {

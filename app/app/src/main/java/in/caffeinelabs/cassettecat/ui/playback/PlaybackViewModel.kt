@@ -353,8 +353,11 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                         _lyricsSongId.value = song?.id
                     }
                     val localSong = song?.takeIf { it.source == MusicSource.Local }
+                    // Lyrics picked while this loads are newer than anything it finds, so they're left on screen.
+                    val picksBefore = manualLyricsPicks
                     suspend fun loadLocalFile(): Boolean {
                         val lrc = localSong?.let { localLrcLoader.loadFor(it) } ?: return false
+                        if (manualLyricsPicks != picksBefore) return true
                         _syncedLyrics.value = lrc
                         _lyricsProvider.value = "Local file"
                         return true
@@ -363,6 +366,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                         val text = embedded?.takeIf { it.isNotBlank() }
                             ?: localSong?.let { embeddedLyricsLoader.loadFor(it) }?.takeIf { it.isNotBlank() }
                             ?: return false
+                        if (manualLyricsPicks != picksBefore) return true
                         // Files often carry timed LRC text rather than plain lyrics; those follow the song.
                         val timed = parseLrc(text)
                         if (timed.isNotEmpty()) _syncedLyrics.value = timed else _fallbackLyrics.value = text
@@ -370,8 +374,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                         return true
                     }
                     // Lyrics picked by hand come first, so a pick isn't undone by the song's own lyrics next time.
-                    // Lyrics picked while this loads are newer than anything it finds, so they're left on screen.
-                    val picksBefore = manualLyricsPicks
                     suspend fun loadChosen(): Boolean {
                         val (chosen, provider) = song?.let {
                             withContext(Dispatchers.IO) { lrcLibClient.chosenLyrics(it.artist, it.title, it.album) }
@@ -571,7 +573,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             // The player may already be playing, started from the notification while the app was closed.
             connection.join()
             val songsById = allSongs.associateBy { it.id }
-            val resume = appPreferences.value.resumeQueueOnLaunch
+            val resume = appPreferencesRepository.preferences.first().resumeQueueOnLaunch
             // History is restored before a queue is taken on: a paused one saves the playback state, history included.
             val saved = if (resume) stateRepository.load() else null
             if (saved != null && saved.historySongIds.isNotEmpty()) {
@@ -670,7 +672,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                         repository.setFadeFraction(1f - (i.toFloat() / steps.toFloat()))
                     }
                 }
-                if (localState.value.isPlaying) togglePlayPause()
+                // The timer is for the phone's own music, so it isn't sent to a computer being controlled.
+                repository.pause()
             } finally {
                 if (fadeStarted) {
                     repository.setFadeFraction(1f)

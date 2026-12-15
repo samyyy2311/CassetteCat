@@ -168,6 +168,8 @@ import `in`.caffeinelabs.cassettecat.data.backup.BackupSong
 import `in`.caffeinelabs.cassettecat.data.backup.withSongIdsOf
 import `in`.caffeinelabs.cassettecat.data.library.isAboutMusic
 import `in`.caffeinelabs.cassettecat.data.library.isSameAlbum
+import `in`.caffeinelabs.cassettecat.data.playback.lyricsFromId3
+import `in`.caffeinelabs.cassettecat.data.playback.parseGainDb
 import `in`.caffeinelabs.cassettecat.data.library.isSameArtistAs
 import `in`.caffeinelabs.cassettecat.data.playback.ListenTracker
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettings
@@ -1639,5 +1641,28 @@ class CoreLogicTest {
         assertFalse(isAboutMusic("Journey is the act of travelling, and its husband word is travel."))
         assertTrue("AC/DC".isSameArtistAs("ac dc"))
         assertFalse("Nirvana UK".isSameArtistAs("Nirvana"))
+    }
+
+    @Test
+    fun embeddedLyricsAreReadFromEveryKindOfTag() {
+        // Flags, size and text of one lyrics frame: UTF-8 or Latin, "eng", an empty description, then the words.
+        fun frame(body: ByteArray, flags: Int = 0) = "USLT".toByteArray() + byteArrayOf(0, 0, 0, body.size.toByte(), 0, flags.toByte()) + body
+        val body = byteArrayOf(0) + "eng".toByteArray() + byteArrayOf(0) + "La la".toByteArray()
+        assertEquals("La la", lyricsFromId3(frame(body), version = 3, flags = 0))
+        assertEquals("La la", lyricsFromId3(byteArrayOf(0, 0, 0, 6) + ByteArray(6) + frame(body), version = 3, flags = 0x40))
+        assertEquals("La la", lyricsFromId3(byteArrayOf(0, 0, 0, 6) + ByteArray(2) + frame(body), version = 4, flags = 0x40))
+        assertEquals("La la", lyricsFromId3(frame(byteArrayOf(0, 0, 0, 10) + body, flags = 0x01), version = 4, flags = 0))
+        val marked = byteArrayOf(0) + "eng".toByteArray() + byteArrayOf(0, 0xFF.toByte(), 0, 'a'.code.toByte())
+        assertEquals("\u00ffa", lyricsFromId3(frame(marked, flags = 0x02), version = 4, flags = 0))
+        assertEquals(null, lyricsFromId3(frame(body, flags = 0x08), version = 4, flags = 0))
+    }
+
+    @Test
+    fun oddFilesAndVersionsAreRead() {
+        assertEquals(listOf("/a.mp3"), parseM3u("\uFEFF#EXTM3U\n/a.mp3").map { it.path })
+        assertEquals(null, parseGainDb("NaN dB"))
+        assertEquals(-7.5f, parseGainDb("-7.5 dB"))
+        assertFalse(isNewer("2.1.0", "2.1.0-debug"))
+        assertTrue(isNewer("2.1.1", "2.1.0-debug"))
     }
 }

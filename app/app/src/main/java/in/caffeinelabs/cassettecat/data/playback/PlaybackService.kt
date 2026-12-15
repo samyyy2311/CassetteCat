@@ -968,8 +968,8 @@ class PlaybackService : MediaLibraryService() {
                     .onSuccess { children ->
                         future.set(
                             if (children != null) {
-                                val start = (page * pageSize).coerceIn(0, children.size)
-                                val end = (start + pageSize).coerceIn(start, children.size)
+                                val start = (page.toLong() * pageSize).coerceIn(0L, children.size.toLong()).toInt()
+                                val end = (start.toLong() + pageSize).coerceIn(start.toLong(), children.size.toLong()).toInt()
                                 LibraryResult.ofItemList(ImmutableList.copyOf(children.subList(start, end)), params)
                             } else {
                                 LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
@@ -1011,8 +1011,8 @@ class PlaybackService : MediaLibraryService() {
             serviceScope.launch {
                 runCatching { libraryTree.search(query) }
                     .onSuccess { results ->
-                        val start = (page * pageSize).coerceIn(0, results.size)
-                        val end = (start + pageSize).coerceIn(start, results.size)
+                        val start = (page.toLong() * pageSize).coerceIn(0L, results.size.toLong()).toInt()
+                        val end = (start.toLong() + pageSize).coerceIn(start.toLong(), results.size.toLong()).toInt()
                         future.set(LibraryResult.ofItemList(ImmutableList.copyOf(results.subList(start, end)), params))
                     }
                     .onFailure { future.setException(it) }
@@ -1453,8 +1453,10 @@ private class MediaBitmapLoader(
 
     override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> {
         val future = SettableFuture.create<Bitmap>()
-        val bitmap = decodeSampledBitmap(data, maxDimension = 720)
-        if (bitmap != null) future.set(bitmap) else future.setException(IllegalArgumentException("Failed to decode artwork"))
+        scope.launch(Dispatchers.IO) {
+            val bitmap = runCatching { decodeSampledBitmap(data, maxDimension = 720) }.getOrNull()
+            if (bitmap != null) future.set(bitmap) else future.setException(IllegalArgumentException("Failed to decode artwork"))
+        }
         return future
     }
 

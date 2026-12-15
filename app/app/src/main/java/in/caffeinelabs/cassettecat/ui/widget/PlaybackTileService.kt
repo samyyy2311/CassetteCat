@@ -9,6 +9,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.Util
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import `in`.caffeinelabs.cassettecat.R
@@ -56,8 +57,11 @@ class PlaybackTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val c = controller ?: return
-        if (c.isPlaying) c.pause() else c.play()
+        scope.launch {
+            // The panel can be tapped before the player answers.
+            connectJob?.join()
+            controller?.let(Util::handlePlayPauseButtonAction)
+        }
     }
 
     private fun updateTile() {

@@ -920,5 +920,6 @@ internal suspend fun ListenableFuture<MediaController>.awaitController(context: 
                 .onSuccess { controller -> if (cont.isActive) cont.resume(controller) }
                 .onFailure { ex -> if (cont.isActive) cont.resumeWithException(ex) }
         }, ContextCompat.getMainExecutor(context))
-        cont.invokeOnCancellation { cancel(false) }
+        // Also closes a connection that was just made, which cancelling alone leaves open.
+        cont.invokeOnCancellation { MediaController.releaseFuture(this) }
     }

@@ -33,7 +33,7 @@ fun extractReplayGain(tracks: Tracks): ReplayGain? {
                 if (key == null || value == null) continue
                 when (key.uppercase()) {
                     "REPLAYGAIN_TRACK_GAIN" -> trackGainDb = parseGainDb(value)
-                    "REPLAYGAIN_TRACK_PEAK" -> trackPeak = value.trim().toFloatOrNull()
+                    "REPLAYGAIN_TRACK_PEAK" -> trackPeak = value.trim().toFloatOrNull()?.takeIf(Float::isFinite)
                     "REPLAYGAIN_ALBUM_GAIN" -> albumGainDb = parseGainDb(value)
                 }
             }
@@ -43,7 +43,7 @@ fun extractReplayGain(tracks: Tracks): ReplayGain? {
     return if (trackGainDb != null || albumGainDb != null) ReplayGain(trackGainDb, trackPeak, albumGainDb) else null
 }
 
-private fun parseGainDb(raw: String): Float? = raw.replace(GAIN_SUFFIX_REGEX, "").trim().toFloatOrNull()
+internal fun parseGainDb(raw: String): Float? = raw.replace(GAIN_SUFFIX_REGEX, "").trim().toFloatOrNull()?.takeIf(Float::isFinite)
 
 // Capped at 1 because Media3 rejects a player volume above 1. Lifting a quiet song would need a limiter,
 // so positive gain only ever cancels out a tag that turns a song down; the equalizer's Preamp Gain boosts.

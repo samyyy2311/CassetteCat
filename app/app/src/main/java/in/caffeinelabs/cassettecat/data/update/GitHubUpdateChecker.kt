@@ -67,8 +67,8 @@ class GitHubUpdateChecker {
 }
 
 internal fun isNewer(latest: String, current: String): Boolean {
-    val latestParts = latest.split(".").map { it.toIntOrNull() ?: 0 }
-    val currentParts = current.split(".").map { it.toIntOrNull() ?: 0 }
+    val latestParts = latest.substringBefore('-').split(".").map { it.toIntOrNull() ?: 0 }
+    val currentParts = current.substringBefore('-').split(".").map { it.toIntOrNull() ?: 0 }
     for (i in 0 until maxOf(latestParts.size, currentParts.size)) {
         val l = latestParts.getOrElse(i) { 0 }
         val c = currentParts.getOrElse(i) { 0 }
@@ -82,9 +82,9 @@ suspend fun updateToPrompt(context: Context, currentVersion: String): UpdateChec
     val prefs = context.updateDataStore.data.first()
     val now = System.currentTimeMillis()
     if (now - (prefs[LAST_CHECK] ?: 0L) < DAY_MS) return null
-    context.updateDataStore.edit { it[LAST_CHECK] = now }
-    val update = GitHubUpdateChecker().checkForUpdate(currentVersion) as? UpdateCheckResult.UpdateAvailable
-    return update?.takeIf { it.version != prefs[PROMPTED_VERSION] }
+    val result = GitHubUpdateChecker().checkForUpdate(currentVersion)
+    if (result !is UpdateCheckResult.Error) context.updateDataStore.edit { it[LAST_CHECK] = now }
+    return (result as? UpdateCheckResult.UpdateAvailable)?.takeIf { it.version != prefs[PROMPTED_VERSION] }
 }
 
 suspend fun markUpdatePrompted(context: Context, version: String) {
