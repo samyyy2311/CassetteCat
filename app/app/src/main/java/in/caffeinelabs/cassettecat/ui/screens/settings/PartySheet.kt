@@ -47,6 +47,7 @@ import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import kotlinx.coroutines.delay
 
 private const val PARTY_SEARCH_DELAY_MS = 300L
+private const val PARTY_DISCOVER_INTERVAL_MS = 5_000L
 
 @Composable
 fun PartySheet(desktop: DesktopRemoteRepository, onDismiss: () -> Unit) {
@@ -72,7 +73,13 @@ fun PartySheet(desktop: DesktopRemoteRepository, onDismiss: () -> Unit) {
 @Composable
 private fun PickComputer(desktop: DesktopRemoteRepository, state: PartyGuestState) {
     val found by desktop.found.collectAsStateWithLifecycle()
-    LaunchedEffect(desktop) { desktop.discover() }
+    // Looked for again while the picker is open, so a computer started after it opened still shows up.
+    LaunchedEffect(desktop) {
+        while (true) {
+            desktop.refind()
+            delay(PARTY_DISCOVER_INTERVAL_MS)
+        }
+    }
     PartyText(stringResource(AppR.string.party_pick_computer))
     state.notice?.let { PartyNoticeText(it, state.desktop?.name.orEmpty()) }
     if (found.isEmpty()) PartyText(stringResource(AppR.string.party_looking))
@@ -92,18 +99,24 @@ private fun JoinedParty(state: PartyGuestState) {
     LaunchedEffect(Unit) { PartyGuest.follow() }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<DesktopLibraryTrack>?>(null) }
+    var failed by remember { mutableStateOf(false) }
     var retries by remember { mutableIntStateOf(0) }
-    // Restarts on every keystroke, so only the search typed last is sent.
+    // Restarts on every keystroke, so only the search typed last is sent. The last songs stay while it waits, so the
+    // list doesn't flick to Up Next and back as each letter is typed.
     LaunchedEffect(query, retries) {
-        // The last search's songs go at once, so none can be added for a search no longer typed.
-        results = null
-        if (query.isBlank()) return@LaunchedEffect
+        failed = false
+        if (query.isBlank()) {
+            results = null
+            return@LaunchedEffect
+        }
         delay(PARTY_SEARCH_DELAY_MS)
-        results = PartyGuest.search(query)
+        val found = PartyGuest.search(query)
+        results = found
+        failed = found == null
     }
-    // A failed search leaves no songs, and runs again once the computer answers.
+    // A failed search runs again once the computer answers.
     LaunchedEffect(state.notice) {
-        if (state.notice == null && results == null && query.isNotBlank()) retries++
+        if (state.notice == null && failed) retries++
     }
     val view = state.view
     val me = deviceName.trim()

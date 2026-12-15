@@ -1623,6 +1623,7 @@
     <!-- Equalizer -->
     <string name="equalizer_title">Equalizer</string>
     <string name="equalizer_reset">Reset EQ</string>
+    <string name="equalizer_reset_value">Reset %1$s</string>
 
     <string name="equalizer_headphone_calibration_section">HEADPHONE CALIBRATION (AUTOEQ)</string>
     <string name="equalizer_select_headphone">Select Headphone Model</string>
@@ -1663,7 +1664,8 @@
     <string name="equalizer_filter_low_shelf">Low Shelf</string>
     <string name="equalizer_filter_high_shelf">High Shelf</string>
     <string name="equalizer_prevent_clipping">Prevent Clipping</string>
-    <string name="equalizer_prevent_clipping_description">Lower the preamp just enough that the biggest boost can\'t distort</string>
+    <string name="equalizer_prevent_clipping_description">Lower the preamp by the biggest boost, so loud songs are less likely to distort</string>
+    <string name="equalizer_clipping_beyond_preamp">The biggest boost is more than the preamp can lower, so loud songs may still distort.</string>
     <string name="equalizer_add_filter">Add Filter</string>
     <string name="equalizer_add_filter_description">A peak at 1 kHz, ready to move where you need it</string>
     <string name="equalizer_import">Import Filters</string>

@@ -1008,6 +1008,8 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun restoreFromBackup(backup: BackupAppPreferences) {
         context.appPreferencesDataStore.edit { prefs ->
+            // A restore is a change of look too, so a computer's older reply under way can't undo it.
+            prefs[LOOK_CHANGED_AT] = System.currentTimeMillis()
             prefs[THEME_ACCENT] = backup.themeAccent
             prefs[THEME_ACCENT_CUSTOM_COLOR] = backup.customAccentColor
             prefs[APP_THEME] = backup.appTheme ?: if (backup.amoledDarkTheme) AppTheme.PURE_BLACK.name else AppTheme.DARK.name

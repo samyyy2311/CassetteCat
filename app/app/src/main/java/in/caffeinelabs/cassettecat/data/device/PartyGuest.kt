@@ -107,20 +107,22 @@ object PartyGuest {
     fun add(track: DesktopLibraryTrack) {
         val (desktop, code) = joined() ?: return
         scope.launch {
-            // An add still waiting when the guest left isn't sent to that computer.
-            val reply = adding.withLock {
-                if (joined() == desktop to code) apiClient.addToParty(desktop.host, desktop.port, code, track.id) else null
-            } ?: return@launch
-            when (reply) {
-                is PartyReply.Shown -> {
-                    addedViews.incrementAndGet()
-                    stillIn(desktop, code) { it.copy(view = reply.view, added = it.added + track.id, notice = null) }
+            // An add still waiting when the guest left isn't sent to that computer. Each reply is shown before the next
+            // add goes, so an older queue can't replace a newer one.
+            adding.withLock {
+                val reply = if (joined() == desktop to code) apiClient.addToParty(desktop.host, desktop.port, code, track.id) else null
+                when (reply) {
+                    null -> Unit
+                    is PartyReply.Shown -> {
+                        addedViews.incrementAndGet()
+                        stillIn(desktop, code) { it.copy(view = reply.view, added = it.added + track.id, notice = null) }
+                    }
+                    PartyReply.Queued -> stillIn(desktop, code) { it.copy(added = it.added + track.id, notice = PartyNotice.QUEUED) }
+                    PartyReply.Limit -> stillIn(desktop, code) { it.copy(notice = PartyNotice.LIMIT) }
+                    PartyReply.Gone -> stillIn(desktop, code) { it.copy(notice = PartyNotice.GONE) }
+                    PartyReply.Unreachable -> stillIn(desktop, code) { it.copy(notice = PartyNotice.UNREACHABLE) }
+                    PartyReply.Ended -> stop(desktop, PartyNotice.ENDED, code)
                 }
-                PartyReply.Queued -> stillIn(desktop, code) { it.copy(added = it.added + track.id, notice = PartyNotice.QUEUED) }
-                PartyReply.Limit -> stillIn(desktop, code) { it.copy(notice = PartyNotice.LIMIT) }
-                PartyReply.Gone -> stillIn(desktop, code) { it.copy(notice = PartyNotice.GONE) }
-                PartyReply.Unreachable -> stillIn(desktop, code) { it.copy(notice = PartyNotice.UNREACHABLE) }
-                PartyReply.Ended -> stop(desktop, PartyNotice.ENDED, code)
             }
         }
     }

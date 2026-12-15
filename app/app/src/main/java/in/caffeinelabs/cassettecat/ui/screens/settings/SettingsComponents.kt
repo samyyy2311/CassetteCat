@@ -179,12 +179,14 @@ fun ActionRow(
     iconRes: Int,
     onClick: () -> Unit,
     iconTint: Color = MaterialTheme.colorScheme.secondary,
+    enabled: Boolean = true,
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .tapScale(onClick)
+            .alpha(if (enabled) 1f else 0.38f)
+            .then(if (enabled) Modifier.tapScale(onClick) else Modifier)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

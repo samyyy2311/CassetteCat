@@ -41,8 +41,9 @@ internal fun spectrumBands(samples: FloatArray, sampleRate: Int): FloatArray {
     return FloatArray(SPECTRUM_BANDS) { band ->
         val from = LOW_HZ * (HIGH_HZ / LOW_HZ).pow(band.toDouble() / SPECTRUM_BANDS)
         val to = LOW_HZ * (HIGH_HZ / LOW_HZ).pow((band + 1.0) / SPECTRUM_BANDS)
-        // The lowest bands are narrower than one bin, so each band looks at least at the bin it starts in.
-        val first = (from / binHz).toInt()
+        // The lowest bands are narrower than one bin, so each band looks at least at the bin it starts in. At high
+        // sample rates a bin is wider than the lowest band's start, which would land on bin 0, the steady offset.
+        val first = (from / binHz).toInt().coerceAtLeast(1)
         val last = max(first, (to / binHz).toInt() - 1).coerceAtMost(n / 2)
         var peak = 0.0
         for (k in first..last) peak = max(peak, sqrt(re[k] * re[k] + im[k] * im[k]))
@@ -66,13 +67,15 @@ private fun fft(re: DoubleArray, im: DoubleArray) {
             im[i] = im[j].also { im[j] = im[i] }
         }
     }
+    val cosines = DoubleArray(n / 2) { cos(-2 * PI * it / n) }
+    val sines = DoubleArray(n / 2) { sin(-2 * PI * it / n) }
     var size = 2
     while (size <= n) {
-        val angle = -2 * PI / size
+        val stride = n / size
         for (start in 0 until n step size) {
             for (k in 0 until size / 2) {
-                val wr = cos(angle * k)
-                val wi = sin(angle * k)
+                val wr = cosines[k * stride]
+                val wi = sines[k * stride]
                 val a = start + k
                 val b = a + size / 2
                 val tr = re[b] * wr - im[b] * wi

@@ -28,6 +28,7 @@ import `in`.caffeinelabs.cassettecat.data.playback.readNBytesCompat
 import `in`.caffeinelabs.cassettecat.data.playback.reset
 import `in`.caffeinelabs.cassettecat.data.playback.responseDb
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -95,7 +96,9 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         EqualizerEngine.curve = levels.value.copy(filters = normalizedFilters(filters)).curve()
     }
 
-    fun setFilters(filters: List<EqFilter>) = saveAdvanced(levels.value.copy(filters = normalizedFilters(filters)))
+    /** [output] is where the change was made, such as where a drag began, in case another output is in use by now. */
+    fun setFilters(filters: List<EqFilter>, output: String? = levels.value.output) =
+        saveAdvanced(levels.value.copy(filters = normalizedFilters(filters), output = output))
 
     fun addFilter(): Int {
         val filters = levels.value.filters
@@ -114,9 +117,11 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setAdvancedPreamp(db: Float) = saveAdvanced(levels.value.copy(advancedPreampDb = db.coerceIn(EQ_ADVANCED_PREAMP_DB)))
 
-    /** Lowers the preamp by the curve's largest boost, rounded up to a tenth of a dB, so it can't clip. */
+    /** Lowers the preamp by the curve's largest boost, rounded up to a tenth of a dB, as far as the preamp goes. */
     fun preventClipping() {
-        setAdvancedPreamp(-(ceil(largestBoostDb(levels.value.filters) * 10) / 10).toFloat())
+        val cut = -(ceil(largestBoostDb(levels.value.filters) * 10) / 10).toFloat()
+        fileMessage.value = if (cut < EQ_ADVANCED_PREAMP_DB.start) R.string.equalizer_clipping_beyond_preamp else null
+        setAdvancedPreamp(cut)
     }
 
     private fun largestBoostDb(filters: List<EqFilter>): Double {
@@ -145,7 +150,6 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             fileMessage.value = null
-            if (levels.value.output == output) EqualizerEngine.curve = imported
             repository.setAdvanced(output, advanced = true, preampDb = imported.preampDb, filters = imported.filters, enabled = true)
         }
     }
@@ -164,8 +168,9 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // The sound follows once saved: the playback service plays whichever output's equalizer is in use, so a change
+    // saved for another output can't reach the one playing.
     private fun saveAdvanced(updated: EqualizerLevels) {
-        EqualizerEngine.curve = updated.curve()
         viewModelScope.launch { repository.setAdvanced(updated.output, updated.advanced, updated.advancedPreampDb, updated.filters) }
     }
 
@@ -194,10 +199,8 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
     fun applyPreset(preset: EqPreset) = applyCurve(preset.bandsDb.map { it * 100 }, presetIndex = preset.ordinal)
 
     fun applyCustomPreset(preset: CustomEqualizerPreset) {
+        // Like saveAdvanced, the sound and effects follow once saved.
         val bands = List(EQ_BAND_HZ.size) { preset.bandLevelsMb.getOrElse(it) { 0 } }
-        EqualizerEngine.curve = levels.value.copy(bandLevelsMb = bands, preampGainMb = preset.preampGainMb).curve()
-        EqualizerController.setBassBoostStrength(preset.bassBoostStrength)
-        EqualizerController.setVirtualizerStrength(preset.virtualizerStrength)
         val output = levels.value.output
         viewModelScope.launch { repository.applyCustomPreset(output, preset, bands) }
     }
@@ -244,7 +247,12 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.setBandLevels(bandsMb, presetIndex = presetIndex, preampGainMb = preamp) }
     }
 
-    private fun bands(): List<Int> = List(EQ_BAND_HZ.size) { levels.value.bandLevelsMb.getOrElse(it) { 0 } }
+    // Read from the curve playing, so a band let go a moment ago keeps its level while its save is on the way.
+    private fun bands(): List<Int> {
+        val playing = EqualizerEngine.curve.filters
+        if (!levels.value.advanced && playing.size == EQ_BAND_HZ.size) return playing.map { (it.gainDb * 100).roundToInt() }
+        return List(EQ_BAND_HZ.size) { levels.value.bandLevelsMb.getOrElse(it) { 0 } }
+    }
 
     private fun bandsWith(band: Int, levelMb: Int): List<Int> = bands().toMutableList().apply { this[band] = levelMb }
 

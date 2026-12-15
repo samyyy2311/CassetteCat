@@ -382,7 +382,7 @@ internal fun RewindReadySheet(year: Int, onOpen: () -> Unit, onDismiss: () -> Un
 internal fun YearComparison(year: Int, thisYear: PeriodRecord, lastYear: PeriodRecord, onOpenLastYear: () -> Unit) {
     ComparisonMeters(thisYear.yearNumbers(year), lastYear.yearNumbers(year - 1), "$year", "${year - 1}")
     Spacer(Modifier.height(8.dp))
-    ViewAllRow(stringResource(AppR.string.stats_view_year, year - 1), onOpenLastYear)
+    ViewAllRow(stringResource(AppR.string.stats_view_year, year - 1), onClick = onOpenLastYear)
     Spacer(Modifier.height(16.dp))
 }
 
@@ -425,7 +425,7 @@ internal fun ComparisonMeters(mine: FriendYear, theirs: FriendYear, myLabel: Str
  * open: it's someone else's listening, so it never goes into this person's record.
  */
 @Composable
-internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, friend: FriendYear?, onOpen: (FriendYear) -> Unit) {
+internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, friend: FriendYear?, canSave: Boolean, onOpen: (FriendYear) -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -458,7 +458,8 @@ internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, 
         Spacer(Modifier.height(16.dp))
     }
     SectionHeader(stringResource(AppR.string.stats_compare_with_friend))
-    ViewAllRow(stringResource(AppR.string.stats_save_my_year)) {
+    // Waits for the year picked, so another year is never saved under its name.
+    ViewAllRow(stringResource(AppR.string.stats_save_my_year), enabled = canSave) {
         scope.launch {
             message = try {
                 shareYear(context, mine)

@@ -109,8 +109,8 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
         dragged = changed
         viewModel.setFiltersLive(changed)
     }
-    fun commit(changed: List<EqFilter>) {
-        viewModel.setFilters(changed)
+    fun commit(changed: List<EqFilter>, output: String? = levels.output) {
+        viewModel.setFilters(changed, output)
         dragged = null
     }
 
@@ -143,7 +143,8 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
             options = EqFilterType.entries,
             selected = filter.type,
             label = { filterTypeLabel(it) },
-            onSelect = { type -> if (enabled) commit(changed { it.copy(type = type) }) }
+            enabled = enabled,
+            onSelect = { type -> commit(changed { it.copy(type = type) }) }
         )
         Column(Modifier.padding(horizontal = 24.dp)) {
             UnipolarAudioSlider(
@@ -182,7 +183,8 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
                 title = stringResource(AppR.string.equalizer_filter_remove),
                 subtitle = stringResource(AppR.string.equalizer_filter_remove_description),
                 iconRes = R.drawable.lucide_ic_trash_2,
-                onClick = { if (enabled) viewModel.removeFilter(shown) }
+                enabled = enabled,
+                onClick = { viewModel.removeFilter(shown) }
             )
         }
     }
@@ -205,33 +207,38 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
                 title = stringResource(AppR.string.equalizer_add_filter),
                 subtitle = stringResource(AppR.string.equalizer_add_filter_description),
                 iconRes = R.drawable.lucide_ic_plus,
-                onClick = { if (enabled) selected = viewModel.addFilter() }
+                enabled = enabled,
+                onClick = { selected = viewModel.addFilter() }
             )
         }
         ActionRow(
             title = stringResource(AppR.string.equalizer_prevent_clipping),
             subtitle = stringResource(AppR.string.equalizer_prevent_clipping_description),
             iconRes = R.drawable.lucide_ic_shield_check,
-            onClick = { if (enabled) viewModel.preventClipping() }
+            enabled = enabled,
+            onClick = { viewModel.preventClipping() }
         )
         ActionRow(
             title = stringResource(AppR.string.equalizer_import),
             subtitle = stringResource(AppR.string.equalizer_import_description),
             iconRes = R.drawable.lucide_ic_upload,
-            onClick = { if (enabled) importLauncher.launch(arrayOf("text/*")) }
+            enabled = enabled,
+            onClick = { importLauncher.launch(arrayOf("text/*")) }
         )
         if (filters.isNotEmpty()) {
             ActionRow(
                 title = stringResource(AppR.string.equalizer_export),
                 subtitle = stringResource(AppR.string.equalizer_export_description),
                 iconRes = R.drawable.lucide_ic_download,
-                onClick = { if (enabled) exportLauncher.launch("equalizer.txt") }
+                enabled = enabled,
+                onClick = { exportLauncher.launch("equalizer.txt") }
             )
             ActionRow(
                 title = stringResource(AppR.string.equalizer_clear),
                 subtitle = stringResource(AppR.string.equalizer_clear_description),
                 iconRes = R.drawable.lucide_ic_rotate_ccw,
-                onClick = { if (enabled) viewModel.clearFilters() }
+                enabled = enabled,
+                onClick = { viewModel.clearFilters() }
             )
         }
     }
@@ -272,7 +279,7 @@ private fun EqualizerCurve(
     output: String?,
     onSelect: (Int) -> Unit,
     onDrag: (List<EqFilter>) -> Unit,
-    onRelease: (List<EqFilter>) -> Unit
+    onRelease: (List<EqFilter>, String?) -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.tertiary
     val grid = MaterialTheme.colorScheme.outlineVariant
@@ -341,7 +348,7 @@ private fun EqualizerCurve(
                             onDrag(working)
                         }
                     }
-                    if (working !== start) onRelease(working)
+                    if (working !== start) onRelease(working, output)
                 }
             }
     ) {
@@ -366,14 +373,6 @@ private fun EqualizerCurve(
             val point = Offset(geometry.x(hz), geometry.y(responseDb(filters, hz)))
             if (i == 0) line.moveTo(point.x, point.y) else line.lineTo(point.x, point.y)
         }
-        val zero = geometry.y(0.0)
-        val fill = Path().apply {
-            addPath(line)
-            lineTo(geometry.x(20_000.0), zero)
-            lineTo(geometry.x(20.0), zero)
-            close()
-        }
-        drawPath(fill, accent.copy(alpha = 0.08f))
         drawPath(line, accent, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 
         filters.forEachIndexed { index, filter ->

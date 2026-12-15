@@ -650,7 +650,7 @@ fun StatsScreen(
                                     }
                                     if (shownPeriod is RecordPeriod.Year && (record.stats.listeningMs > 0 || record.stats.songPlayCounts.isNotEmpty())) {
                                         item {
-                                            CompareWithFriend(record.yearNumbers(year), availableYears, friendYear) { opened ->
+                                            CompareWithFriend(record.yearNumbers(year), availableYears, friendYear, canSave = ready?.first == shownPeriod) { opened ->
                                                 friendYear = opened
                                                 showRewind(RecordPeriod.Year(opened.year))
                                             }

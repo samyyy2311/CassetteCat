@@ -43,11 +43,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -106,6 +108,8 @@ fun EqualizerScreen(
 
     var showAutoEqPicker by remember { mutableStateOf(false) }
     var selectedAutoEqName by remember { mutableStateOf<String?>(null) }
+    // Another output brings its own curve, which isn't the calibration picked here.
+    LaunchedEffect(levels.output) { selectedAutoEqName = null }
     var showSavePresetDialog by remember { mutableStateOf(false) }
 
     Column(
@@ -652,8 +656,9 @@ internal fun BipolarEqualizerBandSlider(
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
                 color = if (displayedValueMb.roundToInt() != 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(6.dp))
-                    .clickable(enabled = enabled) {
+                    .clickable(enabled = enabled, onClickLabel = stringResource(AppR.string.equalizer_reset_value, label)) {
                         haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         dragValueMb = null
                         onValueLiveChange(0)
@@ -720,8 +725,9 @@ internal fun UnipolarAudioSlider(
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
                 color = if (displayedValue.roundToInt() != resetValue) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(6.dp))
-                    .clickable(enabled = enabled) {
+                    .clickable(enabled = enabled, onClickLabel = stringResource(AppR.string.equalizer_reset_value, label)) {
                         haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         dragValue = null
                         onValueLiveChange(resetValue)
@@ -759,7 +765,8 @@ private fun BipolarEqTrack(sliderState: SliderState) {
 
     val range = (sliderState.valueRange.endInclusive - sliderState.valueRange.start).coerceAtLeast(1f)
     val fraction = ((sliderState.value - sliderState.valueRange.start) / range).coerceIn(0f, 1f)
-    val centerFraction = 0.5f
+    // Where 0 dB sits, which is off centre on a range that cuts further than it boosts.
+    val centerFraction = (-sliderState.valueRange.start / range).coerceIn(0f, 1f)
 
     Box(
         modifier = Modifier

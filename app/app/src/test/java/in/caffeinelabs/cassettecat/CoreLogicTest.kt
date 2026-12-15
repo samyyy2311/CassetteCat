@@ -80,6 +80,8 @@ import `in`.caffeinelabs.cassettecat.data.stats.FriendYear
 import `in`.caffeinelabs.cassettecat.data.stats.friendYearFromJson
 import `in`.caffeinelabs.cassettecat.data.stats.toJson
 import `in`.caffeinelabs.cassettecat.data.playback.biquadFor
+import `in`.caffeinelabs.cassettecat.data.playback.changedFor
+import `in`.caffeinelabs.cassettecat.data.playback.curve
 import `in`.caffeinelabs.cassettecat.data.playback.onOutput
 import `in`.caffeinelabs.cassettecat.data.playback.reset
 import androidx.media3.common.C
@@ -1374,6 +1376,25 @@ class CoreLogicTest {
         assertEquals(null, equalizerFromText("not a profile"))
     }
 
+
+    @Test
+    fun anEditForAnOutputNoLongerInUseLandsOnThatOutputAndLeavesTheOnePlayingAlone() {
+        val headphones = EqualizerLevels(bandLevelsMb = List(10) { 300 }, perOutput = true, output = "headphones")
+        val peak = EqFilter(EqFilterType.PEAK, 1000f, 3f, 1f)
+        val edited = headphones.changedFor("speaker") { copy(advanced = true, filters = listOf(peak)) }
+        assertEquals(headphones.curve(), edited.curve())
+        assertEquals(listOf(peak), edited.onOutput("speaker").curve().filters)
+        assertEquals(listOf(peak), headphones.changedFor("headphones") { copy(filters = listOf(peak)) }.filters)
+        assertEquals(listOf(peak), headphones.copy(perOutput = false).changedFor("speaker") { copy(filters = listOf(peak)) }.filters)
+    }
+
+    @Test
+    fun importedPlusSignsAreReadAndAFileWithNothingUsableIsRefused() {
+        val curve = equalizerFromText("Preamp: +1.5 dB\nFilter 1: ON PK Fc 1000 Hz Gain +2.0 dB Q 2.00")!!
+        assertEquals(1.5f, curve.preampDb)
+        assertEquals(EqFilter(EqFilterType.PEAK, 1000f, 2f, 2f), curve.filters.single())
+        assertNull(equalizerFromText("Filter 1: ON PK Fc 1${"9".repeat(400)} Hz Gain 2.0 dB"))
+    }
 
     @Test
     fun resetFlattensOnlyTheCurveInUseAndTurnsTheEffectsOff() {

@@ -85,7 +85,6 @@ private fun EqualizerLevels.using(profile: OutputEqualizer) = copy(
     loudnessNormalization = profile.loudnessNormalization
 )
 
-/** Moves to [key]'s own equalizer when each output keeps one; an output seen for the first time starts from the current one. */
 internal fun EqualizerLevels.reset(): EqualizerLevels {
     val effectsOff = copy(bassBoostStrength = 0, virtualizerStrength = 0, loudnessNormalization = false)
     return if (advanced) {
@@ -95,11 +94,23 @@ internal fun EqualizerLevels.reset(): EqualizerLevels {
     }
 }
 
+/** Moves to [key]'s own equalizer when each output keeps one; an output seen for the first time starts from the current one. */
 internal fun EqualizerLevels.onOutput(key: String): EqualizerLevels {
     if (key == output) return this
     val profile = outputProfiles[key]
     return (if (perOutput && profile != null) using(profile) else this).copy(output = key)
 }
+
+/**
+ * Applies [change] to [output]'s equalizer. When each output keeps its own and another is in use by now, only [output]'s
+ * saved one changes, so the change lands where it was made and the one playing is left alone.
+ */
+internal fun EqualizerLevels.changedFor(output: String?, change: EqualizerLevels.() -> EqualizerLevels): EqualizerLevels =
+    if (!perOutput || output == null || output == this.output) {
+        change()
+    } else {
+        copy(outputProfiles = outputProfiles + (output to onOutput(output).change().profile()))
+    }
 
 // The same curves as the desktop's presets, in dB per band.
 enum class EqPreset(val bandsDb: List<Int>) {
@@ -164,9 +175,9 @@ private fun EqualizerLevels.normalized(): EqualizerLevels {
     return checked.copy(bandLevelsMb = toTenBands(bandLevelsMb), selectedPresetIndex = -1)
 }
 
-private val PREAMP_LINE = Regex("""^\s*Preamp:\s*(-?[\d.]+)\s*dB""", RegexOption.IGNORE_CASE)
+private val PREAMP_LINE = Regex("""^\s*Preamp:\s*([+-]?[\d.]+)\s*dB""", RegexOption.IGNORE_CASE)
 private val FILTER_LINE = Regex(
-    """^\s*Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s+(-?[\d.]+)\s*dB)?(?:\s+Q\s+([\d.]+))?""",
+    """^\s*Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s+([+-]?[\d.]+)\s*dB)?(?:\s+Q\s+([\d.]+))?""",
     RegexOption.IGNORE_CASE
 )
 private val FILTER_CODES = mapOf(
@@ -185,28 +196,32 @@ fun equalizerFromText(text: String): EqualizerCurve? {
     for (line in text.lineSequence()) {
         val preampMatch = PREAMP_LINE.find(line)
         if (preampMatch != null) {
-            preamp = preampMatch.groupValues[1].toFloatOrNull() ?: 0f
+            preampMatch.groupValues[1].toFloatOrNull()?.let { preamp = it }
             continue
         }
         val match = FILTER_LINE.find(line) ?: continue
         val type = FILTER_CODES[match.groupValues[1].uppercase(Locale.ROOT)] ?: continue
         val hz = match.groupValues[2].toFloatOrNull() ?: continue
         val defaultQ = if (type == EqFilterType.PEAK) EQ_BAND_Q else 0.71f
-        filters += EqFilter(type, hz, match.groupValues[3].toFloatOrNull() ?: 0f, match.groupValues[4].toFloatOrNull() ?: defaultQ)
+        // A gain or Q left out takes the usual value; one given but unreadable leaves the filter out instead.
+        val gain = match.groupValues[3].ifEmpty { "0" }.toFloatOrNull() ?: continue
+        val q = match.groupValues[4].ifEmpty { "$defaultQ" }.toFloatOrNull() ?: continue
+        filters += EqFilter(type, hz, gain, q)
     }
-    if (filters.isEmpty()) return null
-    return EqualizerCurve(enabled = true, filters = normalizedFilters(filters), preampDb = preamp.coerceIn(EQ_ADVANCED_PREAMP_DB))
+    val usable = normalizedFilters(filters)
+    if (usable.isEmpty()) return null
+    return EqualizerCurve(enabled = true, filters = usable, preampDb = preamp.coerceIn(EQ_ADVANCED_PREAMP_DB))
 }
 
 fun equalizerText(preampDb: Float, filters: List<EqFilter>): String = buildString {
-    append(String.format(Locale.US, "Preamp: %.1f dB\n", preampDb))
+    append(String.format(Locale.US, "Preamp: %.2f dB\n", preampDb))
     filters.forEachIndexed { index, filter ->
         val code = when (filter.type) {
             EqFilterType.PEAK -> "PK"
             EqFilterType.LOW_SHELF -> "LSC"
             EqFilterType.HIGH_SHELF -> "HSC"
         }
-        append(String.format(Locale.US, "Filter %d: ON %s Fc %.0f Hz Gain %.1f dB Q %.2f\n", index + 1, code, filter.hz, filter.gainDb, filter.q))
+        append(String.format(Locale.US, "Filter %d: ON %s Fc %.0f Hz Gain %.2f dB Q %.2f\n", index + 1, code, filter.hz, filter.gainDb, filter.q))
     }
 }
 
@@ -294,18 +309,14 @@ class EqualizerSettingsRepository(private val context: Context) {
         }
     }
 
-    /** Saved only while [output] is still the one in use, so a change made for one output can't land on another. */
+    /** Saved to [output]'s equalizer, even if another output is in use by now. */
     suspend fun setAdvanced(output: String?, advanced: Boolean, preampDb: Float, filters: List<EqFilter>, enabled: Boolean? = null) {
         context.equalizerDataStore.edit { prefs ->
-            val current = prefs.decode()
-            if (current.output != output) return@edit
-            val updated = current.copy(
-                advanced = advanced,
-                advancedPreampDb = preampDb,
-                filters = filters,
-                enabled = enabled ?: current.enabled
+            prefs.save(
+                prefs.decode().changedFor(output) {
+                    copy(advanced = advanced, advancedPreampDb = preampDb, filters = filters, enabled = enabled ?: this.enabled)
+                }
             )
-            prefs.save(updated)
         }
     }
 
@@ -341,20 +352,20 @@ class EqualizerSettingsRepository(private val context: Context) {
         }
     }
 
-    /** A custom preset's bands, preamp and effects in one save, all for [output] if it's still the one in use. */
+    /** A custom preset's bands, preamp and effects in one save, to [output]'s equalizer even if another is in use by now. */
     suspend fun applyCustomPreset(output: String?, preset: CustomEqualizerPreset, bandLevelsMb: List<Int>) {
         context.equalizerDataStore.edit { prefs ->
-            val current = prefs.decode()
-            if (current.output != output) return@edit
             prefs.save(
-                current.copy(
-                    bandLevelsMb = bandLevelsMb,
-                    selectedPresetIndex = -1,
-                    selectedCustomPresetId = preset.id,
-                    preampGainMb = preset.preampGainMb,
-                    bassBoostStrength = preset.bassBoostStrength,
-                    virtualizerStrength = preset.virtualizerStrength
-                )
+                prefs.decode().changedFor(output) {
+                    copy(
+                        bandLevelsMb = bandLevelsMb,
+                        selectedPresetIndex = -1,
+                        selectedCustomPresetId = preset.id,
+                        preampGainMb = preset.preampGainMb,
+                        bassBoostStrength = preset.bassBoostStrength,
+                        virtualizerStrength = preset.virtualizerStrength
+                    )
+                }
             )
         }
     }

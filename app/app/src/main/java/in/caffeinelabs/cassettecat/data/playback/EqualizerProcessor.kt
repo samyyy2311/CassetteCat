@@ -130,7 +130,17 @@ class EqualizerProcessor : BaseAudioProcessor() {
     private fun prepare(curve: EqualizerCurve) {
         coefficients = curve.filters.map { biquadFor(it, inputAudioFormat.sampleRate) }.toTypedArray()
         preamp = 10.0.pow(curve.preampDb / 20.0)
-        if (applied?.filters?.size != curve.filters.size) state = DoubleArray(coefficients.size * inputAudioFormat.channelCount * 2)
+        val channels = inputAudioFormat.channelCount
+        val before = applied?.filters
+        if (before == null || before.size != curve.filters.size) {
+            state = DoubleArray(coefficients.size * channels * 2)
+        } else {
+            // A filter changed to another type starts afresh, as the old one's state would ring through it. Moving a
+            // point keeps its state, so a drag sweeps smoothly rather than clicking on every buffer.
+            curve.filters.indices.filter { curve.filters[it].type != before[it].type }.forEach { f ->
+                state.fill(0.0, f * channels * 2, (f + 1) * channels * 2)
+            }
+        }
         applied = curve
     }
 }
