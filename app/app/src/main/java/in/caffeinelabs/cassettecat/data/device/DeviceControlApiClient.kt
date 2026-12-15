@@ -77,6 +77,9 @@ private data class LibraryPlayRequest(val ids: List<String>, val index: Int)
 private data class QueueTrackRequest(val index: Int)
 
 @Serializable
+private data class PartyError(val error: String = "")
+
+@Serializable
 private data class QueueMoveRequest(val from: Int, val to: Int)
 
 @Serializable
@@ -124,7 +127,39 @@ data class DesktopListens(
 )
 
 @Serializable
-private data class PairingRequest(val name: String)
+private data class PairingRequest(val name: String, val guest: Boolean = false)
+
+sealed interface PairingAsk {
+    data class Sent(val id: String) : PairingAsk
+    data object PartyOff : PairingAsk
+    data object Busy : PairingAsk
+    data object Refused : PairingAsk
+    data object Unreachable : PairingAsk
+}
+
+@Serializable
+data class PartySong(val title: String, val artist: String, val guest: String = "")
+
+@Serializable
+data class PartyView(
+    val title: String = "",
+    val artist: String = "",
+    val upNext: List<PartySong> = emptyList(),
+    val waiting: Int = 0,
+    val limit: Int = 3
+)
+
+sealed interface PartyReply {
+    data class Shown(val view: PartyView) : PartyReply
+    data object Queued : PartyReply
+    data object Limit : PartyReply
+    data object Gone : PartyReply
+    data object Ended : PartyReply
+    data object Unreachable : PartyReply
+}
+
+@Serializable
+private data class PartyAddRequest(val id: String)
 
 @Serializable
 private data class PairingTicket(val id: String)
@@ -202,17 +237,23 @@ class DeviceControlApiClient(
         }.build()
     }
 
-    suspend fun requestPairing(host: String, port: Int): String? =
+    suspend fun requestPairing(host: String, port: Int, guest: Boolean = false): PairingAsk =
         withContext(Dispatchers.IO) {
             pinOnFirstContact(host) {
+                val body = sharedJson.encodeToString(PairingRequest.serializer(), PairingRequest(deviceName, guest))
                 val request = Request.Builder()
                     .url("https://$host:$port/api/pair-request")
-                    .post(sharedJson.encodeToString(PairingRequest.serializer(), PairingRequest(deviceName)).toRequestBody("application/json".toMediaType()))
+                    .post(body.toRequestBody("application/json".toMediaType()))
                     .build()
                 deviceHttpClient(null).newCall(request).execute().use {
-                    if (it.isSuccessful) sharedJson.decodeFromString<PairingTicket>(it.body.string()).id else null
+                    when {
+                        it.isSuccessful -> PairingAsk.Sent(sharedJson.decodeFromString<PairingTicket>(it.body.string()).id)
+                        it.code == 403 -> PairingAsk.PartyOff
+                        it.code == 409 -> PairingAsk.Busy
+                        else -> PairingAsk.Refused
+                    }
                 }
-            }
+            } ?: PairingAsk.Unreachable
         }
 
     suspend fun pairingStatus(host: String, port: Int, id: String): PairingStatus? =
@@ -306,6 +347,41 @@ class DeviceControlApiClient(
                     }
                 }
             }.getOrDefault(ComputerLibraryResult.Unreachable)
+        }
+
+    suspend fun getParty(host: String, port: Int, code: String): PartyReply =
+        partyCall(Request.Builder().url("https://$host:$port/api/party").withPairingCode(code).build())
+
+    suspend fun addToParty(host: String, port: Int, code: String, id: String): PartyReply {
+        val body = sharedJson.encodeToString(PartyAddRequest.serializer(), PartyAddRequest(id))
+        return partyCall(
+            Request.Builder().url("https://$host:$port/api/party/add")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .withPairingCode(code)
+                .build()
+        )
+    }
+
+    // The computer answers 401 or 403 once it removed this guest or ended the party.
+    private suspend fun partyCall(request: Request): PartyReply =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                client(null).newCall(request).execute().use {
+                    when (it.code) {
+                        200 -> PartyReply.Shown(sharedJson.decodeFromString<PartyView>(it.body.string()))
+                        401, 403 -> PartyReply.Ended
+                        409 -> PartyReply.Queued
+                        // A phone locked out for wrong codes is also turned away with 429, but with no reason given.
+                        429 -> if (runCatching { sharedJson.decodeFromString<PartyError>(it.body.string()).error }.getOrNull() == "limit") {
+                            PartyReply.Limit
+                        } else {
+                            PartyReply.Unreachable
+                        }
+                        400 -> PartyReply.Gone
+                        else -> PartyReply.Unreachable
+                    }
+                }
+            }.getOrDefault(PartyReply.Unreachable)
         }
 
     suspend fun playLibrary(host: String, port: Int, token: String, ids: List<String>, index: Int): Boolean =
@@ -548,7 +624,7 @@ class DeviceControlApiClient(
 
 // The hardware player has no pairing code; the desktop app requires one.
 // Headers must be ASCII, so the model name shown on the desktop is reduced to it.
-private val deviceName = Build.MODEL.filter { it in ' '..'~' }.ifBlank { "Android phone" }
+internal val deviceName = Build.MODEL.filter { it in ' '..'~' }.ifBlank { "Android phone" }
 
 private fun Request.Builder.withPairingCode(token: String?): Request.Builder =
     if (token == null) this else header("Authorization", "Bearer $token").header("X-Device-Name", deviceName)

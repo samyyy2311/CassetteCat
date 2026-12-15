@@ -120,8 +120,11 @@ internal class KeptRecords : ViewModel() {
     var milestones: List<Milestone>? = null
     var yearMilestones: Pair<Int?, List<Milestone>>? = null
     var thisWeek: Pair<LocalDate, List<SongStat>>? = null
-    // Kept while the app is open, so the comparison is still there after visiting another tab.
-    var friendYear by mutableStateOf<FriendYear?>(null)
+}
+
+// Kept while the app is open, so the comparison is still there after leaving Stats and coming back.
+private object OpenedFriendYear {
+    var year by mutableStateOf<FriendYear?>(null)
 }
 
 /** A list to share, the Rewind period it was picked in or null for the whole record, and whether it's ranked by time. */
@@ -235,7 +238,7 @@ fun StatsScreen(
     fun showRewind(next: RecordPeriod) {
         rewindKey = next.key
     }
-    var friendYear by kept::friendYear
+    var friendYear by OpenedFriendYear::year
 
     // Ranking every listen takes a while on a long record, so it's worked out off the main thread.
     val allTimeRecord by produceState(kept.allTime, loadedMonthlyStats, loadedListens, allSongsById) {
@@ -648,9 +651,9 @@ fun StatsScreen(
                                             YearComparison(year, record, lastYear) { showRewind(RecordPeriod.Year(year - 1)) }
                                         }
                                     }
-                                    if (shownPeriod is RecordPeriod.Year && record.stats.listeningMs > 0) {
+                                    if (shownPeriod is RecordPeriod.Year && (record.stats.listeningMs > 0 || record.stats.songPlayCounts.isNotEmpty())) {
                                         item {
-                                            CompareWithFriend(record.yearNumbers(year), availableYears, friendYear) { opened ->
+                                            CompareWithFriend(record.yearNumbers(year), availableYears, friendYear, canSave = ready?.first == shownPeriod) { opened ->
                                                 friendYear = opened
                                                 showRewind(RecordPeriod.Year(opened.year))
                                             }

@@ -226,8 +226,12 @@ jobs:
           TAG: v${{ inputs.version_name }}
           URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/v${{ inputs.version_name }}
         run: |
-          # Embeds don't show headings, so they go as bold lines.
+          # Embeds don't show headings, so they go as bold lines. Discord takes up to 4096 characters, so the notes are
+          # cut to leave room for the download links.
           notes=$(tail -n +2 release-assets/release_notes.md | sed 's/^### \(.*\)/**\1**/')
-          jq -n --arg title "CassetteCat $TAG for Android" --arg url "$URL" --arg notes "$notes" \
-            '{embeds: [{title: $title, url: $url, description: (if ($notes | length) > 4000 then $notes[:4000] + "…" else $notes end)}]}' |
+          download="**Download:** [APK](${URL/\/tag\//\/download\/}/CassetteCat-$TAG.apk) · [Google Play](https://play.google.com/store/apps/details?id=in.caffeinelabs.cassettecat)"
+          jq -n --arg title "CassetteCat $TAG for Android" --arg url "$URL" --arg notes "$notes" --arg download "$download" \
+            '(4096 - ($download | length) - 3) as $room
+             | (if ($notes | length) > $room then $notes[:$room] + "…" else $notes end) as $notes
+             | {embeds: [{title: $title, url: $url, description: ((if $notes == "" then "" else $notes + "\n\n" end) + $download)}]}' |
             curl -fsS --retry 3 -H 'Content-Type: application/json' -d @- "$DISCORD_WEBHOOK"

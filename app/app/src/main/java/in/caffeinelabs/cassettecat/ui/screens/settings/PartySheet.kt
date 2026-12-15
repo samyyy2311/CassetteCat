@@ -1,0 +1,195 @@
+package `in`.caffeinelabs.cassettecat.ui.screens.settings
+
+import android.net.Uri
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.composables.icons.lucide.R
+import `in`.caffeinelabs.cassettecat.R as AppR
+import `in`.caffeinelabs.cassettecat.data.device.DesktopLibraryTrack
+import `in`.caffeinelabs.cassettecat.data.device.PartyGuest
+import `in`.caffeinelabs.cassettecat.data.device.PartyGuestState
+import `in`.caffeinelabs.cassettecat.data.device.PartyNotice
+import `in`.caffeinelabs.cassettecat.data.device.deviceName
+import `in`.caffeinelabs.cassettecat.data.library.MusicSource
+import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
+import `in`.caffeinelabs.cassettecat.ui.screens.library.SongListRowContent
+import `in`.caffeinelabs.cassettecat.ui.screens.library.SongRow
+import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.FullOpenBottomSheet
+import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.SongActionRow
+import `in`.caffeinelabs.cassettecat.ui.screens.search.SearchSectionHeader
+import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
+import `in`.caffeinelabs.cassettecat.ui.util.tapScale
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+
+@Composable
+fun PartySheet(onDismiss: () -> Unit, viewModel: PartyViewModel = viewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    FullOpenBottomSheet(onDismiss = onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
+            Text(
+                state.desktop?.name?.takeIf { state.code != null } ?: stringResource(AppR.string.party_join),
+                style = MaterialTheme.typography.titleLarge,
+                fontFamily = SpaceGroteskFontFamily,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+            )
+            when {
+                state.code != null -> JoinedParty(state, viewModel)
+                state.waiting -> PartyText(stringResource(AppR.string.party_waiting, state.desktop?.name.orEmpty()))
+                else -> PickComputer(state, viewModel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickComputer(state: PartyGuestState, viewModel: PartyViewModel) {
+    val found by viewModel.found.collectAsStateWithLifecycle()
+    // Only while the app is in view, as each look probes the local network.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.keepDiscovering() } }
+    PartyText(stringResource(AppR.string.party_pick_computer))
+    state.notice?.let { PartyNoticeText(it, state.desktop?.name.orEmpty()) }
+    if (found.isEmpty()) PartyText(stringResource(AppR.string.party_looking))
+    Spacer(Modifier.height(8.dp))
+    found.forEach { computer ->
+        SongActionRow(
+            iconRes = R.drawable.lucide_ic_monitor,
+            label = computer.name,
+            subtitle = stringResource(AppR.string.party_ask_to_join),
+            onClick = { viewModel.join(computer) }
+        )
+    }
+}
+
+@Composable
+private fun JoinedParty(state: PartyGuestState, viewModel: PartyViewModel) {
+    LaunchedEffect(Unit) { viewModel.follow() }
+    val results by viewModel.results.collectAsStateWithLifecycle()
+    val view = state.view
+    val me = deviceName.trim()
+
+    if (view != null && view.title.isNotBlank()) {
+        Spacer(Modifier.height(8.dp))
+        SearchSectionHeader(stringResource(AppR.string.pairing_now_playing_title))
+        Spacer(Modifier.height(8.dp))
+        SongRow(song = partySong("now", view.title, view.artist), onClick = {})
+    }
+    Spacer(Modifier.height(16.dp))
+    SettingsSearchField(viewModel.query, AppR.string.computer_library_search, horizontalPadding = 24.dp) { viewModel.query = it }
+    if (view != null) PartyText(stringResource(AppR.string.party_waiting_count, view.waiting, view.limit))
+    state.notice?.let { PartyNoticeText(it, state.desktop?.name.orEmpty(), view?.limit ?: 0) }
+    Spacer(Modifier.height(12.dp))
+
+    val found = results
+    if (found != null) {
+        SearchSectionHeader(stringResource(AppR.string.search_section_songs))
+        Spacer(Modifier.height(8.dp))
+        if (found.isEmpty()) PartyText(stringResource(AppR.string.computer_library_no_match))
+        found.forEach { track ->
+            val added = track.id in state.added
+            val add = { if (!added) viewModel.add(track) }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tapScale(add)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SongListRowContent(song = partySong(track.id, track.title, track.artist, durationMs = track.durationMs))
+                PressDepthIconButton(
+                    iconRes = if (added) R.drawable.lucide_ic_check else R.drawable.lucide_ic_plus,
+                    contentDescription = stringResource(if (added) AppR.string.party_added else AppR.string.party_add, track.title),
+                    onClick = add,
+                    tint = if (added) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    enabled = !added
+                )
+            }
+        }
+    } else if (view != null) {
+        SearchSectionHeader(stringResource(AppR.string.now_playing_up_next))
+        Spacer(Modifier.height(8.dp))
+        if (view.upNext.isEmpty()) PartyText(stringResource(AppR.string.party_up_next_empty))
+        view.upNext.forEachIndexed { index, song ->
+            val addedBy = when {
+                song.guest.isEmpty() -> ""
+                song.guest.trim() == me -> stringResource(AppR.string.stats_you)
+                else -> stringResource(AppR.string.party_added_by, song.guest)
+            }
+            SongRow(song = partySong("next$index", song.title, song.artist, addedBy), onClick = {})
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    SongActionRow(
+        iconRes = R.drawable.lucide_ic_x,
+        label = stringResource(AppR.string.party_leave),
+        subtitle = stringResource(AppR.string.party_leave_description),
+        onClick = viewModel::leave
+    )
+}
+
+// Who added a song is shown where the library row shows a song's album. The computer's covers aren't open to guests.
+private fun partySong(id: String, title: String, artist: String, addedBy: String = "", durationMs: Long = 0) = Song(
+    id = "party:$id",
+    title = title,
+    artist = artist,
+    album = addedBy,
+    albumId = "",
+    durationMs = durationMs,
+    contentUri = Uri.EMPTY,
+    source = MusicSource.Computer
+)
+
+@Composable
+private fun PartyText(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+    )
+}
+
+@Composable
+private fun PartyNoticeText(notice: PartyNotice, computer: String, limit: Int = 0) {
+    val text = when (notice) {
+        PartyNotice.NOT_LET_IN -> stringResource(AppR.string.party_not_let_in, computer)
+        PartyNotice.PARTY_OFF -> stringResource(AppR.string.party_off, computer)
+        PartyNotice.BUSY -> stringResource(AppR.string.party_busy, computer)
+        PartyNotice.UNREACHABLE -> stringResource(AppR.string.party_unreachable, computer)
+        PartyNotice.ENDED -> stringResource(AppR.string.party_ended)
+        PartyNotice.QUEUED -> stringResource(AppR.string.party_already_queued)
+        PartyNotice.LIMIT -> pluralStringResource(AppR.plurals.party_limit, limit, limit)
+        PartyNotice.GONE -> stringResource(AppR.string.party_song_gone)
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+    )
+}

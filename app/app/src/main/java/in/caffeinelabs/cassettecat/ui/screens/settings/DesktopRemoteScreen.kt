@@ -287,6 +287,11 @@ fun DeviceConnectSheet(
         desktop.discover()
         onDispose { desktop.stopPolling() }
     }
+    var joiningParty by remember { mutableStateOf(false) }
+    if (joiningParty) {
+        PartySheet(onDismiss)
+        return
+    }
     val notPlaying = stringResource(AppR.string.widget_not_playing)
     val selectedTint = MaterialTheme.colorScheme.tertiary
     val idleTint = MaterialTheme.colorScheme.secondary
@@ -367,6 +372,13 @@ fun DeviceConnectSheet(
                     onClick = onSetUpDesktop
                 )
             }
+            SettingsDivider()
+            ActionRow(
+                title = stringResource(AppR.string.party_join),
+                subtitle = stringResource(AppR.string.party_join_description),
+                iconRes = R.drawable.lucide_ic_users,
+                onClick = { joiningParty = true }
+            )
         }
         Spacer(Modifier.height(28.dp))
     }

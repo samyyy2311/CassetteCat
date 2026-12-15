@@ -34,8 +34,15 @@ object EqualizerEngine {
 
 /** RBJ cookbook coefficients, normalised so a0 is 1: b0, b1, b2, a1, a2. */
 internal fun biquadFor(filter: EqFilter, sampleRate: Int): DoubleArray {
+    val highest = sampleRate / 2.0 - 1000
+    // Audio at a low sample rate holds nothing that high, so a filter there isn't moved down onto sounds it wasn't set
+    // for: a peak or high shelf is left out, and a low shelf, which covers everything below it, becomes its gain.
+    if (filter.hz > highest) {
+        val gain = if (filter.type == EqFilterType.LOW_SHELF) 10.0.pow(filter.gainDb / 20.0) else 1.0
+        return doubleArrayOf(gain, 0.0, 0.0, 0.0, 0.0)
+    }
     val a = 10.0.pow(filter.gainDb / 40.0)
-    val w = 2 * PI * filter.hz.toDouble().coerceIn(10.0, sampleRate / 2.0 - 1000) / sampleRate
+    val w = 2 * PI * filter.hz.toDouble().coerceIn(10.0, highest) / sampleRate
     val cosW = cos(w)
     val alpha = sin(w) / (2 * filter.q)
     val c = when (filter.type) {
@@ -126,7 +133,17 @@ class EqualizerProcessor : BaseAudioProcessor() {
     private fun prepare(curve: EqualizerCurve) {
         coefficients = curve.filters.map { biquadFor(it, inputAudioFormat.sampleRate) }.toTypedArray()
         preamp = 10.0.pow(curve.preampDb / 20.0)
-        if (applied?.filters?.size != curve.filters.size) state = DoubleArray(coefficients.size * inputAudioFormat.channelCount * 2)
+        val channels = inputAudioFormat.channelCount
+        val before = applied?.filters
+        if (before == null || before.size != curve.filters.size) {
+            state = DoubleArray(coefficients.size * channels * 2)
+        } else {
+            // A filter changed to another type starts afresh, as the old one's state would ring through it. Moving a
+            // point keeps its state, so a drag sweeps smoothly rather than clicking on every buffer.
+            curve.filters.indices.filter { curve.filters[it].type != before[it].type }.forEach { f ->
+                state.fill(0.0, f * channels * 2, (f + 1) * channels * 2)
+            }
+        }
         applied = curve
     }
 }

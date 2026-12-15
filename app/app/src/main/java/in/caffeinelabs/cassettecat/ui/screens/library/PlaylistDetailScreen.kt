@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,13 +85,15 @@ private enum class PlaylistSortOrder(override val labelRes: Int, override val ki
     ALBUM(AppR.string.library_sort_album, SortKind.ALBUM)
 }
 
-private fun List<Song>.sortedForPlaylist(order: PlaylistSortOrder, direction: SortDirection): List<Song> {
-    val base = when (order) {
-        PlaylistSortOrder.PLAYLIST_ORDER -> this
-        PlaylistSortOrder.TITLE -> sortedWith(SongSortOrder.TITLE.comparator())
-        PlaylistSortOrder.ARTIST -> sortedWith(SongSortOrder.ARTIST.comparator())
-        PlaylistSortOrder.ALBUM -> sortedWith(SongSortOrder.ALBUM.comparator())
+// Each song comes with which copy of it in the playlist it is, counted in the playlist's own order.
+private fun List<Pair<Song, Int>>.sortedForPlaylist(order: PlaylistSortOrder, direction: SortDirection): List<Pair<Song, Int>> {
+    val comparator = when (order) {
+        PlaylistSortOrder.PLAYLIST_ORDER -> null
+        PlaylistSortOrder.TITLE -> SongSortOrder.TITLE.comparator()
+        PlaylistSortOrder.ARTIST -> SongSortOrder.ARTIST.comparator()
+        PlaylistSortOrder.ALBUM -> SongSortOrder.ALBUM.comparator()
     }
+    val base = if (comparator == null) this else sortedWith { a, b -> comparator.compare(a.first, b.first) }
     return if (direction == SortDirection.DESCENDING) base.reversed() else base
 }
 
@@ -128,11 +131,11 @@ fun PlaylistDetailScreen(
 
     var sortOrder by rememberSaveable { mutableStateOf(PlaylistSortOrder.PLAYLIST_ORDER) }
     var sortDirection by rememberSaveable { mutableStateOf(SortDirection.ASCENDING) }
-    val sortedSongs = remember(songs, sortOrder, sortDirection) { songs.sortedForPlaylist(sortOrder, sortDirection) }
-    val rowKeys = remember(sortedSongs) {
+    val sortedRows = remember(songs, sortOrder, sortDirection) {
         val copies = HashMap<String, Int>()
-        sortedSongs.map { song -> "${song.id}#${copies.merge(song.id, 1, Int::plus)}" }
+        songs.map { song -> song to copies.merge(song.id, 1, Int::plus)!! }.sortedForPlaylist(sortOrder, sortDirection)
     }
+    val sortedSongs = remember(sortedRows) { sortedRows.map { it.first } }
 
     var showActionsSheet by remember { mutableStateOf(false) }
     var showRenameSheet by remember { mutableStateOf(false) }
@@ -142,6 +145,7 @@ fun PlaylistDetailScreen(
     var showCoverPickerSheet by remember { mutableStateOf(false) }
     var showPlaylistPickerSheet by remember { mutableStateOf(false) }
     var songForOptions by remember { mutableStateOf<Song?>(null) }
+    var copyForOptions by remember { mutableIntStateOf(1) }
     var songForTagEdit by remember { mutableStateOf<Song?>(null) }
     val scope = rememberCoroutineScope()
     var skippedExportCount by remember { mutableStateOf<Int?>(null) }
@@ -249,11 +253,14 @@ fun PlaylistDetailScreen(
 
                 // Playlists saved by 1.12.0 can list a song twice, so a copy is told apart by which copy it is, which
                 // stays the same when other songs move.
-                itemsIndexed(sortedSongs, key = { index, _ -> rowKeys[index] }) { index, song ->
+                itemsIndexed(sortedRows, key = { _, (song, copy) -> "${song.id}#$copy" }) { index, (song, copy) ->
                     QueueSwipeBox(song, playbackViewModel) {
                         SongRow(
                             song = song,
-                            onMoreClick = { songForOptions = song },
+                            onMoreClick = {
+                                songForOptions = song
+                                copyForOptions = copy
+                            },
                             onClick = { playbackViewModel.play(sortedSongs, index, onFirstPlay = onNavigateToNowPlaying) }
                         )
                     }
@@ -395,7 +402,7 @@ fun PlaylistDetailScreen(
             },
             onRemoveFromPlaylist = if (!playlist.isSmart) {
                 {
-                    playlistViewModel.removeSong(playlist.id, song.id)
+                    playlistViewModel.removeSong(playlist.id, song.id, copyForOptions)
                     songForOptions = null
                 }
             } else null,

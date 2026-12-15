@@ -30,6 +30,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamQuality
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +49,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(FlowPreview::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -78,7 +80,7 @@ class SongDownloadRepository private constructor(private val context: Context) {
                 // A download resumed later carries on at the quality it began with, so its bytes are all one file.
                 val kbps = spec.uri.fragment?.removePrefix(KBPS_FRAGMENT)?.toIntOrNull() ?: downloadKbps
                 val rewritten = StreamQuality.limit(ServerAddresses.rewrite(url), kbps)
-                return if (rewritten == spec.uri.toString()) spec else spec.withUri(rewritten.toUri())
+                return if (rewritten == requested.toString()) spec else spec.withUri(rewritten.toUri())
             }
 
             // The cache records the address it read from, which would otherwise keep the sign-in.
@@ -93,6 +95,9 @@ class SongDownloadRepository private constructor(private val context: Context) {
     private val serviceSettingsRepository = ServiceSettingsRepository(context)
     private val downloadSettings = DownloadSettingsRepository(context)
     private val serverSongs = MutableStateFlow<List<Song>>(emptyList())
+    // Each finished song's real size, kept after it's removed, so one bigger than its estimate isn't downloaded again.
+    private val knownBytes = ConcurrentHashMap<String, Long>()
+    private val removals = AtomicInteger()
     @Volatile private var downloadKbps = 0
 
     private val _plan = MutableStateFlow(DownloadPlan())
@@ -154,18 +159,27 @@ class SongDownloadRepository private constructor(private val context: Context) {
         // An empty list is a server that hasn't loaded, not one whose songs are all gone.
         if (songs.isEmpty()) return
         val current = _downloads.value
-        // Liked songs used to be downloaded one by one, so on the first plan those downloads become the rules' own.
-        val ruleIds = downloadSettings.ruleDownloads.first() ?: if (rules.liked) {
-            songs.filter { it.isFavorite && current[it.id]?.state == Download.STATE_COMPLETED }.mapTo(HashSet()) { it.id }
-        } else {
-            emptySet()
-        }
-        val byHand = current.values.filter { it.request.id !in ruleIds }.associate { it.request.id to it.bytesDownloaded }
-        val wanted = plannedDownloads(rules, songs, listens, byHand) { song ->
-            current[song.id]?.takeIf { it.state == Download.STATE_COMPLETED }?.bytesDownloaded ?: estimatedBytes(song, rules.kbps)
+        // Downloads from before the rules can't be told apart from ones made by hand, so they're all kept as by hand.
+        val ruleIds = downloadSettings.ruleDownloads.first() ?: emptySet()
+        // Kept by quality too, as a song saved at one quality says nothing of its size at another.
+        current.values.filter { it.state == Download.STATE_COMPLETED }
+            .forEach { knownBytes["${it.request.id}#${it.request.uri.fragment}"] = it.bytesDownloaded }
+        // A server that didn't load this time leaves its songs out, so its rule downloads are kept, and their space
+        // held, until it does.
+        val loaded = songs.mapTo(HashSet()) { it.id.substringBefore(':') }
+        val unloaded = ruleIds.filterTo(HashSet()) { it.substringBefore(':') !in loaded }
+        // A failed download holds no song, so only the others take up space.
+        val taken = current.values
+            .filter { it.state != Download.STATE_FAILED && (it.request.id !in ruleIds || it.request.id in unloaded) }
+            .associate { it.request.id to it.bytesDownloaded }
+        // A song already saved stays as it is whatever the quality now, so it counts at its own size.
+        val wanted = plannedDownloads(rules, songs, listens, taken) { song ->
+            current[song.id]?.takeIf { it.state == Download.STATE_COMPLETED }?.bytesDownloaded
+                ?: knownBytes["${song.id}#$KBPS_FRAGMENT${rules.kbps}"] ?: estimatedBytes(song, rules.kbps)
         }
         val wantedIds = wanted.mapTo(HashSet()) { it.id }
-        (ruleIds - wantedIds).forEach(::remove)
+        // One the download service refused to remove stays a rule download, so a later plan tries again.
+        val notRemoved = (ruleIds - wantedIds - unloaded).filterNot(::remove)
         // A failed song is tried again on the next plan, which a failure doesn't start, so one can't fail in a loop.
         val missing = wanted.filter { current[it.id].let { download -> download == null || download.state == Download.STATE_FAILED } }
         val held = when {
@@ -184,16 +198,21 @@ class SongDownloadRepository private constructor(private val context: Context) {
             }
         }
         val queued = if (held == null) missing else emptyList()
-        downloadSettings.setRuleDownloads((ruleIds intersect wantedIds) + queued.map { it.id })
+        // A failed download made by hand is tried again but stays by hand, so turning a rule off can't remove it.
+        val claimed = queued.filter { current[it.id] == null || it.id in ruleIds }.map { it.id }
+        downloadSettings.setRuleDownloads((ruleIds intersect wantedIds) + unloaded + notRemoved + claimed)
         queued.forEach(::download)
         _plan.value = DownloadPlan(wantedIds, held)
     }
 
     fun download(song: Song) {
         val current = _downloads.value[song.id]
-        if (current != null && (current.state == Download.STATE_COMPLETED || current.state == Download.STATE_DOWNLOADING || current.state == Download.STATE_QUEUED)) {
+        // One under way at another quality starts again at the one chosen now; a finished one is kept as it is.
+        val underWay = current?.state == Download.STATE_DOWNLOADING || current?.state == Download.STATE_QUEUED
+        if (current?.state == Download.STATE_COMPLETED || (underWay && current?.request?.uri?.fragment == "$KBPS_FRAGMENT$downloadKbps")) {
             return
         }
+        val removalsBefore = removals.get()
         repositoryScope.launch {
             if (serviceSettingsRepository.settings.first().offlineBlackoutMode) {
                 return@launch
@@ -218,22 +237,27 @@ class SongDownloadRepository private constructor(private val context: Context) {
                     .setCustomCacheKey(song.id)
                     .setData(song.title.toByteArray())
                     .build()
-                DownloadService.sendAddDownload(context, SongDownloadService::class.java, request, false)
+                // A Remove all sent since this was asked for wins, so the song isn't queued again behind it.
+                synchronized(removals) {
+                    if (removals.get() == removalsBefore) DownloadService.sendAddDownload(context, SongDownloadService::class.java, request, false)
+                }
             }
         }
     }
 
-    fun remove(songId: String) {
-        runCatching {
-            DownloadService.sendRemoveDownload(context, SongDownloadService::class.java, songId, false)
-        }
-    }
+    fun remove(songId: String): Boolean = runCatching {
+        DownloadService.sendRemoveDownload(context, SongDownloadService::class.java, songId, false)
+    }.isSuccess
 
     /** Removes every download and turns off the rules, so they don't download the songs again. */
     suspend fun removeAll() {
-        runCatching { DownloadService.sendRemoveAllDownloads(context, SongDownloadService::class.java, false) }
+        // The rules go first: if leaving the screen stops this partway, the songs stay rather than coming back.
         val rules = downloadSettings.rules.first()
         downloadSettings.setRules(rules.copy(liked = false, mostPlayed = 0, recentlyPlayed = 0))
+        synchronized(removals) {
+            removals.incrementAndGet()
+            runCatching { DownloadService.sendRemoveAllDownloads(context, SongDownloadService::class.java, false) }
+        }
     }
 
     private fun meteredNetwork() = callbackFlow {

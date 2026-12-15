@@ -30,7 +30,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.DesktopCertificate
-import `in`.caffeinelabs.cassettecat.data.streaming.pairingCertificate
+import `in`.caffeinelabs.cassettecat.data.streaming.pairingCertificateAt
 import `in`.caffeinelabs.cassettecat.data.streaming.trustDesktopCertificate
 import `in`.caffeinelabs.cassettecat.data.streaming.trustPairingCertificate
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
@@ -88,6 +88,23 @@ private const val NETWORK_SETTLE_MS = 1_000L
 private const val APPROVAL_WAIT_MS = 65_000L
 private const val APPROVAL_POLL_MS = 1_000L
 private const val APPROVAL_MAX_MISSED_CHECKS = 5
+
+/** Waits for the person at the computer to answer: "allowed" or "denied", or null when the computer stopped answering. */
+internal suspend fun DeviceControlApiClient.awaitPairingAnswer(desktop: DiscoveredDesktop, id: String): PairingStatus? {
+    val deadline = SystemClock.elapsedRealtime() + APPROVAL_WAIT_MS
+    var missedChecks = 0
+    while (SystemClock.elapsedRealtime() < deadline) {
+        delay(APPROVAL_POLL_MS)
+        val status = pairingStatus(desktop.host, desktop.port, id)
+        if (status == null) {
+            if (++missedChecks >= APPROVAL_MAX_MISSED_CHECKS) return null
+            continue
+        }
+        missedChecks = 0
+        if (status.status == "allowed" || status.status == "denied") return status
+    }
+    return PairingStatus("denied")
+}
 
 data class DesktopAddress(val host: String, val port: Int, val code: String)
 
@@ -388,27 +405,15 @@ class DesktopRemoteRepository private constructor(context: Context) {
     suspend fun pair(text: String): PairingResult = pairing { pairAddress(text.trim(), name = null) }
 
     suspend fun pairWithApproval(desktop: DiscoveredDesktop): ApprovalResult = pairing {
-        val id = apiClient.requestPairing(desktop.host, desktop.port) ?: return@pairing ApprovalResult.UNSUPPORTED
-        val deadline = SystemClock.elapsedRealtime() + APPROVAL_WAIT_MS
-        var missedChecks = 0
-        while (SystemClock.elapsedRealtime() < deadline) {
-            delay(APPROVAL_POLL_MS)
-            val status = apiClient.pairingStatus(desktop.host, desktop.port, id)
-            if (status == null) {
-                if (++missedChecks >= APPROVAL_MAX_MISSED_CHECKS) return@pairing ApprovalResult.UNREACHABLE
-                continue
-            }
-            missedChecks = 0
-            if (status.status == "allowed") {
-                return@pairing when (pair(desktop, status.code.orEmpty())) {
-                    PairingResult.PAIRED -> ApprovalResult.PAIRED
-                    PairingResult.UNREACHABLE -> ApprovalResult.UNREACHABLE
-                    PairingResult.INVALID_ADDRESS, PairingResult.WRONG_CODE -> ApprovalResult.NOT_ALLOWED
-                }
-            }
-            if (status.status == "denied") return@pairing ApprovalResult.NOT_ALLOWED
+        val id = (apiClient.requestPairing(desktop.host, desktop.port) as? PairingAsk.Sent)?.id
+            ?: return@pairing ApprovalResult.UNSUPPORTED
+        val status = apiClient.awaitPairingAnswer(desktop, id) ?: return@pairing ApprovalResult.UNREACHABLE
+        if (status.status != "allowed") return@pairing ApprovalResult.NOT_ALLOWED
+        when (pair(desktop, status.code.orEmpty())) {
+            PairingResult.PAIRED -> ApprovalResult.PAIRED
+            PairingResult.UNREACHABLE -> ApprovalResult.UNREACHABLE
+            PairingResult.INVALID_ADDRESS, PairingResult.WRONG_CODE -> ApprovalResult.NOT_ALLOWED
         }
-        ApprovalResult.NOT_ALLOWED
     }
 
     // The computer's copy button gives the whole address, so a pasted one contributes just its code.
@@ -428,7 +433,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val address = parseDesktopAddress(text) ?: return PairingResult.INVALID_ADDRESS
         return when (apiClient.acceptsPairingCode(address.host, address.port, address.code)) {
             true -> PairingResult.PAIRED.also {
-                save(text, name, controlling = true, certificate = pairingCertificate?.takeIf { it.host == address.host })
+                save(text, name, controlling = true, certificate = pairingCertificateAt(address.host))
             }
             false -> PairingResult.WRONG_CODE
             null -> PairingResult.UNREACHABLE

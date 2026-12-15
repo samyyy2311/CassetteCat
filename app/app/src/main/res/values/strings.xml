@@ -1476,6 +1476,30 @@
     <string name="listening_room_following_host">Following the host’s playback and queue</string>
     <string name="listening_room_leave">Leave room</string>
     <string name="listening_room_leave_description">Return to your own playback controls</string>
+    <string name="party_join">Join a Party</string>
+    <string name="party_join_description">Add songs to a computer\'s Up Next</string>
+    <string name="party_pick_computer">Pick the computer having the party. Someone at it has to let you in.</string>
+    <string name="party_ask_to_join">Ask to join</string>
+    <string name="party_looking">Looking for computers on this Wi-Fi…</string>
+    <string name="party_waiting">Waiting for %1$s to let you in</string>
+    <string name="party_not_let_in">%1$s didn\'t let you in</string>
+    <string name="party_off">%1$s isn\'t having a party right now</string>
+    <string name="party_busy">%1$s is answering another phone. Try again in a moment.</string>
+    <string name="party_unreachable">Couldn\'t reach %1$s</string>
+    <string name="party_ended">The party has ended</string>
+    <string name="party_already_queued">Already in Up Next</string>
+    <plurals name="party_limit">
+        <item quantity="one">You have %1$d song waiting. Add more once it plays</item>
+        <item quantity="other">You have %1$d songs waiting. Add more once one plays</item>
+    </plurals>
+    <string name="party_song_gone">That song isn\'t on the computer any more</string>
+    <string name="party_add">Add %1$s</string>
+    <string name="party_added">%1$s added</string>
+    <string name="party_added_by">Added by %1$s</string>
+    <string name="party_up_next_empty">Nothing in Up Next yet</string>
+    <string name="party_waiting_count">%1$d of %2$d songs waiting</string>
+    <string name="party_leave">Leave the Party</string>
+    <string name="party_leave_description">Stop adding songs from this phone</string>
     <string name="listening_room_start">Start a nearby room</string>
     <string name="listening_room_start_description">Host playback for people on this Wi-Fi</string>
     <string name="listening_room_nearby">Nearby rooms</string>
@@ -1599,6 +1623,7 @@
     <!-- Equalizer -->
     <string name="equalizer_title">Equalizer</string>
     <string name="equalizer_reset">Reset EQ</string>
+    <string name="equalizer_reset_value">Reset %1$s</string>
 
     <string name="equalizer_headphone_calibration_section">HEADPHONE CALIBRATION (AUTOEQ)</string>
     <string name="equalizer_select_headphone">Select Headphone Model</string>
@@ -1639,7 +1664,8 @@
     <string name="equalizer_filter_low_shelf">Low Shelf</string>
     <string name="equalizer_filter_high_shelf">High Shelf</string>
     <string name="equalizer_prevent_clipping">Prevent Clipping</string>
-    <string name="equalizer_prevent_clipping_description">Lower the preamp just enough that the biggest boost can\'t distort</string>
+    <string name="equalizer_prevent_clipping_description">Lower the preamp by the biggest boost, so loud songs are less likely to distort</string>
+    <string name="equalizer_clipping_beyond_preamp">The biggest boost is more than the preamp can lower, so loud songs may still distort.</string>
     <string name="equalizer_add_filter">Add Filter</string>
     <string name="equalizer_add_filter_description">A peak at 1 kHz, ready to move where you need it</string>
     <string name="equalizer_import">Import Filters</string>
@@ -1649,6 +1675,7 @@
     <string name="equalizer_clear">Clear All Filters</string>
     <string name="equalizer_clear_description">Start again from a flat curve</string>
     <string name="equalizer_import_no_filters">That file has no Filter lines to import.</string>
+    <string name="equalizer_import_too_large">That file is too large to be an equalizer file.</string>
     <string name="equalizer_exported">Filters exported.</string>
     <string name="equalizer_export_failed">Couldn’t write to that file.</string>
     <string name="equalizer_save_preset">Save Preset</string>

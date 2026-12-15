@@ -215,9 +215,10 @@ internal fun LyricsView(
                             val words = line.text.split(" ").filter { it.isNotBlank() }
                             // How long a line is sung is only a guess, so it's generous: slow singers hold words, and a
                             // break shown while they're still singing is worse than one shown a little late.
-                            // Lyrics that time each word say when the last one ends.
-                            val knownSungMs = line.words?.let { line.wordsEndOffsetMs ?: (it.last().offsetMs + 500L) }
-                            val sungMs = knownSungMs ?: (words.size * 500L + 1_000L).coerceIn(2_500L, 8_000L)
+                            // Lyrics that time each word may say when the last one ends; when not, it may be held.
+                            val guessMs = (words.size * 500L + 1_000L).coerceIn(2_500L, 8_000L)
+                            val knownSungMs = line.words?.let { line.wordsEndOffsetMs ?: maxOf(it.last().offsetMs + 1_000L, guessMs) }
+                            val sungMs = knownSungMs ?: guessMs
                             if (nextMs != null) {
                                 val lineInterval = (nextMs - line.timestampMs).coerceAtLeast(100L)
                                 if (lineInterval >= sungMs + 5_000L) {
@@ -695,7 +696,7 @@ private fun ActiveLyricLine(
     val wordWeights = fill.slots
     // Read only while drawing, so following the song redraws the lit copy without recomposing the line.
     val lineEndMs = (line.timestampMs + safeDuration).toFloat()
-    val shownPositionMs = rememberFramePosition(positionMs.toFloat(), isPlaying, lineEndMs)
+    val shownPositionMs = rememberFramePosition(positionMs.toFloat(), isPlaying && LocalNowPlayingShown.current, lineEndMs)
 
     val onSurface = MaterialTheme.colorScheme.onSurface
     val preferences = LocalAppPreferences.current

@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1044,7 +1045,7 @@ private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType
     totals?.let { NextMilestones(nextMilestones(reached, it)) }
     if (reached.isNotEmpty()) {
         Spacer(Modifier.height(8.dp))
-        ViewAllRow(pluralStringResource(AppR.plurals.stats_milestones_view_all, reached.size, reached.size), onOpen)
+        ViewAllRow(pluralStringResource(AppR.plurals.stats_milestones_view_all, reached.size, reached.size), onClick = onOpen)
     }
     Spacer(Modifier.height(24.dp))
 }
@@ -1068,12 +1069,13 @@ internal fun milestoneTier(threshold: Long): MilestoneTier = when {
 
 /** A row in the accent colour that leads on, such as to every milestone or to a whole list. */
 @Composable
-internal fun ViewAllRow(text: String, onClick: () -> Unit) {
+internal fun ViewAllRow(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .tapScale(onClick)
+            .alpha(if (enabled) 1f else 0.38f)
+            .then(if (enabled) Modifier.tapScale(onClick) else Modifier)
             .padding(horizontal = 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1156,7 +1158,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.statsSections(
         }
         item {
             if (computed.topSongs.size > 5 && onViewAllMostPlayed != null) {
-                ViewAllRow(stringResource(AppR.string.stats_view_all_most_played), onViewAllMostPlayed)
+                ViewAllRow(stringResource(AppR.string.stats_view_all_most_played), onClick = onViewAllMostPlayed)
             }
             Spacer(Modifier.height(8.dp))
             if (onSavePlaylist != null) {

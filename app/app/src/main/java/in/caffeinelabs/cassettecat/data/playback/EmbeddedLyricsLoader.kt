@@ -53,7 +53,7 @@ class EmbeddedLyricsLoader(private val context: Context) {
 }
 
 // readNBytes requires API 33; minSdk is 26.
-private fun InputStream.readNBytesCompat(n: Int): ByteArray {
+internal fun InputStream.readNBytesCompat(n: Int): ByteArray {
     val buffer = ByteArray(n)
     var totalRead = 0
     while (totalRead < n) {

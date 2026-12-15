@@ -51,8 +51,8 @@ class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.addSongs(playlistId, songIds) }
     }
 
-    fun removeSong(playlistId: String, songId: String) {
-        viewModelScope.launch { repository.removeSong(playlistId, songId) }
+    fun removeSong(playlistId: String, songId: String, copy: Int = 1) {
+        viewModelScope.launch { repository.removeSong(playlistId, songId, copy) }
     }
 
     fun setCover(playlistId: String, type: PlaylistCoverType, value: String?) {

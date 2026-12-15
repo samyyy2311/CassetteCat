@@ -1218,7 +1218,7 @@ fun MainShell(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(NAV_BAR_TOTAL_HEIGHT * (1f - fraction) + navigationBarInset)
-                    .padding(bottom = navigationBarInset)
+                    .padding(start = startInset, end = endInset, bottom = navigationBarInset)
                     .clipToBounds()
             ) {
                 BottomNavBar(

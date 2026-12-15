@@ -52,6 +52,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -106,6 +107,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 
 @Composable
 fun CustomizationScreen(
@@ -1293,7 +1296,8 @@ private fun OrderableToggleRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             enabled = canDisable,
-            colors = appSwitchColors()
+            colors = appSwitchColors(),
+            modifier = Modifier.semantics { contentDescription = title }
         )
     }
 }
@@ -1402,13 +1406,15 @@ fun <T> SheetPickerRow(
     sheetSubtitle: (@Composable (T) -> String?)? = null,
     iconTint: Color = MaterialTheme.colorScheme.secondary,
     optionLeading: (@Composable (item: T, isSheet: Boolean) -> Unit)? = null,
+    enabled: Boolean = true,
     onSelect: (T) -> Unit
 ) {
     var open by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .tapScale { open = true }
+            .alpha(if (enabled) 1f else 0.38f)
+            .then(if (enabled) Modifier.tapScale { open = true } else Modifier)
             .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1462,7 +1468,8 @@ fun <T> SheetPickerRow(
             )
         }
     }
-    if (open) {
+    // A row that turns disabled, such as when another output's equalizer is off, closes its open picker.
+    if (open && enabled) {
         FullOpenBottomSheet(onDismiss = { open = false }) {
             Column(
                 modifier = Modifier

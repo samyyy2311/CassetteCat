@@ -113,8 +113,12 @@ class PlaylistRepository(private val context: Context) {
         list.map { if (it.id == playlistId) it.copy(songIds = it.songIds + (songIds.distinct() - it.songIds.toSet())) else it }
     }
 
-    suspend fun removeSong(playlistId: String, songId: String) = update { list ->
-        list.map { if (it.id == playlistId) it.copy(songIds = it.songIds - songId) else it }
+    /** Removes the [copy]th time the song is in the playlist, counted from 1, as a playlist can hold a song twice. */
+    suspend fun removeSong(playlistId: String, songId: String, copy: Int = 1) = update { list ->
+        list.map { playlist ->
+            val at = playlist.songIds.indices.filter { playlist.songIds[it] == songId }.getOrNull(copy - 1)
+            if (playlist.id == playlistId && at != null) playlist.copy(songIds = playlist.songIds.filterIndexed { i, _ -> i != at }) else playlist
+        }
     }
 
     private suspend fun update(transform: (List<Playlist>) -> List<Playlist>) {

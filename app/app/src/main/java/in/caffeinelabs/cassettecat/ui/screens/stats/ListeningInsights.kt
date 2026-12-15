@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -381,7 +382,7 @@ internal fun RewindReadySheet(year: Int, onOpen: () -> Unit, onDismiss: () -> Un
 internal fun YearComparison(year: Int, thisYear: PeriodRecord, lastYear: PeriodRecord, onOpenLastYear: () -> Unit) {
     ComparisonMeters(thisYear.yearNumbers(year), lastYear.yearNumbers(year - 1), "$year", "${year - 1}")
     Spacer(Modifier.height(8.dp))
-    ViewAllRow(stringResource(AppR.string.stats_view_year, year - 1), onOpenLastYear)
+    ViewAllRow(stringResource(AppR.string.stats_view_year, year - 1), onClick = onOpenLastYear)
     Spacer(Modifier.height(16.dp))
 }
 
@@ -424,15 +425,19 @@ internal fun ComparisonMeters(mine: FriendYear, theirs: FriendYear, myLabel: Str
  * open: it's someone else's listening, so it never goes into this person's record.
  */
 @Composable
-internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, friend: FriendYear?, onOpen: (FriendYear) -> Unit) {
+internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, friend: FriendYear?, canSave: Boolean, onOpen: (FriendYear) -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
+    var latestOpen by remember { mutableIntStateOf(0) }
     val openYear = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val request = ++latestOpen
         scope.launch {
             val opened = withContext(Dispatchers.IO) { readSmallText(context, uri)?.let(::friendYearFromJson) }
+            // A file picked earlier that took longer to read doesn't replace the one picked last.
+            if (request != latestOpen) return@launch
             message = when {
                 opened == null -> resources.getString(AppR.string.stats_friend_file_invalid)
                 opened.year !in yearsWithListening -> resources.getString(AppR.string.stats_friend_year_no_listening, opened.year)
@@ -453,7 +458,8 @@ internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, 
         Spacer(Modifier.height(16.dp))
     }
     SectionHeader(stringResource(AppR.string.stats_compare_with_friend))
-    ViewAllRow(stringResource(AppR.string.stats_save_my_year)) {
+    // Waits for the year picked, so another year is never saved under its name.
+    ViewAllRow(stringResource(AppR.string.stats_save_my_year), enabled = canSave) {
         scope.launch {
             message = try {
                 shareYear(context, mine)

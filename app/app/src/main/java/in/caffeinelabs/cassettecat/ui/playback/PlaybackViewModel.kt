@@ -12,7 +12,6 @@ import android.os.SystemClock
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.media3.common.C
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
@@ -33,8 +32,6 @@ import `in`.caffeinelabs.cassettecat.data.listeningroom.LocalListeningRoomReposi
 import `in`.caffeinelabs.cassettecat.data.listeningroom.NearbyListeningRoom
 import `in`.caffeinelabs.cassettecat.data.listeningroom.RoomSnapshot
 import `in`.caffeinelabs.cassettecat.data.listeningroom.RoomTrack
-import `in`.caffeinelabs.cassettecat.data.playback.EqualizerController
-import `in`.caffeinelabs.cassettecat.data.playback.EqualizerSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.playback.EmbeddedLyricsLoader
 import `in`.caffeinelabs.cassettecat.data.playback.SmartShuffle
 import `in`.caffeinelabs.cassettecat.data.playback.LocalLrcLoader
@@ -47,6 +44,7 @@ import `in`.caffeinelabs.cassettecat.data.playback.PlaybackUiState
 import `in`.caffeinelabs.cassettecat.data.playback.QueueRemoval
 import `in`.caffeinelabs.cassettecat.data.playback.lrcText
 import `in`.caffeinelabs.cassettecat.data.playback.parseLrc
+import `in`.caffeinelabs.cassettecat.data.playback.movedResumePosition
 import `in`.caffeinelabs.cassettecat.data.radio.toRadioStation
 import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
@@ -216,7 +214,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     val monthlyStats: StateFlow<Map<String, MonthlyStats>> = statsRepository.monthlyStats
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val listens: Flow<List<Listen>> = statsRepository.listens
-    private val equalizerSettingsRepository = EqualizerSettingsRepository(app)
     private val scrobbleManager = `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleManager(app, viewModelScope)
     private var hasAttemptedRestore = false
     private var currentListen: CurrentListen? = null
@@ -224,9 +221,19 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private class HeardPlace(val songId: String, val positionMs: Long, val durationMs: Long)
     // Null until the saved places have loaded, so nothing is saved over them before then.
     private var resumePositions: Map<String, Long>? = null
+    // Two servers can give a song the same id, so a server song's place is kept under its server too.
+    private val resumeServerFlow = streamingServerRepository.config(StreamingProtocol.SUBSONIC)
+        .combine(streamingServerRepository.config(StreamingProtocol.JELLYFIN)) { subsonic, jellyfin ->
+            mapOf(MusicSource.Subsonic to "${subsonic.serverUrl} ${subsonic.username}", MusicSource.Jellyfin to "${jellyfin.serverUrl} ${jellyfin.username}")
+        }
+    private var resumeServers: Map<MusicSource, String> = emptyMap()
+    private fun resumeKey(song: Song) = resumeServers[song.source]?.let { "$it ${song.id}" } ?: song.id
     private var lastHeard: HeardPlace? = null
     // A song's place is only kept once it has had its chance to pick up from the saved one.
     private var resumeCheckedId: String? = null
+    // Taken when the song starts, so a change of server settings while it plays can't move its place to another server.
+    private var resumeCheckedKey: String? = null
+    private fun placeKey(song: Song) = resumeCheckedKey?.takeIf { song.id == resumeCheckedId } ?: resumeKey(song)
     // A song started at a place it was given, such as one moved from the computer, doesn't jump to its saved place.
     private var givenStartId: String? = null
 
@@ -247,6 +254,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                 if (listeningRoom.value.role == ListeningRoomRole.HOST) publishRoomSnapshot()
             }
         }
+        viewModelScope.launch { resumeServerFlow.collect { resumeServers = it } }
         // Playing anything outside the mix ends it.
         viewModelScope.launch {
             localState.map { it.currentSong?.id }.distinctUntilChanged().collect { id ->
@@ -323,9 +331,12 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
+            resumeServers = resumeServerFlow.first()
             resumePositions = stateRepository.loadResumePositions()
-            // By id, as saving a song's tags publishes the same song again.
-            localState.map { it.currentSong }.distinctUntilChanged { a, b -> a?.id == b?.id }.collect(::resumeWhereLeft)
+            // By id and server, as saving a song's tags publishes the same song again, while two servers can share an id.
+            localState.map { it.currentSong }
+                .distinctUntilChanged { a, b -> a?.id == b?.id && a?.contentUri?.authority == b?.contentUri?.authority }
+                .collect(::resumeWhereLeft)
         }
         viewModelScope.launch {
             serviceSettingsRepository.settings.map { it.offlineBlackoutMode }
@@ -433,22 +444,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                         if (playing) delay(QUEUE_SAVE_INTERVAL_MS)
                     } while (playing)
                 }
-        }
-        viewModelScope.launch {
-            localState.map { it.audioSessionId }.distinctUntilChanged().collect { sessionId ->
-                if (sessionId == C.AUDIO_SESSION_ID_UNSET) return@collect
-                val levels = equalizerSettingsRepository.levels.first()
-                EqualizerController.attach(
-                    audioSessionId = sessionId,
-                    bassBoostActive = levels.bassBoostStrength > 0,
-                    virtualizerActive = levels.virtualizerStrength > 0,
-                    loudnessActive = levels.loudnessNormalization
-                )
-                EqualizerController.setMasterEnabled(levels.enabled)
-                EqualizerController.setBassBoostStrength(levels.bassBoostStrength)
-                EqualizerController.setVirtualizerStrength(levels.virtualizerStrength)
-                EqualizerController.setLoudnessNormalization(levels.loudnessNormalization)
-            }
         }
     }
 
@@ -910,7 +905,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                     it.listenedMs += deltaMs
                     it.positionMs = positionMs
                 }
-                val heard = listenable?.let { HeardPlace(it.id, positionMs, localState.value.durationMs) }
+                // A room's guest hears the host's place, which isn't theirs to keep.
+                val heard = listenable?.takeIf { listeningRoom.value.role != ListeningRoomRole.GUEST }
+                    ?.let { HeardPlace(placeKey(it), positionMs, localState.value.durationMs) }
                 lastHeard?.takeIf { it.songId != heard?.songId }?.let(::rememberPlace)
                 lastHeard = heard
                 tick++
@@ -959,9 +956,17 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun resumeWhereLeft(song: Song?) {
         resumeCheckedId = song?.id
+        resumeCheckedKey = song?.let(::resumeKey)
         val given = song != null && song.id == givenStartId
         givenStartId = null
-        val resumeAt = song?.let { resumePositions?.get(it.id) } ?: return
+        if (song == null) return
+        val key = placeKey(song)
+        val positions = resumePositions?.let { movedResumePosition(it, song.id, key) } ?: return
+        if (positions != resumePositions) {
+            resumePositions = positions
+            viewModelScope.launch { stateRepository.saveResumePositions(positions) }
+        }
+        val resumeAt = positions[key] ?: return
         if (given || listeningRoom.value.role == ListeningRoomRole.GUEST || repository.currentPositionMs() > GIVEN_START_MS) return
         repository.seekTo(resumeAt)
         _positionMs.value = resumeAt
@@ -970,8 +975,11 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun rememberCurrentPlace() {
+        if (listeningRoom.value.role == ListeningRoomRole.GUEST) return
         val song = localState.value.currentSong?.takeIf { it.source != MusicSource.Radio && it.id == resumeCheckedId } ?: return
-        val place = HeardPlace(song.id, repository.currentPositionMs(), localState.value.durationMs)
+        val place = HeardPlace(placeKey(song), repository.currentPositionMs(), localState.value.durationMs)
+        // The song before keeps the place last heard in it, as a pause can come before the ticker saves it.
+        lastHeard?.takeIf { it.songId != place.songId }?.let(::rememberPlace)
         // Kept as the last heard place too, so a song change doesn't save the older ticker place over it.
         lastHeard = place
         rememberPlace(place)

@@ -79,7 +79,11 @@ import `in`.caffeinelabs.cassettecat.data.download.plannedDownloads
 import `in`.caffeinelabs.cassettecat.data.stats.FriendYear
 import `in`.caffeinelabs.cassettecat.data.stats.friendYearFromJson
 import `in`.caffeinelabs.cassettecat.data.stats.toJson
+import `in`.caffeinelabs.cassettecat.data.playback.biquadFor
+import `in`.caffeinelabs.cassettecat.data.playback.changedFor
+import `in`.caffeinelabs.cassettecat.data.playback.curve
 import `in`.caffeinelabs.cassettecat.data.playback.onOutput
+import `in`.caffeinelabs.cassettecat.data.playback.reset
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import java.nio.ByteBuffer
@@ -146,6 +150,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import kotlin.math.abs
 import kotlin.math.pow
+import kotlin.math.log10
+import kotlin.math.roundToInt
 import org.junit.Test
 import `in`.caffeinelabs.cassettecat.data.library.parseM3u
 import `in`.caffeinelabs.cassettecat.data.library.matchM3uEntries
@@ -163,6 +169,7 @@ import `in`.caffeinelabs.cassettecat.data.library.SmartRuleType
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import `in`.caffeinelabs.cassettecat.data.playback.ReplayGain
 import `in`.caffeinelabs.cassettecat.data.playback.volumeMultiplier
+import `in`.caffeinelabs.cassettecat.data.playback.movedResumePosition
 
 class CoreLogicTest {
     @Test
@@ -1235,7 +1242,9 @@ class CoreLogicTest {
             Listen(at(LocalDate.of(2025, 12, 13)), "Also", "Cy", ms = 200_000, songId = "c"),
             Listen(at(LocalDate.of(2025, 12, 12)), "Also", "Cy", ms = 10_000, songId = "c", counted = false),
             Listen(at(LocalDate.of(2025, 12, 12)), "Also", "Cy", ms = 900_000, songId = "c", plays = 5),
-            Listen(at(LocalDate.of(2025, 12, 12)), "Gone", "Dee", ms = 200_000, songId = "gone")
+            Listen(at(LocalDate.of(2025, 12, 12)), "Gone", "Dee", ms = 200_000, songId = "gone"),
+            // Another server's song that had the same id is a different song.
+            Listen(at(LocalDate.of(2025, 12, 12)), "Elsewhere", "Eve", ms = 200_000, songId = "a")
         )
         assertEquals(listOf(twice, once, alsoOnce), onThisDay(listens, listOf(once, twice, alsoOnce), today, zone))
     }
@@ -1372,10 +1381,64 @@ class CoreLogicTest {
 
 
     @Test
+    fun anEditForAnOutputNoLongerInUseLandsOnThatOutputAndLeavesTheOnePlayingAlone() {
+        val headphones = EqualizerLevels(bandLevelsMb = List(10) { 300 }, perOutput = true, output = "headphones")
+        val peak = EqFilter(EqFilterType.PEAK, 1000f, 3f, 1f)
+        val edited = headphones.changedFor("speaker") { copy(advanced = true, filters = listOf(peak)) }
+        assertEquals(headphones.curve(), edited.curve())
+        assertEquals(listOf(peak), edited.onOutput("speaker").curve().filters)
+        assertEquals(listOf(peak), headphones.changedFor("headphones") { copy(filters = listOf(peak)) }.filters)
+        assertEquals(listOf(peak), headphones.copy(perOutput = false).changedFor("speaker") { copy(filters = listOf(peak)) }.filters)
+    }
+
+    @Test
+    fun importedPlusSignsAreReadAndAFileWithNothingUsableIsRefused() {
+        val curve = equalizerFromText("Preamp: +1.5 dB\nFilter 1: ON PK Fc 1000 Hz Gain +2.0 dB Q 2.00")!!
+        assertEquals(1.5f, curve.preampDb)
+        assertEquals(EqFilter(EqFilterType.PEAK, 1000f, 2f, 2f), curve.filters.single())
+        assertNull(equalizerFromText("Filter 1: ON PK Fc 1${"9".repeat(400)} Hz Gain 2.0 dB"))
+    }
+
+    @Test
+    fun aPlaceSavedBeforePerServerKeysMovesToItsServerKeyOnce() {
+        val old = mapOf("subsonic:1" to 30 * 60_000L)
+        val moved = movedResumePosition(old, "subsonic:1", "home me subsonic:1")
+        assertEquals(mapOf("home me subsonic:1" to 30 * 60_000L), moved)
+        assertEquals(moved, movedResumePosition(moved, "subsonic:1", "home me subsonic:1"))
+        val both = mapOf("subsonic:1" to 1L, "home me subsonic:1" to 2L)
+        assertEquals(both, movedResumePosition(both, "subsonic:1", "home me subsonic:1"))
+    }
+
+    @Test
+    fun resetFlattensOnlyTheCurveInUseAndTurnsTheEffectsOff() {
+        val peak = EqFilter(EqFilterType.PEAK, 1000f, 3f, 1f)
+        val advanced = EqualizerLevels(bandLevelsMb = List(10) { 200 }, advanced = true, filters = listOf(peak), advancedPreampDb = -3f, bassBoostStrength = 500)
+        val resetAdvanced = advanced.reset()
+        assertEquals(emptyList<EqFilter>(), resetAdvanced.filters)
+        assertEquals(0f, resetAdvanced.advancedPreampDb)
+        assertEquals(List(10) { 200 }, resetAdvanced.bandLevelsMb)
+        assertEquals(0, resetAdvanced.bassBoostStrength)
+        val resetBands = advanced.copy(advanced = false).reset()
+        assertEquals(List(10) { 0 }, resetBands.bandLevelsMb)
+        assertEquals(listOf(peak), resetBands.filters)
+    }
+
+    @Test
+    fun aFilterAboveWhatLowRateAudioHoldsIsLeftOutAndALowShelfThereBecomesItsGain() {
+        val passThrough = listOf(1.0, 0.0, 0.0, 0.0, 0.0)
+        assertEquals(passThrough, biquadFor(EqFilter(EqFilterType.PEAK, 4000f, 6f, 1f), 8000).toList())
+        assertEquals(passThrough, biquadFor(EqFilter(EqFilterType.HIGH_SHELF, 8000f, 6f, 0.7f), 8000).toList())
+        assertEquals(listOf(2.0, 0.0, 0.0, 0.0, 0.0), biquadFor(EqFilter(EqFilterType.LOW_SHELF, 4000f, 20 * log10(2f), 0.7f), 8000).map { (it * 1e6).roundToInt() / 1e6 })
+        assertNotEquals(passThrough, biquadFor(EqFilter(EqFilterType.PEAK, 16000f, 6f, 1f), 48_000).toList())
+    }
+
+    @Test
     fun eachOutputGetsBackItsOwnEqualizerAndANewOneKeepsTheCurrent() {
-        val headphones = OutputEqualizer(true, List(10) { 300 }, -300, -1, null, false, 0f, emptyList())
+        val headphones = OutputEqualizer(true, List(10) { 300 }, -300, -1, null, false, 0f, emptyList(), bassBoostStrength = 500, loudnessNormalization = true)
         val onSpeaker = EqualizerLevels(bandLevelsMb = List(10) { 0 }, perOutput = true, output = "speaker", outputProfiles = mapOf("4:Buds" to headphones))
         assertEquals(List(10) { 300 }, onSpeaker.onOutput("4:Buds").bandLevelsMb)
+        assertEquals(500, onSpeaker.onOutput("4:Buds").bassBoostStrength)
+        assertEquals(true, onSpeaker.onOutput("4:Buds").loudnessNormalization)
         assertEquals(List(10) { 0 }, onSpeaker.onOutput("8:Car").bandLevelsMb)
         assertEquals("8:Car", onSpeaker.onOutput("8:Car").output)
         assertEquals(List(10) { 0 }, onSpeaker.copy(perOutput = false).onOutput("4:Buds").bandLevelsMb)
