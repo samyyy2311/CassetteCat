@@ -95,7 +95,7 @@ internal fun isSameAlbum(album: String, artist: String, foundAlbum: String, foun
     fun title(name: String) = comparable(withoutEdition(name).replace(RELEASE_KIND, ""))
     fun artists(names: String) = names.split(ARTIST_SEPARATOR).map(::comparable).filterTo(mutableSetOf()) { it.isNotEmpty() }
     return title(album) == title(foundAlbum) &&
-        (comparable(artist) == comparable(foundArtist) || artists(artist).any(artists(foundArtist)::contains))
+        (comparable(artist).let { it.isNotEmpty() && it == comparable(foundArtist) } || artists(artist).any(artists(foundArtist)::contains))
 }
 
 class CoverArtArchiveClient private constructor() {

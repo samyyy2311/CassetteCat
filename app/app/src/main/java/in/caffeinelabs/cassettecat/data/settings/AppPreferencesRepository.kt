@@ -10,7 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamagedTo
 import `in`.caffeinelabs.cassettecat.data.backup.BackupAppPreferences
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import kotlinx.coroutines.flow.Flow
@@ -25,7 +25,12 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.JsonPrimitive
 
-private val Context.appPreferencesDataStore by preferencesDataStore(name = "app_preferences", corruptionHandler = resetWhenDamaged)
+private val LISTENING_STATS_ENABLED = booleanPreferencesKey("listening_stats_enabled")
+
+// Whether listening was recorded is lost with a damaged file, so it stays off until the person turns it on again.
+private val Context.appPreferencesDataStore by preferencesDataStore(
+    name = "app_preferences", corruptionHandler = resetWhenDamagedTo(LISTENING_STATS_ENABLED to false)
+)
 
 private val THEME_ACCENT = stringPreferencesKey("theme_accent")
 private val THEME_ACCENT_CUSTOM_COLOR = longPreferencesKey("theme_accent_custom_color")
@@ -89,7 +94,6 @@ private val LYRICS_ACTIVE_STYLE = stringPreferencesKey("lyrics_active_style")
 private val LYRICS_FONT_FAMILY = stringPreferencesKey("lyrics_font_family")
 
 private val WIFI_ONLY_DOWNLOADS = booleanPreferencesKey("wifi_only_downloads")
-private val LISTENING_STATS_ENABLED = booleanPreferencesKey("listening_stats_enabled")
 private val DEFAULT_START_SCREEN = stringPreferencesKey("default_start_screen")
 private val LAST_OPENED_ROUTE = stringPreferencesKey("last_opened_route")
 private val REWIND_OFFERED_YEAR = intPreferencesKey("rewind_offered_year")

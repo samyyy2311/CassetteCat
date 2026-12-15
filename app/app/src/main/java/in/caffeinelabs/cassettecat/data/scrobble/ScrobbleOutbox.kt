@@ -97,6 +97,7 @@ internal object ScrobbleOutbox {
     private var syncsRunning = 0
     private var sendsSinceSave = 0
     private var lovedChanged = false
+    private var signInsRenewed = 0
     private lateinit var file: AtomicFile
     private lateinit var lovedFile: AtomicFile
     // The songs each signed-in account has loved through the app, by service and username, so Sync Likes only
@@ -159,8 +160,14 @@ internal object ScrobbleOutbox {
                         items.value = items.value.map { it.copy(delivered = it.delivered - changed) }
                         save()
                     }
-                    // What waited for the sign-in goes out now rather than at its next try, hours away.
-                    if (signedInAgain) items.value = items.value.map { it.copy(nextTryAtMs = 0L) }
+                    // What waited for the sign-in goes out now rather than at its next try, hours away, and isn't too old
+                    // for having waited.
+                    if (signedInAgain) {
+                        signInsRenewed++
+                        val now = System.currentTimeMillis()
+                        items.value = items.value.map { it.copy(nextTryAtMs = 0L, addedAtMs = now) }
+                        save()
+                    }
                 }
                 wake.trySend(Unit)
             }
@@ -284,6 +291,7 @@ internal object ScrobbleOutbox {
                 withTimeoutOrNull(due?.minus(now) ?: Long.MAX_VALUE) { wake.receive() }
                 continue
             }
+            val renewedBefore = signInsRenewed
             val accepted = (services - next.delivered).filterTo(mutableSetOf()) { service ->
                 deliver(service, next, settings, settingsRepository, listenBrainz)
             }
@@ -303,13 +311,15 @@ internal object ScrobbleOutbox {
                     lovedChanged = true
                 }
                 // A newer love for the same song may have replaced this one while it was being sent.
-                if (items.value.any { it.id == next.id }) {
+                items.value.firstOrNull { it.id == next.id }?.let { waiting ->
                     val rest = items.value.filterNot { it.id == next.id }
                     items.value = if (delivered.containsAll(services)) {
                         rest
                     } else {
                         val wait = (FIRST_RETRY_MS shl next.attempts.coerceAtMost(10)).coerceAtMost(LONGEST_RETRY_MS)
-                        rest + next.copy(delivered = delivered, attempts = next.attempts + 1, nextTryAtMs = now + wait)
+                        // An account signed in to again while this was being sent is tried straight away.
+                        val nextTry = if (signInsRenewed == renewedBefore) now + wait else 0L
+                        rest + waiting.copy(delivered = delivered, attempts = next.attempts + 1, nextTryAtMs = nextTry)
                     }
                     if (++sendsSinceSave >= SAVE_EVERY_SENDS || items.value.none { it.nextTryAtMs <= now }) {
                         save()

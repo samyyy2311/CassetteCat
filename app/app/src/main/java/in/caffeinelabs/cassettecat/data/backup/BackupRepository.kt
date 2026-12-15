@@ -1,6 +1,10 @@
 package `in`.caffeinelabs.cassettecat.data.backup
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import android.net.Uri
 import android.util.Log
 import android.util.Base64
@@ -90,11 +94,20 @@ class BackupRepository(private val context: Context) {
         sharedJson.encodeToString(bundle.copy(localSongs = localSongs))
     }
 
+    private fun canReadMusic(): Boolean {
+        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        return ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+    }
+
     // Empty without access to the phone's music, which some Android versions report as an error.
     private suspend fun localSongs(): List<Song> {
         LocalLibraryRepository.invalidateCache()
         return try {
-            LocalLibraryRepository(context).getSongs()
+            LocalLibraryRepository(context).allSongs()
         } catch (e: SecurityException) {
             Log.w("BackupRepository", "The phone's songs can't be read", e)
             emptyList()
@@ -118,10 +131,13 @@ class BackupRepository(private val context: Context) {
         }.getOrNull()
     }
 
+    /** Fails with a [SecurityException] when the backup names songs on the phone and the app may not read them. */
     suspend fun restoreBackup(content: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            // Read before the backup's folder choices apply, as they can hide songs on this phone.
-            val bundle = sharedJson.decodeFromString<BackupBundle>(content).withSongIdsOf(localSongs())
+            val saved = sharedJson.decodeFromString<BackupBundle>(content)
+            // Without the phone's songs to match, the likes and playlists would end up on whichever songs have those ids.
+            if (saved.localSongIds().isNotEmpty() && !canReadMusic()) throw SecurityException("No access to the phone's music")
+            val bundle = saved.withSongIdsOf(localSongs())
 
             bundle.appPreferences?.let { appPreferencesRepository.restoreFromBackup(it) }
             bundle.downloadRules?.let { downloadSettingsRepository.setRules(it.validated()) }

@@ -134,9 +134,10 @@ class AudioscrobblerClient private constructor(
 
         /**
          * Whether asking again later can succeed: a backend failure (8), a service that's down (11, 16), the rate
-         * limit (29), or a session key that needs signing in again (9), after which the queue goes out.
+         * limit (29), a session key that needs signing in again (9), after which the queue goes out, or the app's own key
+         * being refused (10, 13, 26), which says nothing about the song.
          */
-        internal fun isTemporaryError(code: Int): Boolean = code in setOf(8, INVALID_SESSION, 11, 16, 29)
+        internal fun isTemporaryError(code: Int): Boolean = code in setOf(8, INVALID_SESSION, 10, 11, 13, 16, 26, 29)
 
         internal fun lovedPage(body: String): Pair<Set<String>, Int>? {
             val loved = sharedJson.parseToJsonElement(body).jsonObject["lovedtracks"]?.jsonObject ?: return null

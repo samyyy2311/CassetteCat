@@ -65,7 +65,7 @@ class RemoteAlbumArtLoader {
 
         internal fun withoutSignIn(url: String): String {
             val parsed = url.toHttpUrlOrNull() ?: return url
-            return parsed.newBuilder().apply {
+            return parsed.newBuilder().username("").password("").apply {
                 (SIGN_IN_PARAMETERS + "code").forEach { removeAllQueryParameters(it) }
             }.build().toString()
         }

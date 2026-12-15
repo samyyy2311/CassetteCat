@@ -67,11 +67,17 @@ internal fun BackupBundle.withSongIdsOf(library: List<Song>): BackupBundle {
         val found = byKey[key].orEmpty()
         val there = byId[id]
         val newId = when {
-            there != null && there in found && (song.durationMs == 0L || abs(there.durationMs - song.durationMs) <= SAME_LENGTH_MS) -> id
-            found.isNotEmpty() -> found.minWith(compareBy({ it.album != song.album }, { abs(it.durationMs - song.durationMs) })).id
-            // The same file on the same phone, with its tags changed since.
+            found.isNotEmpty() -> found.minWith(
+                compareBy(
+                    { it.album != song.album },
+                    { song.durationMs > 0 && abs(it.durationMs - song.durationMs) > SAME_LENGTH_MS },
+                    { it.id != id },
+                    { abs(it.durationMs - song.durationMs) }
+                )
+            ).id
+            // The same file on the same phone, with its tags changed since; two songs are hardly ever as long to the millisecond.
             there != null && there.durationMs == song.durationMs -> id
-            there != null && song.durationMs > 0 -> "song:$key"
+            there != null -> "song:$key"
             else -> id
         }
         if (newId == id) null else id to newId

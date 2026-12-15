@@ -37,6 +37,7 @@ fun RestoreBackupScreen(onContinue: () -> Unit, modifier: Modifier = Modifier) {
     val backupRepository = remember { BackupRepository(context) }
     val restoreFailedMessage = stringResource(AppR.string.onboarding_restore_failed)
     var failureMessage by remember { mutableStateOf<String?>(null) }
+    val musicAccessMessage = stringResource(AppR.string.backup_restore_needs_music)
     var isRestoring by remember { mutableStateOf(false) }
 
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -45,7 +46,11 @@ fun RestoreBackupScreen(onContinue: () -> Unit, modifier: Modifier = Modifier) {
             scope.launch {
                 try {
                     val result = backupRepository.readBackup(uri)?.let { backupRepository.restoreBackup(it) }
-                    if (result?.isSuccess == true) onContinue() else failureMessage = restoreFailedMessage
+                    when {
+                        result?.isSuccess == true -> onContinue()
+                        result?.exceptionOrNull() is SecurityException -> failureMessage = musicAccessMessage
+                        else -> failureMessage = restoreFailedMessage
+                    }
                 } finally {
                     isRestoring = false
                 }

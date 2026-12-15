@@ -56,6 +56,8 @@ object AppShortcutAction {
     val all = setOf(SHUFFLE_ALL, PLAY_FAVORITES, PLAY_RADIO_FAVORITES, PLAY_MEDIA, OPEN_REWIND, OPEN_UPDATE)
 }
 
+private const val REQUEST_WAITING = "request_waiting"
+
 class MainActivity : ComponentActivity() {
     private val shortcutAction = mutableStateOf<String?>(null)
     private val shortcutQuery = mutableStateOf<String?>(null)
@@ -84,8 +86,9 @@ class MainActivity : ComponentActivity() {
         applySystemBars(lightTheme = false)
         super.onCreate(savedInstanceState)
         // Android hands the same request over again when it rebuilds the screen, such as for a new theme or language, or
-        // when the app is reopened from Recents.
-        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) handleShortcutIntent(intent)
+        // when the app is reopened from Recents. One still waiting for the library then carries on.
+        val unhandled = savedInstanceState?.getBoolean(REQUEST_WAITING) ?: (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0)
+        if (unhandled) handleShortcutIntent(intent)
         keepOpenOnBack()
         requestHighestRefreshRate()
         holdSplashUntilPreferencesLoad()
@@ -167,6 +170,11 @@ class MainActivity : ComponentActivity() {
                 return true
             }
         })
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(REQUEST_WAITING, shortcutAction.value != null)
     }
 
     override fun onNewIntent(intent: Intent) {

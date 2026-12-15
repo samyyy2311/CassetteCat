@@ -30,7 +30,14 @@ fun rememberMusicAccessRequest(onGranted: () -> Unit): (() -> Unit)? {
     val activity = LocalActivity.current
     var granted by remember { mutableStateOf(canReadMusic(context)) }
     var couldExplain by remember { mutableStateOf(false) }
+    fun noticeAccess() {
+        if (!granted && canReadMusic(context)) {
+            granted = true
+            onGranted()
+        }
+    }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        noticeAccess()
         // Android stops asking after the second no, and only the app's settings page can change it then.
         val blocked = !allowed && !couldExplain && activity?.shouldShowRequestPermissionRationale(MUSIC_PERMISSION) == false
         if (blocked) {
@@ -39,10 +46,7 @@ fun rememberMusicAccessRequest(onGranted: () -> Unit): (() -> Unit)? {
     }
     // Back from either the question or the settings page.
     LifecycleResumeEffect(Unit) {
-        if (!granted && canReadMusic(context)) {
-            granted = true
-            onGranted()
-        }
+        noticeAccess()
         onPauseOrDispose {}
     }
     if (granted) return null

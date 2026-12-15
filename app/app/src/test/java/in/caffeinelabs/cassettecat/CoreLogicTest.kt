@@ -206,6 +206,7 @@ class CoreLogicTest {
         assertEquals(1500, total)
         assertTrue(AudioscrobblerClient.isTemporaryError(29))
         assertTrue(AudioscrobblerClient.isTemporaryError(9))
+        assertTrue(AudioscrobblerClient.isTemporaryError(26))
     }
 
     @Test
@@ -398,6 +399,7 @@ class CoreLogicTest {
         )
         assertEquals("http://nas:8096/Items/1/Images/Primary", RemoteAlbumArtLoader.withoutSignIn("http://nas:8096/Items/1/Images/Primary?api_key=k"))
         assertEquals("http://192.168.1.9:47800/artwork?id=7", RemoteAlbumArtLoader.withoutSignIn("http://192.168.1.9:47800/artwork?id=7&code=123456"))
+        assertEquals("https://music.example/cover", RemoteAlbumArtLoader.withoutSignIn("https://user:secret@music.example/cover"))
     }
 
     @Test
@@ -407,6 +409,7 @@ class CoreLogicTest {
         assertTrue(isSameAlbum("What a Time", "Drake feat. Future", "What a Time", "Drake & Future"))
         assertFalse(isSameAlbum("Greatest Hits", "Queen", "Greatest Hits", "ABBA"))
         assertFalse(isSameAlbum("Greatest Hits", "Queen", "Greatest Hits II", "Queen"))
+        assertFalse(isSameAlbum("Greatest Hits", "", "Greatest Hits", ""))
         assertFalse(isSameAlbum("+", "Ed Sheeran", "\u00f7", "Ed Sheeran"))
     }
 
@@ -429,6 +432,8 @@ class CoreLogicTest {
         tracker.advance(a, 500, 100_000, 5_500, nowMs = 101_500)
         // The time up to a change belongs to the song before it.
         tracker.advance(b, 0, 100_000, 10_000, nowMs = 111_500)
+        // A song that's only loading has nothing heard, so it hasn't started.
+        tracker.advance(a, 0, 100_000, 0, nowMs = 111_500, playing = false)
         tracker.finish(nowMs = 111_500)
 
         assertEquals(listOf("a", "a", "b"), started)
@@ -463,6 +468,13 @@ class CoreLogicTest {
         assertEquals("local:7", restored.listeningLog.single().songId)
         assertEquals(mapOf("local:7" to 2, "local:1" to 3), restored.listeningStatsMonthly.getValue("2026-01").songPlayCounts)
         assertEquals(backup, backup.withSongIdsOf(emptyList()))
+
+        // The album decides between two versions, even when the other one has the backup's id.
+        val versions = listOf(localSong("local:1", "One", 100_000, album = "Live"), localSong("local:7", "One", 100_000))
+        assertEquals(setOf("local:7", "local:3", "subsonic:x"), backup.withSongIdsOf(versions).favoriteIds)
+        // A song known only from a listen has no length, and isn't taken for the song that has its id here.
+        val older = backup.copy(localSongs = emptyList()).withSongIdsOf(listOf(localSong("local:1", "Other", 50_000)))
+        assertEquals(setOf("song:" + songMatchKey("One", "Artist"), "local:3", "subsonic:x"), older.favoriteIds)
     }
 
     @Test

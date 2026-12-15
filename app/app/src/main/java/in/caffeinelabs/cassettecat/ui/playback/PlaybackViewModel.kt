@@ -457,24 +457,42 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setFavorite(song: Song, favorite: Boolean) {
         viewModelScope.launch {
-            runCatching {
+            runCatching { saveLike(song, favorite) }.onFailure { showLikeFailed() }
+        }
+    }
+
+    private suspend fun saveLike(song: Song, liked: Boolean) {
+        when (song.source) {
+            // The computer keeps its own likes.
+            MusicSource.Desktop -> return
+            MusicSource.Radio -> if (liked) {
+                radioFavoritesRepository.add(song.toRadioStation())
+            } else {
+                radioFavoritesRepository.remove(song.id.removePrefix("radio:"))
+            }
+            else -> {
                 // The server's likes replace the phone's on every refresh, so it has to take the like first.
-                librariesBySource[song.source]?.setFavorite(song.id, favorite)
+                librariesBySource[song.source]?.setFavorite(song.id, liked)
                 likeEdits.withLock {
-                    favoritesRepository.setFavorite(song.id, favorite)
-                    // Stations aren't songs, and the computer's songs are loved by the computer.
-                    if (song.source != MusicSource.Radio && song.source != MusicSource.Desktop) scrobbleManager.love(listOf(song), favorite)
+                    favoritesRepository.setFavorite(song.id, liked)
+                    scrobbleManager.love(listOf(song), liked)
                 }
             }
         }
     }
+
+    private fun showLikeFailed() = Toast.makeText(getApplication(), R.string.like_not_saved, Toast.LENGTH_SHORT).show()
 
     fun syncLikes(songs: List<Song>) {
         viewModelScope.launch {
             // A like is saved and queued before the sync reads the likes, or else the sync sees it as newer.
             likeEdits.withLock {
                 val liked = favoritesRepository.favoriteIds.first()
-                scrobbleManager.syncLikes(songs.filter { it.source != MusicSource.Desktop && it.source != MusicSource.Radio }, liked)
+                // A song not liked is taken back from the accounts, unless the phone lost its likes.
+                val lost = favoritesRepository.likesLost.first()
+                scrobbleManager.syncLikes(
+                    songs.filter { it.source != MusicSource.Desktop && it.source != MusicSource.Radio && (!lost || it.id in liked) }, liked
+                )
             }
         }
     }
@@ -850,21 +868,10 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val newValue = !_isCurrentSongFavorite.value
         _isCurrentSongFavorite.value = newValue
         viewModelScope.launch {
-            runCatching {
-                if (song.source == MusicSource.Radio) {
-                    if (newValue) {
-                        radioFavoritesRepository.add(song.toRadioStation())
-                    } else {
-                        radioFavoritesRepository.remove(song.id.removePrefix("radio:"))
-                    }
-                } else {
-                    librariesBySource[song.source]?.setFavorite(song.id, newValue)
-                    likeEdits.withLock {
-                        favoritesRepository.setFavorite(song.id, newValue)
-                        scrobbleManager.love(listOf(song), newValue)
-                    }
-                }
-            }.onFailure { _isCurrentSongFavorite.value = !newValue }
+            runCatching { saveLike(song, newValue) }.onFailure {
+                _isCurrentSongFavorite.value = !newValue
+                showLikeFailed()
+            }
         }
     }
 

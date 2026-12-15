@@ -1,6 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.settings
 
-import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamagedTo
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -9,9 +9,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
-private val Context.serviceSettingsDataStore by preferencesDataStore(name = "service_settings", corruptionHandler = resetWhenDamaged)
-
 private val OFFLINE_BLACKOUT_MODE = booleanPreferencesKey("offline_blackout_mode")
+
+// What was turned off is lost with a damaged file, so nothing goes online until the person turns Blackout off again.
+private val Context.serviceSettingsDataStore by preferencesDataStore(
+    name = "service_settings", corruptionHandler = resetWhenDamagedTo(OFFLINE_BLACKOUT_MODE to true)
+)
 private val DEEZER_ENABLED = booleanPreferencesKey("deezer_enabled")
 private val AUDIODB_ENABLED = booleanPreferencesKey("audiodb_enabled")
 private val LRCLIB_ENABLED = booleanPreferencesKey("lrclib_enabled")

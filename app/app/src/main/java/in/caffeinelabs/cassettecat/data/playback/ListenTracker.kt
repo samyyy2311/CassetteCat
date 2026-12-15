@@ -27,8 +27,11 @@ internal class ListenTracker(
 
     private var current: Current? = null
 
-    /** [heardMs] is the time played since the last call, which belongs to the song that was playing then. */
-    fun advance(song: Song?, positionMs: Long, durationMs: Long, heardMs: Long, nowMs: Long) {
+    /**
+     * [heardMs] is the time played since the last call, which belongs to the song that was playing then. A new song starts
+     * only once it's [playing], not while it loads.
+     */
+    fun advance(song: Song?, positionMs: Long, durationMs: Long, heardMs: Long, nowMs: Long, playing: Boolean = true) {
         current?.let {
             if (it.song.id == song?.id && durationMs > 0) it.durationMs = durationMs
             it.listenedMs += heardMs
@@ -41,8 +44,9 @@ internal class ListenTracker(
         val replayed = current?.let { it.counted && positionMs < REPLAY_START_MS && positionMs < it.positionMs } == true
         if (current?.song?.id != song?.id || replayed) {
             finish(nowMs)
-            current = song?.let { Current(it, nowMs) }
-            song?.let(onStarted)
+            val next = song?.takeIf { playing }
+            current = next?.let { Current(it, nowMs) }
+            next?.let(onStarted)
         }
         current?.positionMs = positionMs
     }

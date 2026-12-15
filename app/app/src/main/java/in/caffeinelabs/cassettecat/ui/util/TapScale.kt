@@ -8,7 +8,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -21,6 +20,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import `in`.caffeinelabs.cassettecat.ui.theme.AppShapes
 
 fun Modifier.tapScale(onClick: () -> Unit): Modifier = pressScale(onClick = onClick)
 
@@ -42,7 +42,7 @@ private fun Modifier.pressScale(onClick: () -> Unit, onLongClick: (() -> Unit)? 
     val hapticEnabled = LocalAppPreferences.current.hapticFeedbackEnabled
 
     graphicsLayer { scaleX = scale; scaleY = scale }
-        .then(if (focused) Modifier.border(2.dp, MaterialTheme.colorScheme.tertiary, RoundedCornerShape(8.dp)) else Modifier)
+        .then(if (focused) Modifier.border(2.dp, MaterialTheme.colorScheme.tertiary, AppShapes.focus) else Modifier)
         .combinedClickable(
             interactionSource = interactionSource,
             indication = null,

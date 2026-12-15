@@ -471,6 +471,11 @@ class PlaybackService : MediaLibraryService() {
                 advanceListen(navigationPlayer)
                 saveQueueWhileAppClosed(navigationPlayer)
             }
+
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                // Shuffling or changing what's next while paused changes neither the song nor whether it plays.
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) saveQueueWhileAppClosed(navigationPlayer)
+            }
         })
 
         val appPreferencesRepository = AppPreferencesRepository(this)
@@ -676,7 +681,7 @@ class PlaybackService : MediaLibraryService() {
         if (!playing && heardMs == 0L) return
         val song = player.currentMediaItem?.takeUnless { it.mediaId.startsWith("radio:") }
             ?.let { SongMetadataOverridesRepository.getInstance(this).applyTo(it.toSessionSong()) }
-        listenTracker.advance(song, player.currentPosition, player.duration, heardMs, System.currentTimeMillis())
+        listenTracker.advance(song, player.currentPosition, player.duration, heardMs, System.currentTimeMillis(), playing)
     }
 
     // The app saves its own queue while it's open, with the history that only it keeps.
