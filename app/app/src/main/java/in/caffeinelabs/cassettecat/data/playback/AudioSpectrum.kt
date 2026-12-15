@@ -97,8 +97,11 @@ object AudioSpectrum : TeeAudioProcessor.AudioBufferSink {
     var listening = false
         set(value) {
             if (value && !field) restart = true
-            field = value
-            if (!value) levels.value = FloatArray(SPECTRUM_BANDS)
+            // With the audio thread's update, so a frame it worked out just before can't put the bars back.
+            synchronized(this) {
+                field = value
+                if (!value) levels.value = FloatArray(SPECTRUM_BANDS)
+            }
         }
 
     // Cleared on the audio thread, so bars shown again wait for a whole window of new audio.
@@ -145,8 +148,10 @@ object AudioSpectrum : TeeAudioProcessor.AudioBufferSink {
         val start = written % WINDOW
         val window = FloatArray(WINDOW) { recent[(start + it) % WINDOW] }
         val fresh = spectrumBands(window, sampleRate)
-        val shown = levels.value
-        if (listening) levels.value = FloatArray(SPECTRUM_BANDS) { max(fresh[it], shown[it] * FALL) }
+        synchronized(this) {
+            val shown = levels.value
+            if (listening) levels.value = FloatArray(SPECTRUM_BANDS) { max(fresh[it], shown[it] * FALL) }
+        }
     }
 
     private fun add(sample: Float) {
