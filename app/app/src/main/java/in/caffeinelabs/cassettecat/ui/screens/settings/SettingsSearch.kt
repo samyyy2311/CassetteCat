@@ -1,6 +1,11 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
 import android.os.Build
+import androidx.annotation.StringRes
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -93,11 +98,23 @@ private val settingsEntries = listOfNotNull(
 )
 
 @Composable
-internal fun SettingsSearchField(query: String, onQueryChange: (String) -> Unit) {
+internal fun SettingsSearchField(
+    query: String,
+    @StringRes placeholder: Int = AppR.string.settings_search_placeholder,
+    horizontalPadding: Dp = 16.dp,
+    onQueryChange: (String) -> Unit
+) {
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        placeholder = { Text(stringResource(AppR.string.settings_search_placeholder), style = MaterialTheme.typography.bodyMedium) },
+        placeholder = {
+            Text(
+                stringResource(placeholder),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
         leadingIcon = {
             Icon(
                 painter = painterResource(R.drawable.lucide_ic_search),
@@ -123,7 +140,8 @@ internal fun SettingsSearchField(query: String, onQueryChange: (String) -> Unit)
             focusedIndicatorColor = MaterialTheme.colorScheme.outlineVariant,
             unfocusedIndicatorColor = Color.Transparent
         ),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding)
     )
 }
 

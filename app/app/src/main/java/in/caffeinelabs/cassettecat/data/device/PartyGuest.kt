@@ -76,7 +76,11 @@ object PartyGuest {
         val (desktop, code) = joined() ?: return
         val sentAfter = addedViews.get()
         when (val reply = apiClient.getParty(desktop.host, desktop.port, code)) {
-            is PartyReply.Shown -> if (addedViews.get() == sentAfter) stillIn(desktop, code) { it.copy(view = reply.view) }
+            is PartyReply.Shown -> if (addedViews.get() == sentAfter) stillIn(desktop, code) {
+                val view = reply.view
+                val settled = it.notice == PartyNotice.UNREACHABLE || (it.notice == PartyNotice.LIMIT && view.waiting < view.limit)
+                it.copy(view = view, notice = it.notice.takeUnless { settled })
+            }
             PartyReply.Ended -> stop(desktop, PartyNotice.ENDED, code)
             else -> Unit
         }

@@ -106,7 +106,8 @@ private class TofuTrustManager(private val systemDefault: X509TrustManager) : X5
             val leaf = chain.firstOrNull() ?: throw systemFailure
             val fingerprint = leaf.sha256Fingerprint()
             val pinned = fingerprint in CertificatePinStore.pinned || (host != null && isPinnedAt(host, fingerprint))
-            if (!pinned && desktopCertificates().none { it.fingerprint == fingerprint }) {
+            // A computer's certificate is trusted only at its own address, so it can't stand in for a site it names.
+            if (!pinned && desktopCertificates().none { it.fingerprint == fingerprint && (host == null || it.host == host) }) {
                 throw UntrustedCertificateException(fingerprint, host, systemFailure)
             }
         }

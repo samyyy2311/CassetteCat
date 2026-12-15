@@ -8,31 +8,21 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.R
@@ -119,7 +109,7 @@ private fun JoinedParty(state: PartyGuestState) {
         SongRow(song = partySong("now", view.title, view.artist), onClick = {})
     }
     Spacer(Modifier.height(16.dp))
-    PartySearchField(query) { query = it }
+    SettingsSearchField(query, AppR.string.computer_library_search, horizontalPadding = 24.dp) { query = it }
     if (view != null) PartyText(stringResource(AppR.string.party_waiting_count, view.waiting, view.limit))
     state.notice?.let { PartyNoticeText(it, state.desktop?.name.orEmpty(), view?.limit ?: 0) }
     Spacer(Modifier.height(12.dp))
@@ -183,49 +173,6 @@ private fun partySong(id: String, title: String, artist: String, addedBy: String
     contentUri = Uri.EMPTY,
     source = MusicSource.Computer
 )
-
-@Composable
-private fun PartySearchField(query: String, onQueryChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        placeholder = {
-            Text(
-                stringResource(AppR.string.computer_library_search),
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        },
-        leadingIcon = {
-            Icon(
-                painter = painterResource(R.drawable.lucide_ic_search),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
-        },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                PressDepthIconButton(
-                    iconRes = R.drawable.lucide_ic_x,
-                    contentDescription = stringResource(AppR.string.action_clear),
-                    onClick = { onQueryChange("") }
-                )
-            }
-        },
-        singleLine = true,
-        shape = RoundedCornerShape(14.dp),
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent
-        ),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
-    )
-}
 
 @Composable
 private fun PartyText(text: String) {
