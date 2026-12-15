@@ -66,8 +66,8 @@ object PartyGuest {
             val status = apiClient.awaitPairingAnswer(desktop, ask.id) ?: return@launch stop(desktop, PartyNotice.UNREACHABLE)
             val code = status.code.takeIf { status.status == "allowed" } ?: return@launch stop(desktop, PartyNotice.NOT_LET_IN)
             // Leaving can land just as the answer does, so it's only taken while still waiting at this computer.
+            // The party sheet starts following the party once it's joined, so it takes the first view.
             stillIn(desktop, null) { PartyGuestState(desktop = desktop, code = code) }
-            refresh()
         }
     }
 
@@ -107,7 +107,10 @@ object PartyGuest {
     fun add(track: DesktopLibraryTrack) {
         val (desktop, code) = joined() ?: return
         scope.launch {
-            val reply = adding.withLock { apiClient.addToParty(desktop.host, desktop.port, code, track.id) }
+            // An add still waiting when the guest left isn't sent to that computer.
+            val reply = adding.withLock {
+                if (joined() == desktop to code) apiClient.addToParty(desktop.host, desktop.port, code, track.id) else null
+            } ?: return@launch
             when (reply) {
                 is PartyReply.Shown -> {
                     addedViews.incrementAndGet()

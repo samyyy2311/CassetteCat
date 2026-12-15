@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -91,14 +92,18 @@ private fun JoinedParty(state: PartyGuestState) {
     LaunchedEffect(Unit) { PartyGuest.follow() }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<DesktopLibraryTrack>?>(null) }
-    // Restarts on every keystroke, so only the search typed last is sent, and again once the computer answers after a
-    // failed search.
-    LaunchedEffect(query, state.notice == PartyNotice.UNREACHABLE) {
+    var retries by remember { mutableIntStateOf(0) }
+    // Restarts on every keystroke, so only the search typed last is sent.
+    LaunchedEffect(query, retries) {
         // The last search's songs go at once, so none can be added for a search no longer typed.
         results = null
         if (query.isBlank()) return@LaunchedEffect
         delay(PARTY_SEARCH_DELAY_MS)
         results = PartyGuest.search(query)
+    }
+    // A failed search leaves no songs, and runs again once the computer answers.
+    LaunchedEffect(state.notice) {
+        if (state.notice == null && results == null && query.isNotBlank()) retries++
     }
     val view = state.view
     val me = deviceName.trim()
