@@ -91,6 +91,7 @@ fun EqualizerScreen(
     val isAvailable by viewModel.isAvailable.collectAsStateWithLifecycle()
     val isBassBoostSupported by viewModel.isBassBoostSupported.collectAsStateWithLifecycle()
     val isVirtualizerSupported by viewModel.isVirtualizerSupported.collectAsStateWithLifecycle()
+    val isLoudnessEnhancerSupported by viewModel.isLoudnessEnhancerSupported.collectAsStateWithLifecycle()
 
     val isEnabled = levels.enabled
     val hasCustomModifications = levels.bandLevelsMb.any { it != 0 } || levels.bassBoostStrength > 0 ||
@@ -354,7 +355,10 @@ fun EqualizerScreen(
                             )
                         }
                     }
+                }
 
+                // Preamp gain and loudness normalization both run on the phone's loudness effect.
+                if (isLoudnessEnhancerSupported) {
                     Spacer(Modifier.height(20.dp))
 
                     Text(

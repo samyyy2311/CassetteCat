@@ -36,10 +36,17 @@ import `in`.caffeinelabs.cassettecat.data.listeningroom.roomCatchUp
 import `in`.caffeinelabs.cassettecat.data.listeningroom.isInvalidLocalRange
 import `in`.caffeinelabs.cassettecat.data.listeningroom.skipFully
 import `in`.caffeinelabs.cassettecat.data.device.DiscoveredDesktop
+import `in`.caffeinelabs.cassettecat.data.settings.ComputerLook
+import `in`.caffeinelabs.cassettecat.data.device.newerThan
+import `in`.caffeinelabs.cassettecat.data.device.sharedLook
+import `in`.caffeinelabs.cassettecat.data.device.SharedLook
 import `in`.caffeinelabs.cassettecat.data.device.parseDiscoveryReply
 import `in`.caffeinelabs.cassettecat.data.playback.adjustLyricsSync
 import `in`.caffeinelabs.cassettecat.data.radio.radioBrowserMirrors
+import `in`.caffeinelabs.cassettecat.data.playback.lrcText
 import `in`.caffeinelabs.cassettecat.data.playback.parseLrc
+import `in`.caffeinelabs.cassettecat.data.playback.TimedWord
+import `in`.caffeinelabs.cassettecat.data.playback.updateResumePositions
 import `in`.caffeinelabs.cassettecat.data.playback.resumableQueue
 import `in`.caffeinelabs.cassettecat.data.scrobble.credentialToMigrate
 import `in`.caffeinelabs.cassettecat.data.update.isNewer
@@ -49,6 +56,12 @@ import `in`.caffeinelabs.cassettecat.ui.screens.search.foldedForSearch
 import `in`.caffeinelabs.cassettecat.data.update.releaseNotesFrom
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppTheme
+import `in`.caffeinelabs.cassettecat.data.settings.HomeSection
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.Json
+import `in`.caffeinelabs.cassettecat.data.settings.miniPlayerButtons
+import `in`.caffeinelabs.cassettecat.data.settings.MiniPlayerButton
+import `in`.caffeinelabs.cassettecat.data.settings.MiniPlayerAction
 import `in`.caffeinelabs.cassettecat.data.settings.shownTheme
 import `in`.caffeinelabs.cassettecat.data.settings.DefaultLibraryTab
 import `in`.caffeinelabs.cassettecat.data.settings.accentColor
@@ -71,6 +84,8 @@ import `in`.caffeinelabs.cassettecat.data.device.findAllInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.matchInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.planLikesSync
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
+import `in`.caffeinelabs.cassettecat.data.playback.spectrumBands
+import `in`.caffeinelabs.cassettecat.ui.screens.home.onThisDay
 import `in`.caffeinelabs.cassettecat.data.stats.HistoryImport
 import `in`.caffeinelabs.cassettecat.data.stats.csvRows
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.genreKey
@@ -108,6 +123,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import kotlin.math.pow
 import org.junit.Test
 import `in`.caffeinelabs.cassettecat.data.library.parseM3u
 import `in`.caffeinelabs.cassettecat.data.library.matchM3uEntries
@@ -562,10 +578,15 @@ class CoreLogicTest {
     fun restoresPersistedCustomizationOrderAndArtworkAccent() {
         assertEquals(
             listOf(
-                DefaultLibraryTab.ALBUMS, DefaultLibraryTab.SONGS, DefaultLibraryTab.ARTISTS,
-                DefaultLibraryTab.GENRES, DefaultLibraryTab.PLAYLISTS, DefaultLibraryTab.FOLDERS
+                DefaultLibraryTab.ALBUMS, DefaultLibraryTab.GENRES, DefaultLibraryTab.PLAYLISTS,
+                DefaultLibraryTab.FOLDERS, DefaultLibraryTab.SONGS, DefaultLibraryTab.ARTISTS
             ),
             orderedEnumValues("ALBUMS,SONGS,ALBUMS,REMOVED", DefaultLibraryTab.entries)
+        )
+        // A section added in an update goes where it belongs in an order saved before it.
+        assertEquals(
+            listOf(HomeSection.FORGOTTEN_FAVORITES, HomeSection.RECENTLY_PLAYED, HomeSection.ON_THIS_DAY, HomeSection.HEAVY_ROTATION, HomeSection.RECENTLY_ADDED),
+            orderedEnumValues("FORGOTTEN_FAVORITES,RECENTLY_PLAYED,HEAVY_ROTATION,RECENTLY_ADDED", HomeSection.entries)
         )
 
         val accent = artworkAccentFromPixels(IntArray(16) { 0xFFFF3020.toInt() })
@@ -1142,6 +1163,105 @@ class CoreLogicTest {
         // Two files of one name: a plain line's full path picks between them.
         val other = testSong("s2").copy(filePath = "/storage/emulated/0/Other/track.mp3")
         assertEquals(listOf("s2"), listOf(song, other).matchM3uEntries(parseM3u("/storage/emulated/0/Other/track.mp3\n")))
+    }
+
+    @Test
+    fun enhancedLrcTimesEachWordAndShowsNoTags() {
+        val line = parseLrc("[00:12.00]<00:12.30>Hello <00:12.80>world<00:13.50>").single()
+        assertEquals("Hello world", line.text)
+        assertEquals(listOf(TimedWord(0..4, 300L), TimedWord(6..10, 800L)), line.words)
+        assertEquals(1_500L, line.wordsEndOffsetMs)
+        // Without a closing time the last word runs to the line's end; plain lines carry no words.
+        val open = parseLrc("[00:01.00] <00:01.00>One <00:01.40>two").single()
+        assertEquals("One two", open.text)
+        assertEquals(listOf(TimedWord(0..2, 0L), TimedWord(4..6, 400L)), open.words)
+        assertEquals(null, open.wordsEndOffsetMs)
+        assertEquals(null, parseLrc("[00:02.00]Plain line").single().words)
+        // A line of only times has nothing to show.
+        assertEquals(emptyList<Any>(), parseLrc("[00:03.00]<00:03.00><00:04.00>"))
+        // Saved lyrics keep their word times.
+        val saved = listOf(open, parseLrc("[00:02.00]Plain line").single(), line)
+        assertEquals(saved, parseLrc(lrcText(saved)))
+    }
+
+    @Test
+    fun aFullScaleToneFillsItsBandAndLeavesTheEndsLow() {
+        val sampleRate = 44_100
+        val tone = FloatArray(2048) { kotlin.math.sin(2 * Math.PI * 1000 * it / sampleRate).toFloat() }
+        val bands = spectrumBands(tone, sampleRate)
+        val toneBand = (0 until 32).first { 40.0 * 400.0.pow((it + 1) / 32.0) > 1000 }
+        assertTrue("1 kHz band at ${bands[toneBand]}", bands[toneBand] > 0.95f)
+        assertTrue("ends at ${bands.first()} and ${bands.last()}", bands.first() < 0.2f && bands.last() < 0.2f)
+    }
+
+    @Test
+    fun onThisDayFindsEarlierYearsOfTodayMostPlayedFirst() {
+        val zone = ZoneId.of("UTC")
+        val today = LocalDate.of(2026, 12, 12)
+        fun at(date: LocalDate) = date.atTime(20, 0).atZone(zone).toInstant().toEpochMilli()
+        val once = testSong("a", artist = "Ann", title = "Once")
+        val twice = testSong("b", artist = "Bo", title = "Twice")
+        val alsoOnce = testSong("c", artist = "Cy", title = "Also")
+        val listens = listOf(
+            Listen(at(LocalDate.of(2024, 12, 12)), "Once", "Ann", ms = 200_000, songId = "a"),
+            // Matched by title and artist when the play has no song id.
+            Listen(at(LocalDate.of(2023, 12, 12)), "Twice", "Bo", ms = 200_000),
+            Listen(at(LocalDate.of(2025, 12, 12)), "Twice", "Bo", ms = 200_000, songId = "b"),
+            Listen(at(LocalDate.of(2025, 12, 12)), "Also", "Cy", ms = 200_000, songId = "c"),
+            Listen(at(today), "Also", "Cy", ms = 200_000, songId = "c"),
+            Listen(at(today), "Also", "Cy", ms = 200_000, songId = "c"),
+            Listen(at(LocalDate.of(2025, 12, 13)), "Also", "Cy", ms = 200_000, songId = "c"),
+            Listen(at(LocalDate.of(2025, 12, 12)), "Also", "Cy", ms = 10_000, songId = "c", counted = false),
+            Listen(at(LocalDate.of(2025, 12, 12)), "Also", "Cy", ms = 900_000, songId = "c", plays = 5),
+            Listen(at(LocalDate.of(2025, 12, 12)), "Gone", "Dee", ms = 200_000, songId = "gone")
+        )
+        assertEquals(listOf(twice, once, alsoOnce), onThisDay(listens, listOf(once, twice, alsoOnce), today, zone))
+    }
+
+    @Test
+    fun miniPlayerButtonsKeepTheirSavedOrderAndLoadOlderSaves() {
+        val (next, previous, favorite, queue, repeat) = MiniPlayerAction.entries
+        // Before the list existed, the one picked button is shown and the rest hidden.
+        assertEquals(
+            listOf(MiniPlayerButton(queue, true), MiniPlayerButton(next, false), MiniPlayerButton(previous, false),
+                MiniPlayerButton(favorite, false), MiniPlayerButton(repeat, false)),
+            miniPlayerButtons(null, queue)
+        )
+        val saved = Json.parseToJsonElement(
+            """[{"id":"REPEAT","shown":true},{"id":"CAST","shown":true},{"id":"NEXT","shown":false},{"id":"REPEAT","shown":false}]"""
+        ).jsonArray
+        assertEquals(
+            listOf(MiniPlayerButton(repeat, true), MiniPlayerButton(next, false), MiniPlayerButton(previous, false),
+                MiniPlayerButton(favorite, false), MiniPlayerButton(queue, false)),
+            miniPlayerButtons(saved, queue)
+        )
+    }
+
+    @Test
+    fun theNewerLookWinsAndOnlySharedValuesTravel() {
+        val custom = AppPreferences(appTheme = AppTheme.PURE_BLACK, themeAccent = ThemeAccent.CUSTOM, customAccentColor = 0xFF12AB34, lookChangedAt = 500L)
+        assertEquals(SharedLook("black", "custom", "#12AB34", 500L), custom.sharedLook())
+        // The wallpaper accent has no match on the computer, so only the theme goes.
+        assertEquals(SharedLook("light", null, null, 0L), AppPreferences(appTheme = AppTheme.LIGHT, themeAccent = ThemeAccent.WALLPAPER).sharedLook())
+
+        assertEquals(null, SharedLook("dark", "amber", null, 500L).newerThan(500L))
+        assertEquals(ComputerLook(AppTheme.DARK, ThemeAccent.CASSETTE_AMBER, null, 900L), SharedLook("dark", "amber", null, 900L).newerThan(500L))
+        assertEquals(ComputerLook(AppTheme.SYSTEM, ThemeAccent.CUSTOM, 0xFF00FF00, 900L), SharedLook("system", "custom", "#00ff00", 900L).newerThan(500L))
+        // Values this phone doesn't know, and a custom accent without a usable colour, leave those settings alone.
+        assertEquals(ComputerLook(null, null, null, 900L), SharedLook("sepia", "custom", "green", 900L).newerThan(500L))
+        assertEquals(ComputerLook(AppTheme.LIGHT, null, null, 900L), SharedLook("light", "plaid", null, 900L).newerThan(500L))
+    }
+
+    @Test
+    fun longTracksKeepTheirPlaceOnlyBetweenTheFirstAndLastMinute() {
+        val hour = 60 * 60_000L
+        assertEquals(mapOf("mix" to 30 * 60_000L), updateResumePositions(emptyMap(), "mix", 30 * 60_000L, hour))
+        // Songs of ordinary length never get a place.
+        assertEquals(emptyMap<String, Long>(), updateResumePositions(emptyMap(), "song", 2 * 60_000L, 4 * 60_000L))
+        val saved = mapOf("mix" to 30 * 60_000L, "other" to 5 * 60_000L)
+        assertEquals(mapOf("other" to 5 * 60_000L), updateResumePositions(saved, "mix", 30_000L, hour))
+        assertEquals(mapOf("other" to 5 * 60_000L), updateResumePositions(saved, "mix", hour - 30_000L, hour))
+        assertEquals(saved + ("mix" to 40 * 60_000L), updateResumePositions(saved, "mix", 40 * 60_000L, hour))
     }
 
     private fun testSong(

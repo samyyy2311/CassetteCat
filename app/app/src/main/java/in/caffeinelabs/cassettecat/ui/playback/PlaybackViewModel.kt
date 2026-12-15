@@ -43,8 +43,10 @@ import `in`.caffeinelabs.cassettecat.data.playback.LrcLibClient
 import `in`.caffeinelabs.cassettecat.data.playback.LyricLine
 import `in`.caffeinelabs.cassettecat.data.playback.PlaybackRepository
 import `in`.caffeinelabs.cassettecat.data.playback.PlaybackStateRepository
+import `in`.caffeinelabs.cassettecat.data.playback.updateResumePositions
 import `in`.caffeinelabs.cassettecat.data.playback.PlaybackUiState
 import `in`.caffeinelabs.cassettecat.data.playback.QueueRemoval
+import `in`.caffeinelabs.cassettecat.data.playback.lrcText
 import `in`.caffeinelabs.cassettecat.data.playback.parseLrc
 import `in`.caffeinelabs.cassettecat.data.radio.toRadioStation
 import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
@@ -66,6 +68,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,6 +92,8 @@ import kotlin.random.Random
 private const val POSITION_TICK_ACTIVE_MS = 250L
 private const val POSITION_TICK_IDLE_MS = 1000L
 private const val SAVE_EVERY_N_TICKS = 40 // ~10s at POSITION_TICK_ACTIVE_MS
+// A song already past this when it starts was started there on purpose, so a saved place doesn't move it.
+private const val GIVEN_START_MS = 3_000L
 private const val SCROBBLE_MAX_WAIT_MS = 4 * 60 * 1000L
 private const val QUEUE_UNDO_MS = 5_000L
 private const val SCROBBLE_MIN_LENGTH_MS = 30_000L
@@ -213,10 +218,20 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private val statsRepository = ListeningStatsRepository(app)
     val monthlyStats: StateFlow<Map<String, MonthlyStats>> = statsRepository.monthlyStats
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    val listens: Flow<List<Listen>> = statsRepository.listens
     private val equalizerSettingsRepository = EqualizerSettingsRepository(app)
     private val scrobbleManager = `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleManager(app, viewModelScope)
     private var hasAttemptedRestore = false
     private var currentListen: CurrentListen? = null
+
+    private class HeardPlace(val songId: String, val positionMs: Long, val durationMs: Long)
+    // Null until the saved places have loaded, so nothing is saved over them before then.
+    private var resumePositions: Map<String, Long>? = null
+    private var lastHeard: HeardPlace? = null
+    // A song's place is only kept once it has had its chance to pick up from the saved one.
+    private var resumeCheckedId: String? = null
+    // A song started at a place it was given, such as one moved from the computer, doesn't jump to its saved place.
+    private var givenStartId: String? = null
 
     // Media3 doesn't push continuous position updates, so poll while playing.
     private var tickerJob: Job? = null
@@ -231,7 +246,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             localState.collect { state ->
-                if (state.isPlaying) startTicker() else { stopTicker(); savePlaybackState() }
+                if (state.isPlaying) startTicker() else { stopTicker(); rememberCurrentPlace(); savePlaybackState() }
                 if (listeningRoom.value.role == ListeningRoomRole.HOST) publishRoomSnapshot()
             }
         }
@@ -309,6 +324,11 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                     savePlaybackState()
                 }
             }
+        }
+        viewModelScope.launch {
+            resumePositions = stateRepository.loadResumePositions()
+            // By id, as saving a song's tags publishes the same song again.
+            localState.map { it.currentSong }.distinctUntilChanged { a, b -> a?.id == b?.id }.collect(::resumeWhereLeft)
         }
         viewModelScope.launch {
             serviceSettingsRepository.settings.map { it.offlineBlackoutMode }
@@ -692,6 +712,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         desktop.sendAction("pause")
         val positionMs = desktop.positionMs.value
         val playing = remote?.isPlaying == true
+        givenStartId = matched.first().id
         viewModelScope.launch {
             repository.playQueue(matched, startIndex = 0, startPositionMs = positionMs, playWhenReady = playing)
         }
@@ -897,12 +918,16 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                     it.listenedMs += deltaMs
                     it.positionMs = positionMs
                 }
+                val heard = listenable?.let { HeardPlace(it.id, positionMs, localState.value.durationMs) }
+                lastHeard?.takeIf { it.songId != heard?.songId }?.let(::rememberPlace)
+                lastHeard = heard
                 tick++
                 if (tick % 5 == 0 && listeningRoom.value.role == ListeningRoomRole.HOST) {
                     publishRoomSnapshot()
                 }
                 val saveInterval = if (hasSubscribers) SAVE_EVERY_N_TICKS else 10
                 if (tick % saveInterval == 0) {
+                    rememberCurrentPlace()
                     savePlaybackState()
                 }
                 maybeRecordPlay()
@@ -938,6 +963,34 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private fun stopTicker() {
         tickerJob?.cancel()
         tickerJob = null
+    }
+
+    private fun resumeWhereLeft(song: Song?) {
+        resumeCheckedId = song?.id
+        val given = song != null && song.id == givenStartId
+        givenStartId = null
+        val resumeAt = song?.let { resumePositions?.get(it.id) } ?: return
+        if (given || listeningRoom.value.role == ListeningRoomRole.GUEST || repository.currentPositionMs() > GIVEN_START_MS) return
+        repository.seekTo(resumeAt)
+        _positionMs.value = resumeAt
+        val minutes = (resumeAt / 60_000).toInt()
+        Toast.makeText(getApplication(), getApplication<Application>().resources.getQuantityString(R.plurals.resume_picking_up, minutes, minutes), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun rememberCurrentPlace() {
+        val song = localState.value.currentSong?.takeIf { it.source != MusicSource.Radio && it.id == resumeCheckedId } ?: return
+        val place = HeardPlace(song.id, repository.currentPositionMs(), localState.value.durationMs)
+        // Kept as the last heard place too, so a song change doesn't save the older ticker place over it.
+        lastHeard = place
+        rememberPlace(place)
+    }
+
+    private fun rememberPlace(place: HeardPlace) {
+        val saved = resumePositions ?: return
+        val updated = updateResumePositions(saved, place.songId, place.positionMs, place.durationMs)
+        if (updated == resumePositions) return
+        resumePositions = updated
+        viewModelScope.launch { stateRepository.saveResumePositions(updated) }
     }
 
     private fun savePlaybackState() {
@@ -1163,6 +1216,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             connection.join()
             if (controlledDesktop.value != null) stopControllingDesktop()
+            givenStartId = offer.songs.getOrNull(offer.startIndex)?.id
             repository.playQueue(offer.songs, offer.startIndex, startPositionMs = offer.positionMs)
         }
     }
@@ -1182,13 +1236,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             _lyricsProvider.value = provider
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val lrcString = synced?.joinToString("\n") { line ->
-                val min = line.timestampMs / 60_000
-                val sec = (line.timestampMs % 60_000) / 1000
-                val ms = (line.timestampMs % 1000) / 10
-                "[%02d:%02d.%02d]%s".format(java.util.Locale.US, min, sec, ms, line.text)
-            }
-            lrcLibClient.saveLyricsToCache(song.artist, song.title, song.album, lrcString, plain, provider)
+            lrcLibClient.saveLyricsToCache(song.artist, song.title, song.album, synced?.let(::lrcText), plain, provider)
         }
     }
 

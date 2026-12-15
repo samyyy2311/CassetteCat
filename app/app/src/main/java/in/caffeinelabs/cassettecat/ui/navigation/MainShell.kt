@@ -35,13 +35,19 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -71,8 +77,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -308,6 +317,9 @@ private val MINI_PLAYER_HEIGHT = 64.dp
 private val SHEET_CORNER_RADIUS = 28.dp
 // Keep in sync with BottomNavBar to prevent a seam between mini player and navigation.
 private val NAV_BAR_TOTAL_HEIGHT = 68.dp
+private val NAV_RAIL_WIDTH = 80.dp
+// From this width, as on tablets and phones held sideways, the tabs move to a rail down the side.
+private const val NAV_RAIL_MIN_WIDTH_DP = 600
 // How long a finished move waits for the saved device choice to catch up before the next one runs.
 private const val TRANSFER_SETTLE_MS = 5_000L
 private const val DISCORD_INVITE_DELAY_MS = 3 * 24 * 60 * 60 * 1000L
@@ -513,7 +525,19 @@ fun MainShell(
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
     val navigationBarInset = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
 
-    val navBarReservation = if (showChrome && !imeVisible) NAV_BAR_TOTAL_HEIGHT + navigationBarInset else 0.dp
+    val useRail = LocalConfiguration.current.screenWidthDp >= NAV_RAIL_MIN_WIDTH_DP
+    // Sideways, the system bars and camera cutout sit at the sides.
+    val safeDrawing = WindowInsets.safeDrawing.asPaddingValues()
+    val layoutDirection = LocalLayoutDirection.current
+    val startInset = safeDrawing.calculateStartPadding(layoutDirection)
+    val endInset = safeDrawing.calculateEndPadding(layoutDirection)
+    val railReservation = if (showChrome && useRail) NAV_RAIL_WIDTH + startInset else startInset
+
+    val navBarReservation = when {
+        !showChrome || imeVisible -> 0.dp
+        useRail -> navigationBarInset
+        else -> NAV_BAR_TOTAL_HEIGHT + navigationBarInset
+    }
     // fixed height, not animated, to avoid a feedback loop with `fraction`
     val peekHeight = if (showChrome) navBarReservation + (if (hasSong) MINI_PLAYER_HEIGHT else 0.dp) else 0.dp
     val scaffoldState = rememberBottomSheetScaffoldState()
@@ -579,7 +603,6 @@ fun MainShell(
         }
     }
     val queueSavedMessageFormat = stringResource(AppR.string.toast_queue_saved)
-    var headerDragRevealFraction by remember { mutableFloatStateOf(0f) }
 
     val isSheetExpanded = scaffoldState.bottomSheetState.currentValue == SheetValue.Expanded ||
             scaffoldState.bottomSheetState.targetValue == SheetValue.Expanded ||
@@ -614,6 +637,8 @@ fun MainShell(
                 modifier = Modifier.fillMaxSize(),
                 scaffoldState = scaffoldState,
                 sheetPeekHeight = peekHeight,
+                // Sideways, Now Playing lays out across the whole window; upright, it keeps its own width.
+                sheetMaxWidth = Dp.Unspecified,
                 sheetShape = RoundedCornerShape(
                     topStart = lerp(SHEET_CORNER_RADIUS, 0.dp, fraction),
                     topEnd = lerp(SHEET_CORNER_RADIUS, 0.dp, fraction)
@@ -645,6 +670,7 @@ fun MainShell(
                             Box(
                                 Modifier
                                     .fillMaxWidth()
+                                    .padding(start = railReservation, end = endInset)
                                     .graphicsLayer { alpha = miniPlayerAlpha }
                             ) {
                                 MiniPlayerRow(
@@ -687,7 +713,6 @@ fun MainShell(
                                         onNavigateToPlaylist = { playlistId -> navigateFromNowPlaying(MainRoute.playlistDetail(playlistId)) },
                                         onNavigateToEqualizer = { navigateFromNowPlaying(MainRoute.EQUALIZER) },
                                         onNavigateToDriveMode = { navigateFromNowPlaying(MainRoute.DRIVE_MODE) },
-                                        onHeaderDragProgressChange = { headerDragRevealFraction = it },
                                         onOpenDevices = if (showDevicesButton) { { showDevices = true } } else null
                                     )
                                 }
@@ -701,6 +726,7 @@ fun MainShell(
                     startDestination = MainRoute.LIBRARY,
                     modifier = Modifier
                         .fillMaxSize()
+                        .padding(start = railReservation, end = endInset)
                         .then(if (isHeroRoute) Modifier else Modifier.statusBarsPadding()),
                     enterTransition = tabAwareEnter(visibleTabRoutes),
                     exitTransition = tabAwareExit(visibleTabRoutes),
@@ -1164,7 +1190,29 @@ fun MainShell(
             }
         }
 
-        if (showChrome && !imeVisible) {
+        val navRoute = currentRoute.takeIf { it in MainRoute.BOTTOM_TABS && it != MainRoute.STATS } ?: currentTab
+        val onSearchLongPress: () -> Unit = {
+            if (currentRoute != MainRoute.SEARCH) navigateToTab(MainRoute.SEARCH)
+            searchFocusRequestId++
+        }
+        if (showChrome && useRail) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(NAV_RAIL_WIDTH * (1f - fraction) + startInset)
+                    .padding(start = startInset)
+                    .clipToBounds()
+            ) {
+                NavRail(
+                    tabs = visibleNavTabs,
+                    currentRoute = navRoute,
+                    contentAlpha = 1f - fraction,
+                    onNavigate = ::navigateToTab,
+                    onSearchLongPress = onSearchLongPress
+                )
+            }
+        } else if (showChrome && !imeVisible) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1175,13 +1223,10 @@ fun MainShell(
             ) {
                 BottomNavBar(
                     tabs = visibleNavTabs,
-                    currentRoute = currentRoute.takeIf { it in MainRoute.BOTTOM_TABS && it != MainRoute.STATS } ?: currentTab,
+                    currentRoute = navRoute,
                     contentAlpha = 1f - fraction,
                     onNavigate = ::navigateToTab,
-                    onSearchLongPress = {
-                        if (currentRoute != MainRoute.SEARCH) navigateToTab(MainRoute.SEARCH)
-                        searchFocusRequestId++
-                    }
+                    onSearchLongPress = onSearchLongPress
                 )
             }
         }

@@ -122,7 +122,7 @@ internal fun SongsTabContent(
     val context = LocalContext.current
     val appPreferencesRepository = remember { AppPreferencesRepository(context) }
     val preferences by appPreferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = AppPreferences())
-    val gridColumns = preferences.gridColumnCount
+    val gridColumns = adaptiveColumns(preferences.gridColumnCount)
 
     if (filteredSongs.isEmpty()) {
         val emptyTitle = when (songFilter) {
@@ -232,7 +232,7 @@ internal fun ArtistsTabContent(
     val context = LocalContext.current
     val appPreferencesRepository = remember { AppPreferencesRepository(context) }
     val preferences by appPreferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = AppPreferences())
-    val gridColumns = preferences.gridColumnCount
+    val gridColumns = adaptiveColumns(preferences.gridColumnCount)
 
     val artists = remember(groups, sortOrder, sortDirection) {
         val comparator = sortOrder.comparator()
@@ -298,7 +298,7 @@ internal fun AlbumsTabContent(
     val context = LocalContext.current
     val appPreferencesRepository = remember { AppPreferencesRepository(context) }
     val preferences by appPreferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = AppPreferences())
-    val gridColumns = preferences.gridColumnCount
+    val gridColumns = adaptiveColumns(preferences.gridColumnCount)
 
     val albums = remember(groups, sortOrder, sortDirection) {
         val comparator = sortOrder.comparator()
@@ -365,7 +365,7 @@ internal fun GenresTabContent(
     val context = LocalContext.current
     val appPreferencesRepository = remember { AppPreferencesRepository(context) }
     val preferences by appPreferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = AppPreferences())
-    val gridColumns = preferences.gridColumnCount
+    val gridColumns = adaptiveColumns(preferences.gridColumnCount)
 
     val genres = remember(groups, sortOrder, sortDirection) {
         val comparator = sortOrder.comparator()

@@ -94,6 +94,33 @@ import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.time.format.TextStyle
 import kotlinx.coroutines.launch
+import android.text.format.DateFormat
+import androidx.compose.runtime.produceState
+import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
+import `in`.caffeinelabs.cassettecat.data.stats.Listen
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private const val ON_THIS_DAY_MAX_SONGS = 20
+
+/** Library songs played on [today]'s month and day in earlier years, most played first. */
+internal fun onThisDay(listens: List<Listen>, library: List<Song>, today: LocalDate, zone: ZoneId): List<Song> {
+    val byId = library.associateBy { it.id }
+    val byKey = library.associateBy { songMatchKey(it.title, it.artist) }
+    val plays = LinkedHashMap<Song, Int>()
+    for (listen in listens) {
+        // Monthly totals carry no day, and a listen that didn't count isn't a play.
+        if (listen.plays != null || !listen.counted) continue
+        val day = Instant.ofEpochMilli(listen.at).atZone(zone).toLocalDate()
+        if (day.year >= today.year || day.monthValue != today.monthValue || day.dayOfMonth != today.dayOfMonth) continue
+        val song = listen.songId?.let(byId::get) ?: byKey[songMatchKey(listen.title, listen.artist)] ?: continue
+        plays[song] = (plays[song] ?: 0) + 1
+    }
+    return plays.entries.sortedByDescending { it.value }.take(ON_THIS_DAY_MAX_SONGS).map { it.key }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -192,6 +219,14 @@ fun HomeScreen(
 
     val recentlyAdded = remember(allSongs) {
         allSongs.sortedByDescending { it.dateAddedMs }.take(10)
+    }
+
+    val listens by playbackViewModel.listens.collectAsStateWithLifecycle(initialValue = emptyList())
+    val onThisDaySongs by produceState(emptyList<Song>(), listens, allSongs, today) {
+        value = withContext(Dispatchers.Default) { onThisDay(listens, allSongs, today, ZoneId.systemDefault()) }
+    }
+    val onThisDayDate = remember(today, locale) {
+        today.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "dMMMM"), locale))
     }
 
     val recentIds = remember(recentlyPlayed) { recentlyPlayed.map { it.id }.toSet() }
@@ -350,6 +385,7 @@ fun HomeScreen(
                             HomeSection.HEAVY_ROTATION -> heavyRotation.takeIf { preferences.showHomeHeavyRotation }
                             HomeSection.RECENTLY_PLAYED -> recentlyPlayed.takeIf { preferences.showHomeRecentlyPlayed }
                             HomeSection.RECENTLY_ADDED -> recentlyAdded.takeIf { preferences.showHomeRecentlyAdded }
+                            HomeSection.ON_THIS_DAY -> onThisDaySongs.takeIf { preferences.showHomeOnThisDay }
                             HomeSection.FORGOTTEN_FAVORITES -> forgottenFavorites.takeIf {
                                 preferences.showHomeForgottenFavorites && it.size >= 3
                             }
@@ -362,13 +398,15 @@ fun HomeScreen(
                                         HomeSection.RECENTLY_PLAYED -> AppR.string.customization_home_recently_played
                                         HomeSection.RECENTLY_ADDED -> AppR.string.customization_home_recently_added
                                         HomeSection.FORGOTTEN_FAVORITES -> AppR.string.customization_home_forgotten_favorites
+                                        HomeSection.ON_THIS_DAY -> AppR.string.customization_home_on_this_day
                                     }),
-                                    subtitle = stringResource(when (section) {
-                                        HomeSection.HEAVY_ROTATION -> AppR.string.home_section_heavy_rotation_desc
-                                        HomeSection.RECENTLY_PLAYED -> AppR.string.home_section_recently_played_desc
-                                        HomeSection.RECENTLY_ADDED -> AppR.string.home_section_recently_added_desc
-                                        HomeSection.FORGOTTEN_FAVORITES -> AppR.string.home_section_forgotten_favorites_desc
-                                    }),
+                                    subtitle = when (section) {
+                                        HomeSection.HEAVY_ROTATION -> stringResource(AppR.string.home_section_heavy_rotation_desc)
+                                        HomeSection.RECENTLY_PLAYED -> stringResource(AppR.string.home_section_recently_played_desc)
+                                        HomeSection.ON_THIS_DAY -> stringResource(AppR.string.home_section_on_this_day_desc, onThisDayDate)
+                                        HomeSection.RECENTLY_ADDED -> stringResource(AppR.string.home_section_recently_added_desc)
+                                        HomeSection.FORGOTTEN_FAVORITES -> stringResource(AppR.string.home_section_forgotten_favorites_desc)
+                                    },
                                     songs = songs,
                                     onSongClick = { play(songs, it) },
                                     onPlay = { playAll(songs, shuffle = false) },

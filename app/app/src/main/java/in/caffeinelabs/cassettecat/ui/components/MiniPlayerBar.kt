@@ -7,6 +7,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -61,6 +62,9 @@ import kotlinx.coroutines.launch
 private const val MINI_PLAYER_SNAP_MS = 220
 private val SmoothEasing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 
+// The cover, its gap and enough of the title to read.
+private val MIN_TRACK_WIDTH = 120.dp
+
 @Composable
 fun MiniPlayerRow(
     playbackViewModel: PlaybackViewModel,
@@ -81,39 +85,14 @@ fun MiniPlayerRow(
     val haptics = LocalHapticFeedback.current
     val preferences = LocalAppPreferences.current
     val isRadio = song.source == MusicSource.Radio
-    val actionIcon = if (isRadio) {
-        R.drawable.lucide_ic_heart
-    } else {
-        when (preferences.miniPlayerAction) {
-            MiniPlayerAction.NEXT -> R.drawable.lucide_ic_skip_forward
-            MiniPlayerAction.PREVIOUS -> R.drawable.lucide_ic_skip_back
-            MiniPlayerAction.FAVORITE -> R.drawable.lucide_ic_heart
-            MiniPlayerAction.QUEUE -> R.drawable.lucide_ic_list_music
-            MiniPlayerAction.REPEAT -> if (state.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.lucide_ic_repeat_1 else R.drawable.lucide_ic_repeat
-        }
-    }
-    val actionSelected = if (isRadio) {
-        isFavorite
-    } else {
-        when (preferences.miniPlayerAction) {
-            MiniPlayerAction.FAVORITE -> isFavorite
-            MiniPlayerAction.REPEAT -> state.repeatMode != Player.REPEAT_MODE_OFF
-            else -> false
-        }
-    }
-    val actionClick = if (isRadio) {
-        { playbackViewModel.toggleFavoriteForCurrentSong() }
-    } else {
-        when (preferences.miniPlayerAction) {
-            MiniPlayerAction.NEXT -> playbackViewModel::skipNext
-            MiniPlayerAction.PREVIOUS -> playbackViewModel::skipPrevious
-            MiniPlayerAction.FAVORITE -> playbackViewModel::toggleFavoriteForCurrentSong
-            MiniPlayerAction.QUEUE -> onOpenQueue
-            MiniPlayerAction.REPEAT -> playbackViewModel::cycleRepeatMode
-        }
-    }
+    val shownActions = preferences.miniPlayerButtons.filter { it.shown }.map { it.id }
+    // A radio stream can't skip, queue or repeat, so it always gets one heart in place of the buttons.
+    val actions = if (isRadio) listOf(MiniPlayerAction.FAVORITE) else shownActions
 
-    Box(modifier = modifier) {
+    BoxWithConstraints(modifier = modifier) {
+        // Buttons that don't fit leave room for the song's title; each is also on Now Playing.
+        val fixedWidth = 24.dp + 56.dp + (if (onOpenDevices != null) 48.dp else 0.dp) + MIN_TRACK_WIDTH
+        val shown = actions.take(((maxWidth - fixedWidth) / 52.dp).toInt().coerceAtLeast(0))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -166,14 +145,35 @@ fun MiniPlayerRow(
                 onClick = { playbackViewModel.togglePlayPause() },
                 accented = state.playWhenReady
             )
-            Spacer(Modifier.width(12.dp))
-            TransportButton(
-                iconRes = actionIcon,
-                size = 40.dp,
-                tint = if (actionSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                onClick = actionClick,
-                accented = actionSelected
-            )
+            shown.forEach { action ->
+                val selected = when (action) {
+                    MiniPlayerAction.FAVORITE -> isFavorite
+                    MiniPlayerAction.REPEAT -> state.repeatMode != Player.REPEAT_MODE_OFF
+                    else -> false
+                }
+                Spacer(Modifier.width(12.dp))
+                TransportButton(
+                    iconRes = when (action) {
+                        MiniPlayerAction.NEXT -> R.drawable.lucide_ic_skip_forward
+                        MiniPlayerAction.PREVIOUS -> R.drawable.lucide_ic_skip_back
+                        MiniPlayerAction.FAVORITE -> R.drawable.lucide_ic_heart
+                        MiniPlayerAction.QUEUE -> R.drawable.lucide_ic_list_music
+                        MiniPlayerAction.REPEAT ->
+                            if (state.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.lucide_ic_repeat_1 else R.drawable.lucide_ic_repeat
+                    },
+                    size = 40.dp,
+                    tint = if (selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    onClick = when (action) {
+                        MiniPlayerAction.NEXT -> playbackViewModel::skipNext
+                        MiniPlayerAction.PREVIOUS -> playbackViewModel::skipPrevious
+                        MiniPlayerAction.FAVORITE -> playbackViewModel::toggleFavoriteForCurrentSong
+                        MiniPlayerAction.QUEUE -> onOpenQueue
+                        MiniPlayerAction.REPEAT -> playbackViewModel::cycleRepeatMode
+                    },
+                    contentDescription = miniPlayerActionLabel(action),
+                    accented = selected
+                )
+            }
         }
 
         if (preferences.showMiniPlayerProgress && state.durationMs > 0) {
@@ -185,6 +185,17 @@ fun MiniPlayerRow(
         }
     }
 }
+
+@Composable
+internal fun miniPlayerActionLabel(action: MiniPlayerAction): String = stringResource(
+    when (action) {
+        MiniPlayerAction.NEXT -> AppR.string.customization_mini_next
+        MiniPlayerAction.PREVIOUS -> AppR.string.customization_mini_previous
+        MiniPlayerAction.FAVORITE -> AppR.string.customization_mini_favorite
+        MiniPlayerAction.QUEUE -> AppR.string.customization_mini_queue
+        MiniPlayerAction.REPEAT -> AppR.string.customization_mini_repeat
+    }
+)
 
 @Composable
 private fun MiniPlayerProgressBar(

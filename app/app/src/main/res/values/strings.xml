@@ -371,6 +371,7 @@
     <string name="home_section_recently_played_desc">Pick up where you left off</string>
     <string name="home_section_recently_added_desc">Fresh in your library</string>
     <string name="home_section_forgotten_favorites_desc">Rediscover what you loved</string>
+    <string name="home_section_on_this_day_desc">Played on %1$s in earlier years</string>
     <string name="home_favorites">Favorites</string>
     <string name="home_favorites_desc">Songs you’ve loved</string>
     <string name="home_rewind_title">Your %1$s Rewind</string>
@@ -413,6 +414,10 @@
     <string name="toast_nothing_to_play">Nothing to play yet</string>
     <string name="toast_queue_saved">Queue saved to %1$s</string>
     <string name="instant_mix_from">Instant Mix from %1$s</string>
+    <plurals name="resume_picking_up">
+        <item quantity="one">Picking up %1$d minute in</item>
+        <item quantity="other">Picking up %1$d minutes in</item>
+    </plurals>
     <string name="tile_playing">Playing</string>
     <string name="tile_paused">Paused</string>
     <string name="bluetooth_device_fallback">Bluetooth device</string>
@@ -588,7 +593,7 @@
     <string name="customization_storage">Storage &amp; Cache</string>
     <string name="customization_storage_summary">Streaming cache, saved favourites and custom covers</string>
     <string name="customization_home_feed">Home Feed</string>
-    <string name="customization_home_summary">%1$d of 4 sections shown</string>
+    <string name="customization_home_summary">%1$d of %2$d sections shown</string>
     <string name="customization_on">on</string>
     <string name="customization_off">off</string>
     <string name="customization_crossfade_off">Crossfade off</string>
@@ -604,12 +609,12 @@
     <string name="app_theme_midnight">Midnight</string>
     <string name="app_theme_dark">Dark</string>
     <string name="app_theme_light">Light</string>
+    <string name="customization_match_computer_look">Match Computer’s Look</string>
+    <string name="customization_match_computer_look_description">Theme and accent follow the paired computer, and the computer follows this phone</string>
     <string name="customization_artwork_accent">Artwork Accent</string>
     <string name="customization_artwork_accent_description">Use the current album artwork colour while music is playing</string>
     <string name="customization_mini_progress">Mini-Player Progress</string>
     <string name="customization_mini_progress_description">Show a thin progress line on the mini-player</string>
-    <string name="customization_mini_action">Mini-Player Action</string>
-    <string name="customization_mini_action_description">Choose the button beside play and pause</string>
     <string name="customization_player_controls">Player Style</string>
     <string name="customization_player_controls_description">Choose how the Now Playing screen looks</string>
     <string name="customization_player_controls_classic">Classic</string>
@@ -618,6 +623,7 @@
     <string name="customization_section_player">Player</string>
     <string name="customization_section_background">Background</string>
     <string name="customization_section_mini_player">Mini-Player</string>
+    <string name="customization_section_mini_player_buttons">Mini-Player Buttons</string>
     <string name="customization_seek_bar">Seek Bar</string>
     <string name="customization_seek_bar_description">Choose how the song’s progress looks</string>
     <string name="customization_seek_bar_fader">Fader</string>
@@ -680,6 +686,11 @@
     <string name="customization_backdrop">Backdrop Style</string>
     <string name="customization_backdrop_description">Choose the background style for Now Playing</string>
     <string name="customization_blurred_background">Blurred Background</string>
+    <string name="customization_now_playing_visualizer">Now Playing Visualizer</string>
+    <string name="customization_now_playing_visualizer_description">A shape under the cover that moves with the music</string>
+    <string name="customization_visualizer_meter">Tape Deck Meter</string>
+    <string name="customization_visualizer_dots">Mirrored Dots</string>
+    <string name="customization_visualizer_lines">Layered Lines</string>
     <string name="customization_blurred_background_description">Show blurred album art behind Now Playing</string>
     <string name="customization_remaining_time">Show Remaining Time</string>
     <string name="customization_remaining_time_description">Show a countdown such as -02:45 instead of the full track length</string>
@@ -743,7 +754,7 @@
     <string name="customization_lyrics_alignment">Lyrics Text Alignment</string>
     <string name="customization_lyrics_alignment_description">Choose centred or left-aligned lyrics</string>
     <string name="customization_lyrics_active_style">Active Line Focus Style</string>
-    <string name="customization_lyrics_active_style_description">Choose how the current lyric line is highlighted</string>
+    <string name="customization_lyrics_active_style_description">Choose how the current lyric line is highlighted. Words light up right on time when the lyrics time each word, as your own .lrc files and server lyrics often do.</string>
     <string name="customization_keep_awake">Keep Screen Awake for Lyrics</string>
     <string name="customization_keep_awake_description">Prevent the display from sleeping while lyrics are open</string>
     <string name="customization_local_lrc">Prioritize Local .lrc Sidecars</string>
@@ -800,6 +811,7 @@
     <string name="customization_home_recently_played">Recently Played</string>
     <string name="customization_home_recently_added">Recently Added</string>
     <string name="customization_home_forgotten_favorites">Forgotten Favorites</string>
+    <string name="customization_home_on_this_day">On This Day</string>
 
     <string name="customization_mini_next">Next track</string>
     <string name="customization_mini_previous">Previous track</string>
@@ -1046,7 +1058,7 @@
     <string name="playlist_action_download_all">Download All</string>
     <string name="playlist_action_download_all_desc">Save all playlist tracks for offline listening</string>
     <string name="playlist_action_export">Export as M3U8</string>
-    <string name="playlist_action_export_desc">Export playlist playlist file to storage</string>
+    <string name="playlist_action_export_desc">Save the playlist as a file</string>
     <string name="playlist_action_rename">Rename Playlist</string>
     <string name="playlist_action_rename_desc">Update playlist title and rules</string>
     <string name="playlist_action_delete">Delete Playlist</string>
@@ -1308,6 +1320,7 @@
     <string name="now_playing_close_lyrics">Close lyrics</string>
     <string name="now_playing_queue">Queue</string>
     <string name="now_playing_close_queue">Close queue</string>
+    <string name="now_playing_back_to_player">Back to player</string>
     <string name="now_playing_live">LIVE</string>
     <string name="now_playing_connecting">CONNECTING…</string>
     <string name="now_playing_paused">PAUSED</string>
@@ -1784,7 +1797,6 @@
     <string name="stats_share_record">Share Listening Record</string>
     <string name="stats_share_milestone">Share Milestone</string>
     <string name="stats_all_time">All time</string>
-    <string name="poster_milestone">Milestone</string>
     <string name="poster_top_songs_by_month">Top Songs by Month</string>
     <string name="poster_this_week">This Week</string>
     <string name="stats_this_week">THIS WEEK</string>
@@ -1887,7 +1899,6 @@
     <string name="milestone_reached_on">Reached %1$s</string>
     <string name="milestone_listening_time">Listening time</string>
     <string name="milestone_tracks_completed">Tracks completed</string>
-    <string name="milestone_of">of %1$s</string>
     <string name="stats_library_explored">EXPLORED</string>
     <plurals name="stats_library_explored_detail">
         <item quantity="one">%1$s of %2$s song</item>
@@ -1898,8 +1909,6 @@
     <string name="poster_top_artists">Top Artists</string>
     <string name="poster_top_songs">Top Songs</string>
     <string name="poster_top_albums">Top Albums</string>
-    <string name="poster_minutes">%1$s minutes</string>
-    <string name="poster_rewind">Rewind</string>
     <string name="stats_under_a_minute">&lt; 1 min</string>
     <string name="stats_minutes">%1$d min</string>
     <string name="stats_recorded_all_time">RECORDED // ALL TIME</string>

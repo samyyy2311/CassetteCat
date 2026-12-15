@@ -79,6 +79,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.LyricsAlignment
 import `in`.caffeinelabs.cassettecat.data.settings.LyricsFontFamily
 import `in`.caffeinelabs.cassettecat.data.settings.LyricsFontSize
 import `in`.caffeinelabs.cassettecat.data.settings.MiniPlayerAction
+import `in`.caffeinelabs.cassettecat.data.settings.VisualizerStyle
 import `in`.caffeinelabs.cassettecat.data.settings.NowPlayingBackdropStyle
 import `in`.caffeinelabs.cassettecat.data.settings.PlayerControlsStyle
 import `in`.caffeinelabs.cassettecat.data.settings.SeekBarStyle
@@ -90,6 +91,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.StreamQuality
 import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.components.invalidateAlbumArtCache
+import `in`.caffeinelabs.cassettecat.ui.components.miniPlayerActionLabel
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.FullOpenBottomSheet
 import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
@@ -116,19 +118,13 @@ fun CustomizationScreen(
     }
     val statusOn = stringResource(AppR.string.customization_on)
     val statusOff = stringResource(AppR.string.customization_off)
-    val homeFeedCount = remember(
+    val homeFeedShown = listOf(
         prefs.showHomeRecentlyPlayed,
         prefs.showHomeHeavyRotation,
         prefs.showHomeRecentlyAdded,
-        prefs.showHomeForgottenFavorites
-    ) {
-        listOf(
-            prefs.showHomeRecentlyPlayed,
-            prefs.showHomeHeavyRotation,
-            prefs.showHomeRecentlyAdded,
-            prefs.showHomeForgottenFavorites
-        ).count { it }
-    }
+        prefs.showHomeForgottenFavorites,
+        prefs.showHomeOnThisDay
+    )
 
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_title), onBack)
@@ -158,7 +154,7 @@ fun CustomizationScreen(
             SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.customization_home_feed),
-                subtitle = stringResource(AppR.string.customization_home_summary, homeFeedCount),
+                subtitle = stringResource(AppR.string.customization_home_summary, homeFeedShown.count { it }, homeFeedShown.size),
                 iconRes = R.drawable.lucide_ic_history,
                 onClick = { onNavigate(CustomizationRoute.HOME_FEED) },
             )
@@ -326,6 +322,14 @@ fun CustomizationThemeScreen(viewModel: SettingsViewModel, onBack: () -> Unit, m
             }
             SettingsDivider()
             AppThemeRow(prefs.appTheme, viewModel::setAppTheme)
+            SettingsDivider()
+            ToggleRow(
+                title = stringResource(AppR.string.customization_match_computer_look),
+                subtitle = stringResource(AppR.string.customization_match_computer_look_description),
+                checked = prefs.matchComputerLook,
+                onCheckedChange = viewModel::setMatchComputerLook,
+                iconRes = R.drawable.lucide_ic_monitor,
+            )
             SettingsDivider()
             ToggleRow(
                 title = stringResource(AppR.string.customization_artwork_accent),
@@ -601,6 +605,16 @@ fun CustomizationNowPlayingScreen(viewModel: SettingsViewModel, onBack: () -> Un
                 onCheckedChange = viewModel::setShowRemainingTime,
                 iconRes = R.drawable.lucide_ic_timer,
             )
+            SettingsDivider()
+            SheetPickerRow(
+                title = stringResource(AppR.string.customization_now_playing_visualizer),
+                subtitle = stringResource(AppR.string.customization_now_playing_visualizer_description),
+                iconRes = R.drawable.lucide_ic_audio_lines,
+                options = VisualizerStyle.entries,
+                selected = prefs.nowPlayingVisualizer,
+                label = { visualizerStyleLabel(it) },
+                onSelect = viewModel::setNowPlayingVisualizer
+            )
         }
         Spacer(Modifier.height(24.dp))
         SettingsSection(title = stringResource(AppR.string.customization_section_background)) {
@@ -633,16 +647,20 @@ fun CustomizationNowPlayingScreen(viewModel: SettingsViewModel, onBack: () -> Un
                 onCheckedChange = viewModel::setShowMiniPlayerProgress,
                 iconRes = R.drawable.lucide_ic_activity,
             )
-            SettingsDivider()
-            SheetPickerRow(
-                title = stringResource(AppR.string.customization_mini_action),
-                subtitle = stringResource(AppR.string.customization_mini_action_description),
-                iconRes = R.drawable.lucide_ic_mouse_pointer_click,
-                options = MiniPlayerAction.entries,
-                selected = prefs.miniPlayerAction,
-                label = { miniPlayerActionLabel(it) },
-                onSelect = viewModel::setMiniPlayerAction
-            )
+        }
+        Spacer(Modifier.height(24.dp))
+        SettingsSection(title = stringResource(AppR.string.customization_section_mini_player_buttons)) {
+            prefs.miniPlayerButtons.forEachIndexed { index, button ->
+                OrderableToggleRow(
+                    title = miniPlayerActionLabel(button.id),
+                    checked = button.shown,
+                    canMoveUp = index > 0,
+                    canMoveDown = index < prefs.miniPlayerButtons.lastIndex,
+                    onCheckedChange = { viewModel.setMiniPlayerButtonShown(button.id, it) },
+                    onMoveUp = { viewModel.moveMiniPlayerButton(button.id, -1) },
+                    onMoveDown = { viewModel.moveMiniPlayerButton(button.id, 1) }
+                )
+            }
         }
     }
 }
@@ -1084,6 +1102,7 @@ fun CustomizationHomeFeedScreen(viewModel: SettingsViewModel, onBack: () -> Unit
                     HomeSection.RECENTLY_PLAYED -> prefs.showHomeRecentlyPlayed
                     HomeSection.RECENTLY_ADDED -> prefs.showHomeRecentlyAdded
                     HomeSection.FORGOTTEN_FAVORITES -> prefs.showHomeForgottenFavorites
+                    HomeSection.ON_THIS_DAY -> prefs.showHomeOnThisDay
                 }
                 OrderableToggleRow(
                     title = homeSectionLabel(section),
@@ -1096,6 +1115,7 @@ fun CustomizationHomeFeedScreen(viewModel: SettingsViewModel, onBack: () -> Unit
                             HomeSection.RECENTLY_PLAYED -> viewModel.setShowHomeRecentlyPlayed(enabled)
                             HomeSection.RECENTLY_ADDED -> viewModel.setShowHomeRecentlyAdded(enabled)
                             HomeSection.FORGOTTEN_FAVORITES -> viewModel.setShowHomeForgottenFavorites(enabled)
+                            HomeSection.ON_THIS_DAY -> viewModel.setShowHomeOnThisDay(enabled)
                         }
                     },
                     onMoveUp = { viewModel.moveHomeSection(section, -1) },
@@ -1632,17 +1652,7 @@ private fun homeSectionLabel(section: HomeSection): String = stringResource(
         HomeSection.RECENTLY_PLAYED -> AppR.string.customization_home_recently_played
         HomeSection.RECENTLY_ADDED -> AppR.string.customization_home_recently_added
         HomeSection.FORGOTTEN_FAVORITES -> AppR.string.customization_home_forgotten_favorites
-    }
-)
-
-@Composable
-private fun miniPlayerActionLabel(action: MiniPlayerAction): String = stringResource(
-    when (action) {
-        MiniPlayerAction.NEXT -> AppR.string.customization_mini_next
-        MiniPlayerAction.PREVIOUS -> AppR.string.customization_mini_previous
-        MiniPlayerAction.FAVORITE -> AppR.string.customization_mini_favorite
-        MiniPlayerAction.QUEUE -> AppR.string.customization_mini_queue
-        MiniPlayerAction.REPEAT -> AppR.string.customization_mini_repeat
+        HomeSection.ON_THIS_DAY -> AppR.string.customization_home_on_this_day
     }
 )
 
@@ -1661,6 +1671,16 @@ private fun seekBarStyleLabel(style: SeekBarStyle): String = stringResource(
         SeekBarStyle.LINE -> AppR.string.customization_seek_bar_line
         SeekBarStyle.WAVY -> AppR.string.customization_seek_bar_wavy
         SeekBarStyle.WAVEFORM -> AppR.string.customization_seek_bar_waveform
+    }
+)
+
+@Composable
+private fun visualizerStyleLabel(style: VisualizerStyle): String = stringResource(
+    when (style) {
+        VisualizerStyle.OFF -> AppR.string.now_playing_off
+        VisualizerStyle.METER -> AppR.string.customization_visualizer_meter
+        VisualizerStyle.DOTS -> AppR.string.customization_visualizer_dots
+        VisualizerStyle.LINES -> AppR.string.customization_visualizer_lines
     }
 )
 

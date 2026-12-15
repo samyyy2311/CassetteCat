@@ -1,15 +1,20 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.nowplaying
 
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -20,16 +25,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,7 +42,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
@@ -55,7 +57,6 @@ import `in`.caffeinelabs.cassettecat.ui.util.ScreenshotCaptureEvents
 import `in`.caffeinelabs.cassettecat.ui.theme.artScrim
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 
 enum class NowPlayingView { PLAYER, QUEUE, LYRICS }
 
@@ -84,7 +85,6 @@ fun NowPlayingContent(
     onNavigateToEqualizer: () -> Unit = {},
     onNavigateToDriveMode: () -> Unit = {},
     drawBehindSystemBars: Boolean = false,
-    onHeaderDragProgressChange: (Float) -> Unit = {},
     onOpenDevices: (() -> Unit)? = null
 ) {
     val preferences = LocalAppPreferences.current
@@ -127,7 +127,6 @@ fun NowPlayingContent(
     val queueListState = rememberLazyListState()
     val lyricsScrollState = rememberScrollState()
     val lyricsListState = rememberLazyListState()
-    val density = LocalDensity.current
 
     var lyricsControlsVisible by remember(activeView) { mutableStateOf(false) }
     var queueControlsVisible by remember(activeView) { mutableStateOf(false) }
@@ -151,45 +150,9 @@ fun NowPlayingContent(
         }
     }
 
-    var headerDragOffsetPx by remember { mutableFloatStateOf(0f) }
-    val dragScope = rememberCoroutineScope()
-    val headerDragCapPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
-    val headerDragRevealPx = with(density) { HEADER_DRAG_REVEAL_DISTANCE.toPx() }
-    val currentOnHeaderDragProgressChange by rememberUpdatedState(onHeaderDragProgressChange)
-
-    LaunchedEffect(headerDragOffsetPx, headerDragRevealPx) {
-        currentOnHeaderDragProgressChange((headerDragOffsetPx / headerDragRevealPx).coerceIn(0f, 1f))
-    }
-    DisposableEffect(Unit) {
-        onDispose { currentOnHeaderDragProgressChange(0f) }
-    }
 
     val skipNext: () -> Unit = { playbackViewModel.skipNext() }
     val skipPrevious: () -> Unit = { playbackViewModel.skipPrevious() }
-    val handleCollapseRequest: () -> Unit = {
-        dragScope.launch {
-            animate(
-                headerDragOffsetPx,
-                headerDragCapPx,
-                animationSpec = tween(HEADER_COLLAPSE_EXIT_MS, easing = SmoothEasing)
-            ) { value, _ ->
-                headerDragOffsetPx = value
-            }
-            onActiveViewChange(NowPlayingView.PLAYER)
-            headerDragOffsetPx = 0f
-        }
-    }
-    val handleHeaderDrag: (Float) -> Unit = { delta ->
-        headerDragOffsetPx = (headerDragOffsetPx + delta).coerceIn(0f, headerDragCapPx)
-    }
-    val handleHeaderSpringBack: () -> Unit = {
-        val start = headerDragOffsetPx
-        dragScope.launch {
-            animate(start, 0f, animationSpec = tween(HEADER_SPRING_BACK_MS, easing = SmoothEasing)) { value, _ ->
-                headerDragOffsetPx = value
-            }
-        }
-    }
 
     val cornerRadius = lerp(28.dp, 0.dp, fraction)
     Box(
@@ -217,10 +180,15 @@ fun NowPlayingContent(
                     .background(MaterialTheme.colorScheme.artScrim.copy(alpha = lyricsScrimAlpha))
             )
         }
+        // Upright on a tablet, the player keeps a phone's width; sideways it lays out across the window.
+        val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         Column(
             modifier = Modifier
+                .align(Alignment.TopCenter)
+                .widthIn(max = if (isLandscape) Dp.Unspecified else NOW_PLAYING_MAX_WIDTH)
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(top = 12.dp, bottom = 20.dp)
         ) {
             if (song == null) {
@@ -273,8 +241,6 @@ fun NowPlayingContent(
                         onShowMenu = { sheetState.showMenu = true },
                         onShowGoToMenu = { sheetState.showGoToMenu = true },
                         onCollapseRequest = onCollapseRequest,
-                        onHeaderDrag = {},
-                        onHeaderSpringBack = {},
                         onSkipNext = skipNext,
                         onSkipPrevious = skipPrevious,
                         onPlaySong = { playbackViewModel.playFromQueue(it) },
@@ -316,8 +282,6 @@ fun NowPlayingContent(
                         onShowMenu = { sheetState.showMenu = true },
                         onShowGoToMenu = { sheetState.showGoToMenu = true },
                         onCollapseRequest = onCollapseRequest,
-                        onHeaderDrag = {},
-                        onHeaderSpringBack = {},
                         onSkipNext = skipNext,
                         onSkipPrevious = skipPrevious,
                         onUserSeekOrInteraction = { isSeek ->
@@ -391,11 +355,9 @@ fun NowPlayingContent(
     )
 }
 
+private val NOW_PLAYING_MAX_WIDTH = 640.dp
 internal val HEADER_COLLAPSE_DRAG_THRESHOLD = 80.dp
-private val HEADER_DRAG_REVEAL_DISTANCE = 250.dp
 internal val HEADER_COLLAPSE_FLING_VELOCITY = 900.dp
-private const val HEADER_COLLAPSE_EXIT_MS = 400
-private const val HEADER_SPRING_BACK_MS = 320
 private const val VIEW_TRANSITION_MS = 550
 internal const val CHROME_DRAG_FADE_FLOOR = 0.6f
 

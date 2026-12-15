@@ -24,6 +24,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.LyricsAlignment
 import `in`.caffeinelabs.cassettecat.data.settings.LyricsFontFamily
 import `in`.caffeinelabs.cassettecat.data.settings.LyricsFontSize
 import `in`.caffeinelabs.cassettecat.data.settings.MiniPlayerAction
+import `in`.caffeinelabs.cassettecat.data.settings.VisualizerStyle
 import `in`.caffeinelabs.cassettecat.data.settings.NowPlayingBackdropStyle
 import `in`.caffeinelabs.cassettecat.data.settings.PlayerControlsStyle
 import `in`.caffeinelabs.cassettecat.data.settings.SeekBarStyle
@@ -174,6 +175,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { appPreferencesRepository.setShowHomeForgottenFavorites(enabled) }
     }
 
+    fun setShowHomeOnThisDay(enabled: Boolean) {
+        viewModelScope.launch { appPreferencesRepository.setShowHomeOnThisDay(enabled) }
+    }
+
     fun setShowMiniPlayerProgress(enabled: Boolean) {
         viewModelScope.launch { appPreferencesRepository.setShowMiniPlayerProgress(enabled) }
     }
@@ -188,8 +193,21 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setMiniPlayerAction(action: MiniPlayerAction) {
-        viewModelScope.launch { appPreferencesRepository.setMiniPlayerAction(action) }
+    fun setMiniPlayerButtonShown(id: MiniPlayerAction, shown: Boolean) {
+        viewModelScope.launch {
+            appPreferencesRepository.updateMiniPlayerButtons { buttons -> buttons.map { if (it.id == id) it.copy(shown = shown) else it } }
+        }
+    }
+
+    fun moveMiniPlayerButton(id: MiniPlayerAction, offset: Int) {
+        viewModelScope.launch {
+            appPreferencesRepository.updateMiniPlayerButtons { saved ->
+                val buttons = saved.toMutableList()
+                val from = buttons.indexOfFirst { it.id == id }
+                if (from != -1) buttons.add((from + offset).coerceIn(buttons.indices), buttons.removeAt(from))
+                buttons
+            }
+        }
     }
 
     fun setPlayerControlsStyle(style: PlayerControlsStyle) {
@@ -202,6 +220,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setArtworkAccentEnabled(enabled: Boolean) {
         viewModelScope.launch { appPreferencesRepository.setArtworkAccentEnabled(enabled) }
+    }
+
+    fun setMatchComputerLook(enabled: Boolean) {
+        viewModelScope.launch { appPreferencesRepository.setMatchComputerLook(enabled) }
     }
 
     fun setThemeAccent(accent: ThemeAccent) {
@@ -312,6 +334,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setShowNowPlayingBlur(enabled: Boolean) {
         viewModelScope.launch { appPreferencesRepository.setShowNowPlayingBlur(enabled) }
+    }
+
+    fun setNowPlayingVisualizer(style: VisualizerStyle) {
+        viewModelScope.launch { appPreferencesRepository.setNowPlayingVisualizer(style) }
     }
 
     fun setSwipeUpLyricsEnabled(enabled: Boolean) {

@@ -191,15 +191,11 @@ internal fun TitleRow(
     onArtistClick: () -> Unit = {},
     onThumbnailClick: () -> Unit = {},
     onCollapseRequest: () -> Unit = {},
-    onHeaderDrag: (Float) -> Unit = {},
-    onHeaderSpringBack: () -> Unit = {},
     enableHeaderDrag: Boolean = false
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val currentOnCollapseRequest by rememberUpdatedState(onCollapseRequest)
-    val currentOnHeaderDrag by rememberUpdatedState(onHeaderDrag)
-    val currentOnHeaderSpringBack by rememberUpdatedState(onHeaderSpringBack)
 
     Row(
         modifier = modifier
@@ -220,7 +216,6 @@ internal fun TitleRow(
                                 if (dragAmount > 0f || totalDragPx > 0f) {
                                     change.consume()
                                     totalDragPx += dragAmount
-                                    currentOnHeaderDrag(dragAmount)
                                     velocityTracker.addPointerInputChange(change)
                                 }
                             },
@@ -229,11 +224,8 @@ internal fun TitleRow(
                                 if (totalDragPx > thresholdPx || flingVelocity > flingThresholdPx) {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     currentOnCollapseRequest()
-                                } else {
-                                    currentOnHeaderSpringBack()
                                 }
-                            },
-                            onDragCancel = { currentOnHeaderSpringBack() }
+                            }
                         )
                     }
                 } else {

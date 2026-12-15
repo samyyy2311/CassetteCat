@@ -1,11 +1,14 @@
 package `in`.caffeinelabs.cassettecat.ui.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -65,37 +68,79 @@ fun BottomNavBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         tabs.map { it.item() }.forEach { item ->
-            val selected = activeTabRoute == item.route
-            val tint = if (selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
-            val label = stringResource(item.labelRes)
-            val onClick = { onNavigate(item.route) }
-            val interactionModifier = if (contentAlpha > 0.5f) {
-                if (item.route == MainRoute.SEARCH) Modifier.tapScaleSelectable(onClick = onClick, onLongClick = onSearchLongPress)
-                else Modifier.tapScale(onClick)
-            } else Modifier
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .then(interactionModifier)
-                    .padding(vertical = 4.dp)
-            ) {
-                Icon(
-                    painter = painterResource(item.iconRes),
-                    contentDescription = label,
-                    tint = tint,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = tint,
-                    maxLines = 1
-                )
-            }
+            NavItemButton(
+                item, activeTabRoute == item.route, contentAlpha > 0.5f, onNavigate, onSearchLongPress,
+                Modifier.weight(1f).fillMaxHeight()
+            )
         }
+    }
+}
+
+// Wide windows keep the tabs down the side, leaving the height to the page.
+@Composable
+fun NavRail(
+    tabs: List<NavTab>,
+    currentRoute: String?,
+    contentAlpha: Float = 1f,
+    onNavigate: (String) -> Unit,
+    onSearchLongPress: () -> Unit = {}
+) {
+    val activeTabRoute = parentTabRoute(currentRoute)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .alpha(contentAlpha)
+            // A short window can't fit every tab, so the rail scrolls rather than cutting the last ones off.
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.Center
+    ) {
+        tabs.map { it.item() }.forEach { item ->
+            NavItemButton(
+                item, activeTabRoute == item.route, contentAlpha > 0.5f, onNavigate, onSearchLongPress,
+                Modifier.fillMaxWidth().height(NAV_RAIL_ITEM_HEIGHT)
+            )
+        }
+    }
+}
+
+private val NAV_RAIL_ITEM_HEIGHT = 72.dp
+
+@Composable
+private fun NavItemButton(
+    item: NavItem,
+    selected: Boolean,
+    interactive: Boolean,
+    onNavigate: (String) -> Unit,
+    onSearchLongPress: () -> Unit,
+    modifier: Modifier
+) {
+    val tint = if (selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+    val label = stringResource(item.labelRes)
+    val onClick = { onNavigate(item.route) }
+    val interactionModifier = if (interactive) {
+        if (item.route == MainRoute.SEARCH) Modifier.tapScaleSelectable(onClick = onClick, onLongClick = onSearchLongPress)
+        else Modifier.tapScale(onClick)
+    } else Modifier
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .then(interactionModifier)
+            .padding(vertical = 4.dp)
+    ) {
+        Icon(
+            painter = painterResource(item.iconRes),
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(24.dp)
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = tint,
+            maxLines = 1
+        )
     }
 }

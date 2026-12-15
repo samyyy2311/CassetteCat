@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.radio
 
+import `in`.caffeinelabs.cassettecat.ui.screens.library.adaptiveColumns
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -372,7 +373,7 @@ fun RadioScreen(
             )
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(preferences.gridColumnCount),
+                columns = GridCells.Fixed(adaptiveColumns(preferences.gridColumnCount)),
                 modifier = Modifier.fillMaxSize().weight(1f),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = listBottomPadding + 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),

@@ -2,6 +2,7 @@ package `in`.caffeinelabs.cassettecat.data.settings
 
 import android.content.Context
 import android.os.Build
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -10,9 +11,18 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import `in`.caffeinelabs.cassettecat.data.backup.BackupAppPreferences
+import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.JsonPrimitive
 
 private val Context.appPreferencesDataStore by preferencesDataStore(name = "app_preferences")
 
@@ -21,6 +31,9 @@ private val THEME_ACCENT_CUSTOM_COLOR = longPreferencesKey("theme_accent_custom_
 // Read only to carry over the Pure Black switch that came before the theme choice.
 private val AMOLED_DARK_THEME = booleanPreferencesKey("amoled_dark_theme")
 private val APP_THEME = stringPreferencesKey("app_theme")
+private val MATCH_COMPUTER_LOOK = booleanPreferencesKey("match_computer_look")
+// When theme or accent last changed, on this phone or by the paired computer, so the newer change wins.
+private val LOOK_CHANGED_AT = longPreferencesKey("look_changed_at")
 private val SYSTEM_DARK_THEME = stringPreferencesKey("system_dark_theme")
 private val DEFAULT_LIBRARY_TAB = stringPreferencesKey("default_library_tab")
 private val ALBUM_ART_CORNER_RADIUS = intPreferencesKey("album_art_corner_radius")
@@ -40,6 +53,7 @@ private val TRACK_ROW_DENSITY = stringPreferencesKey("track_row_density")
 private val DEFAULT_SORT_METRIC = stringPreferencesKey("default_sort_metric")
 private val SHOW_AUDIO_QUALITY_BADGE = booleanPreferencesKey("show_audio_quality_badge")
 private val SHOW_NOW_PLAYING_BLUR = booleanPreferencesKey("show_now_playing_blur")
+private val NOW_PLAYING_VISUALIZER = stringPreferencesKey("now_playing_visualizer_style")
 private val EFFECTS_AUTOMATIC = booleanPreferencesKey("effects_automatic")
 private val EFFECTS_LEVEL = stringPreferencesKey("effects_level")
 private val LIBRARY_TAB_ORDER = stringPreferencesKey("library_tab_order")
@@ -102,9 +116,12 @@ private val SHOW_HOME_RECENTLY_PLAYED = booleanPreferencesKey("show_home_recentl
 private val SHOW_HOME_HEAVY_ROTATION = booleanPreferencesKey("show_home_heavy_rotation")
 private val SHOW_HOME_RECENTLY_ADDED = booleanPreferencesKey("show_home_recently_added")
 private val SHOW_HOME_FORGOTTEN_FAVORITES = booleanPreferencesKey("show_home_forgotten_favorites")
+private val SHOW_HOME_ON_THIS_DAY = booleanPreferencesKey("show_home_on_this_day")
 private val HOME_SECTION_ORDER = stringPreferencesKey("home_section_order")
 private val SHOW_MINI_PLAYER_PROGRESS = booleanPreferencesKey("show_mini_player_progress")
+// Only read when no button list is saved, so the single button picked before the list existed stays.
 private val MINI_PLAYER_ACTION = stringPreferencesKey("mini_player_action")
+private val MINI_PLAYER_BUTTONS = stringPreferencesKey("mini_player_buttons")
 private val PLAYER_CONTROLS_STYLE = stringPreferencesKey("player_controls_style")
 private val SEEK_BAR_STYLE = stringPreferencesKey("seek_bar_style")
 private val ARTWORK_ACCENT_ENABLED = booleanPreferencesKey("artwork_accent_enabled")
@@ -131,6 +148,9 @@ enum class ThemeAccent(val colorValue: Long, val containerValue: Long) {
 
 enum class AppTheme { SYSTEM, PURE_BLACK, DARK, LIGHT }
 
+// A look from the paired computer; a value it sent that this phone doesn't know is left null and not changed.
+data class ComputerLook(val theme: AppTheme?, val accent: ThemeAccent?, val customColor: Long?, val changedAt: Long)
+
 /** The theme to show: System resolved to Light by day and its dark theme at night. */
 fun AppPreferences.shownTheme(systemDark: Boolean): AppTheme = when {
     appTheme != AppTheme.SYSTEM -> appTheme
@@ -150,11 +170,28 @@ enum class NavTab {
     val optional: Boolean get() = this == STATS
 }
 
-enum class HomeSection { HEAVY_ROTATION, RECENTLY_PLAYED, RECENTLY_ADDED, FORGOTTEN_FAVORITES }
+enum class HomeSection { HEAVY_ROTATION, RECENTLY_PLAYED, ON_THIS_DAY, RECENTLY_ADDED, FORGOTTEN_FAVORITES }
 
 enum class MiniPlayerAction { NEXT, PREVIOUS, FAVORITE, QUEUE, REPEAT }
 
+@Serializable
+data class MiniPlayerButton(val id: MiniPlayerAction, val shown: Boolean)
+
+/** The saved buttons in their saved order, without unknown ids, and any button missing from the save added hidden. */
+internal fun miniPlayerButtons(saved: JsonArray?, legacyAction: MiniPlayerAction): List<MiniPlayerButton> {
+    val known = saved?.mapNotNull { item ->
+        val button = item as? JsonObject ?: return@mapNotNull null
+        val id = MiniPlayerAction.entries.firstOrNull { it.name == (button["id"] as? JsonPrimitive)?.contentOrNull }
+        id?.let { MiniPlayerButton(it, (button["shown"] as? JsonPrimitive)?.booleanOrNull ?: false) }
+    }?.distinctBy { it.id } ?: listOf(MiniPlayerButton(legacyAction, true))
+    return known + MiniPlayerAction.entries.filter { action -> known.none { it.id == action } }.map { MiniPlayerButton(it, false) }
+}
+
+private val MINI_PLAYER_BUTTONS_SERIALIZER = ListSerializer(MiniPlayerButton.serializer())
+
 enum class PlayerControlsStyle { CLASSIC, CLICK_WHEEL }
+
+enum class VisualizerStyle { OFF, METER, DOTS, LINES }
 
 enum class SeekBarStyle { FADER, LINE, WAVY, WAVEFORM }
 
@@ -202,6 +239,8 @@ data class AppPreferences(
     val appTheme: AppTheme = AppTheme.DARK,
     // The dark theme System follows at night: the last of Midnight or Dark picked.
     val systemDarkTheme: AppTheme = AppTheme.DARK,
+    val matchComputerLook: Boolean = false,
+    val lookChangedAt: Long = 0L,
     val defaultLibraryTab: DefaultLibraryTab = DefaultLibraryTab.SONGS,
     val albumArtCornerRadiusDp: Int = 16,
     val showRemainingTime: Boolean = false,
@@ -218,6 +257,7 @@ data class AppPreferences(
     val defaultSortMetric: DefaultSortMetric = DefaultSortMetric.TITLE,
     val showAudioQualityBadge: Boolean = true,
     val showNowPlayingBlur: Boolean = true,
+    val nowPlayingVisualizer: VisualizerStyle = VisualizerStyle.OFF,
     val effectsAutomatic: Boolean = true,
     val effectsLevel: EffectsLevel = EffectsLevel.FULL,
     val libraryTabOrder: List<DefaultLibraryTab> = DefaultLibraryTab.entries,
@@ -266,9 +306,10 @@ data class AppPreferences(
     val showHomeHeavyRotation: Boolean = true,
     val showHomeRecentlyAdded: Boolean = true,
     val showHomeForgottenFavorites: Boolean = true,
+    val showHomeOnThisDay: Boolean = true,
     val homeSectionOrder: List<HomeSection> = HomeSection.entries,
     val showMiniPlayerProgress: Boolean = true,
-    val miniPlayerAction: MiniPlayerAction = MiniPlayerAction.NEXT,
+    val miniPlayerButtons: List<MiniPlayerButton> = miniPlayerButtons(null, MiniPlayerAction.NEXT),
     val playerControlsStyle: PlayerControlsStyle = PlayerControlsStyle.CLASSIC,
     val seekBarStyle: SeekBarStyle = SeekBarStyle.FADER,
     val artworkAccentEnabled: Boolean = false,
@@ -311,6 +352,8 @@ class AppPreferencesRepository(private val context: Context) {
             appTheme = prefs[APP_THEME]?.let { runCatching { AppTheme.valueOf(it) }.getOrNull() }
                 ?: if (prefs[AMOLED_DARK_THEME] == true) AppTheme.PURE_BLACK else AppTheme.DARK,
             systemDarkTheme = systemDarkTheme(prefs),
+            matchComputerLook = prefs[MATCH_COMPUTER_LOOK] ?: false,
+            lookChangedAt = prefs[LOOK_CHANGED_AT] ?: 0L,
             defaultLibraryTab = try {
                 DefaultLibraryTab.valueOf(prefs[DEFAULT_LIBRARY_TAB] ?: DefaultLibraryTab.SONGS.name)
             } catch (_: Exception) {
@@ -339,6 +382,7 @@ class AppPreferencesRepository(private val context: Context) {
             },
             showAudioQualityBadge = prefs[SHOW_AUDIO_QUALITY_BADGE] ?: true,
             showNowPlayingBlur = prefs[SHOW_NOW_PLAYING_BLUR] ?: true,
+            nowPlayingVisualizer = enumValueOrDefault(prefs[NOW_PLAYING_VISUALIZER], VisualizerStyle.OFF),
             effectsAutomatic = prefs[EFFECTS_AUTOMATIC] ?: true,
             effectsLevel = enumValueOrDefault(prefs[EFFECTS_LEVEL], EffectsLevel.FULL),
             libraryTabOrder = orderedEnumValues(prefs[LIBRARY_TAB_ORDER], DefaultLibraryTab.entries),
@@ -404,9 +448,10 @@ class AppPreferencesRepository(private val context: Context) {
             showHomeHeavyRotation = prefs[SHOW_HOME_HEAVY_ROTATION] ?: true,
             showHomeRecentlyAdded = prefs[SHOW_HOME_RECENTLY_ADDED] ?: true,
             showHomeForgottenFavorites = prefs[SHOW_HOME_FORGOTTEN_FAVORITES] ?: true,
+            showHomeOnThisDay = prefs[SHOW_HOME_ON_THIS_DAY] ?: true,
             homeSectionOrder = orderedEnumValues(prefs[HOME_SECTION_ORDER], HomeSection.entries),
             showMiniPlayerProgress = prefs[SHOW_MINI_PLAYER_PROGRESS] ?: true,
-            miniPlayerAction = enumValueOrDefault(prefs[MINI_PLAYER_ACTION], MiniPlayerAction.NEXT),
+            miniPlayerButtons = prefs.miniPlayerButtons(),
             playerControlsStyle = enumValueOrDefault(prefs[PLAYER_CONTROLS_STYLE], PlayerControlsStyle.CLASSIC),
             seekBarStyle = enumValueOrDefault(prefs[SEEK_BAR_STYLE], SeekBarStyle.FADER),
             artworkAccentEnabled = prefs[ARTWORK_ACCENT_ENABLED] ?: false,
@@ -421,13 +466,34 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setThemeAccent(accent: ThemeAccent) {
-        context.appPreferencesDataStore.edit { it[THEME_ACCENT] = accent.name }
+        context.appPreferencesDataStore.edit {
+            it[THEME_ACCENT] = accent.name
+            it[LOOK_CHANGED_AT] = System.currentTimeMillis()
+        }
     }
 
     suspend fun setCustomAccentColorAndAccent(colorValue: Long) {
         context.appPreferencesDataStore.edit {
             it[THEME_ACCENT_CUSTOM_COLOR] = colorValue
             it[THEME_ACCENT] = ThemeAccent.CUSTOM.name
+            it[LOOK_CHANGED_AT] = System.currentTimeMillis()
+        }
+    }
+
+    suspend fun setMatchComputerLook(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { it[MATCH_COMPUTER_LOOK] = enabled }
+    }
+
+    // Takes the computer's look unless this phone's was changed since; it keeps the computer's time, so it isn't
+    // sent back as a new change.
+    suspend fun applyComputerLook(look: ComputerLook) {
+        context.appPreferencesDataStore.edit {
+            // Matching may have been turned off while the computer was being asked.
+            if (it[MATCH_COMPUTER_LOOK] != true || (it[LOOK_CHANGED_AT] ?: 0L) >= look.changedAt) return@edit
+            look.theme?.let { theme -> it.putAppTheme(theme) }
+            look.accent?.let { accent -> it[THEME_ACCENT] = accent.name }
+            look.customColor?.let { color -> it[THEME_ACCENT_CUSTOM_COLOR] = color }
+            it[LOOK_CHANGED_AT] = look.changedAt
         }
     }
 
@@ -441,10 +507,15 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun setAppTheme(theme: AppTheme) {
         context.appPreferencesDataStore.edit {
-            if (it[SYSTEM_DARK_THEME] == null) it[SYSTEM_DARK_THEME] = systemDarkTheme(it).name
-            it[APP_THEME] = theme.name
-            if (theme == AppTheme.PURE_BLACK || theme == AppTheme.DARK) it[SYSTEM_DARK_THEME] = theme.name
+            it.putAppTheme(theme)
+            it[LOOK_CHANGED_AT] = System.currentTimeMillis()
         }
+    }
+
+    private fun MutablePreferences.putAppTheme(theme: AppTheme) {
+        if (this[SYSTEM_DARK_THEME] == null) this[SYSTEM_DARK_THEME] = systemDarkTheme(this).name
+        this[APP_THEME] = theme.name
+        if (theme == AppTheme.PURE_BLACK || theme == AppTheme.DARK) this[SYSTEM_DARK_THEME] = theme.name
     }
 
     suspend fun setDefaultLibraryTab(tab: DefaultLibraryTab) {
@@ -509,6 +580,10 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun setShowNowPlayingBlur(enabled: Boolean) {
         context.appPreferencesDataStore.edit { it[SHOW_NOW_PLAYING_BLUR] = enabled }
+    }
+
+    suspend fun setNowPlayingVisualizer(style: VisualizerStyle) {
+        context.appPreferencesDataStore.edit { it[NOW_PLAYING_VISUALIZER] = style.name }
     }
 
     /** A level, or null for Automatic. */
@@ -762,6 +837,10 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[SHOW_HOME_FORGOTTEN_FAVORITES] = enabled }
     }
 
+    suspend fun setShowHomeOnThisDay(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { it[SHOW_HOME_ON_THIS_DAY] = enabled }
+    }
+
     suspend fun setShowMiniPlayerProgress(enabled: Boolean) {
         context.appPreferencesDataStore.edit { it[SHOW_MINI_PLAYER_PROGRESS] = enabled }
     }
@@ -770,9 +849,17 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[HOME_SECTION_ORDER] = sections.joinToString(",") { section -> section.name } }
     }
 
-    suspend fun setMiniPlayerAction(action: MiniPlayerAction) {
-        context.appPreferencesDataStore.edit { it[MINI_PLAYER_ACTION] = action.name }
+    // Changes the saved list rather than the one on screen, so quick changes in a row don't undo each other.
+    suspend fun updateMiniPlayerButtons(change: (List<MiniPlayerButton>) -> List<MiniPlayerButton>) {
+        context.appPreferencesDataStore.edit {
+            it[MINI_PLAYER_BUTTONS] = sharedJson.encodeToString(MINI_PLAYER_BUTTONS_SERIALIZER, change(it.miniPlayerButtons()))
+        }
     }
+
+    private fun Preferences.miniPlayerButtons() = miniPlayerButtons(
+        this[MINI_PLAYER_BUTTONS]?.let { runCatching { sharedJson.parseToJsonElement(it).jsonArray }.getOrNull() },
+        enumValueOrDefault(this[MINI_PLAYER_ACTION], MiniPlayerAction.NEXT)
+    )
 
     suspend fun setPlayerControlsStyle(style: PlayerControlsStyle) {
         context.appPreferencesDataStore.edit { it[PLAYER_CONTROLS_STYLE] = style.name }
@@ -850,6 +937,7 @@ class AppPreferencesRepository(private val context: Context) {
             defaultSortMetric = current.defaultSortMetric.name,
             showAudioQualityBadge = current.showAudioQualityBadge,
             showNowPlayingBlur = current.showNowPlayingBlur,
+            nowPlayingVisualizer = current.nowPlayingVisualizer.name,
             effectsAutomatic = current.effectsAutomatic,
             effectsLevel = current.effectsLevel.name,
             libraryTabOrder = current.libraryTabOrder.map { it.name },
@@ -898,9 +986,11 @@ class AppPreferencesRepository(private val context: Context) {
             showHomeHeavyRotation = current.showHomeHeavyRotation,
             showHomeRecentlyAdded = current.showHomeRecentlyAdded,
             showHomeForgottenFavorites = current.showHomeForgottenFavorites,
+            showHomeOnThisDay = current.showHomeOnThisDay,
             homeSectionOrder = current.homeSectionOrder.map { it.name },
             showMiniPlayerProgress = current.showMiniPlayerProgress,
-            miniPlayerAction = current.miniPlayerAction.name,
+            miniPlayerAction = current.miniPlayerButtons.firstOrNull { it.shown }?.id?.name ?: MiniPlayerAction.NEXT.name,
+            miniPlayerButtons = sharedJson.encodeToJsonElement(MINI_PLAYER_BUTTONS_SERIALIZER, current.miniPlayerButtons).jsonArray,
             playerControlsStyle = current.playerControlsStyle.name,
             seekBarStyle = current.seekBarStyle.name,
             artworkAccentEnabled = current.artworkAccentEnabled,
@@ -939,6 +1029,7 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[DEFAULT_SORT_METRIC] = backup.defaultSortMetric
             prefs[SHOW_AUDIO_QUALITY_BADGE] = backup.showAudioQualityBadge
             prefs[SHOW_NOW_PLAYING_BLUR] = backup.showNowPlayingBlur
+            prefs[NOW_PLAYING_VISUALIZER] = backup.nowPlayingVisualizer
             prefs[EFFECTS_AUTOMATIC] = backup.effectsAutomatic
             prefs[EFFECTS_LEVEL] = backup.effectsLevel
             if (backup.libraryTabOrder.isNotEmpty()) {
@@ -993,11 +1084,14 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[SHOW_HOME_HEAVY_ROTATION] = backup.showHomeHeavyRotation
             prefs[SHOW_HOME_RECENTLY_ADDED] = backup.showHomeRecentlyAdded
             prefs[SHOW_HOME_FORGOTTEN_FAVORITES] = backup.showHomeForgottenFavorites
+            prefs[SHOW_HOME_ON_THIS_DAY] = backup.showHomeOnThisDay
             if (backup.homeSectionOrder.isNotEmpty()) {
                 prefs[HOME_SECTION_ORDER] = backup.homeSectionOrder.joinToString(",")
             }
             prefs[SHOW_MINI_PLAYER_PROGRESS] = backup.showMiniPlayerProgress
             prefs[MINI_PLAYER_ACTION] = backup.miniPlayerAction
+            if (backup.miniPlayerButtons != null) prefs[MINI_PLAYER_BUTTONS] = backup.miniPlayerButtons.toString()
+            else prefs.remove(MINI_PLAYER_BUTTONS)
             prefs[PLAYER_CONTROLS_STYLE] = backup.playerControlsStyle
             prefs[SEEK_BAR_STYLE] = backup.seekBarStyle
             prefs[ARTWORK_ACCENT_ENABLED] = backup.artworkAccentEnabled
@@ -1015,7 +1109,12 @@ class AppPreferencesRepository(private val context: Context) {
 
 internal fun <T : Enum<T>> orderedEnumValues(raw: String?, entries: List<T>): List<T> {
     val byName = entries.associateBy { it.name }
-    return (raw.orEmpty().split(',').mapNotNull(byName::get) + entries).distinct()
+    val order = raw.orEmpty().split(',').mapNotNull(byName::get).distinct().toMutableList()
+    // One missing from the save, such as a section added since, goes after the one it follows in the app's own order.
+    entries.forEachIndexed { i, entry ->
+        if (entry !in order) order.add(if (i == 0) 0 else order.indexOf(entries[i - 1]) + 1, entry)
+    }
+    return order
 }
 
 private fun hiddenNavTabs(hiddenRaw: String?, shownOptionalRaw: String?): Set<NavTab> {
@@ -1032,5 +1131,5 @@ private fun <T : Enum<T>> enumValueSet(raw: String?, entries: List<T>): Set<T> {
 private fun <T : Enum<T>> safeHiddenEnumValues(raw: String?, entries: List<T>): Set<T> =
     enumValueSet(raw, entries).let { if (it.size == entries.size) it - entries.first() else it }
 
-private fun <T : Enum<T>> enumValueOrDefault(raw: String?, default: T): T =
-    default.declaringJavaClass.enumConstants.orEmpty().firstOrNull { it.name == raw } ?: default
+private inline fun <reified T : Enum<T>> enumValueOrDefault(raw: String?, default: T): T =
+    enumValues<T>().firstOrNull { it.name == raw } ?: default
