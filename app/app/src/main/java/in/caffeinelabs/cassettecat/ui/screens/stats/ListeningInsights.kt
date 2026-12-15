@@ -429,7 +429,8 @@ internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, 
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    var message by remember { mutableStateOf<String?>(null) }
+    // Cleared on another year, as it was about the one shown before.
+    var message by remember(mine.year) { mutableStateOf<String?>(null) }
     var latestOpen by remember { mutableIntStateOf(0) }
     val openYear = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -443,7 +444,7 @@ internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, 
                 opened.year !in yearsWithListening -> resources.getString(AppR.string.stats_friend_year_no_listening, opened.year)
                 else -> null
             }
-            if (message == null && opened != null) onOpen(opened)
+            if (opened != null && opened.year in yearsWithListening) onOpen(opened)
         }
     }
     if (friend != null && friend.year == mine.year) {

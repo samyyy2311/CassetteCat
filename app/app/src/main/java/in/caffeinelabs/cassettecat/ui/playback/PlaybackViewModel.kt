@@ -230,10 +230,11 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private fun resumeKey(song: Song) = resumeServers[song.source]?.let { "$it ${song.id}" } ?: song.id
     private var lastHeard: HeardPlace? = null
     // A song's place is only kept once it has had its chance to pick up from the saved one.
-    private var resumeCheckedId: String? = null
+    // By id and account, so a same-id song from another account isn't taken for the one checked.
+    private var resumeChecked: String? = null
     // Taken when the song starts, so a change of server settings while it plays can't move its place to another server.
     private var resumeCheckedKey: String? = null
-    private fun placeKey(song: Song) = resumeCheckedKey?.takeIf { song.id == resumeCheckedId } ?: resumeKey(song)
+    private fun placeKey(song: Song) = resumeCheckedKey?.takeIf { song.checkedAs() == resumeChecked } ?: resumeKey(song)
     // A song started at a place it was given, such as one moved from the computer, doesn't jump to its saved place.
     private var givenStartId: String? = null
 
@@ -333,9 +334,10 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             resumeServers = resumeServerFlow.first()
             resumePositions = stateRepository.loadResumePositions()
-            // By id and server, as saving a song's tags publishes the same song again, while two servers can share an id.
+            // By id and account, as saving a song's tags publishes the same song again, while two servers, or two
+            // accounts on one, can share an id.
             localState.map { it.currentSong }
-                .distinctUntilChanged { a, b -> a?.id == b?.id && a?.contentUri?.authority == b?.contentUri?.authority }
+                .distinctUntilChanged { a, b -> a?.checkedAs() == b?.checkedAs() }
                 .collect(::resumeWhereLeft)
         }
         viewModelScope.launch {
@@ -955,7 +957,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun resumeWhereLeft(song: Song?) {
-        resumeCheckedId = song?.id
+        resumeChecked = song?.checkedAs()
         resumeCheckedKey = song?.let(::resumeKey)
         val given = song != null && song.id == givenStartId
         givenStartId = null
@@ -976,7 +978,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun rememberCurrentPlace() {
         if (listeningRoom.value.role == ListeningRoomRole.GUEST) return
-        val song = localState.value.currentSong?.takeIf { it.source != MusicSource.Radio && it.id == resumeCheckedId } ?: return
+        val song = localState.value.currentSong?.takeIf { it.source != MusicSource.Radio && it.checkedAs() == resumeChecked } ?: return
         val place = HeardPlace(placeKey(song), repository.currentPositionMs(), localState.value.durationMs)
         // The song before keeps the place last heard in it, as a pause can come before the ticker saves it.
         lastHeard?.takeIf { it.songId != place.songId }?.let(::rememberPlace)
@@ -1279,3 +1281,7 @@ private fun RoomTrack.toRelaySong(hostIp: String, audioPort: Int, roomToken: Str
 }
 
 private const val QUEUE_SAVE_INTERVAL_MS = 30_000L
+
+// The song's id with its server and, for a Subsonic or Jellyfin song, the account it streams from.
+private fun Song.checkedAs() = "$id ${contentUri.authority} " +
+    (contentUri.getQueryParameter("u") ?: contentUri.getQueryParameter("apiKey") ?: contentUri.getQueryParameter("api_key"))
