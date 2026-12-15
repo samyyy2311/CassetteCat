@@ -207,7 +207,9 @@ class SongDownloadRepository private constructor(private val context: Context) {
 
     fun download(song: Song) {
         val current = _downloads.value[song.id]
-        if (current != null && (current.state == Download.STATE_COMPLETED || current.state == Download.STATE_DOWNLOADING || current.state == Download.STATE_QUEUED)) {
+        // One under way at another quality starts again at the one chosen now; a finished one is kept as it is.
+        val underWay = current?.state == Download.STATE_DOWNLOADING || current?.state == Download.STATE_QUEUED
+        if (current?.state == Download.STATE_COMPLETED || (underWay && current?.request?.uri?.fragment == "$KBPS_FRAGMENT$downloadKbps")) {
             return
         }
         val removalsBefore = removals.get()

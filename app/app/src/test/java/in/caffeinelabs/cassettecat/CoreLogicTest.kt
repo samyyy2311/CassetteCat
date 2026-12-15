@@ -150,6 +150,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import kotlin.math.abs
 import kotlin.math.pow
+import kotlin.math.log10
+import kotlin.math.roundToInt
 import org.junit.Test
 import `in`.caffeinelabs.cassettecat.data.library.parseM3u
 import `in`.caffeinelabs.cassettecat.data.library.matchM3uEntries
@@ -1422,11 +1424,11 @@ class CoreLogicTest {
     }
 
     @Test
-    fun aFilterAboveWhatLowRateAudioHoldsIsLeftOutExceptALowShelf() {
+    fun aFilterAboveWhatLowRateAudioHoldsIsLeftOutAndALowShelfThereBecomesItsGain() {
         val passThrough = listOf(1.0, 0.0, 0.0, 0.0, 0.0)
         assertEquals(passThrough, biquadFor(EqFilter(EqFilterType.PEAK, 4000f, 6f, 1f), 8000).toList())
         assertEquals(passThrough, biquadFor(EqFilter(EqFilterType.HIGH_SHELF, 8000f, 6f, 0.7f), 8000).toList())
-        assertNotEquals(passThrough, biquadFor(EqFilter(EqFilterType.LOW_SHELF, 4000f, 6f, 0.7f), 8000).toList())
+        assertEquals(listOf(2.0, 0.0, 0.0, 0.0, 0.0), biquadFor(EqFilter(EqFilterType.LOW_SHELF, 4000f, 20 * log10(2f), 0.7f), 8000).map { (it * 1e6).roundToInt() / 1e6 })
         assertNotEquals(passThrough, biquadFor(EqFilter(EqFilterType.PEAK, 16000f, 6f, 1f), 48_000).toList())
     }
 

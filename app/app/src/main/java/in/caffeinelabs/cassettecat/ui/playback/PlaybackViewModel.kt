@@ -333,8 +333,10 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             resumeServers = resumeServerFlow.first()
             resumePositions = stateRepository.loadResumePositions()
-            // By id, as saving a song's tags publishes the same song again.
-            localState.map { it.currentSong }.distinctUntilChanged { a, b -> a?.id == b?.id }.collect(::resumeWhereLeft)
+            // By id and server, as saving a song's tags publishes the same song again, while two servers can share an id.
+            localState.map { it.currentSong }
+                .distinctUntilChanged { a, b -> a?.id == b?.id && a?.contentUri?.authority == b?.contentUri?.authority }
+                .collect(::resumeWhereLeft)
         }
         viewModelScope.launch {
             serviceSettingsRepository.settings.map { it.offlineBlackoutMode }

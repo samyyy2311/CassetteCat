@@ -35,9 +35,12 @@ object EqualizerEngine {
 /** RBJ cookbook coefficients, normalised so a0 is 1: b0, b1, b2, a1, a2. */
 internal fun biquadFor(filter: EqFilter, sampleRate: Int): DoubleArray {
     val highest = sampleRate / 2.0 - 1000
-    // Audio at a low sample rate holds nothing that high, so a peak or high shelf there is left out rather than moved
-    // down onto sounds it wasn't set for. A low shelf there still lifts or cuts everything below it.
-    if (filter.hz > highest && filter.type != EqFilterType.LOW_SHELF) return doubleArrayOf(1.0, 0.0, 0.0, 0.0, 0.0)
+    // Audio at a low sample rate holds nothing that high, so a filter there isn't moved down onto sounds it wasn't set
+    // for: a peak or high shelf is left out, and a low shelf, which covers everything below it, becomes its gain.
+    if (filter.hz > highest) {
+        val gain = if (filter.type == EqFilterType.LOW_SHELF) 10.0.pow(filter.gainDb / 20.0) else 1.0
+        return doubleArrayOf(gain, 0.0, 0.0, 0.0, 0.0)
+    }
     val a = 10.0.pow(filter.gainDb / 40.0)
     val w = 2 * PI * filter.hz.toDouble().coerceIn(10.0, highest) / sampleRate
     val cosW = cos(w)

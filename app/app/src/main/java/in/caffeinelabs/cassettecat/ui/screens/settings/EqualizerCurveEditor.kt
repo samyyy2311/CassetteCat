@@ -87,7 +87,12 @@ private class CurveGeometry(private val width: Float, height: Float, density: De
     fun db(y: Float) = ((middle - y) / (middle - inset) * CURVE_RANGE_DB).coerceIn(-CURVE_RANGE_DB, CURVE_RANGE_DB)
 }
 
-private fun roundHz(hz: Float) = if (hz < 1000) hz.roundToInt().toFloat() else (hz / 10).roundToInt() * 10f
+// Below 100 Hz the slider's steps are under a hertz apart, so tenths keep each step its own frequency.
+private fun roundHz(hz: Float) = when {
+    hz < 100 -> (hz * 10).roundToInt() / 10f
+    hz < 1000 -> hz.roundToInt().toFloat()
+    else -> (hz / 10).roundToInt() * 10f
+}
 
 @Composable
 internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewModel: EqualizerViewModel) {

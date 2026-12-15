@@ -73,7 +73,7 @@ private fun EqualizerLevels.profile() =
 
 private fun EqualizerLevels.using(profile: OutputEqualizer) = copy(
     enabled = profile.enabled,
-    bandLevelsMb = profile.bandLevelsMb,
+    bandLevelsMb = toTenBands(profile.bandLevelsMb),
     preampGainMb = profile.preampGainMb,
     selectedPresetIndex = profile.selectedPresetIndex,
     selectedCustomPresetId = profile.selectedCustomPresetId,
