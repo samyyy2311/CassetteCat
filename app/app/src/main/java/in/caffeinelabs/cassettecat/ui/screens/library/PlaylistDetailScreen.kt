@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -128,6 +129,10 @@ fun PlaylistDetailScreen(
     var sortOrder by rememberSaveable { mutableStateOf(PlaylistSortOrder.PLAYLIST_ORDER) }
     var sortDirection by rememberSaveable { mutableStateOf(SortDirection.ASCENDING) }
     val sortedSongs = remember(songs, sortOrder, sortDirection) { songs.sortedForPlaylist(sortOrder, sortDirection) }
+    val rowKeys = remember(sortedSongs) {
+        val copies = HashMap<String, Int>()
+        sortedSongs.map { song -> "${song.id}#${copies.merge(song.id, 1, Int::plus)}" }
+    }
 
     var showActionsSheet by remember { mutableStateOf(false) }
     var showRenameSheet by remember { mutableStateOf(false) }
@@ -242,14 +247,14 @@ fun PlaylistDetailScreen(
                     }
                 }
 
-                items(sortedSongs, key = { it.id }) { song ->
+                // Playlists saved by 1.12.0 can list a song twice, so a copy is told apart by which copy it is, which
+                // stays the same when other songs move.
+                itemsIndexed(sortedSongs, key = { index, _ -> rowKeys[index] }) { index, song ->
                     QueueSwipeBox(song, playbackViewModel) {
                         SongRow(
                             song = song,
                             onMoreClick = { songForOptions = song },
-                            onClick = {
-                                playbackViewModel.play(sortedSongs, sortedSongs.indexOfFirst { it.id == song.id }, onFirstPlay = onNavigateToNowPlaying)
-                            }
+                            onClick = { playbackViewModel.play(sortedSongs, index, onFirstPlay = onNavigateToNowPlaying) }
                         )
                     }
                 }
@@ -388,7 +393,7 @@ fun PlaylistDetailScreen(
                 songForOptions = null
                 songForTagEdit = s
             },
-            onDelete = if (!playlist.isSmart) {
+            onRemoveFromPlaylist = if (!playlist.isSmart) {
                 {
                     playlistViewModel.removeSong(playlist.id, song.id)
                     songForOptions = null
