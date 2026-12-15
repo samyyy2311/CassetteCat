@@ -23,6 +23,13 @@ internal fun updateResumePositions(positions: Map<String, Long>, songId: String,
     return if (midway) positions + (songId to positionMs) else positions - songId
 }
 
+/** A place saved before places were kept per server is moved to [key] the first time it's looked up. */
+internal fun movedResumePosition(positions: Map<String, Long>, songId: String, key: String): Map<String, Long> {
+    if (key == songId || key in positions) return positions
+    val old = positions[songId] ?: return positions
+    return positions - songId + (key to old)
+}
+
 @Serializable
 data class SavedPlaybackState(
     val queueSongIds: List<String>,

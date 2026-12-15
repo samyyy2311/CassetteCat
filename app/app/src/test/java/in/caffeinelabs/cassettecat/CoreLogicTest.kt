@@ -167,6 +167,7 @@ import `in`.caffeinelabs.cassettecat.data.library.SmartRuleType
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import `in`.caffeinelabs.cassettecat.data.playback.ReplayGain
 import `in`.caffeinelabs.cassettecat.data.playback.volumeMultiplier
+import `in`.caffeinelabs.cassettecat.data.playback.movedResumePosition
 
 class CoreLogicTest {
     @Test
@@ -1394,6 +1395,16 @@ class CoreLogicTest {
         assertEquals(1.5f, curve.preampDb)
         assertEquals(EqFilter(EqFilterType.PEAK, 1000f, 2f, 2f), curve.filters.single())
         assertNull(equalizerFromText("Filter 1: ON PK Fc 1${"9".repeat(400)} Hz Gain 2.0 dB"))
+    }
+
+    @Test
+    fun aPlaceSavedBeforePerServerKeysMovesToItsServerKeyOnce() {
+        val old = mapOf("subsonic:1" to 30 * 60_000L)
+        val moved = movedResumePosition(old, "subsonic:1", "home me subsonic:1")
+        assertEquals(mapOf("home me subsonic:1" to 30 * 60_000L), moved)
+        assertEquals(moved, movedResumePosition(moved, "subsonic:1", "home me subsonic:1"))
+        val both = mapOf("subsonic:1" to 1L, "home me subsonic:1" to 2L)
+        assertEquals(both, movedResumePosition(both, "subsonic:1", "home me subsonic:1"))
     }
 
     @Test

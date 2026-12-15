@@ -44,6 +44,7 @@ import `in`.caffeinelabs.cassettecat.data.playback.PlaybackUiState
 import `in`.caffeinelabs.cassettecat.data.playback.QueueRemoval
 import `in`.caffeinelabs.cassettecat.data.playback.lrcText
 import `in`.caffeinelabs.cassettecat.data.playback.parseLrc
+import `in`.caffeinelabs.cassettecat.data.playback.movedResumePosition
 import `in`.caffeinelabs.cassettecat.data.radio.toRadioStation
 import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
@@ -952,7 +953,14 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         resumeCheckedId = song?.id
         val given = song != null && song.id == givenStartId
         givenStartId = null
-        val resumeAt = song?.let { resumePositions?.get(resumeKey(it)) } ?: return
+        if (song == null) return
+        val key = resumeKey(song)
+        val positions = resumePositions?.let { movedResumePosition(it, song.id, key) } ?: return
+        if (positions != resumePositions) {
+            resumePositions = positions
+            viewModelScope.launch { stateRepository.saveResumePositions(positions) }
+        }
+        val resumeAt = positions[key] ?: return
         if (given || listeningRoom.value.role == ListeningRoomRole.GUEST || repository.currentPositionMs() > GIVEN_START_MS) return
         repository.seekTo(resumeAt)
         _positionMs.value = resumeAt
