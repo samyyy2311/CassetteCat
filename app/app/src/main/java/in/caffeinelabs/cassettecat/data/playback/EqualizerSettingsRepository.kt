@@ -72,7 +72,11 @@ private fun EqualizerLevels.profile() =
         bassBoostStrength, virtualizerStrength, loudnessNormalization
     )
 
-private fun EqualizerLevels.using(profile: OutputEqualizer) = copy(
+// Earlier saves left out effects that were 0 or off, so a profile with any effect saved had the missing ones off. One
+// with none saved may be from before outputs kept their own effects.
+private fun EqualizerLevels.using(profile: OutputEqualizer): EqualizerLevels {
+    val older = profile.bassBoostStrength == null && profile.virtualizerStrength == null && profile.loudnessNormalization == null
+    return copy(
     enabled = profile.enabled,
     bandLevelsMb = toTenBands(profile.bandLevelsMb),
     preampGainMb = profile.preampGainMb,
@@ -81,10 +85,11 @@ private fun EqualizerLevels.using(profile: OutputEqualizer) = copy(
     advanced = profile.advanced,
     advancedPreampDb = profile.advancedPreampDb,
     filters = profile.filters,
-    bassBoostStrength = profile.bassBoostStrength ?: bassBoostStrength,
-    virtualizerStrength = profile.virtualizerStrength ?: virtualizerStrength,
-    loudnessNormalization = profile.loudnessNormalization ?: loudnessNormalization
-)
+    bassBoostStrength = profile.bassBoostStrength ?: if (older) bassBoostStrength else 0,
+    virtualizerStrength = profile.virtualizerStrength ?: if (older) virtualizerStrength else 0,
+    loudnessNormalization = profile.loudnessNormalization ?: (older && loudnessNormalization)
+    )
+}
 
 internal fun EqualizerLevels.reset(): EqualizerLevels {
     val effectsOff = copy(bassBoostStrength = 0, virtualizerStrength = 0, loudnessNormalization = false)
@@ -178,7 +183,7 @@ private fun EqualizerLevels.normalized(): EqualizerLevels {
 
 private val PREAMP_LINE = Regex("""^\s*Preamp:\s*([+-]?[\d.]+)\s*dB""", RegexOption.IGNORE_CASE)
 private val FILTER_LINE = Regex(
-    """^\s*Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\b\s*(\S*?)(?:\s*dB\b|(?=\s|$)))?(?:\s+Q\b\s*(\S*))?""",
+    """^\s*Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s*(\S*?)(?:\s*dB\b|(?=\s|$)))?(?:\s+Q\s*(\S*))?""",
     RegexOption.IGNORE_CASE
 )
 private val FILTER_CODES = mapOf(

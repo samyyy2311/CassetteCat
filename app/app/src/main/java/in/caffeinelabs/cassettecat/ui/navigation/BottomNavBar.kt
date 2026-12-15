@@ -66,7 +66,7 @@ fun BottomNavBar(
 ) {
     val activeTabRoute = parentTabRoute(currentRoute)
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
-        // The side margin gives way on a narrow window, so each tab stays wide enough to tap.
+        // The side margin gives way on a narrow window, leaving the tabs all the width there is.
         val margin = if (maxWidth - 16.dp >= MIN_TAB_WIDTH * tabs.size) 8.dp else 0.dp
         Row(
             modifier = Modifier

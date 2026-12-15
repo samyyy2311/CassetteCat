@@ -87,9 +87,10 @@ private fun systemDefaultTrustManager(): X509TrustManager {
     return factory.trustManagers.filterIsInstance<X509TrustManager>().first()
 }
 
-// Extended so the TLS stack names the host it connects to, which a pin has to match.
+// Extended so the TLS stack names the host it connects to, which a pin has to match. Not private, as Android calls the
+// host-named check below by reflection.
 @Suppress("CustomX509TrustManager")
-private class TofuTrustManager(private val systemDefault: X509TrustManager) : X509ExtendedTrustManager() {
+internal class TofuTrustManager(private val systemDefault: X509TrustManager) : X509ExtendedTrustManager() {
     override fun checkClientTrusted(chain: Array<out X509Certificate>, authType: String) =
         systemDefault.checkClientTrusted(chain, authType)
 
@@ -123,6 +124,15 @@ private class TofuTrustManager(private val systemDefault: X509TrustManager) : X5
     }
 
     override fun getAcceptedIssuers(): Array<X509Certificate> = systemDefault.acceptedIssuers
+
+    // Found by Android's X509TrustManagerExtensions, which OkHttp checks a connection's chain with before naming its
+    // certificates. Without it a self-signed certificate is checked against the system's roots alone, so a response
+    // over one names none.
+    @Suppress("unused")
+    fun checkServerTrusted(chain: Array<X509Certificate>, authType: String, host: String?): List<X509Certificate> {
+        checkServer(chain, authType, host)
+        return chain.toList()
+    }
 }
 
 val tofuTrustManager: X509TrustManager = TofuTrustManager(systemDefaultTrustManager())

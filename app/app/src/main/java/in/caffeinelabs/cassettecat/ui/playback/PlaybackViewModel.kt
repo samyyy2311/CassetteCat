@@ -1282,5 +1282,6 @@ private fun RoomTrack.toRelaySong(hostIp: String, audioPort: Int, roomToken: Str
 
 private const val QUEUE_SAVE_INTERVAL_MS = 30_000L
 
-// The song's id with its server and, for a Subsonic song, the account it streams from.
-private fun Song.checkedAs() = "$id ${contentUri.authority} ${contentUri.getQueryParameter("u") ?: contentUri.getQueryParameter("apiKey")}"
+// The song's id with its server and, for a Subsonic or Jellyfin song, the account it streams from.
+private fun Song.checkedAs() = "$id ${contentUri.authority} " +
+    (contentUri.getQueryParameter("u") ?: contentUri.getQueryParameter("apiKey") ?: contentUri.getQueryParameter("api_key"))

@@ -1252,6 +1252,9 @@ class CoreLogicTest {
         val duet = testSong("d", artist = "Ann & Bob", title = "One")
         val imported = Listen(at(LocalDate.of(2024, 12, 12)), "One", "Ann", ms = 200_000, songId = "d", imported = true)
         assertEquals(listOf(duet), onThisDay(listOf(imported), listOf(duet), today, zone))
+        // Not when the main artist alone fits two songs.
+        val twoDuets = listOf(testSong("d", artist = "Ann & Cy", title = "One"), testSong("x", artist = "Ann & Bob", title = "One"))
+        assertEquals(emptyList<Song>(), onThisDay(listOf(imported), twoDuets, today, zone))
     }
 
     @Test
@@ -1409,6 +1412,8 @@ class CoreLogicTest {
         assertEquals(EqFilter(EqFilterType.PEAK, 1000f, 2f, 1f), equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain 2dB Q 1")!!.filters.single())
         assertNull(equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain 2 Q"))
         assertNull(equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain"))
+        assertNull(equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gainx"))
+        assertEquals(EqFilter(EqFilterType.PEAK, 1000f, 2f, 1.41f), equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain2.0 dB Q1.41")!!.filters.single())
         assertEquals(EqFilter(EqFilterType.PEAK, 1000f, 2f, EQ_BAND_Q), equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain 2")!!.filters.single())
         assertEquals(EqFilter(EqFilterType.PEAK, 1000f, 0f, EQ_BAND_Q), equalizerFromText("Filter 1: ON PK Fc 1000 Hz")!!.filters.single())
     }
@@ -1456,9 +1461,15 @@ class CoreLogicTest {
         assertEquals(List(10) { 0 }, onSpeaker.onOutput("8:Car").bandLevelsMb)
         assertEquals("8:Car", onSpeaker.onOutput("8:Car").output)
         assertEquals(List(10) { 0 }, onSpeaker.copy(perOutput = false).onOutput("4:Buds").bandLevelsMb)
-        // A profile saved before outputs kept their own effects keeps the current ones.
-        val older = onSpeaker.copy(virtualizerStrength = 400, outputProfiles = mapOf("4:Buds" to headphones.copy(virtualizerStrength = null)))
+        // An effect left out beside a saved one was off; a profile with none saved keeps the current ones.
+        val omitted = onSpeaker.copy(virtualizerStrength = 400, outputProfiles = mapOf("4:Buds" to headphones.copy(virtualizerStrength = null)))
+        assertEquals(0, omitted.onOutput("4:Buds").virtualizerStrength)
+        val older = omitted.copy(
+            loudnessNormalization = true,
+            outputProfiles = mapOf("4:Buds" to headphones.copy(bassBoostStrength = null, loudnessNormalization = null))
+        )
         assertEquals(400, older.onOutput("4:Buds").virtualizerStrength)
+        assertEquals(true, older.onOutput("4:Buds").loudnessNormalization)
     }
 
 

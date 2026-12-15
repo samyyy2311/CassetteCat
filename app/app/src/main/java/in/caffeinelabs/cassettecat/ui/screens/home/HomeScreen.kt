@@ -83,6 +83,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.stats.MIN_REWIND_MS
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.RecordPeriod
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.RewindShow
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.dueRewind
+import `in`.caffeinelabs.cassettecat.ui.screens.stats.librarySongFinder
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.periodRecord
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.rewindPlaylistName
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.rewindPlaylistSongIds
@@ -110,6 +111,7 @@ private const val ON_THIS_DAY_MAX_SONGS = 20
 internal fun onThisDay(listens: List<Listen>, library: List<Song>, today: LocalDate, zone: ZoneId): List<Song> {
     val byId = library.associateBy { it.id }
     val byKey = library.associateBy { songMatchKey(it.title, it.artist) }
+    val findImported = librarySongFinder(library)
     val plays = LinkedHashMap<Song, Int>()
     for (listen in listens) {
         // Monthly totals carry no day, and a listen that didn't count isn't a play.
@@ -122,15 +124,11 @@ internal fun onThisDay(listens: List<Listen>, library: List<Song>, today: LocalD
         // exactly its name, as the id may now belong to another server's song.
         val byIdSong = listen.songId?.let(byId::get)
         val song = byIdSong?.takeIf { songMatchKey(it.title, it.artist) == key } ?: byKey[key]
-            ?: byIdSong?.takeIf { listen.imported && importedMatch(listen, it) } ?: continue
+            ?: byIdSong?.takeIf { listen.imported && findImported(listen.title, listen.artist) == it } ?: continue
         plays[song] = (plays[song] ?: 0) + 1
     }
     return plays.entries.sortedByDescending { it.value }.take(ON_THIS_DAY_MAX_SONGS).map { it.key }
 }
-
-private fun importedMatch(listen: Listen, song: Song) =
-    if (listen.artist.isBlank()) listen.title.trim().equals(song.title.trim(), ignoreCase = true)
-    else songMatchKey(listen.title, listen.artist) == songMatchKey(song.title, song.artist.splitArtists().firstOrNull().orEmpty())
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
