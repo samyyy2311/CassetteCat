@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val PARTY_POLL_MS = 3_000L
@@ -32,13 +34,18 @@ data class PartyGuestState(
  * in memory: a guest who leaves, or whose party ends, has to be let in again.
  */
 object PartyGuest {
-    private val apiClient = DeviceControlApiClient(trustPairingCertificate = ::trustPartyCertificate)
+    // Only the computer being joined is trusted, so a request still finishing for one the guest left can't replace it.
+    private val apiClient = DeviceControlApiClient(trustPairingCertificate = { certificate ->
+        if (_state.value.desktop?.host == certificate.host) trustPartyCertificate(certificate)
+    })
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow(PartyGuestState())
     val state: StateFlow<PartyGuestState> = _state.asStateFlow()
     private var joining: Job? = null
     // Counts views taken from an add, so a poll sent before one can't put back the view from before it.
     private val addedViews = AtomicInteger()
+    // One add at a time, so an earlier add's reply can't replace the queue a later one returned.
+    private val adding = Mutex()
 
     fun join(desktop: DiscoveredDesktop) {
         if (joining?.isActive == true || _state.value.code != null) return
@@ -76,12 +83,14 @@ object PartyGuest {
         val (desktop, code) = joined() ?: return
         val sentAfter = addedViews.get()
         when (val reply = apiClient.getParty(desktop.host, desktop.port, code)) {
-            is PartyReply.Shown -> if (addedViews.get() == sentAfter) stillIn(desktop, code) {
+            is PartyReply.Shown -> stillIn(desktop, code) {
+                if (addedViews.get() != sentAfter) return@stillIn it
                 val view = reply.view
                 val settled = it.notice == PartyNotice.UNREACHABLE || (it.notice == PartyNotice.LIMIT && view.waiting < view.limit)
                 it.copy(view = view, notice = it.notice.takeUnless { settled })
             }
             PartyReply.Ended -> stop(desktop, PartyNotice.ENDED, code)
+            PartyReply.Unreachable -> stillIn(desktop, code) { it.copy(notice = PartyNotice.UNREACHABLE) }
             else -> Unit
         }
     }
@@ -98,7 +107,8 @@ object PartyGuest {
     fun add(track: DesktopLibraryTrack) {
         val (desktop, code) = joined() ?: return
         scope.launch {
-            when (val reply = apiClient.addToParty(desktop.host, desktop.port, code, track.id)) {
+            val reply = adding.withLock { apiClient.addToParty(desktop.host, desktop.port, code, track.id) }
+            when (reply) {
                 is PartyReply.Shown -> {
                     addedViews.incrementAndGet()
                     stillIn(desktop, code) { it.copy(view = reply.view, added = it.added + track.id, notice = null) }

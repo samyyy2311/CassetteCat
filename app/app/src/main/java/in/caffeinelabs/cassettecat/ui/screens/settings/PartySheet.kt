@@ -91,8 +91,9 @@ private fun JoinedParty(state: PartyGuestState) {
     LaunchedEffect(Unit) { PartyGuest.follow() }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<DesktopLibraryTrack>?>(null) }
-    // Restarts on every keystroke, so only the search typed last is sent.
-    LaunchedEffect(query) {
+    // Restarts on every keystroke, so only the search typed last is sent, and again once the computer answers after a
+    // failed search.
+    LaunchedEffect(query, state.notice == PartyNotice.UNREACHABLE) {
         // The last search's songs go at once, so none can be added for a search no longer typed.
         results = null
         if (query.isBlank()) return@LaunchedEffect

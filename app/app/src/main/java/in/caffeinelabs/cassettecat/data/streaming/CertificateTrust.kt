@@ -107,7 +107,7 @@ private class TofuTrustManager(private val systemDefault: X509TrustManager) : X5
             val fingerprint = leaf.sha256Fingerprint()
             val pinned = fingerprint in CertificatePinStore.pinned || (host != null && isPinnedAt(host, fingerprint))
             // A computer's certificate is trusted only at its own address, so it can't stand in for a site it names.
-            if (!pinned && desktopCertificates().none { it.fingerprint == fingerprint && (host == null || it.host == host) }) {
+            if (!pinned && desktopCertificates().none { it.fingerprint == fingerprint && it.host.equals(host, ignoreCase = true) }) {
                 throw UntrustedCertificateException(fingerprint, host, systemFailure)
             }
         }
@@ -129,7 +129,7 @@ val pinnedHostnameVerifier = HostnameVerifier { host, session ->
     systemHostnameVerifier.verify(host, session) || run {
         val fingerprint = runCatching { (session.peerCertificates.first() as X509Certificate).sha256Fingerprint() }.getOrNull()
             ?: return@run false
-        desktopCertificates().any { it.host == host && it.fingerprint == fingerprint } ||
+        desktopCertificates().any { it.host.equals(host, ignoreCase = true) && it.fingerprint == fingerprint } ||
             isPinnedAt(host, fingerprint) || fingerprint in CertificatePinStore.pinned
     }
 }
