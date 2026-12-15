@@ -231,6 +231,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private var lastHeard: HeardPlace? = null
     // A song's place is only kept once it has had its chance to pick up from the saved one.
     private var resumeCheckedId: String? = null
+    // Taken when the song starts, so a change of server settings while it plays can't move its place to another server.
+    private var resumeCheckedKey: String? = null
+    private fun placeKey(song: Song) = resumeCheckedKey?.takeIf { song.id == resumeCheckedId } ?: resumeKey(song)
     // A song started at a place it was given, such as one moved from the computer, doesn't jump to its saved place.
     private var givenStartId: String? = null
 
@@ -902,7 +905,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // A room's guest hears the host's place, which isn't theirs to keep.
                 val heard = listenable?.takeIf { listeningRoom.value.role != ListeningRoomRole.GUEST }
-                    ?.let { HeardPlace(resumeKey(it), positionMs, localState.value.durationMs) }
+                    ?.let { HeardPlace(placeKey(it), positionMs, localState.value.durationMs) }
                 lastHeard?.takeIf { it.songId != heard?.songId }?.let(::rememberPlace)
                 lastHeard = heard
                 tick++
@@ -951,10 +954,11 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun resumeWhereLeft(song: Song?) {
         resumeCheckedId = song?.id
+        resumeCheckedKey = song?.let(::resumeKey)
         val given = song != null && song.id == givenStartId
         givenStartId = null
         if (song == null) return
-        val key = resumeKey(song)
+        val key = placeKey(song)
         val positions = resumePositions?.let { movedResumePosition(it, song.id, key) } ?: return
         if (positions != resumePositions) {
             resumePositions = positions
@@ -971,7 +975,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private fun rememberCurrentPlace() {
         if (listeningRoom.value.role == ListeningRoomRole.GUEST) return
         val song = localState.value.currentSong?.takeIf { it.source != MusicSource.Radio && it.id == resumeCheckedId } ?: return
-        val place = HeardPlace(resumeKey(song), repository.currentPositionMs(), localState.value.durationMs)
+        val place = HeardPlace(placeKey(song), repository.currentPositionMs(), localState.value.durationMs)
         // The song before keeps the place last heard in it, as a pause can come before the ticker saves it.
         lastHeard?.takeIf { it.songId != place.songId }?.let(::rememberPlace)
         // Kept as the last heard place too, so a song change doesn't save the older ticker place over it.

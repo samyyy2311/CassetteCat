@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -309,6 +310,7 @@ fun EqualizerScreen(
 
                 Column(modifier = Modifier.padding(horizontal = 24.dp)) {
                     BipolarEqualizerBandSlider(
+                        output = levels.output,
                         label = stringResource(AppR.string.equalizer_preamp),
                         valueMb = levels.preampGainMb,
                         rangeMb = range,
@@ -322,6 +324,7 @@ fun EqualizerScreen(
                     )
                     EQ_BAND_HZ.forEachIndexed { band, hz ->
                         BipolarEqualizerBandSlider(
+                            output = levels.output,
                             label = formatFreqLabel(hz),
                             valueMb = levels.bandLevelsMb.getOrElse(band) { 0 },
                             rangeMb = range,
@@ -354,6 +357,7 @@ fun EqualizerScreen(
                 Column(modifier = Modifier.padding(horizontal = 24.dp)) {
                     if (isBassBoostSupported) {
                         UnipolarAudioSlider(
+                            output = levels.output,
                             label = stringResource(AppR.string.equalizer_bass_boost),
                             value = levels.bassBoostStrength,
                             maxVal = 1000,
@@ -367,6 +371,7 @@ fun EqualizerScreen(
 
                     if (isVirtualizerSupported) {
                         UnipolarAudioSlider(
+                            output = levels.output,
                             label = stringResource(AppR.string.equalizer_surround_virtualizer),
                             value = levels.virtualizerStrength,
                             maxVal = 1000,
@@ -625,6 +630,7 @@ private fun PresetChip(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BipolarEqualizerBandSlider(
+    output: String?,
     label: String,
     valueMb: Int,
     rangeMb: IntRange,
@@ -633,7 +639,8 @@ internal fun BipolarEqualizerBandSlider(
     onValueCommit: (Int) -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
-    var dragValueMb by remember { mutableStateOf<Float?>(null) }
+    // The output these values belong to: another one coming in drops a drag under way, so it's never saved there.
+    var dragValueMb by remember(output) { mutableStateOf<Float?>(null) }
     var previousSign by remember { mutableStateOf(if (valueMb >= 0) 1 else -1) }
     val displayedValueMb = dragValueMb ?: valueMb.toFloat()
     val min = rangeMb.first.toFloat()
@@ -668,33 +675,36 @@ internal fun BipolarEqualizerBandSlider(
             )
         }
 
-        Slider(
-            value = displayedValueMb.coerceIn(validRange),
-            onValueChange = { raw ->
-                val currentSign = if (raw >= 0) 1 else -1
-                if (currentSign != previousSign) {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    previousSign = currentSign
-                }
-                dragValueMb = raw
-                onValueLiveChange(raw.roundToInt())
-            },
-            onValueChangeFinished = {
-                val finalVal = (dragValueMb ?: valueMb.toFloat()).roundToInt()
-                onValueCommit(finalVal)
-                dragValueMb = null
-            },
-            valueRange = validRange,
-            enabled = enabled,
-            track = { sliderState -> BipolarEqTrack(sliderState) },
-            thumb = { EqFaderThumb() }
-        )
+        key(output) {
+            Slider(
+                value = displayedValueMb.coerceIn(validRange),
+                onValueChange = { raw ->
+                    val currentSign = if (raw >= 0) 1 else -1
+                    if (currentSign != previousSign) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        previousSign = currentSign
+                    }
+                    dragValueMb = raw
+                    onValueLiveChange(raw.roundToInt())
+                },
+                onValueChangeFinished = {
+                    val finalVal = (dragValueMb ?: valueMb.toFloat()).roundToInt()
+                    onValueCommit(finalVal)
+                    dragValueMb = null
+                },
+                valueRange = validRange,
+                enabled = enabled,
+                track = { sliderState -> BipolarEqTrack(sliderState) },
+                thumb = { EqFaderThumb() }
+            )
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun UnipolarAudioSlider(
+    output: String?,
     label: String,
     value: Int,
     maxVal: Int,
@@ -705,7 +715,7 @@ internal fun UnipolarAudioSlider(
     resetValue: Int = 0
 ) {
     val haptics = LocalHapticFeedback.current
-    var dragValue by remember { mutableStateOf<Float?>(null) }
+    var dragValue by remember(output) { mutableStateOf<Float?>(null) }
     val displayedValue = dragValue ?: value.toFloat()
     val validRange = 0f..maxVal.toFloat().coerceAtLeast(1f)
 
@@ -737,22 +747,24 @@ internal fun UnipolarAudioSlider(
             )
         }
 
-        Slider(
-            value = displayedValue.coerceIn(validRange),
-            onValueChange = { raw ->
-                dragValue = raw
-                onValueLiveChange(raw.roundToInt())
-            },
-            onValueChangeFinished = {
-                val finalVal = (dragValue ?: value.toFloat()).roundToInt()
-                onValueCommit(finalVal)
-                dragValue = null
-            },
-            valueRange = validRange,
-            enabled = enabled,
-            track = { sliderState -> UnipolarTrack(sliderState) },
-            thumb = { EqFaderThumb() }
-        )
+        key(output) {
+            Slider(
+                value = displayedValue.coerceIn(validRange),
+                onValueChange = { raw ->
+                    dragValue = raw
+                    onValueLiveChange(raw.roundToInt())
+                },
+                onValueChangeFinished = {
+                    val finalVal = (dragValue ?: value.toFloat()).roundToInt()
+                    onValueCommit(finalVal)
+                    dragValue = null
+                },
+                valueRange = validRange,
+                enabled = enabled,
+                track = { sliderState -> UnipolarTrack(sliderState) },
+                thumb = { EqFaderThumb() }
+            )
+        }
     }
 }
 

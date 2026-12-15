@@ -1468,7 +1468,8 @@ fun <T> SheetPickerRow(
             )
         }
     }
-    if (open) {
+    // A row that turns disabled, such as when another output's equalizer is off, closes its open picker.
+    if (open && enabled) {
         FullOpenBottomSheet(onDismiss = { open = false }) {
             Column(
                 modifier = Modifier

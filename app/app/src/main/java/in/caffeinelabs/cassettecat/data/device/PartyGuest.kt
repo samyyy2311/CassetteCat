@@ -86,7 +86,8 @@ object PartyGuest {
             is PartyReply.Shown -> stillIn(desktop, code) {
                 if (addedViews.get() != sentAfter) return@stillIn it
                 val view = reply.view
-                val settled = it.notice == PartyNotice.UNREACHABLE || (it.notice == PartyNotice.LIMIT && view.waiting < view.limit)
+                // A queued or gone song's notice is news from the last add, which the next view moves past.
+                val settled = it.notice in PASSING_NOTICES || (it.notice == PartyNotice.LIMIT && view.waiting < view.limit)
                 it.copy(view = view, notice = it.notice.takeUnless { settled })
             }
             PartyReply.Ended -> stop(desktop, PartyNotice.ENDED, code)
@@ -143,3 +144,5 @@ object PartyGuest {
     private fun stop(desktop: DiscoveredDesktop, notice: PartyNotice, code: String? = null) =
         stillIn(desktop, code) { PartyGuestState(desktop = desktop, notice = notice) }
 }
+
+private val PASSING_NOTICES = setOf(PartyNotice.UNREACHABLE, PartyNotice.QUEUED, PartyNotice.GONE)

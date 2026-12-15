@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,6 +98,9 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
     // Turning the equalizer off, or moving to another output, cancels a drag before it's let go, so the curve goes back
     // to what was saved.
     LaunchedEffect(enabled, levels.output) { dragged = null }
+    // Leaving mid-drag drops the unsaved sound too, as long as the drag's output is still the one playing.
+    val output by rememberUpdatedState(levels.output)
+    DisposableEffect(Unit) { onDispose { if (dragged != null) viewModel.dropPreview(output) } }
     val shown = selected.coerceIn(0, (filters.size - 1).coerceAtLeast(0))
     val fileMessage by viewModel.fileMessage.collectAsStateWithLifecycle()
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -148,6 +152,7 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
         )
         Column(Modifier.padding(horizontal = 24.dp)) {
             UnipolarAudioSlider(
+                output = levels.output,
                 label = stringResource(AppR.string.equalizer_filter_frequency),
                 value = sliderStep(filter.hz, EQ_FILTER_HZ),
                 maxVal = SLIDER_STEPS,
@@ -159,6 +164,7 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
             )
             Spacer(Modifier.height(8.dp))
             BipolarEqualizerBandSlider(
+                output = levels.output,
                 label = stringResource(AppR.string.equalizer_filter_gain),
                 valueMb = (filter.gainDb * 100).roundToInt(),
                 rangeMb = (EQ_FILTER_GAIN_DB.start * 100).roundToInt()..(EQ_FILTER_GAIN_DB.endInclusive * 100).roundToInt(),
@@ -168,6 +174,7 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
             )
             Spacer(Modifier.height(8.dp))
             UnipolarAudioSlider(
+                output = levels.output,
                 label = stringResource(AppR.string.equalizer_filter_width),
                 value = sliderStep(filter.q, EQ_FILTER_Q),
                 maxVal = SLIDER_STEPS,
@@ -193,6 +200,7 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
     SectionLabel(stringResource(AppR.string.equalizer_filters_section))
     Column(Modifier.padding(horizontal = 24.dp)) {
         BipolarEqualizerBandSlider(
+            output = levels.output,
             label = stringResource(AppR.string.equalizer_preamp),
             valueMb = (levels.advancedPreampDb * 100).roundToInt(),
             rangeMb = (EQ_ADVANCED_PREAMP_DB.start * 100).roundToInt()..(EQ_ADVANCED_PREAMP_DB.endInclusive * 100).roundToInt(),
@@ -313,8 +321,9 @@ private fun EqualizerCurve(
                     val geometry = CurveGeometry(size.width.toFloat(), size.height.toFloat(), this)
                     val start = currentFilters
                     val reach = 28.dp.toPx()
+                    fun pointOf(filter: EqFilter) = Offset(geometry.x(filter.hz.toDouble()), geometry.y(filter.gainDb.toDouble()))
                     val near = start.indices
-                        .map { it to (Offset(geometry.x(start[it].hz.toDouble()), geometry.y(start[it].gainDb.toDouble())) - down.position).getDistance() }
+                        .map { it to (pointOf(start[it]) - down.position).getDistance() }
                         .filter { it.second <= reach }
                         .sortedBy { it.second }
                     val closest = near.firstOrNull()?.second ?: return@awaitEachGesture
@@ -324,6 +333,8 @@ private fun EqualizerCurve(
                     onSelect(hit)
                     down.consume()
                     var working = start
+                    // The point keeps its distance from the finger, so it doesn't jump to where the finger landed.
+                    var grab = pointOf(start[hit]) - down.position
                     var startSpan: Float? = null
                     var startQ = 0f
                     while (true) {
@@ -339,8 +350,9 @@ private fun EqualizerCurve(
                             filter.copy(q = (startQ * first / span).coerceIn(EQ_FILTER_Q))
                         } else {
                             // The finger left after a pinch moves the point again, and a second pinch starts from here.
+                            if (startSpan != null) grab = pointOf(filter) - pressed[0].position
                             startSpan = null
-                            val at = pressed[0].position
+                            val at = pressed[0].position + grab
                             filter.copy(hz = roundHz(geometry.hz(at.x)), gainDb = (geometry.db(at.y) * 10).roundToInt() / 10f)
                         }
                         if (moved != filter) {

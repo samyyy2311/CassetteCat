@@ -289,7 +289,7 @@ fun DeviceConnectSheet(
     }
     var joiningParty by remember { mutableStateOf(false) }
     if (joiningParty) {
-        PartySheet(desktop, onDismiss)
+        PartySheet(onDismiss)
         return
     }
     val notPlaying = stringResource(AppR.string.widget_not_playing)

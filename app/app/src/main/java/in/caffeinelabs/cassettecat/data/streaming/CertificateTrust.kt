@@ -21,6 +21,7 @@ import javax.net.ssl.X509ExtendedTrustManager
 import javax.net.ssl.X509TrustManager
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.util.concurrent.ConcurrentHashMap
 
 class UntrustedCertificateException(
     val fingerprint: String,
@@ -50,6 +51,8 @@ private object CertificatePinStore {
     // The computer whose party this phone last asked to join. It stays trusted after the party, as a resumed TLS
     // session would skip the check that trusts it again, and is replaced when the phone joins another computer.
     @Volatile var partyDesktop: DesktopCertificate? = null
+    // The computer certificate each address last showed, so pairing saves the one in use now.
+    val shown = ConcurrentHashMap<String, String>()
 }
 
 fun trustDesktopCertificate(certificate: DesktopCertificate?) {
@@ -62,11 +65,14 @@ fun trustPairingCertificate(certificate: DesktopCertificate?) {
 
 /**
  * The certificate trusted at [host] while pairing: the one met while pairing, or one already trusted there, such as
- * from joining that computer's party, so permanent pairing keeps it.
+ * from joining that computer's party, so permanent pairing keeps it. Of those, the one the computer last showed wins.
  */
-fun pairingCertificateAt(host: String): DesktopCertificate? =
-    listOfNotNull(CertificatePinStore.pairingDesktop, CertificatePinStore.partyDesktop, CertificatePinStore.desktop)
-        .firstOrNull { it.host.equals(host, ignoreCase = true) }
+fun pairingCertificateAt(host: String): DesktopCertificate? {
+    val trusted = listOfNotNull(CertificatePinStore.pairingDesktop, CertificatePinStore.partyDesktop, CertificatePinStore.desktop)
+        .filter { it.host.equals(host, ignoreCase = true) }
+    val shown = CertificatePinStore.shown[host.lowercase()]
+    return trusted.firstOrNull { it.fingerprint == shown } ?: trusted.firstOrNull()
+}
 
 fun trustPartyCertificate(certificate: DesktopCertificate?) {
     CertificatePinStore.partyDesktop = certificate
@@ -116,6 +122,7 @@ private class TofuTrustManager(private val systemDefault: X509TrustManager) : X5
             if (!pinned && desktopCertificates().none { it.fingerprint == fingerprint && it.host.equals(host, ignoreCase = true) }) {
                 throw UntrustedCertificateException(fingerprint, host, systemFailure)
             }
+            if (host != null) CertificatePinStore.shown[host.lowercase()] = fingerprint
         }
     }
 

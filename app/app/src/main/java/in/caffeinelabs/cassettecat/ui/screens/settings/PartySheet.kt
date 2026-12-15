@@ -14,11 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -26,10 +22,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.device.DesktopLibraryTrack
-import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
 import `in`.caffeinelabs.cassettecat.data.device.PartyGuest
 import `in`.caffeinelabs.cassettecat.data.device.PartyGuestState
 import `in`.caffeinelabs.cassettecat.data.device.PartyNotice
@@ -44,14 +40,13 @@ import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.SongActionRow
 import `in`.caffeinelabs.cassettecat.ui.screens.search.SearchSectionHeader
 import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
-import kotlinx.coroutines.delay
-
-private const val PARTY_SEARCH_DELAY_MS = 300L
-private const val PARTY_DISCOVER_INTERVAL_MS = 5_000L
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Composable
-fun PartySheet(desktop: DesktopRemoteRepository, onDismiss: () -> Unit) {
-    val state by PartyGuest.state.collectAsStateWithLifecycle()
+fun PartySheet(onDismiss: () -> Unit, viewModel: PartyViewModel = viewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
     FullOpenBottomSheet(onDismiss = onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
             Text(
@@ -62,24 +57,20 @@ fun PartySheet(desktop: DesktopRemoteRepository, onDismiss: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
             )
             when {
-                state.code != null -> JoinedParty(state)
+                state.code != null -> JoinedParty(state, viewModel)
                 state.waiting -> PartyText(stringResource(AppR.string.party_waiting, state.desktop?.name.orEmpty()))
-                else -> PickComputer(desktop, state)
+                else -> PickComputer(state, viewModel)
             }
         }
     }
 }
 
 @Composable
-private fun PickComputer(desktop: DesktopRemoteRepository, state: PartyGuestState) {
-    val found by desktop.found.collectAsStateWithLifecycle()
-    // Looked for again while the picker is open, so a computer started after it opened still shows up.
-    LaunchedEffect(desktop) {
-        while (true) {
-            desktop.refind()
-            delay(PARTY_DISCOVER_INTERVAL_MS)
-        }
-    }
+private fun PickComputer(state: PartyGuestState, viewModel: PartyViewModel) {
+    val found by viewModel.found.collectAsStateWithLifecycle()
+    // Only while the app is in view, as each look probes the local network.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.keepDiscovering() } }
     PartyText(stringResource(AppR.string.party_pick_computer))
     state.notice?.let { PartyNoticeText(it, state.desktop?.name.orEmpty()) }
     if (found.isEmpty()) PartyText(stringResource(AppR.string.party_looking))
@@ -89,35 +80,15 @@ private fun PickComputer(desktop: DesktopRemoteRepository, state: PartyGuestStat
             iconRes = R.drawable.lucide_ic_monitor,
             label = computer.name,
             subtitle = stringResource(AppR.string.party_ask_to_join),
-            onClick = { PartyGuest.join(computer) }
+            onClick = { viewModel.join(computer) }
         )
     }
 }
 
 @Composable
-private fun JoinedParty(state: PartyGuestState) {
-    LaunchedEffect(Unit) { PartyGuest.follow() }
-    var query by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<DesktopLibraryTrack>?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    var retries by remember { mutableIntStateOf(0) }
-    // Restarts on every keystroke, so only the search typed last is sent. The last songs stay while it waits, so the
-    // list doesn't flick to Up Next and back as each letter is typed.
-    LaunchedEffect(query, retries) {
-        failed = false
-        if (query.isBlank()) {
-            results = null
-            return@LaunchedEffect
-        }
-        delay(PARTY_SEARCH_DELAY_MS)
-        val found = PartyGuest.search(query)
-        results = found
-        failed = found == null
-    }
-    // A failed search runs again once the computer answers.
-    LaunchedEffect(state.notice) {
-        if (state.notice == null && failed) retries++
-    }
+private fun JoinedParty(state: PartyGuestState, viewModel: PartyViewModel) {
+    LaunchedEffect(Unit) { viewModel.follow() }
+    val results by viewModel.results.collectAsStateWithLifecycle()
     val view = state.view
     val me = deviceName.trim()
 
@@ -128,7 +99,7 @@ private fun JoinedParty(state: PartyGuestState) {
         SongRow(song = partySong("now", view.title, view.artist), onClick = {})
     }
     Spacer(Modifier.height(16.dp))
-    SettingsSearchField(query, AppR.string.computer_library_search, horizontalPadding = 24.dp) { query = it }
+    SettingsSearchField(viewModel.query, AppR.string.computer_library_search, horizontalPadding = 24.dp) { viewModel.query = it }
     if (view != null) PartyText(stringResource(AppR.string.party_waiting_count, view.waiting, view.limit))
     state.notice?.let { PartyNoticeText(it, state.desktop?.name.orEmpty(), view?.limit ?: 0) }
     Spacer(Modifier.height(12.dp))
@@ -140,7 +111,7 @@ private fun JoinedParty(state: PartyGuestState) {
         if (found.isEmpty()) PartyText(stringResource(AppR.string.computer_library_no_match))
         found.forEach { track ->
             val added = track.id in state.added
-            val add = { if (!added) PartyGuest.add(track) }
+            val add = { if (!added) viewModel.add(track) }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -177,7 +148,7 @@ private fun JoinedParty(state: PartyGuestState) {
         iconRes = R.drawable.lucide_ic_x,
         label = stringResource(AppR.string.party_leave),
         subtitle = stringResource(AppR.string.party_leave_description),
-        onClick = PartyGuest::leave
+        onClick = viewModel::leave
     )
 }
 
