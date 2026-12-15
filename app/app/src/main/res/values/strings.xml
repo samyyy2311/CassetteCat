@@ -1877,6 +1877,16 @@
     <string name="stats_play_rewind">Play your %1$s Rewind</string>
     <string name="stats_all_time_rewind">All time Rewind</string>
     <string name="stats_compared_with">COMPARED WITH %1$d</string>
+    <string name="stats_compare_with_friend">COMPARE WITH A FRIEND</string>
+    <string name="stats_save_my_year">Save My Year</string>
+    <string name="stats_open_friend_year">Open a Friend’s Year</string>
+    <string name="stats_save_year_failed">Couldn’t save your year. Free up some space and try again.</string>
+    <string name="stats_friend_file_invalid">That file isn’t a year saved from CassetteCat</string>
+    <string name="stats_friend_year_no_listening">Their file is for %1$d, and you have no listening from that year</string>
+    <string name="stats_you_and_a_friend">YOU AND A FRIEND</string>
+    <string name="stats_your_year_beside_theirs">Your %1$d beside theirs</string>
+    <string name="stats_you">You</string>
+    <string name="stats_friend">Friend</string>
     <string name="stats_plays_label">Plays</string>
     <string name="stats_top_artist">Top artist</string>
     <string name="stats_new_this_year">NEW THIS YEAR</string>

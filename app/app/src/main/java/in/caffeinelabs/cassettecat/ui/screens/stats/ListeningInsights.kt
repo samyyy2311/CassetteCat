@@ -1,6 +1,16 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.launch
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.TextButton
@@ -46,6 +56,9 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.stats.FriendYear
+import `in`.caffeinelabs.cassettecat.data.stats.friendYearFromJson
+import `in`.caffeinelabs.cassettecat.data.stats.toJson
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MilestoneType
@@ -53,6 +66,8 @@ import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import `in`.caffeinelabs.cassettecat.ui.components.ArtistImage
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
+import java.io.File
+import java.io.IOException
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -364,15 +379,33 @@ internal fun RewindReadySheet(year: Int, onOpen: () -> Unit, onDismiss: () -> Un
 /** This year beside the one before, as meters for time, plays and the longest run of days, and each year's top artist. */
 @Composable
 internal fun YearComparison(year: Int, thisYear: PeriodRecord, lastYear: PeriodRecord, onOpenLastYear: () -> Unit) {
+    ComparisonMeters(thisYear.yearNumbers(year), lastYear.yearNumbers(year - 1), "$year", "${year - 1}")
+    Spacer(Modifier.height(8.dp))
+    ViewAllRow(stringResource(AppR.string.stats_view_year, year - 1), onOpenLastYear)
+    Spacer(Modifier.height(16.dp))
+}
+
+internal fun PeriodRecord.yearNumbers(year: Int) = FriendYear(
+    year = year,
+    listenedMs = stats.listeningMs,
+    plays = stats.songPlayCounts.values.sum().toLong(),
+    longestStreak = (insights.longestRun?.days ?: 0).toLong(),
+    topArtists = computed.topArtists.take(5).map { it.artist }
+)
+
+/** Two years side by side, the first in the accent: this year and last, or this person's and a friend's. */
+@Composable
+internal fun ComparisonMeters(mine: FriendYear, theirs: FriendYear, myLabel: String, theirLabel: String) {
     val numbers = NumberFormat.getIntegerInstance(LocalLocale.current.platformLocale)
-    val minutes = thisYear.stats.listeningMs / 60_000 to lastYear.stats.listeningMs / 60_000
-    val plays = thisYear.stats.songPlayCounts.values.sum().toLong() to lastYear.stats.songPlayCounts.values.sum().toLong()
-    val days = (thisYear.insights.longestRun?.days ?: 0).toLong() to (lastYear.insights.longestRun?.days ?: 0).toLong()
+    val minutes = mine.listenedMs / 60_000 to theirs.listenedMs / 60_000
+    val plays = mine.plays to theirs.plays
+    val days = mine.longestStreak to theirs.longestStreak
+    val labels = myLabel to theirLabel
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-        CompareMeters(stringResource(AppR.string.milestone_listening_time), year, minutes, formatListeningTime(minutes.first), formatListeningTime(minutes.second))
-        CompareMeters(stringResource(AppR.string.stats_plays_label), year, plays, numbers.format(plays.first), numbers.format(plays.second))
+        CompareMeters(stringResource(AppR.string.milestone_listening_time), labels, minutes, formatListeningTime(minutes.first), formatListeningTime(minutes.second))
+        CompareMeters(stringResource(AppR.string.stats_plays_label), labels, plays, numbers.format(plays.first), numbers.format(plays.second))
         CompareMeters(
-            stringResource(AppR.string.stats_streak_longest), year, days,
+            stringResource(AppR.string.stats_streak_longest), labels, days,
             pluralStringResource(AppR.plurals.stats_days, days.first.toInt(), days.first.toInt()),
             pluralStringResource(AppR.plurals.stats_days, days.second.toInt(), days.second.toInt())
         )
@@ -380,20 +413,103 @@ internal fun YearComparison(year: Int, thisYear: PeriodRecord, lastYear: PeriodR
         Text(stringResource(AppR.string.stats_top_artist), style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TopArtistOf(year, thisYear.computed.topArtists.firstOrNull()?.artist, current = true, modifier = Modifier.weight(1f))
-            TopArtistOf(year - 1, lastYear.computed.topArtists.firstOrNull()?.artist, current = false, modifier = Modifier.weight(1f))
+            TopArtistOf(myLabel, mine.topArtists.firstOrNull(), current = true, modifier = Modifier.weight(1f))
+            TopArtistOf(theirLabel, theirs.topArtists.firstOrNull(), current = false, modifier = Modifier.weight(1f))
         }
     }
-    Spacer(Modifier.height(8.dp))
-    ViewAllRow(stringResource(AppR.string.stats_view_year, year - 1), onOpenLastYear)
-    Spacer(Modifier.height(16.dp))
 }
 
+/**
+ * Saves this year to send to a friend, and opens theirs to show beside it. Their year is kept only while the app is
+ * open: it's someone else's listening, so it never goes into this person's record.
+ */
 @Composable
-private fun CompareMeters(label: String, year: Int, values: Pair<Long, Long>, current: String, previous: String) {
+internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, friend: FriendYear?, onOpen: (FriendYear) -> Unit) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    var message by remember { mutableStateOf<String?>(null) }
+    val openYear = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val opened = withContext(Dispatchers.IO) { readSmallText(context, uri)?.let(::friendYearFromJson) }
+            message = when {
+                opened == null -> resources.getString(AppR.string.stats_friend_file_invalid)
+                opened.year !in yearsWithListening -> resources.getString(AppR.string.stats_friend_year_no_listening, opened.year)
+                else -> null
+            }
+            if (message == null && opened != null) onOpen(opened)
+        }
+    }
+    if (friend != null && friend.year == mine.year) {
+        SectionHeader(stringResource(AppR.string.stats_you_and_a_friend))
+        Text(
+            stringResource(AppR.string.stats_your_year_beside_theirs, mine.year),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 24.dp)
+        )
+        ComparisonMeters(mine, friend, stringResource(AppR.string.stats_you), stringResource(AppR.string.stats_friend))
+        Spacer(Modifier.height(16.dp))
+    }
+    SectionHeader(stringResource(AppR.string.stats_compare_with_friend))
+    ViewAllRow(stringResource(AppR.string.stats_save_my_year)) {
+        scope.launch {
+            message = try {
+                shareYear(context, mine)
+                null
+            } catch (_: IOException) {
+                resources.getString(AppR.string.stats_save_year_failed)
+            }
+        }
+    }
+    ViewAllRow(stringResource(AppR.string.stats_open_friend_year)) {
+        openYear.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
+    }
+    message?.let {
+        Text(
+            it,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp)
+        )
+    }
+    Spacer(Modifier.height(24.dp))
+}
+
+private suspend fun shareYear(context: Context, year: FriendYear) {
+    val file = withContext(Dispatchers.IO) {
+        File(context.cacheDir, "cassettecat-year-${year.year}.json").apply { writeText(year.toJson()) }
+    }
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "application/json"
+        putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(intent, context.getString(AppR.string.stats_save_my_year)))
+}
+
+// A year file is a few hundred bytes, so a file far bigger than that is the wrong one and isn't read in full.
+private fun readSmallText(context: Context, uri: Uri): String? = runCatching {
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        // One byte past the limit, to tell a file that ends there from one that goes on.
+        val bytes = ByteArray(64 * 1024 + 1)
+        var read = 0
+        while (read < bytes.size) {
+            val count = input.read(bytes, read, bytes.size - read)
+            if (count < 0) break
+            read += count
+        }
+        if (read == bytes.size) null else String(bytes, 0, read, Charsets.UTF_8)
+    }
+}.getOrNull()
+
+@Composable
+private fun CompareMeters(label: String, labels: Pair<String, String>, values: Pair<Long, Long>, current: String, previous: String) {
     val (now, before) = values
     val most = maxOf(now, before, 1L).toFloat()
-    val change = if (before > 0) ((now - before) * 100 / before) else null
+    // In doubles, as a friend's file can hold totals big enough to overflow when multiplied.
+    val change = if (before > 0) ((now - before).toDouble() * 100 / before).toLong() else null
     Column(modifier = Modifier.padding(vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -406,21 +522,22 @@ private fun CompareMeters(label: String, year: Int, values: Pair<Long, Long>, cu
             }
         }
         Spacer(Modifier.height(8.dp))
-        MeterLine("$year", now / most, current, current = true)
+        MeterLine(labels.first, now / most, current, current = true)
         Spacer(Modifier.height(6.dp))
-        MeterLine("${year - 1}", before / most, previous, current = false)
+        MeterLine(labels.second, before / most, previous, current = false)
     }
 }
 
 @Composable
-private fun MeterLine(year: String, progress: Float, value: String, current: Boolean) {
+private fun MeterLine(label: String, progress: Float, value: String, current: Boolean) {
     val color = if (current) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            year,
+            label,
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
             color = color,
-            modifier = Modifier.width(40.dp)
+            maxLines = 1,
+            modifier = Modifier.width(56.dp)
         )
         Box(modifier = Modifier.weight(1f)) {
             LevelMeter(progress, segments = 16, color = if (current) color else color.copy(alpha = 0.6f))
@@ -437,7 +554,7 @@ private fun MeterLine(year: String, progress: Float, value: String, current: Boo
 }
 
 @Composable
-private fun TopArtistOf(year: Int, artist: String?, current: Boolean, modifier: Modifier) {
+private fun TopArtistOf(label: String, artist: String?, current: Boolean, modifier: Modifier) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
@@ -449,7 +566,7 @@ private fun TopArtistOf(year: Int, artist: String?, current: Boolean, modifier: 
         Spacer(Modifier.width(10.dp))
         Column {
             Text(
-                "$year",
+                label,
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
                 color = if (current) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
             )
