@@ -147,7 +147,11 @@ class PlaybackService : MediaLibraryService() {
     private var stopWatchingCalls: () -> Unit = {}
     // Without audio focus Android doesn't tell the player about other sounds, so it watches what is playing instead.
     private val otherSounds = object : AudioManager.AudioPlaybackCallback() {
-        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) = updateDucking(configs)
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) {
+            updateDucking(configs)
+            // Music often moves to a new output a moment after the device appears, and is reported here once it has.
+            useCurrentOutput()
+        }
     }
     private var wasPausedByFlip: Boolean = false
     private var flipTimeoutJob: Job? = null
@@ -181,6 +185,32 @@ class PlaybackService : MediaLibraryService() {
             pausedForCall = false
             mediaSession?.player?.takeIf { it.playWhenReady }?.pause()
         }
+    }
+
+    // Registering reports every output already there as added, so this also picks the first one.
+    private val outputChanged = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = useCurrentOutput()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = useCurrentOutput()
+    }
+
+    private var currentOutput: String? = null
+
+    private fun useCurrentOutput() {
+        val audioManager = getSystemService(AudioManager::class.java)
+        val output = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            audioManager.getAudioDevicesForAttributes(MUSIC_ATTRIBUTES.audioAttributesV21.audioAttributes).firstOrNull()
+        } else {
+            audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type in HEADPHONE_OUTPUTS }
+        }
+        val key = when {
+            output == null || output.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "speaker"
+            // A Bluetooth device's address tells apart two of the same model; wired headphones have none.
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && output.address.isNotBlank() -> "${output.type}:${output.address}"
+            else -> "${output.type}:${output.productName}"
+        }
+        if (key == currentOutput) return
+        currentOutput = key
+        serviceScope.launch { EqualizerSettingsRepository(this@PlaybackService).useOutput(key) }
     }
 
     override fun onCreate() {
@@ -239,6 +269,7 @@ class PlaybackService : MediaLibraryService() {
 
         registerReceiver(becomingNoisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         getSystemService(AudioManager::class.java).registerAudioDeviceCallback(headphonesRemoved, Handler(Looper.getMainLooper()))
+        getSystemService(AudioManager::class.java).registerAudioDeviceCallback(outputChanged, Handler(Looper.getMainLooper()))
         watchCalls()
         getSystemService(AudioManager::class.java).registerAudioPlaybackCallback(otherSounds, Handler(Looper.getMainLooper()))
         navigationPlayer.addListener(object : Player.Listener {
@@ -405,6 +436,17 @@ class PlaybackService : MediaLibraryService() {
         }
 
         serviceScope.launch {
+            EqualizerSettingsRepository(this@PlaybackService).levels.collect { levels ->
+                EqualizerEngine.curve = levels.curve()
+                // Switching output brings that output's settings for the phone's own effects too, not just the bands.
+                EqualizerController.setMasterEnabled(levels.enabled)
+                EqualizerController.setBassBoostStrength(levels.bassBoostStrength)
+                EqualizerController.setVirtualizerStrength(levels.virtualizerStrength)
+                EqualizerController.setLoudnessNormalization(levels.loudnessNormalization)
+            }
+        }
+
+        serviceScope.launch {
             appPreferencesRepository.preferences.collect { prefs ->
                 isPauseOnDisconnectEnabled = prefs.pauseOnHeadphoneDisconnect
                 isPauseForOtherAppsEnabled = prefs.pauseForOtherApps
@@ -563,6 +605,7 @@ class PlaybackService : MediaLibraryService() {
         proximityWaveDetector?.stop()
         runCatching { unregisterReceiver(becomingNoisyReceiver) }
         getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(headphonesRemoved)
+        getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(outputChanged)
         stopWatchingCalls()
         getSystemService(AudioManager::class.java).unregisterAudioPlaybackCallback(otherSounds)
         serviceScope.cancel()
@@ -1012,7 +1055,7 @@ private fun audioOnlyRenderersFactory(context: Context): DefaultRenderersFactory
             DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setAudioProcessors(arrayOf(TeeAudioProcessor(AudioSpectrum)))
+                .setAudioProcessors(arrayOf(EqualizerProcessor(), TeeAudioProcessor(AudioSpectrum)))
                 .build()
 
         override fun buildVideoRenderers(

@@ -1586,8 +1586,6 @@
     <!-- Equalizer -->
     <string name="equalizer_title">Equalizer</string>
     <string name="equalizer_reset">Reset EQ</string>
-    <string name="equalizer_idle_title">Audio DSP Idle</string>
-    <string name="equalizer_idle_message">Play a song to attach the equalizer and audio effects.</string>
 
     <string name="equalizer_headphone_calibration_section">HEADPHONE CALIBRATION (AUTOEQ)</string>
     <string name="equalizer_select_headphone">Select Headphone Model</string>
@@ -1595,13 +1593,57 @@
     <string name="equalizer_calibrated_models">%1$d+ calibrated models</string>
 
     <string name="equalizer_presets_section">PRESETS</string>
+    <string name="equalizer_preset_flat">Flat</string>
+    <string name="equalizer_preset_bass_boost">Bass Boost</string>
+    <string name="equalizer_preset_treble_boost">Treble Boost</string>
+    <string name="equalizer_preset_vocal">Vocal</string>
+    <string name="equalizer_preset_loudness">Loudness</string>
+    <string name="equalizer_preamp">Preamp</string>
+    <string name="equalizer_mode">Mode</string>
+    <string name="equalizer_mode_simple">Simple</string>
+    <string name="equalizer_mode_advanced">Advanced</string>
+    <string name="equalizer_mode_simple_description">Ten sliders, with presets and headphone corrections</string>
+    <string name="equalizer_mode_advanced_description">Up to ten filters, each with its own frequency, gain and width</string>
+    <string name="equalizer_per_output">Separate for Each Output</string>
+    <string name="equalizer_per_output_description">Speakers, headphones and each other output keep their own equalizer; a new one starts from the current settings</string>
+    <string name="equalizer_curve_hint">Drag a point to set its frequency and gain. Pinch it to make it narrower or wider.</string>
+    <string name="equalizer_curve_empty">No filters yet. Add one, or import a headphone correction file.</string>
+    <plurals name="equalizer_curve_description">
+        <item quantity="one">Equalizer curve with %1$d filter</item>
+        <item quantity="other">Equalizer curve with %1$d filters</item>
+    </plurals>
+    <string name="equalizer_filter_number">FILTER %1$d</string>
+    <string name="equalizer_select_filter">Select filter %1$d</string>
+    <string name="equalizer_filters_section">FILTERS</string>
+    <string name="equalizer_filter_remove">Remove Filter</string>
+    <string name="equalizer_filter_remove_description">Take this filter off the curve</string>
+    <string name="equalizer_filter_type">Type</string>
+    <string name="equalizer_filter_type_description">A peak for one range, or a shelf for the lows or highs</string>
+    <string name="equalizer_filter_frequency">Frequency</string>
+    <string name="equalizer_filter_gain">Gain</string>
+    <string name="equalizer_filter_width">Width</string>
+    <string name="equalizer_filter_peak">Peak</string>
+    <string name="equalizer_filter_low_shelf">Low Shelf</string>
+    <string name="equalizer_filter_high_shelf">High Shelf</string>
+    <string name="equalizer_prevent_clipping">Prevent Clipping</string>
+    <string name="equalizer_prevent_clipping_description">Lower the preamp just enough that the biggest boost can\'t distort</string>
+    <string name="equalizer_add_filter">Add Filter</string>
+    <string name="equalizer_add_filter_description">A peak at 1 kHz, ready to move where you need it</string>
+    <string name="equalizer_import">Import Filters</string>
+    <string name="equalizer_import_description">Read a headphone correction or another equalizer\'s text file</string>
+    <string name="equalizer_export">Export Filters</string>
+    <string name="equalizer_export_description">Save these filters as a text file the desktop app can read</string>
+    <string name="equalizer_clear">Clear All Filters</string>
+    <string name="equalizer_clear_description">Start again from a flat curve</string>
+    <string name="equalizer_import_no_filters">That file has no Filter lines to import.</string>
+    <string name="equalizer_exported">Filters exported.</string>
+    <string name="equalizer_export_failed">Couldn’t write to that file.</string>
     <string name="equalizer_save_preset">Save Preset</string>
     <string name="equalizer_frequency_bands_section">FREQUENCY BANDS</string>
     <string name="equalizer_audio_enhancements_section">AUDIO ENHANCEMENTS</string>
     <string name="equalizer_bass_boost">Bass Boost</string>
     <string name="equalizer_surround_virtualizer">Surround Virtualizer</string>
     <string name="equalizer_loudness_dynamics_section">LOUDNESS &amp; DYNAMICS</string>
-    <string name="equalizer_preamp_gain">Preamp Gain</string>
     <string name="equalizer_loudness_normalization">Loudness Normalization</string>
     <string name="equalizer_loudness_normalization_description">Balance output volume across diverse audio sources</string>
 

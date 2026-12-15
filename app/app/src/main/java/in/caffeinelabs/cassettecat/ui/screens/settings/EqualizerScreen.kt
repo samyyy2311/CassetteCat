@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,6 +72,9 @@ import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.playback.AutoEqProfile
 import `in`.caffeinelabs.cassettecat.data.playback.AutoEqProfiles
+import `in`.caffeinelabs.cassettecat.data.playback.EQ_BAND_HZ
+import `in`.caffeinelabs.cassettecat.data.playback.EQ_LIMIT_MB
+import `in`.caffeinelabs.cassettecat.data.playback.EqPreset
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticToggle
@@ -88,7 +90,6 @@ fun EqualizerScreen(
     viewModel: EqualizerViewModel = viewModel()
 ) {
     val levels by viewModel.levels.collectAsStateWithLifecycle()
-    val isAvailable by viewModel.isAvailable.collectAsStateWithLifecycle()
     val isBassBoostSupported by viewModel.isBassBoostSupported.collectAsStateWithLifecycle()
     val isVirtualizerSupported by viewModel.isVirtualizerSupported.collectAsStateWithLifecycle()
     val isLoudnessEnhancerSupported by viewModel.isLoudnessEnhancerSupported.collectAsStateWithLifecycle()
@@ -123,7 +124,7 @@ fun EqualizerScreen(
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.weight(1f)
             )
-            AnimatedVisibility(visible = hasCustomModifications && isAvailable) {
+            AnimatedVisibility(visible = hasCustomModifications && !levels.advanced) {
                 PressDepthIconButton(
                     iconRes = R.drawable.lucide_ic_rotate_ccw,
                     contentDescription = stringResource(AppR.string.equalizer_reset),
@@ -137,46 +138,46 @@ fun EqualizerScreen(
             Switch(
                 checked = isEnabled,
                 onCheckedChange = hapticToggle { viewModel.setMasterEnabled(it) },
-                enabled = isAvailable,
                 colors = appSwitchColors()
             )
         }
 
-        if (!isAvailable) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        stringResource(AppR.string.equalizer_idle_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        stringResource(AppR.string.equalizer_idle_message),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                }
-            }
-        } else {
-            val range = viewModel.levelRangeMb
-            val presetNames = viewModel.presetNames
-            val scrollState = rememberScrollState()
+        val range = -EQ_LIMIT_MB..EQ_LIMIT_MB
+        val scrollState = rememberScrollState()
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(scrollState)
-                    .alpha(contentAlpha)
-                    .padding(bottom = listBottomPadding + 32.dp)
-            ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(scrollState)
+                .alpha(contentAlpha)
+                .padding(bottom = listBottomPadding + 32.dp)
+        ) {
+            SheetPickerRow(
+                title = stringResource(AppR.string.equalizer_mode),
+                subtitle = stringResource(
+                    if (levels.advanced) AppR.string.equalizer_mode_advanced_description else AppR.string.equalizer_mode_simple_description
+                ),
+                iconRes = R.drawable.lucide_ic_sliders_horizontal,
+                options = listOf(false, true),
+                selected = levels.advanced,
+                label = { stringResource(if (it) AppR.string.equalizer_mode_advanced else AppR.string.equalizer_mode_simple) },
+                onSelect = viewModel::setAdvanced
+            )
+            Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                ToggleRow(
+                    title = stringResource(AppR.string.equalizer_per_output),
+                    subtitle = stringResource(AppR.string.equalizer_per_output_description),
+                    checked = levels.perOutput,
+                    onCheckedChange = viewModel::setPerOutput,
+                    iconRes = R.drawable.lucide_ic_headphones
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+
+            if (levels.advanced) {
+                AdvancedEqualizer(levels, isEnabled, viewModel)
+            } else {
                 Text(
                     stringResource(AppR.string.equalizer_headphone_calibration_section),
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
@@ -276,15 +277,14 @@ fun EqualizerScreen(
                         )
                     }
 
-                    itemsIndexed(presetNames) { index, name ->
-                        val isSelected = levels.selectedPresetIndex == index && levels.selectedCustomPresetId == null
+                    items(EqPreset.entries) { preset ->
                         PresetChip(
-                            name = name,
-                            selected = isSelected,
+                            name = presetLabel(preset),
+                            selected = levels.selectedPresetIndex == preset.ordinal && levels.selectedCustomPresetId == null,
                             enabled = isEnabled,
                             onClick = {
                                 selectedAutoEqName = null
-                                viewModel.applyPreset(index)
+                                viewModel.applyPreset(preset)
                             }
                         )
                     }
@@ -299,95 +299,97 @@ fun EqualizerScreen(
                 )
 
                 Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-                    repeat(viewModel.numberOfBands) { band ->
+                    BipolarEqualizerBandSlider(
+                        label = stringResource(AppR.string.equalizer_preamp),
+                        valueMb = levels.preampGainMb,
+                        rangeMb = range,
+                        enabled = isEnabled,
+                        onValueLiveChange = viewModel::setPreampLive,
+                        onValueCommit = viewModel::setPreamp
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                    EQ_BAND_HZ.forEachIndexed { band, hz ->
                         BipolarEqualizerBandSlider(
-                            label = formatFreqLabel(viewModel.centerFreqHz(band)),
+                            label = formatFreqLabel(hz),
                             valueMb = levels.bandLevelsMb.getOrElse(band) { 0 },
                             rangeMb = range,
                             enabled = isEnabled,
                             onValueLiveChange = { levelMb -> viewModel.setBandLevelLive(band, levelMb) },
                             onValueCommit = { levelMb -> viewModel.setBandLevel(band, levelMb) }
                         )
-                        if (band != viewModel.numberOfBands - 1) {
+                        if (band != EQ_BAND_HZ.lastIndex) {
                             Spacer(Modifier.height(8.dp))
                         }
                     }
                 }
+            }
 
-                if (isBassBoostSupported || isVirtualizerSupported) {
-                    Spacer(Modifier.height(20.dp))
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
-                    Spacer(Modifier.height(16.dp))
+            if (isBassBoostSupported || isVirtualizerSupported) {
+                Spacer(Modifier.height(20.dp))
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp)
+                )
+                Spacer(Modifier.height(16.dp))
 
-                    Text(
-                        stringResource(AppR.string.equalizer_audio_enhancements_section),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-                    )
+                Text(
+                    stringResource(AppR.string.equalizer_audio_enhancements_section),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                )
 
-                    Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-                        if (isBassBoostSupported) {
-                            UnipolarAudioSlider(
-                                label = stringResource(AppR.string.equalizer_bass_boost),
-                                value = levels.bassBoostStrength,
-                                maxVal = 1000,
-                                enabled = isEnabled,
-                                displayFormatter = { "${(it / 10).coerceIn(0, 100)}%" },
-                                onValueLiveChange = { viewModel.setBassBoostStrengthLive(it) },
-                                onValueCommit = { viewModel.setBassBoostStrength(it) }
-                            )
-                            Spacer(Modifier.height(8.dp))
-                        }
-
-                        if (isVirtualizerSupported) {
-                            UnipolarAudioSlider(
-                                label = stringResource(AppR.string.equalizer_surround_virtualizer),
-                                value = levels.virtualizerStrength,
-                                maxVal = 1000,
-                                enabled = isEnabled,
-                                displayFormatter = { "${(it / 10).coerceIn(0, 100)}%" },
-                                onValueLiveChange = { viewModel.setVirtualizerStrengthLive(it) },
-                                onValueCommit = { viewModel.setVirtualizerStrength(it) }
-                            )
-                        }
-                    }
-                }
-
-                // Preamp gain and loudness normalization both run on the phone's loudness effect.
-                if (isLoudnessEnhancerSupported) {
-                    Spacer(Modifier.height(20.dp))
-
-                    Text(
-                        stringResource(AppR.string.equalizer_loudness_dynamics_section),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-                    )
-
-                    Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+                    if (isBassBoostSupported) {
                         UnipolarAudioSlider(
-                            label = stringResource(AppR.string.equalizer_preamp_gain),
-                            value = levels.preampGainMb,
-                            maxVal = 1200,
+                            label = stringResource(AppR.string.equalizer_bass_boost),
+                            value = levels.bassBoostStrength,
+                            maxVal = 1000,
                             enabled = isEnabled,
-                            displayFormatter = { String.format(Locale.US, "%+.1f dB", it / 100f) },
-                            onValueLiveChange = { viewModel.setPreampGainMbLive(it) },
-                            onValueCommit = { viewModel.setPreampGainMb(it) }
+                            displayFormatter = { "${(it / 10).coerceIn(0, 100)}%" },
+                            onValueLiveChange = { viewModel.setBassBoostStrengthLive(it) },
+                            onValueCommit = { viewModel.setBassBoostStrength(it) }
                         )
-                        Spacer(Modifier.height(16.dp))
-                        ToggleRow(
-                            title = stringResource(AppR.string.equalizer_loudness_normalization),
-                            subtitle = stringResource(AppR.string.equalizer_loudness_normalization_description),
-                            checked = levels.loudnessNormalization,
-                            onCheckedChange = { viewModel.setLoudnessNormalization(it) },
-                            iconRes = R.drawable.lucide_ic_volume_2,
-                            enabled = isEnabled
+                        Spacer(Modifier.height(8.dp))
+                    }
+
+                    if (isVirtualizerSupported) {
+                        UnipolarAudioSlider(
+                            label = stringResource(AppR.string.equalizer_surround_virtualizer),
+                            value = levels.virtualizerStrength,
+                            maxVal = 1000,
+                            enabled = isEnabled,
+                            displayFormatter = { "${(it / 10).coerceIn(0, 100)}%" },
+                            onValueLiveChange = { viewModel.setVirtualizerStrengthLive(it) },
+                            onValueCommit = { viewModel.setVirtualizerStrength(it) }
                         )
                     }
+                }
+            }
+
+            // Normalization runs on the phone's loudness effect, which some phones have without bass boost or virtualizer.
+            if (isLoudnessEnhancerSupported) {
+                Spacer(Modifier.height(20.dp))
+
+                Text(
+                    stringResource(AppR.string.equalizer_loudness_dynamics_section),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                )
+
+                Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+                    ToggleRow(
+                        title = stringResource(AppR.string.equalizer_loudness_normalization),
+                        subtitle = stringResource(AppR.string.equalizer_loudness_normalization_description),
+                        checked = levels.loudnessNormalization,
+                        onCheckedChange = { viewModel.setLoudnessNormalization(it) },
+                        iconRes = R.drawable.lucide_ic_volume_2,
+                        enabled = isEnabled
+                    )
                 }
             }
         }
@@ -534,7 +536,18 @@ private fun AutoEqPickerSheet(
     }
 }
 
-private fun formatFreqLabel(hz: Int): String =
+@Composable
+private fun presetLabel(preset: EqPreset): String = stringResource(
+    when (preset) {
+        EqPreset.FLAT -> AppR.string.equalizer_preset_flat
+        EqPreset.BASS_BOOST -> AppR.string.equalizer_preset_bass_boost
+        EqPreset.TREBLE_BOOST -> AppR.string.equalizer_preset_treble_boost
+        EqPreset.VOCAL -> AppR.string.equalizer_preset_vocal
+        EqPreset.LOUDNESS -> AppR.string.equalizer_preset_loudness
+    }
+)
+
+internal fun formatFreqLabel(hz: Int): String =
     if (hz >= 1000) String.format(Locale.US, "%.1f kHz", hz / 1000f) else "$hz Hz"
 
 // A saved preset also gets a delete button, so its chip sits a little tighter.
@@ -602,7 +615,7 @@ private fun PresetChip(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BipolarEqualizerBandSlider(
+internal fun BipolarEqualizerBandSlider(
     label: String,
     valueMb: Int,
     rangeMb: IntRange,
@@ -671,14 +684,15 @@ private fun BipolarEqualizerBandSlider(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UnipolarAudioSlider(
+internal fun UnipolarAudioSlider(
     label: String,
     value: Int,
     maxVal: Int,
     enabled: Boolean,
     displayFormatter: (Int) -> String,
     onValueLiveChange: (Int) -> Unit,
-    onValueCommit: (Int) -> Unit
+    onValueCommit: (Int) -> Unit,
+    resetValue: Int = 0
 ) {
     val haptics = LocalHapticFeedback.current
     var dragValue by remember { mutableStateOf<Float?>(null) }
@@ -699,14 +713,14 @@ private fun UnipolarAudioSlider(
             Text(
                 text = displayFormatter(displayedValue.roundToInt()),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
-                color = if (displayedValue.roundToInt() > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (displayedValue.roundToInt() != resetValue) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .clickable(enabled = enabled) {
                         haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         dragValue = null
-                        onValueLiveChange(0)
-                        onValueCommit(0)
+                        onValueLiveChange(resetValue)
+                        onValueCommit(resetValue)
                     }
                     .padding(horizontal = 4.dp, vertical = 2.dp)
             )

@@ -63,6 +63,22 @@ import `in`.caffeinelabs.cassettecat.data.settings.miniPlayerButtons
 import `in`.caffeinelabs.cassettecat.data.settings.MiniPlayerButton
 import `in`.caffeinelabs.cassettecat.data.settings.MiniPlayerAction
 import `in`.caffeinelabs.cassettecat.data.settings.shownTheme
+import `in`.caffeinelabs.cassettecat.data.playback.EqFilter
+import `in`.caffeinelabs.cassettecat.data.playback.EqFilterType
+import `in`.caffeinelabs.cassettecat.data.playback.EqualizerCurve
+import `in`.caffeinelabs.cassettecat.data.playback.EqualizerEngine
+import `in`.caffeinelabs.cassettecat.data.playback.EqualizerProcessor
+import `in`.caffeinelabs.cassettecat.data.playback.responseDb
+import `in`.caffeinelabs.cassettecat.data.playback.toTenBands
+import `in`.caffeinelabs.cassettecat.data.playback.equalizerFromText
+import `in`.caffeinelabs.cassettecat.data.playback.equalizerText
+import `in`.caffeinelabs.cassettecat.data.playback.EqualizerLevels
+import `in`.caffeinelabs.cassettecat.data.playback.OutputEqualizer
+import `in`.caffeinelabs.cassettecat.data.playback.onOutput
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import `in`.caffeinelabs.cassettecat.data.settings.DefaultLibraryTab
 import `in`.caffeinelabs.cassettecat.data.settings.accentColor
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
@@ -123,6 +139,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import kotlin.math.abs
 import kotlin.math.pow
 import org.junit.Test
 import `in`.caffeinelabs.cassettecat.data.library.parseM3u
@@ -1283,4 +1300,80 @@ class CoreLogicTest {
         genres = genres,
         releaseYear = releaseYear
     )
+
+    @Test
+    fun peakAndShelfFiltersGiveTheirGainWhereTheyShould() {
+        assertEquals(6.0, responseDb(listOf(EqFilter(EqFilterType.PEAK, 1000f, 6f, 1f)), 1000.0), 0.05)
+        val shelves = listOf(EqFilter(EqFilterType.LOW_SHELF, 100f, 5f, 0.71f), EqFilter(EqFilterType.HIGH_SHELF, 8000f, -4f, 0.71f))
+        assertEquals(5.0, responseDb(shelves, 20.0), 0.2)
+        assertEquals(-4.0, responseDb(shelves, 20_000.0), 0.5)
+        assertEquals(0.0, responseDb(shelves, 1000.0), 0.5)
+    }
+
+    @Test
+    fun phoneBandsMoveToTheNearestOfTheTenBands() {
+        assertEquals(listOf(100, 100, 200, 200, 300, 300, 400, 400, 1200, 1200), toTenBands(listOf(100, 200, 300, 400, 1500)))
+        assertEquals(emptyList<Int>(), toTenBands(emptyList()))
+        assertEquals(10, toTenBands(listOf(-300)).size)
+    }
+
+    @Test
+    fun theEqualizerBoostsAToneAndPassesItThroughWhenOff() {
+        val processor = EqualizerProcessor()
+        processor.configure(AudioProcessor.AudioFormat(48_000, 1, C.ENCODING_PCM_FLOAT))
+        processor.flush()
+        fun peakOut(curve: EqualizerCurve): Float {
+            EqualizerEngine.curve = curve
+            val input = ByteBuffer.allocateDirect(48_000 * 4).order(ByteOrder.nativeOrder())
+            repeat(48_000) { input.putFloat(0.25f * kotlin.math.sin(2 * Math.PI * 1000 * it / 48_000).toFloat()) }
+            input.flip()
+            processor.queueInput(input)
+            val output = processor.output
+            // Skips the first half second, while the filter settles.
+            output.position(24_000 * 4)
+            var peak = 0f
+            while (output.hasRemaining()) peak = maxOf(peak, abs(output.float))
+            return peak
+        }
+        val boost = EqualizerCurve(enabled = true, filters = listOf(EqFilter(EqFilterType.PEAK, 1000f, 6f, 1f)), preampDb = 0f)
+        assertEquals(0.5f, peakOut(boost), 0.01f)
+        assertEquals(0.25f, peakOut(boost.copy(enabled = false)), 0.001f)
+        assertEquals(0.125f, peakOut(boost.copy(filters = emptyList(), preampDb = -6f)), 0.002f)
+    }
+
+
+    @Test
+    fun aHeadphoneProfileReadsItsPreampAndTheFiltersThatAreOn() {
+        val imported = checkNotNull(equalizerFromText(
+            "Preamp: -6.4 dB\n" +
+                "Filter 1: ON LSC Fc 105 Hz Gain 5.5 dB Q 0.70\n" +
+                "Filter 2: OFF PK Fc 200 Hz Gain 3.0 dB Q 1.00\n" +
+                "Filter 3: ON PK Fc 3000 Hz Gain -40 dB Q 2.00\n" +
+                "Filter 4: ON BP Fc 500 Hz\n" +
+                "Filter 5: ON HSC Fc 9000 Hz Gain 2.0 dB\n"
+        ))
+        assertEquals(-6.4f, imported.preampDb, 0.001f)
+        assertEquals(
+            listOf(
+                EqFilter(EqFilterType.LOW_SHELF, 105f, 5.5f, 0.7f),
+                EqFilter(EqFilterType.PEAK, 3000f, -20f, 2f),
+                EqFilter(EqFilterType.HIGH_SHELF, 9000f, 2f, 0.71f)
+            ),
+            imported.filters
+        )
+        assertEquals(imported, equalizerFromText(equalizerText(imported.preampDb, imported.filters)))
+        assertEquals(null, equalizerFromText("not a profile"))
+    }
+
+
+    @Test
+    fun eachOutputGetsBackItsOwnEqualizerAndANewOneKeepsTheCurrent() {
+        val headphones = OutputEqualizer(true, List(10) { 300 }, -300, -1, null, false, 0f, emptyList())
+        val onSpeaker = EqualizerLevels(bandLevelsMb = List(10) { 0 }, perOutput = true, output = "speaker", outputProfiles = mapOf("4:Buds" to headphones))
+        assertEquals(List(10) { 300 }, onSpeaker.onOutput("4:Buds").bandLevelsMb)
+        assertEquals(List(10) { 0 }, onSpeaker.onOutput("8:Car").bandLevelsMb)
+        assertEquals("8:Car", onSpeaker.onOutput("8:Car").output)
+        assertEquals(List(10) { 0 }, onSpeaker.copy(perOutput = false).onOutput("4:Buds").bandLevelsMb)
+    }
+
 }
