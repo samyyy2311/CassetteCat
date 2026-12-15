@@ -178,7 +178,7 @@ private fun EqualizerLevels.normalized(): EqualizerLevels {
 
 private val PREAMP_LINE = Regex("""^\s*Preamp:\s*([+-]?[\d.]+)\s*dB""", RegexOption.IGNORE_CASE)
 private val FILTER_LINE = Regex(
-    """^\s*Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s+(\S+?)(?:\s*dB\b|(?=\s|$)))?(?:\s+Q\s+(\S+))?""",
+    """^\s*Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\b\s*(\S*?)(?:\s*dB\b|(?=\s|$)))?(?:\s+Q\b\s*(\S*))?""",
     RegexOption.IGNORE_CASE
 )
 private val FILTER_CODES = mapOf(
@@ -204,9 +204,9 @@ fun equalizerFromText(text: String): EqualizerCurve? {
         val type = FILTER_CODES[match.groupValues[1].uppercase(Locale.ROOT)] ?: continue
         val hz = match.groupValues[2].toFloatOrNull() ?: continue
         val defaultQ = if (type == EqFilterType.PEAK) EQ_BAND_Q else 0.71f
-        // A gain or Q left out takes the usual value; one given but unreadable leaves the filter out instead.
-        val gain = match.groupValues[3].ifEmpty { "0" }.toFloatOrNull() ?: continue
-        val q = match.groupValues[4].ifEmpty { "$defaultQ" }.toFloatOrNull()?.takeIf { it > 0 } ?: continue
+        // A gain or Q left out takes the usual value; one named but missing or unreadable leaves the filter out instead.
+        val gain = (match.groups[3]?.value ?: "0").toFloatOrNull() ?: continue
+        val q = (match.groups[4]?.value ?: "$defaultQ").toFloatOrNull()?.takeIf { it > 0 } ?: continue
         filters += EqFilter(type, hz, gain, q)
     }
     val usable = normalizedFilters(filters)

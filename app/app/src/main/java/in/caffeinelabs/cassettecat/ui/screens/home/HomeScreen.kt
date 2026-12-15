@@ -117,11 +117,12 @@ internal fun onThisDay(listens: List<Listen>, library: List<Song>, today: LocalD
         val day = Instant.ofEpochMilli(listen.at).atZone(zone).toLocalDate()
         if (day.year >= today.year || day.monthValue != today.monthValue || day.dayOfMonth != today.dayOfMonth) continue
         val key = songMatchKey(listen.title, listen.artist)
-        // A server's song ids don't name the server, so an id from another server is only taken when the names match,
-        // and for an imported play as the importer matched them, which takes a song's main artist too.
-        val song = listen.songId?.let(byId::get)
-            ?.takeIf { songMatchKey(it.title, it.artist) == key || (listen.imported && importedMatch(listen, it)) }
-            ?: byKey[key] ?: continue
+        // A server's song ids don't name the server, so an id from another server is only taken when the names match.
+        // An imported play's id is also taken as the importer matched it, by the main artist, but only after a song of
+        // exactly its name, as the id may now belong to another server's song.
+        val byIdSong = listen.songId?.let(byId::get)
+        val song = byIdSong?.takeIf { songMatchKey(it.title, it.artist) == key } ?: byKey[key]
+            ?: byIdSong?.takeIf { listen.imported && importedMatch(listen, it) } ?: continue
         plays[song] = (plays[song] ?: 0) + 1
     }
     return plays.entries.sortedByDescending { it.value }.take(ON_THIS_DAY_MAX_SONGS).map { it.key }

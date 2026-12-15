@@ -86,14 +86,13 @@ object PartyGuest {
         val (desktop, code) = joined() ?: return
         val sentAfter = addedViews.get()
         when (val reply = apiClient.getParty(desktop.host, desktop.port, code)) {
-            is PartyReply.Shown -> stillIn(desktop, code) {
+            is PartyReply.Shown -> if (stillIn(desktop, code) {
                 if (addedViews.get() != sentAfter) return@stillIn it
                 val view = reply.view
                 // A queued or gone song's notice is news from the last add, which the next view moves past.
                 val settled = it.notice in PASSING_NOTICES || (it.notice == PartyNotice.LIMIT && view.waiting < view.limit)
                 it.copy(view = view, notice = it.notice.takeUnless { settled })
-            }
-                .also { _answers.update { answers -> answers + 1 } }
+            }) _answers.update { answers -> answers + 1 }
             PartyReply.Ended -> stop(desktop, PartyNotice.ENDED, code)
             PartyReply.Unreachable -> stillIn(desktop, code) { it.copy(notice = PartyNotice.UNREACHABLE) }
             else -> Unit
@@ -142,11 +141,19 @@ object PartyGuest {
     }
 
     // A reply that arrives after the guest left, or joined again, belongs to a party this phone is no longer at.
-    private fun stillIn(desktop: DiscoveredDesktop, code: String?, change: (PartyGuestState) -> PartyGuestState) =
-        _state.update { if (it.desktop == desktop && it.code == code) change(it) else it }
+    /** True when the change was made, so the phone is still at that party. */
+    private fun stillIn(desktop: DiscoveredDesktop, code: String?, change: (PartyGuestState) -> PartyGuestState): Boolean {
+        var applied = false
+        _state.update {
+            applied = it.desktop == desktop && it.code == code
+            if (applied) change(it) else it
+        }
+        return applied
+    }
 
-    private fun stop(desktop: DiscoveredDesktop, notice: PartyNotice, code: String? = null) =
+    private fun stop(desktop: DiscoveredDesktop, notice: PartyNotice, code: String? = null) {
         stillIn(desktop, code) { PartyGuestState(desktop = desktop, notice = notice) }
+    }
 }
 
 private val PASSING_NOTICES = setOf(PartyNotice.UNREACHABLE, PartyNotice.QUEUED, PartyNotice.GONE)

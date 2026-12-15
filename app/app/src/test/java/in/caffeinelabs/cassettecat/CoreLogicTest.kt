@@ -170,6 +170,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import `in`.caffeinelabs.cassettecat.data.playback.ReplayGain
 import `in`.caffeinelabs.cassettecat.data.playback.volumeMultiplier
 import `in`.caffeinelabs.cassettecat.data.playback.movedResumePosition
+import `in`.caffeinelabs.cassettecat.data.playback.EQ_BAND_Q
 
 class CoreLogicTest {
     @Test
@@ -1406,6 +1407,10 @@ class CoreLogicTest {
         assertNull(equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain abc Q 1"))
         assertNull(equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain 2 dB Q abc"))
         assertEquals(EqFilter(EqFilterType.PEAK, 1000f, 2f, 1f), equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain 2dB Q 1")!!.filters.single())
+        assertNull(equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain 2 Q"))
+        assertNull(equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain"))
+        assertEquals(EqFilter(EqFilterType.PEAK, 1000f, 2f, EQ_BAND_Q), equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain 2")!!.filters.single())
+        assertEquals(EqFilter(EqFilterType.PEAK, 1000f, 0f, EQ_BAND_Q), equalizerFromText("Filter 1: ON PK Fc 1000 Hz")!!.filters.single())
     }
 
     @Test

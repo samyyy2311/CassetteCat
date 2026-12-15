@@ -275,7 +275,7 @@ class DeviceControlApiClient(
             }.getOrNull()
         }
 
-    /** Null when the computer couldn't be reached. */
+    /** Null when the computer couldn't be reached or answered with neither a yes nor a no, such as a server error. */
     suspend fun acceptsPairingCode(host: String, port: Int, token: String): CodeAnswer? =
         withContext(Dispatchers.IO) {
             pinOnFirstContact(host) {

@@ -429,7 +429,8 @@ internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, 
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    var message by remember { mutableStateOf<String?>(null) }
+    // Cleared on another year, so a note pointing to a year doesn't stay once it's shown.
+    var message by remember(mine.year) { mutableStateOf<String?>(null) }
     var latestOpen by remember { mutableIntStateOf(0) }
     val openYear = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
