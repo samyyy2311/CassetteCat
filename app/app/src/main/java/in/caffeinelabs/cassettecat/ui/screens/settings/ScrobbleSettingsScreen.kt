@@ -321,13 +321,13 @@ private fun ScrobbleAccountSection(
             Column(modifier = Modifier.weight(1f)) {
                 Text(stringResource(text.name), style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    if (isConnected) {
-                        stringResource(AppR.string.scrobbling_connected_as, config.username)
-                    } else {
-                        stringResource(AppR.string.scrobbling_not_connected)
+                    when {
+                        !isConnected -> stringResource(AppR.string.scrobbling_not_connected)
+                        config.needsSignIn -> stringResource(AppR.string.scrobbling_sign_in_again)
+                        else -> stringResource(AppR.string.scrobbling_connected_as, config.username)
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (isConnected && config.needsSignIn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             if (isConnected) {
@@ -342,6 +342,11 @@ private fun ScrobbleAccountSection(
         SettingsDivider()
 
         if (isConnected) {
+            if (config.needsSignIn) {
+                TextButton(onClick = hapticClick(onConnect), modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Text(stringResource(AppR.string.scrobbling_sign_in_again_action), color = MaterialTheme.colorScheme.tertiary)
+                }
+            }
             TextButton(
                 onClick = hapticClick(onDisconnect),
                 modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)

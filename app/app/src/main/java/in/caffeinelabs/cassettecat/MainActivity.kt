@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
@@ -82,7 +83,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         applySystemBars(lightTheme = false)
         super.onCreate(savedInstanceState)
-        handleShortcutIntent(intent)
+        // Android hands the same request over again when it rebuilds the screen, such as for a new theme or language, or
+        // when the app is reopened from Recents.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) handleShortcutIntent(intent)
+        keepOpenOnBack()
         requestHighestRefreshRate()
         holdSplashUntilPreferencesLoad()
         lifecycleScope.launch {
@@ -140,6 +144,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    // Autoplay and the sleep timer run while the screen exists, so Back from the first page leaves it in the background.
+    // From Android 12 the system does that itself, with its own animation, when the app was opened from the launcher.
+    private fun keepOpenOnBack() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) return
+        // Added before the pages add theirs, so it only gets the presses they leave.
+        onBackPressedDispatcher.addCallback(this) {
+            if (isTaskRoot) moveTaskToBack(true) else finish()
         }
     }
 

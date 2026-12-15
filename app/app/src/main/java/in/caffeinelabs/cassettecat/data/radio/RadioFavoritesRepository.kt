@@ -5,11 +5,12 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.radioFavoritesDataStore by preferencesDataStore(name = "radio_favorites")
+private val Context.radioFavoritesDataStore by preferencesDataStore(name = "radio_favorites", corruptionHandler = resetWhenDamaged)
 private val FAVORITE_STATIONS_KEY = stringPreferencesKey("favorite_stations_json")
 
 class RadioFavoritesRepository(private val context: Context) {

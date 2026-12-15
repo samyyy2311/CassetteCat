@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.library
 
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -7,7 +8,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.favoritesDataStore by preferencesDataStore(name = "favorites")
+private val Context.favoritesDataStore by preferencesDataStore(name = "favorites", corruptionHandler = resetWhenDamaged)
 private val FAVORITE_IDS = stringSetPreferencesKey("favorite_song_ids")
 private val LIKED_ARTISTS = stringSetPreferencesKey("liked_artists")
 

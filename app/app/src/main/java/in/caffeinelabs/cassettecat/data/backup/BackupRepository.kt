@@ -2,6 +2,7 @@ package `in`.caffeinelabs.cassettecat.data.backup
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import android.util.Base64
 import `in`.caffeinelabs.cassettecat.data.download.DownloadSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
@@ -10,6 +11,8 @@ import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistCoverStorage
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistCoverType
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistRepository
+import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.library.local.LocalLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.playback.EqualizerSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
@@ -81,7 +84,21 @@ class BackupRepository(private val context: Context) {
             appPreferences = appPreferencesRepository.exportForBackup(),
             downloadRules = downloadSettingsRepository.rules.first()
         )
-        sharedJson.encodeToString(bundle)
+        val named = bundle.localSongIds()
+        val localSongs = localSongs().filter { it.id in named }
+            .map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) }
+        sharedJson.encodeToString(bundle.copy(localSongs = localSongs))
+    }
+
+    // Empty without access to the phone's music, which some Android versions report as an error.
+    private suspend fun localSongs(): List<Song> {
+        LocalLibraryRepository.invalidateCache()
+        return try {
+            LocalLibraryRepository(context).getSongs()
+        } catch (e: SecurityException) {
+            Log.w("BackupRepository", "The phone's songs can't be read", e)
+            emptyList()
+        }
     }
 
     // Null when the file can't be opened or is too large to be a backup.
@@ -103,7 +120,8 @@ class BackupRepository(private val context: Context) {
 
     suspend fun restoreBackup(content: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val bundle = sharedJson.decodeFromString<BackupBundle>(content)
+            // Read before the backup's folder choices apply, as they can hide songs on this phone.
+            val bundle = sharedJson.decodeFromString<BackupBundle>(content).withSongIdsOf(localSongs())
 
             bundle.appPreferences?.let { appPreferencesRepository.restoreFromBackup(it) }
             bundle.downloadRules?.let { downloadSettingsRepository.setRules(it.validated()) }

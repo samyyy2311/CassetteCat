@@ -14,6 +14,7 @@ import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.streaming.RemoteAlbumArtLoader
 import kotlinx.coroutines.flow.combine
 
 private const val VOLUME_STEPS = 20
@@ -90,7 +91,7 @@ internal class DesktopSessionPlayer(
                     MediaMetadata.Builder()
                         .setTitle(song.title)
                         .setArtist(song.artist)
-                        .setArtworkUri(song.artUri)
+                        .setArtworkUri(song.artUri?.let(RemoteAlbumArtLoader::withoutSignIn))
                         .build()
                 )
                 .build()

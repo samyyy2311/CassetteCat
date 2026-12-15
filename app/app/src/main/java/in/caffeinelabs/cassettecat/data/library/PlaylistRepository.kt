@@ -11,9 +11,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 
-private val Context.playlistDataStore by preferencesDataStore(name = "playlists")
+private val Context.playlistDataStore by preferencesDataStore(name = "playlists", corruptionHandler = resetWhenDamaged)
 private val PLAYLISTS_KEY = stringPreferencesKey("playlists_json")
 
 enum class PlaylistCoverType { NONE, IMAGE, ICON, EMOJI }

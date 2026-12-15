@@ -64,6 +64,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.HomeSection
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
+import `in`.caffeinelabs.cassettecat.ui.components.rememberMusicAccessRequest
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.components.TransportButton
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
@@ -282,13 +283,14 @@ fun HomeScreen(
                 ) {
                     HomeGreetingHeader(greetingRes = greetingRes, onNavigateToDriveMode = onNavigateToDriveMode)
                     Spacer(Modifier.height(12.dp))
+                    val askForAccess = rememberMusicAccessRequest(onGranted = libraryViewModel::refresh)
                     EmptyState(
                         catRes = AppR.drawable.cat_black_cassette,
-                        title = stringResource(AppR.string.home_empty_title),
-                        message = stringResource(AppR.string.home_empty_message),
-                        actionLabel = stringResource(AppR.string.home_empty_action),
-                        actionIconRes = R.drawable.lucide_ic_refresh_cw,
-                        onAction = { libraryViewModel.refresh() },
+                        title = stringResource(if (askForAccess != null) AppR.string.library_no_access_title else AppR.string.home_empty_title),
+                        message = stringResource(if (askForAccess != null) AppR.string.library_no_access_message else AppR.string.home_empty_message),
+                        actionLabel = stringResource(if (askForAccess != null) AppR.string.library_allow_access else AppR.string.home_empty_action),
+                        actionIconRes = R.drawable.lucide_ic_refresh_cw.takeIf { askForAccess == null },
+                        onAction = askForAccess ?: { libraryViewModel.refresh() },
                         secondaryActionLabel = if (onNavigateToScanFolders != null) stringResource(AppR.string.home_empty_secondary_action) else null,
                         onSecondaryAction = onNavigateToScanFolders,
                         modifier = Modifier.fillMaxWidth()

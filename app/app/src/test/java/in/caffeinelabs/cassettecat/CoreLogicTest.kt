@@ -99,7 +99,7 @@ import `in`.caffeinelabs.cassettecat.data.playback.SmartShuffle
 import `in`.caffeinelabs.cassettecat.ui.theme.artworkAccentFromPixels
 import `in`.caffeinelabs.cassettecat.ui.theme.normalizeArtworkAccent
 import `in`.caffeinelabs.cassettecat.data.stats.countsAsPlay
-import `in`.caffeinelabs.cassettecat.ui.playback.countsAsScrobble
+import `in`.caffeinelabs.cassettecat.data.playback.countsAsScrobble
 import `in`.caffeinelabs.cassettecat.ui.playback.playedNear
 import `in`.caffeinelabs.cassettecat.ui.screens.library.isExtendedCut
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.isSeekablePlayback
@@ -162,7 +162,13 @@ import `in`.caffeinelabs.cassettecat.data.download.streamCacheKey
 import `in`.caffeinelabs.cassettecat.data.device.remoteSyncPath
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
+import `in`.caffeinelabs.cassettecat.data.backup.BackupBundle
 import `in`.caffeinelabs.cassettecat.data.backup.BackupPlaylist
+import `in`.caffeinelabs.cassettecat.data.backup.BackupSong
+import `in`.caffeinelabs.cassettecat.data.backup.withSongIdsOf
+import `in`.caffeinelabs.cassettecat.data.library.isSameAlbum
+import `in`.caffeinelabs.cassettecat.data.playback.ListenTracker
+import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettings
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistCoverType
 import `in`.caffeinelabs.cassettecat.data.library.SmartPlaylistCriteria
 import `in`.caffeinelabs.cassettecat.data.library.SmartRuleType
@@ -382,6 +388,81 @@ class CoreLogicTest {
         assertEquals(first, RemoteAlbumArtLoader.savedName("http://192.168.1.5:4533/rest/getCoverArt.view?id=al-1&u=me&t=bb&s=22"))
         assertNotEquals(first, RemoteAlbumArtLoader.savedName("http://192.168.1.5:4533/rest/getCoverArt.view?id=al-2&u=me"))
         assertNotEquals(first, RemoteAlbumArtLoader.savedName("https://music.example.com/rest/getCoverArt.view?id=al-1&u=me"))
+    }
+
+    @Test
+    fun coversShownToOtherAppsLeaveOutTheSignIn() {
+        assertEquals(
+            "http://192.168.1.5:4533/rest/getCoverArt.view?id=al-1",
+            RemoteAlbumArtLoader.withoutSignIn("http://192.168.1.5:4533/rest/getCoverArt.view?id=al-1&u=me&t=aa&s=11&v=1&c=app&f=json")
+        )
+        assertEquals("http://nas:8096/Items/1/Images/Primary", RemoteAlbumArtLoader.withoutSignIn("http://nas:8096/Items/1/Images/Primary?api_key=k"))
+        assertEquals("http://192.168.1.9:47800/artwork?id=7", RemoteAlbumArtLoader.withoutSignIn("http://192.168.1.9:47800/artwork?id=7&code=123456"))
+    }
+
+    @Test
+    fun coversComeOnlyFromTheSameAlbumByTheSameArtist() {
+        assertTrue(isSameAlbum("Homogenic (Deluxe Edition)", "Bjork", "Homogenic", "Bj\u00f6rk"))
+        assertTrue(isSameAlbum("Royals", "Lorde", "Royals - Single", "Lorde"))
+        assertTrue(isSameAlbum("What a Time", "Drake feat. Future", "What a Time", "Drake & Future"))
+        assertFalse(isSameAlbum("Greatest Hits", "Queen", "Greatest Hits", "ABBA"))
+        assertFalse(isSameAlbum("Greatest Hits", "Queen", "Greatest Hits II", "Queen"))
+        assertFalse(isSameAlbum("+", "Ed Sheeran", "\u00f7", "Ed Sheeran"))
+    }
+
+    private fun localSong(id: String, title: String, durationMs: Long, album: String = "Album") =
+        Song(id, title, "Artist", album, "album", durationMs, org.mockito.Mockito.mock(Uri::class.java), MusicSource.Local)
+
+    @Test
+    fun listensAreCountedOncePerPlay() {
+        val started = mutableListOf<String>()
+        val scrobbled = mutableListOf<Pair<String, Long>>()
+        val finished = mutableListOf<Listen>()
+        val tracker = ListenTracker({ started += it.id }, { song, at -> scrobbled += song.id to at }, { finished += it })
+        val a = localSong("a", "A", 100_000)
+        val b = localSong("b", "B", 100_000)
+
+        tracker.advance(a, 0, 100_000, 0, nowMs = 1_000)
+        tracker.advance(a, 60_000, 100_000, 60_000, nowMs = 61_000)
+        tracker.advance(a, 95_000, 100_000, 35_000, nowMs = 96_000)
+        // Back at the start after most of it was heard, as on repeat, is another play.
+        tracker.advance(a, 500, 100_000, 5_500, nowMs = 101_500)
+        // The time up to a change belongs to the song before it.
+        tracker.advance(b, 0, 100_000, 10_000, nowMs = 111_500)
+        tracker.finish(nowMs = 111_500)
+
+        assertEquals(listOf("a", "a", "b"), started)
+        assertEquals(listOf("a" to 1_000L), scrobbled)
+        assertEquals(listOf(100_500L to true, 10_000L to false), finished.map { it.ms to it.counted })
+    }
+
+    @Test
+    fun restoredBackupFindsItsSongsOnAnotherPhone() {
+        fun listen(id: String, title: String) = Listen(at = 1, title = title, artist = "Artist", ms = 1, songId = id)
+        val backup = BackupBundle(
+            createdAt = 0, serviceSettings = ServiceSettings(), equalizer = EqualizerLevels(),
+            favoriteIds = setOf("local:1", "local:3", "subsonic:x"), folderFilter = FolderFilterConfig(),
+            playlists = listOf(BackupPlaylist("p", "P", listOf("local:2", "local:1", "local:9"), PlaylistCoverType.NONE, null)),
+            listeningStatsMonthly = mapOf("2026-01" to MonthlyStats(songPlayCounts = mapOf("local:1" to 2, "local:2" to 3))),
+            listeningMilestones = emptyList(), listeningLog = listOf(listen("local:1", "One")), streamingServers = emptyMap(),
+            localSongs = listOf(
+                BackupSong("local:1", "One", "Artist", "Album", 100_000), BackupSong("local:2", "Two", "Artist", "Album", 200_000),
+                BackupSong("local:3", "Gone", "Artist", "Album", 300_000)
+            )
+        )
+        // Here 1 is the backup's Two, 2 is a live version of it, and 3 belongs to a song the backup never had.
+        val library = listOf(
+            localSong("local:1", "Two", 200_000), localSong("local:2", "Two", 400_000, album = "Live"),
+            localSong("local:3", "Other", 50_000), localSong("local:7", "One", 100_000)
+        )
+
+        val restored = backup.withSongIdsOf(library)
+
+        assertEquals(setOf("local:7", "song:" + songMatchKey("Gone", "Artist"), "subsonic:x"), restored.favoriteIds)
+        assertEquals(listOf("local:1", "local:7", "local:9"), restored.playlists.single().songIds)
+        assertEquals("local:7", restored.listeningLog.single().songId)
+        assertEquals(mapOf("local:7" to 2, "local:1" to 3), restored.listeningStatsMonthly.getValue("2026-01").songPlayCounts)
+        assertEquals(backup, backup.withSongIdsOf(emptyList()))
     }
 
     @Test

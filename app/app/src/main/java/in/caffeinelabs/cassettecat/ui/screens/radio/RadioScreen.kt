@@ -58,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -79,6 +80,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.FullOpenBottomSheet
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
+import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
 import `in`.caffeinelabs.cassettecat.ui.util.tapScaleSelectable
 import kotlinx.coroutines.delay
 
@@ -749,7 +751,7 @@ private fun RadioRefineAndSortSheet(
                             .clip(RoundedCornerShape(100.dp))
                             .background(bg)
                             .border(1.dp, border, RoundedCornerShape(100.dp))
-                            .tapScale { onSelectSort(option) }
+                            .tapScaleChoice(isSelected, Role.RadioButton) { onSelectSort(option) }
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -766,7 +768,9 @@ private fun RadioRefineAndSortSheet(
                                 painter = painterResource(
                                     if (sortDirection == SortDirection.ASCENDING) R.drawable.lucide_ic_arrow_up else R.drawable.lucide_ic_arrow_down
                                 ),
-                                contentDescription = null,
+                                contentDescription = stringResource(
+                                    if (sortDirection == SortDirection.ASCENDING) AppR.string.sort_ascending else AppR.string.sort_descending
+                                ),
                                 tint = tint,
                                 modifier = Modifier.size(13.dp)
                             )

@@ -49,13 +49,20 @@ class AudioscrobblerClient private constructor(
         }.getOrNull()
     }
 
+    enum class Outcome { DONE, TRY_LATER, SIGN_IN_AGAIN }
+
     // A request the service turned down for good, such as a song it doesn't know, is finished with rather than
     // sent again for weeks.
-    private fun settled(method: String, reply: Reply?): Boolean {
+    private fun outcome(method: String, reply: Reply?): Outcome {
         if (reply?.error != null && !isTemporaryError(reply.error)) {
             Log.w("Audioscrobbler", "$apiUrl turned down $method with error ${reply.error}")
         }
-        return reply != null && (reply.error == null || !isTemporaryError(reply.error))
+        return when {
+            reply == null -> Outcome.TRY_LATER
+            reply.error == INVALID_SESSION -> Outcome.SIGN_IN_AGAIN
+            reply.error != null && isTemporaryError(reply.error) -> Outcome.TRY_LATER
+            else -> Outcome.DONE
+        }
     }
 
     suspend fun authenticate(username: String, password: String): String? {
@@ -79,16 +86,12 @@ class AudioscrobblerClient private constructor(
     suspend fun updateNowPlaying(sessionKey: String, song: Song): Boolean =
         sessionKey.isNotBlank() && post(trackParams("track.updateNowPlaying", sessionKey, song))?.let { it.error == null } == true
 
-    suspend fun scrobble(sessionKey: String, song: Song, timestampSec: Long): Boolean =
-        sessionKey.isNotBlank() && settled(
-            "track.scrobble",
-            post(trackParams("track.scrobble", sessionKey, song) + ("timestamp" to timestampSec.toString()))
-        )
+    suspend fun scrobble(sessionKey: String, song: Song, timestampSec: Long): Outcome =
+        outcome("track.scrobble", post(trackParams("track.scrobble", sessionKey, song) + ("timestamp" to timestampSec.toString())))
 
-    suspend fun love(sessionKey: String, song: Song, loved: Boolean): Boolean {
+    suspend fun love(sessionKey: String, song: Song, loved: Boolean): Outcome {
         val method = if (loved) "track.love" else "track.unlove"
-        return sessionKey.isNotBlank() &&
-            settled(method, post(mapOf("method" to method, "artist" to song.artist, "track" to song.title, "sk" to sessionKey)))
+        return outcome(method, post(mapOf("method" to method, "artist" to song.artist, "track" to song.title, "sk" to sessionKey)))
     }
 
     suspend fun lovedSongs(username: String): Set<String>? = withContext(Dispatchers.IO) {
@@ -124,6 +127,8 @@ class AudioscrobblerClient private constructor(
     }
 
     companion object {
+        private const val INVALID_SESSION = 9
+
         internal fun errorCode(body: String): Int? =
             Regex("\"error\"\\s*:\\s*(\\d+)").find(body)?.groupValues?.get(1)?.toIntOrNull()
 
@@ -131,7 +136,7 @@ class AudioscrobblerClient private constructor(
          * Whether asking again later can succeed: a backend failure (8), a service that's down (11, 16), the rate
          * limit (29), or a session key that needs signing in again (9), after which the queue goes out.
          */
-        internal fun isTemporaryError(code: Int): Boolean = code in setOf(8, 9, 11, 16, 29)
+        internal fun isTemporaryError(code: Int): Boolean = code in setOf(8, INVALID_SESSION, 11, 16, 29)
 
         internal fun lovedPage(body: String): Pair<Set<String>, Int>? {
             val loved = sharedJson.parseToJsonElement(body).jsonObject["lovedtracks"]?.jsonObject ?: return null

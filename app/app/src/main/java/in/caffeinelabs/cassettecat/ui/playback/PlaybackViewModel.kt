@@ -52,7 +52,6 @@ import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
-import `in`.caffeinelabs.cassettecat.data.stats.countsAsPlay
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
@@ -91,13 +90,7 @@ private const val POSITION_TICK_IDLE_MS = 1000L
 private const val SAVE_EVERY_N_TICKS = 40 // ~10s at POSITION_TICK_ACTIVE_MS
 // A song already past this when it starts was started there on purpose, so a saved place doesn't move it.
 private const val GIVEN_START_MS = 3_000L
-private const val SCROBBLE_MAX_WAIT_MS = 4 * 60 * 1000L
 private const val QUEUE_UNDO_MS = 5_000L
-private const val SCROBBLE_MIN_LENGTH_MS = 30_000L
-private const val REPLAY_START_MS = 5_000L
-
-internal fun countsAsScrobble(listenedMs: Long, durationMs: Long): Boolean =
-    durationMs > SCROBBLE_MIN_LENGTH_MS && listenedMs >= minOf(durationMs / 2, SCROBBLE_MAX_WAIT_MS)
 private const val AUTOPLAY_BATCH_SIZE = 20
 private const val AUTOPLAY_SAME_ARTIST_WEIGHT = 4.0
 private const val AUTOPLAY_COLLABORATION_WEIGHT = 2.5
@@ -108,12 +101,6 @@ private const val AUTOPLAY_FAVORITE_WEIGHT = 1.5
 // Orders the server's sounds-alike picks by its 0-to-1 score, a close match counting about as much as the same artist.
 private const val AUTOPLAY_SOUNDS_ALIKE_WEIGHT = 4.0
 
-private class CurrentListen(val song: Song) {
-    var listenedMs = 0L
-    var counted = false
-    var scrobbled = false
-    var positionMs = 0L
-}
 private data class LyricsRequest(val song: Song?, val embeddedLyrics: String?, val lrcLibEnabled: Boolean, val tracksLoaded: Boolean)
 
 private const val AUTOPLAY_PLAYED_TOGETHER_WEIGHT = 3.0
@@ -158,7 +145,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private val listeningRoomRepository = LocalListeningRoomRepository(app)
     private val desktop = DesktopRemoteRepository.getInstance(app)
 
-    // The phone's own player. Stats, scrobbling, saving and autoplay always read this.
+    // The phone's own player. Saving and autoplay always read this.
     private val localState: StateFlow<PlaybackUiState> = repository.state
 
     // What the app shows and controls: the paired computer while the phone controls it, otherwise this phone.
@@ -216,7 +203,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     val listens: Flow<List<Listen>> = statsRepository.listens
     private val scrobbleManager = `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleManager(app, viewModelScope)
     private var hasAttemptedRestore = false
-    private var currentListen: CurrentListen? = null
 
     private class HeardPlace(val songId: String, val positionMs: Long, val durationMs: Long)
     // Null until the saved places have loaded, so nothing is saved over them before then.
@@ -325,10 +311,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             localState.map { it.currentSong }.distinctUntilChanged().collect { song ->
-                if (song != null) {
-                    if (song.source != MusicSource.Radio) scrobbleManager.onTrackStarted(song)
-                    savePlaybackState()
-                }
+                if (song != null) savePlaybackState()
             }
         }
         viewModelScope.launch {
@@ -474,10 +457,14 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setFavorite(song: Song, favorite: Boolean) {
         viewModelScope.launch {
-            likeEdits.withLock {
-                favoritesRepository.setFavorite(song.id, favorite)
-                // Stations aren't songs, and the computer's songs are loved by the computer.
-                if (song.source != MusicSource.Radio && song.source != MusicSource.Desktop) scrobbleManager.love(listOf(song), favorite)
+            runCatching {
+                // The server's likes replace the phone's on every refresh, so it has to take the like first.
+                librariesBySource[song.source]?.setFavorite(song.id, favorite)
+                likeEdits.withLock {
+                    favoritesRepository.setFavorite(song.id, favorite)
+                    // Stations aren't songs, and the computer's songs are loved by the computer.
+                    if (song.source != MusicSource.Radio && song.source != MusicSource.Desktop) scrobbleManager.love(listOf(song), favorite)
+                }
             }
         }
     }
@@ -885,28 +872,14 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         if (tickerJob?.isActive == true) return
         tickerJob = viewModelScope.launch {
             var tick = 0
-            var lastTickRealtime = SystemClock.elapsedRealtime()
             while (true) {
                 val hasSubscribers = _positionMs.subscriptionCount.value > 0
                 val tickDelay = if (hasSubscribers) POSITION_TICK_ACTIVE_MS else POSITION_TICK_IDLE_MS
 
                 _positionMs.value = repository.currentPositionMs()
 
-                val nowRealtime = SystemClock.elapsedRealtime()
-                val deltaMs = (nowRealtime - lastTickRealtime).coerceAtLeast(0L)
-                lastTickRealtime = nowRealtime
-
                 val listenable = localState.value.currentSong?.takeIf { it.source != MusicSource.Radio }
                 val positionMs = _positionMs.value
-                val replayed = currentListen?.let { it.counted && positionMs < REPLAY_START_MS && positionMs < it.positionMs } == true
-                if (currentListen?.song?.id != listenable?.id || replayed) {
-                    finishListen()
-                    currentListen = listenable?.let(::CurrentListen)
-                }
-                currentListen?.let {
-                    it.listenedMs += deltaMs
-                    it.positionMs = positionMs
-                }
                 // A room's guest hears the host's place, which isn't theirs to keep.
                 val heard = listenable?.takeIf { listeningRoom.value.role != ListeningRoomRole.GUEST }
                     ?.let { HeardPlace(placeKey(it), positionMs, localState.value.durationMs) }
@@ -921,34 +894,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                     rememberCurrentPlace()
                     savePlaybackState()
                 }
-                maybeRecordPlay()
                 delay(tickDelay)
             }
         }
-    }
-
-    private fun maybeRecordPlay() {
-        if (!appPreferences.value.listeningStatsEnabled) return
-        val listen = currentListen ?: return
-        val durationMs = localState.value.durationMs
-        if (countsAsPlay(listen.listenedMs, durationMs)) listen.counted = true
-        if (!listen.scrobbled && countsAsScrobble(listen.listenedMs, durationMs)) {
-            listen.scrobbled = true
-            scrobbleManager.onTrackPlayed(listen.song)
-        }
-    }
-
-    private fun finishListen() {
-        if (!appPreferences.value.listeningStatsEnabled) return
-        // Skips are logged too, for listening time, but only a counted listen is a play.
-        val current = currentListen?.takeIf { it.listenedMs > 0 } ?: return
-        val song = current.song
-        val listen = Listen(
-            System.currentTimeMillis(), song.title, song.artist, song.album, song.genres.firstOrNull().orEmpty(), current.listenedMs, song.id,
-            counted = current.counted
-        )
-        statsRepository.record(listen)
-        desktop.queueListen(listen)
     }
 
     private fun stopTicker() {
@@ -1244,7 +1192,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         stopTicker()
-        finishListen()
         listeningRoomRepository.release()
         repository.release()
     }

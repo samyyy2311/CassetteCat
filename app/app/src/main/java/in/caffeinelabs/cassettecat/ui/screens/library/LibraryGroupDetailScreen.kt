@@ -1117,7 +1117,7 @@ private fun LibraryGroupDetailScreen(
                         }
                     }
                 } else null,
-                onDelete = if (onDeleteSong != null) {
+                onDelete = if (onDeleteSong != null && song.source == MusicSource.Local) {
                     { songPendingDelete = song; songForOptions = null }
                 } else null,
                 onEditTags = {

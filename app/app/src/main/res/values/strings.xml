@@ -114,7 +114,7 @@
     <string name="onboarding_welcome_headline">Make your library feel like yours.</string>
     <string name="onboarding_welcome_body">Play, organize, and own your music, no subscription.</string>
     <string name="onboarding_private_label">PRIVATE BY DEFAULT</string>
-    <string name="onboarding_private_body">Your listening stays on this device.</string>
+    <string name="onboarding_private_body">Your listening record stays on this device. Covers, lyrics and artist details are looked up online, and you can turn that off in Settings.</string>
     <string name="onboarding_setup_library">Set up my library</string>
 
     <string name="onboarding_permissions_title">Let CassetteCat find your music</string>
@@ -539,7 +539,7 @@
     <string name="settings_service_deezer_description">Artist images and album artwork</string>
     <string name="settings_service_audiodb_description">Fallback for artist images</string>
     <string name="settings_service_lrclib_description">Synced lyrics when a track has none embedded</string>
-    <string name="settings_service_cover_art_archive_description">Song details and album covers from MusicBrainz and the Cover Art Archive</string>
+    <string name="settings_service_cover_art_archive_description">Song details and album covers from MusicBrainz, the Cover Art Archive and iTunes</string>
     <string name="settings_service_wikipedia_description">About descriptions for artists and albums</string>
     <string name="settings_service_github_description">Check for newer app releases</string>
     <string name="settings_service_radio_browser_description">Search and browse internet radio stations</string>
@@ -1141,6 +1141,7 @@
     <string name="cover_choose_from_device">Choose from device</string>
     <string name="cover_revert_to_original">Revert to original</string>
     <string name="cover_no_covers_found">No covers found</string>
+    <string name="cover_search_off">Online covers are turned off. Turn on MusicBrainz or Deezer in External Services to search.</string>
     <string name="cover_no_covers_suggestion">Try editing the album or artist search terms</string>
     <string name="cover_applied_toast">Cover applied from device</string>
     <string name="cover_failed_load_toast">Failed to load image</string>
@@ -1204,6 +1205,11 @@
     <string name="library_imported_playlist_name">Imported Playlist</string>
     <string name="library_no_music_title">No music found</string>
     <string name="library_no_music_message">Pull down to rescan, or check your library scan folders.</string>
+    <string name="library_no_access_title">CassetteCat can’t see your music</string>
+    <string name="library_no_access_message">Allow access to music and audio to find the songs stored on your phone.</string>
+    <string name="library_allow_access">Allow access</string>
+    <string name="sort_ascending">Ascending</string>
+    <string name="sort_descending">Descending</string>
     <string name="library_scan_action">Scan Library</string>
     <string name="playlist_new_title">New Playlist</string>
     <string name="playlist_empty_title">No songs yet</string>
@@ -1585,6 +1591,7 @@
     <string name="lrclib_save_apply">Save &amp; Apply Lyrics</string>
     <string name="lrclib_add_custom">Add Custom</string>
     <string name="lrclib_track_title_hint">Track title…</string>
+    <string name="lrclib_off">LrcLib is turned off. Turn it on in External Services to search.</string>
     <string name="lrclib_no_results">No lyrics found for this query</string>
     <string name="offline_blackout_search">Offline Blackout Mode is on. Turn it off in Settings to search online.</string>
     <string name="lrclib_add_contribute">Add &amp; Contribute Lyrics</string>
@@ -1714,6 +1721,8 @@
     <string name="scrobbling_connected">Connected</string>
     <string name="scrobbling_connected_as">Connected as %1$s</string>
     <string name="scrobbling_not_connected">Not connected</string>
+    <string name="scrobbling_sign_in_again">Your sign-in no longer works. Plays and likes wait here until you sign in again.</string>
+    <string name="scrobbling_sign_in_again_action">Sign in again</string>
     <string name="scrobbling_connect_account">Connect Account</string>
     <string name="scrobbling_listenbrainz_connect_description">Enter your user token from listenbrainz.org</string>
     <string name="scrobbling_librefm_connect_description">Log in with your Libre.fm username and password</string>

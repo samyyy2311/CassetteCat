@@ -8,8 +8,11 @@ import android.net.Uri
 import android.os.Build
 import android.util.LruCache
 import android.util.Size
+import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
+import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.decodeSampledBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 private const val THUMBNAIL_CACHE_BYTES = 16 * 1024 * 1024
@@ -18,6 +21,7 @@ private const val THUMBNAIL_DIMENSION = 300
 private const val FULL_DIMENSION = 1440
 
 class AlbumArtLoader(private val context: Context) {
+    private val serviceSettingsRepository = ServiceSettingsRepository(context)
     private val thumbnailCache = object : LruCache<String, Bitmap>(THUMBNAIL_CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
@@ -51,7 +55,10 @@ class AlbumArtLoader(private val context: Context) {
             decodeCustomCover(song, maxDimension)
                 ?: decode(song, maxDimension)
                 ?: if (coverArtArchiveEnabled && song.album.isNotBlank() && song.artist.isNotBlank()) {
-                    coverArtArchiveClient.fetchCoverArt(song.album, song.artist, maxDimension)
+                    coverArtArchiveClient.fetchCoverArt(
+                        song.album, song.artist, maxDimension,
+                        deezerEnabled = serviceSettingsRepository.settings.first().isEnabled(ExternalService.DEEZER)
+                    )
                 } else null
         } ?: return null
         cache.put(song.id, bitmap)

@@ -57,8 +57,7 @@ class ScrobbleManager(
         ScrobbleOutbox.syncLikes(context, library, likedIds)
     }
 
-    fun onTrackPlayed(song: Song) {
-        val nowSec = System.currentTimeMillis() / 1000L
-        ScrobbleOutbox.add(context, OutboxItem.Kind.SCROBBLE, listOf(song), listenedAtSec = nowSec)
+    fun onTrackPlayed(song: Song, startedAtMs: Long) {
+        ScrobbleOutbox.add(context, OutboxItem.Kind.SCROBBLE, listOf(song), listenedAtSec = startedAtMs / 1000L)
     }
 }

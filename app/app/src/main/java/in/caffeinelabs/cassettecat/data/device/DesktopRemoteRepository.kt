@@ -15,6 +15,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.media3.common.Player
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
@@ -60,7 +61,7 @@ import kotlinx.coroutines.sync.withLock
 import java.time.YearMonth
 import java.time.ZoneId
 
-private val Context.desktopRemoteDataStore by preferencesDataStore(name = "desktop_remote")
+private val Context.desktopRemoteDataStore by preferencesDataStore(name = "desktop_remote", corruptionHandler = resetWhenDamaged)
 private val DESKTOP_ADDRESS = stringPreferencesKey("address")
 private val DESKTOP_NAME = stringPreferencesKey("name")
 private val DESKTOP_ACTIVE = booleanPreferencesKey("active")

@@ -22,6 +22,7 @@ import androidx.media3.extractor.metadata.vorbis.VorbisComment
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import `in`.caffeinelabs.cassettecat.data.library.AlbumCoverRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.RemoteAlbumArtLoader
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.listeningroom.roomCatchUp
@@ -851,14 +852,19 @@ internal fun parseUsltFrame(data: ByteArray): String? {
     return String(data, textStart, data.size - textStart, charset).trim().ifEmpty { null }
 }
 
+private val SIGNED_IN_SOURCES = setOf(MusicSource.Subsonic, MusicSource.Jellyfin, MusicSource.Computer)
+
 internal fun Song.toMediaItem(context: Context? = null): MediaItem {
     val customCoverPath = context?.let {
         AlbumCoverRepository.getInstance(it).getCoverPath(album, artist, albumId)
     }
+    // Every app that can see what's playing is sent this address, so a server's or computer's sign-in stays out of it.
     val resolvedArtUri = when {
         customCoverPath != null -> Uri.fromFile(java.io.File(customCoverPath))
+        artUri != null && source in SIGNED_IN_SOURCES -> RemoteAlbumArtLoader.withoutSignIn(artUri)
         artUri != null -> artUri
-        else -> contentUri
+        source == MusicSource.Local -> contentUri
+        else -> null
     }
     val extras = android.os.Bundle().apply {
         putString("mediaId", id)
@@ -871,6 +877,7 @@ internal fun Song.toMediaItem(context: Context? = null): MediaItem {
                 .setTitle(title)
                 .setArtist(artist)
                 .setAlbumTitle(album)
+                .setGenre(genres.firstOrNull())
                 .setIsBrowsable(false)
                 .setIsPlayable(true)
                 .setArtworkUri(resolvedArtUri)
@@ -896,10 +903,11 @@ internal fun MediaItem.toSessionSong(): Song {
         artist = mediaMetadata.artist?.toString().orEmpty(),
         album = mediaMetadata.albumTitle?.toString().orEmpty(),
         albumId = "",
-        durationMs = 0L,
+        durationMs = mediaMetadata.durationMs ?: 0L,
         contentUri = localConfiguration?.uri ?: Uri.EMPTY,
         source = source,
-        artUri = mediaMetadata.artworkUri
+        artUri = mediaMetadata.artworkUri,
+        genres = listOfNotNull(mediaMetadata.genre?.toString())
     )
 }
 

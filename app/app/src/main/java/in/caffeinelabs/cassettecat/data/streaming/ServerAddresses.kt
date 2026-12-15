@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Request
@@ -138,6 +139,15 @@ object ServerAddresses {
         val request = Request.Builder().url(base + path).tag(Probe::class.java, Probe).build()
         probeClient.newCall(request).execute().use { mark in it.body.string() }
     }.getOrDefault(false)
+
+    /** Fails if [address] has a certificate this phone doesn't trust. Anything else, such as no answer, can wait until it's used. */
+    suspend fun checkCertificate(address: String) = withContext(Dispatchers.IO) {
+        try {
+            probeClient.newCall(Request.Builder().url(normalizedBase(address)).tag(Probe::class.java, Probe).build()).execute().close()
+        } catch (e: Exception) {
+            if (e.findUntrustedCertificateCause() != null) throw e
+        }
+    }
 
     private object Probe
 

@@ -5,12 +5,13 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private const val HISTORY_LIMIT = 12
-private val Context.searchHistoryDataStore by preferencesDataStore(name = "search_history")
+private val Context.searchHistoryDataStore by preferencesDataStore(name = "search_history", corruptionHandler = resetWhenDamaged)
 private val KEY_RECENT_QUERIES = stringPreferencesKey("recent_queries")
 
 class SearchHistoryRepository(private val context: Context) {

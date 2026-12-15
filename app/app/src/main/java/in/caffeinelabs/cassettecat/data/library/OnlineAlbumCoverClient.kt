@@ -63,26 +63,26 @@ private data class DeezerArtistDto(
 )
 
 class OnlineAlbumCoverClient {
-    suspend fun searchCovers(album: String, artist: String): List<OnlineCoverResult> = withContext(Dispatchers.IO) {
+    suspend fun searchCovers(album: String, artist: String, sources: Set<CoverSource>): List<OnlineCoverResult> = withContext(Dispatchers.IO) {
         val cleanAlbum = sanitizeQuery(album)
         val cleanArtist = sanitizeQuery(artist)
         val combinedQuery = "$cleanAlbum $cleanArtist".trim().ifBlank { cleanAlbum.ifBlank { cleanArtist } }
         if (combinedQuery.isBlank()) return@withContext emptyList()
 
         coroutineScope {
-            val primaryResults = queryAllSources(combinedQuery)
+            val primaryResults = queryAllSources(combinedQuery, sources)
             if (primaryResults.size >= 4 || cleanAlbum.isBlank() || cleanAlbum == combinedQuery) {
                 return@coroutineScope primaryResults
             }
 
-            val albumOnlyResults = queryAllSources(cleanAlbum)
+            val albumOnlyResults = queryAllSources(cleanAlbum, sources)
             (primaryResults + albumOnlyResults).distinctBy { it.downloadUrl }
         }
     }
 
-    private suspend fun queryAllSources(query: String): List<OnlineCoverResult> = coroutineScope {
-        val iTunesDeferred = async { searchITunes(query) }
-        val deezerDeferred = async { searchDeezer(query) }
+    private suspend fun queryAllSources(query: String, sources: Set<CoverSource>): List<OnlineCoverResult> = coroutineScope {
+        val iTunesDeferred = async { if (CoverSource.ITUNES in sources) searchITunes(query) else emptyList() }
+        val deezerDeferred = async { if (CoverSource.DEEZER in sources) searchDeezer(query) else emptyList() }
         val iTunesResults = iTunesDeferred.await()
         val deezerResults = deezerDeferred.await()
         (iTunesResults + deezerResults).distinctBy { it.downloadUrl }

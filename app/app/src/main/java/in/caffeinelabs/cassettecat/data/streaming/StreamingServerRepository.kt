@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.streaming
 
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -11,7 +12,7 @@ import kotlinx.coroutines.flow.map
 import java.util.UUID
 import kotlinx.serialization.Serializable
 
-private val Context.streamingDataStore by preferencesDataStore(name = "streaming_servers")
+private val Context.streamingDataStore by preferencesDataStore(name = "streaming_servers", corruptionHandler = resetWhenDamaged)
 private val DEVICE_ID = stringPreferencesKey("device_id")
 
 // Non-secret server configuration. Passwords and access tokens are stored in CredentialStore.

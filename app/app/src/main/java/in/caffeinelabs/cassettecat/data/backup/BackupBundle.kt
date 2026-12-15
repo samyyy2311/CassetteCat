@@ -4,6 +4,8 @@ import `in`.caffeinelabs.cassettecat.data.download.DownloadRules
 import `in`.caffeinelabs.cassettecat.data.library.FolderFilterConfig
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistCoverType
 import `in`.caffeinelabs.cassettecat.data.library.SmartPlaylistCriteria
+import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.playback.EqualizerLevels
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettings
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
@@ -13,6 +15,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
+import kotlin.math.abs
 
 @Serializable
 data class BackupBundle(
@@ -32,8 +35,60 @@ data class BackupBundle(
     // keyed by StreamingProtocol.name
     val streamingServers: Map<String, StreamingServerConfig>,
     val appPreferences: BackupAppPreferences? = null,
-    val downloadRules: DownloadRules? = null
+    val downloadRules: DownloadRules? = null,
+    // The phone's songs the backup names by id, as another phone gives the same songs other ids.
+    val localSongs: List<BackupSong> = emptyList()
 )
+
+@Serializable
+data class BackupSong(val id: String, val title: String, val artist: String, val album: String = "", val durationMs: Long = 0L)
+
+private const val SAME_LENGTH_MS = 1_000L
+
+/** Every local song id the backup uses. */
+internal fun BackupBundle.localSongIds(): Set<String> = buildSet {
+    addAll(favoriteIds)
+    playlists.forEach { addAll(it.songIds) }
+    listeningLog.forEach { listen -> listen.songId?.let(::add) }
+    listeningStatsMonthly.values.forEach { addAll(it.songPlayCounts.keys + it.songListeningMs.keys) }
+}.filterTo(mutableSetOf()) { it.startsWith("local:") }
+
+/**
+ * The backup with its local songs under the ids [library] gives them, matched by title and artist, then album and
+ * length. A song that isn't there and whose id now belongs to another song gets one that matches nothing, so the other
+ * song isn't liked or added in its place. Backups from before songs were described go by the titles in their listens.
+ */
+internal fun BackupBundle.withSongIdsOf(library: List<Song>): BackupBundle {
+    val byId = library.associateBy { it.id }
+    val byKey = library.groupBy { songMatchKey(it.title, it.artist) }
+    val listened = listeningLog.mapNotNull { listen -> listen.songId?.let { BackupSong(it, listen.title, listen.artist, listen.album) } }
+    val newIds = (listened + localSongs).filter { it.id.startsWith("local:") }.associateBy { it.id }.mapNotNull { (id, song) ->
+        val key = songMatchKey(song.title, song.artist)
+        val found = byKey[key].orEmpty()
+        val there = byId[id]
+        val newId = when {
+            there != null && there in found && (song.durationMs == 0L || abs(there.durationMs - song.durationMs) <= SAME_LENGTH_MS) -> id
+            found.isNotEmpty() -> found.minWith(compareBy({ it.album != song.album }, { abs(it.durationMs - song.durationMs) })).id
+            // The same file on the same phone, with its tags changed since.
+            there != null && there.durationMs == song.durationMs -> id
+            there != null && song.durationMs > 0 -> "song:$key"
+            else -> id
+        }
+        if (newId == id) null else id to newId
+    }.toMap()
+    if (newIds.isEmpty()) return this
+    fun new(id: String) = newIds[id] ?: id
+    fun <T> Map<String, T>.renamed(sum: (T, T) -> T): Map<String, T> =
+        entries.groupBy({ new(it.key) }, { it.value }).mapValues { (_, values) -> values.reduce(sum) }
+    return copy(
+        favoriteIds = favoriteIds.mapTo(mutableSetOf(), ::new),
+        playlists = playlists.map { it.copy(songIds = it.songIds.map(::new)) },
+        listeningLog = listeningLog.map { listen -> listen.copy(songId = listen.songId?.let(::new)) },
+        listeningStatsMonthly = listeningStatsMonthly.mapValues { (_, month) ->
+            month.copy(songPlayCounts = month.songPlayCounts.renamed(Int::plus), songListeningMs = month.songListeningMs.renamed(Long::plus))
+        }
+    )
+}
 
 @Serializable
 data class BackupAppPreferences(

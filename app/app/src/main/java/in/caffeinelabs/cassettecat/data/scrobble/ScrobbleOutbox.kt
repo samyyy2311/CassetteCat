@@ -140,12 +140,16 @@ internal object ScrobbleOutbox {
         // the next sign-in may be someone else, and a love waiting for other services is sent to that one again.
         scope.launch {
             var previous: Map<String, String>? = null
+            var signInNeeded = emptySet<ScrobbleAccount>()
             ScrobbleSettingsRepository(app).settings.distinctUntilChanged().collect { settings ->
                 loaded.await()
                 val records = accountRecords(settings)
                 val signedIn = records.values
                 val changed = previous?.keys.orEmpty().filter { records[it] != previous?.get(it) }.toSet()
                 previous = records
+                val stillNeeded = ScrobbleAccount.entries.filterTo(mutableSetOf()) { settings.account(it).needsSignIn }
+                val signedInAgain = !stillNeeded.containsAll(signInNeeded)
+                signInNeeded = stillNeeded
                 mutex.withLock {
                     if (!signedIn.containsAll(lovedOn.keys)) {
                         lovedOn = lovedOn.filterKeys { it in signedIn }
@@ -155,6 +159,8 @@ internal object ScrobbleOutbox {
                         items.value = items.value.map { it.copy(delivered = it.delivered - changed) }
                         save()
                     }
+                    // What waited for the sign-in goes out now rather than at its next try, hours away.
+                    if (signedInAgain) items.value = items.value.map { it.copy(nextTryAtMs = 0L) }
                 }
                 wake.trySend(Unit)
             }
@@ -259,14 +265,16 @@ internal object ScrobbleOutbox {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         while (true) {
             val now = System.currentTimeMillis()
+            val settings = settingsRepository.settings.first()
+            val waitingForSignIn = ScrobbleAccount.entries.filter { settings.account(it).needsSignIn }.map { it.id }
             mutex.withLock {
-                val fresh = items.value.filter { now - it.addedAtMs <= KEEP_FOR_MS }
+                // Nothing an account still has to get is dropped while it waits to be signed in to again.
+                val fresh = items.value.filter { now - it.addedAtMs <= KEEP_FOR_MS || !it.delivered.containsAll(waitingForSignIn) }
                 if (fresh.size != items.value.size) {
                     items.value = fresh
                     save()
                 }
             }
-            val settings = settingsRepository.settings.first()
             val services = connectedServices(settings)
             val next = if (services.isEmpty()) null else items.value.firstOrNull { it.nextTryAtMs <= now }
             val online = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
@@ -335,10 +343,15 @@ internal object ScrobbleOutbox {
         val config = settings.account(account)
         val client = account.client ?: return true
         if (!config.enabled || config.sessionKey.isBlank()) return true
-        return when (item.kind) {
+        val outcome = when (item.kind) {
             OutboxItem.Kind.SCROBBLE -> client.scrobble(config.sessionKey, song, item.listenedAtSec)
             OutboxItem.Kind.LOVE -> client.love(config.sessionKey, song, item.loved)
         }
+        val needsSignIn = outcome == AudioscrobblerClient.Outcome.SIGN_IN_AGAIN
+        if (outcome != AudioscrobblerClient.Outcome.TRY_LATER && needsSignIn != config.needsSignIn) {
+            settingsRepository.setAccountNeedsSignIn(account, config.sessionKey, needsSignIn)
+        }
+        return outcome == AudioscrobblerClient.Outcome.DONE
     }
 
     // What each connected account already has loved, whether from this app, another device or the website, so

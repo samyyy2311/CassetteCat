@@ -7,7 +7,12 @@ import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import androidx.core.net.toUri
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 class SubsonicLibraryRepository(
     private val serverRepository: StreamingServerRepository,
@@ -16,8 +21,10 @@ class SubsonicLibraryRepository(
 
     override suspend fun getSongs(): List<Song> {
         val client = client() ?: return emptyList()
-        return client.getAllAlbumIds()
-            .map { albumId -> client.getAlbum(albumId) }
+        val turns = Semaphore(ALBUMS_AT_ONCE)
+        return coroutineScope {
+            client.getAllAlbumIds().map { albumId -> async { turns.withPermit { client.getAlbum(albumId) } } }.awaitAll()
+        }
             .flatMap { album -> album.song.map { it.toSong(client, album) } }
     }
 
@@ -69,6 +76,8 @@ class SubsonicLibraryRepository(
     }
 }
 
+// Each album is a request of its own, so one after another a large library takes minutes over the internet.
+private const val ALBUMS_AT_ONCE = 8
 // Enough to carry on with, and short enough for the request's address.
 private const val MAX_SAVED_QUEUE = 200
 // A mix takes 20 songs at a time, so this leaves room for the ones skipped or already queued.
