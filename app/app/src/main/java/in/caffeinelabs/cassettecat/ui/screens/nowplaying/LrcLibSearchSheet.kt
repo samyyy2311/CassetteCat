@@ -417,7 +417,7 @@ internal fun LrcLibSearchSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isSearching) stringResource(AppR.string.lrclib_publishing) else stringResource(AppR.string.lrclib_choose_lyrics),
+                            text = if (isSearching) stringResource(AppR.string.radio_searching) else stringResource(AppR.string.lrclib_choose_lyrics),
                             style = MaterialTheme.typography.titleLarge,
                             fontFamily = SpaceGroteskFontFamily,
                             fontWeight = FontWeight.Bold,

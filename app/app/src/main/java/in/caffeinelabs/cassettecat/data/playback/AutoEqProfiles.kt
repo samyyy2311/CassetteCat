@@ -45,9 +45,9 @@ object AutoEqProfiles {
         AutoEqProfile("QuietComfort 35 II", "Bose", mapOf(31 to 0.8f, 62 to 0.2f, 125 to -0.5f, 250 to 0.0f, 500 to 0.5f, 1000 to 0.0f, 2000 to 0.8f, 4000 to -1.5f, 8000 to -2.8f, 16000 to 0.5f)),
         AutoEqProfile("Noise Cancelling 700", "Bose", mapOf(31 to 1.5f, 62 to 0.8f, 125 to -0.2f, 250 to 0.0f, 500 to 0.4f, 1000 to 0.2f, 2000 to 0.5f, 4000 to -1.2f, 8000 to -2.2f, 16000 to 0.8f)),
 
-        AutoEqProfile("DT 770 Pro (80Î©)", "Beyerdynamic", mapOf(31 to -2.5f, 62 to -3.2f, 125 to -2.0f, 250 to 0.8f, 500 to 1.2f, 1000 to 0.0f, 2000 to 0.5f, 4000 to -1.5f, 8000 to -5.8f, 16000 to -2.0f)),
-        AutoEqProfile("DT 770 Pro (250Î©)", "Beyerdynamic", mapOf(31 to -1.8f, 62 to -2.5f, 125 to -1.5f, 250 to 0.5f, 500 to 1.0f, 1000 to 0.0f, 2000 to 0.2f, 4000 to -1.8f, 8000 to -6.2f, 16000 to -2.5f)),
-        AutoEqProfile("DT 990 Pro (250Î©)", "Beyerdynamic", mapOf(31 to 2.8f, 62 to 1.0f, 125 to -1.2f, 250 to 0.0f, 500 to 0.5f, 1000 to 0.0f, 2000 to 0.0f, 4000 to -2.2f, 8000 to -6.5f, 16000 to -3.0f)),
+        AutoEqProfile("DT 770 Pro (80Ω)", "Beyerdynamic", mapOf(31 to -2.5f, 62 to -3.2f, 125 to -2.0f, 250 to 0.8f, 500 to 1.2f, 1000 to 0.0f, 2000 to 0.5f, 4000 to -1.5f, 8000 to -5.8f, 16000 to -2.0f)),
+        AutoEqProfile("DT 770 Pro (250Ω)", "Beyerdynamic", mapOf(31 to -1.8f, 62 to -2.5f, 125 to -1.5f, 250 to 0.5f, 500 to 1.0f, 1000 to 0.0f, 2000 to 0.2f, 4000 to -1.8f, 8000 to -6.2f, 16000 to -2.5f)),
+        AutoEqProfile("DT 990 Pro (250Ω)", "Beyerdynamic", mapOf(31 to 2.8f, 62 to 1.0f, 125 to -1.2f, 250 to 0.0f, 500 to 0.5f, 1000 to 0.0f, 2000 to 0.0f, 4000 to -2.2f, 8000 to -6.5f, 16000 to -3.0f)),
         AutoEqProfile("DT 880 Pro", "Beyerdynamic", mapOf(31 to 3.5f, 62 to 2.0f, 125 to 0.2f, 250 to 0.0f, 500 to 0.2f, 1000 to 0.0f, 2000 to 0.0f, 4000 to -1.8f, 8000 to -4.5f, 16000 to -1.5f)),
         AutoEqProfile("DT 1990 Pro", "Beyerdynamic", mapOf(31 to 2.2f, 62 to 0.8f, 125 to -0.5f, 250 to 0.0f, 500 to 0.0f, 1000 to 0.0f, 2000 to 0.5f, 4000 to -2.5f, 8000 to -5.5f, 16000 to -2.0f)),
         AutoEqProfile("DT 700 Pro X", "Beyerdynamic", mapOf(31 to -0.8f, 62 to -1.5f, 125 to -0.8f, 250 to 0.2f, 500 to 0.5f, 1000 to 0.0f, 2000 to 0.2f, 4000 to -1.2f, 8000 to -3.5f, 16000 to -1.0f)),

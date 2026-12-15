@@ -124,6 +124,7 @@ internal fun PlaybackControlsRow(
                     iconRes = R.drawable.lucide_ic_skip_back,
                     size = 56.dp,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    contentDescription = stringResource(AppR.string.now_playing_previous),
                     onClick = onSkipPrevious
                 )
                 Spacer(Modifier.width(20.dp))
@@ -136,6 +137,7 @@ internal fun PlaybackControlsRow(
                         iconRes = if (playing) R.drawable.lucide_ic_pause else R.drawable.lucide_ic_play,
                         size = 72.dp,
                         tint = MaterialTheme.colorScheme.tertiary,
+                        contentDescription = stringResource(AppR.string.now_playing_play_pause),
                         onClick = onTogglePlayPause,
                         accented = playing
                     )
@@ -145,6 +147,7 @@ internal fun PlaybackControlsRow(
                     iconRes = R.drawable.lucide_ic_skip_forward,
                     size = 56.dp,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    contentDescription = stringResource(AppR.string.now_playing_next),
                     onClick = onSkipNext
                 )
             }

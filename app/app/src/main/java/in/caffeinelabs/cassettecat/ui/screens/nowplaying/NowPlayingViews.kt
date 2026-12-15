@@ -831,8 +831,10 @@ internal fun NowPlayingLyricsView(
     }
 
     if (showLrcLibSearchSheet) {
+        // Stays on the song it was opened for, so its lyrics aren't saved to the next one when the song changes.
+        val searchedSong = remember { song }
         LrcLibSearchSheet(
-            song = song,
+            song = searchedSong,
             playbackViewModel = playbackViewModel,
             onDismiss = { showLrcLibSearchSheet = false }
         )

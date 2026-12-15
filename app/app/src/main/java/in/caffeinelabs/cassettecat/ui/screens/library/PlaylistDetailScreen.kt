@@ -65,7 +65,7 @@ import `in`.caffeinelabs.cassettecat.data.library.SmartPlaylistCriteria
 import `in`.caffeinelabs.cassettecat.data.library.SmartRuleType
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.buildM3u
-import `in`.caffeinelabs.cassettecat.data.library.filterSongsForSmartCriteria
+import `in`.caffeinelabs.cassettecat.data.library.songsIn
 import `in`.caffeinelabs.cassettecat.data.library.isFromAnotherDevice
 import kotlinx.coroutines.launch
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
@@ -122,11 +122,7 @@ fun PlaylistDetailScreen(
         ?: return
 
     val songs = remember(playlist, allSongs, favoriteIds) {
-        if (playlist.isSmart && playlist.smartCriteria != null) {
-            filterSongsForSmartCriteria(allSongs, favoriteIds, playlist.smartCriteria)
-        } else {
-            playlist.songIds.mapNotNull { id -> allSongs.find { it.id == id } }
-        }
+        playlist.songsIn(allSongs, favoriteIds)
     }
 
     var sortOrder by rememberSaveable { mutableStateOf(PlaylistSortOrder.PLAYLIST_ORDER) }
@@ -243,9 +239,9 @@ fun PlaylistDetailScreen(
                         EmptyState(
                             catRes = AppR.drawable.cat_calico_player,
                             title = stringResource(AppR.string.playlist_empty_title),
-                            message = stringResource(AppR.string.playlist_empty_message),
-                            actionLabel = stringResource(AppR.string.playlist_add_songs),
-                            onAction = { showAddSongsSheet = true },
+                            message = stringResource(if (playlist.isSmart) AppR.string.playlist_smart_empty_message else AppR.string.playlist_empty_message),
+                            actionLabel = if (playlist.isSmart) null else stringResource(AppR.string.playlist_add_songs),
+                            onAction = if (playlist.isSmart) null else { { showAddSongsSheet = true } },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

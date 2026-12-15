@@ -98,11 +98,16 @@ fun QueueList(
     onInteraction: () -> Unit = {},
     state: LazyListState = rememberLazyListState()
 ) {
-    var order by remember(upNext) { mutableStateOf(upNext.mapIndexed { index, song -> index to song }) }
-    var draggingIndex by remember { mutableIntStateOf(-1) }
-    var dragStartIndex by remember { mutableIntStateOf(-1) }
-    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
-    var isReordering by remember { mutableStateOf(false) }
+    // Keyed by song and which copy of it, so a row's swipe stays with its song when the songs around it move.
+    val rows = remember(upNext) {
+        val copies = HashMap<String, Int>()
+        upNext.map { song -> "${song.id}:${copies.merge(song.id, 1, Int::plus)}" to song }
+    }
+    var order by remember(rows) { mutableStateOf(rows) }
+    var draggingIndex by remember(rows) { mutableIntStateOf(-1) }
+    var dragStartIndex by remember(rows) { mutableIntStateOf(-1) }
+    var dragOffsetPx by remember(rows) { mutableFloatStateOf(0f) }
+    var isReordering by remember(rows) { mutableStateOf(false) }
     val rowHeightPx = with(LocalDensity.current) { QUEUE_ROW_HEIGHT.toPx() }
     val scrollThresholdPx = with(LocalDensity.current) { 1.5.dp.toPx() }
     val haptics = LocalHapticFeedback.current
@@ -209,13 +214,7 @@ fun QueueList(
                 val isDragging = index == draggingIndex
                 var dismissed by remember { mutableStateOf(false) }
                 val currentSong by rememberUpdatedState(song)
-                LaunchedEffect(dismissed) {
-                    if (dismissed) {
-                        // Wait for shrinkVertically animation to finish before notifying caller.
-                        delay(280)
-                        onRemoveUpNext(currentSong)
-                    }
-                }
+                val currentIndex by rememberUpdatedState(index)
                 @Suppress("DEPRECATION")
                 val dismissState = rememberSwipeToDismissBoxState(
                     positionalThreshold = { distance -> distance * 0.40f },
@@ -227,6 +226,18 @@ fun QueueList(
                         true
                     }
                 )
+                LaunchedEffect(dismissed) {
+                    if (dismissed) {
+                        // Wait for shrinkVertically animation to finish before notifying caller.
+                        delay(280)
+                        // Already hidden, and the swipe is saved with the row, so an undo would bring it back swiped away.
+                        dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+                        onRemoveUpNext(currentSong)
+                        // Still here a moment later means this row wasn't the one removed, so it's shown again.
+                        delay(1_000)
+                        dismissed = false
+                    }
+                }
                 AnimatedVisibility(
                     visible = !dismissed,
                     exit = shrinkVertically(
@@ -301,11 +312,11 @@ fun QueueList(
                                 .graphicsLayer { alpha = handleAlpha }
                                 .padding(end = 20.dp)
                                 .size(20.dp)
-                                .pointerInput(song.id) {
+                                .pointerInput(rows) {
                                     detectDragGestures(
                                         onDragStart = {
-                                            draggingIndex = index
-                                            dragStartIndex = index
+                                            draggingIndex = currentIndex
+                                            dragStartIndex = currentIndex
                                             dragOffsetPx = 0f
                                             isReordering = true
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -320,7 +331,7 @@ fun QueueList(
                                             isReordering = false
                                         },
                                         onDragCancel = {
-                                            order = upNext.mapIndexed { index, song -> index to song }
+                                            order = rows
                                             draggingIndex = -1
                                             dragStartIndex = -1
                                             dragOffsetPx = 0f

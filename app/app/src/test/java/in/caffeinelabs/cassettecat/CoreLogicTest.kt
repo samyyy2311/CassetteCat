@@ -263,6 +263,15 @@ class CoreLogicTest {
     }
 
     @Test
+    fun showsARepeatedLyricsLineAtEachOfItsTimes() {
+        val lines = parseLrc("[00:12.00] [01:05.00]Chorus\n[00:20.00]Verse\n[00:30.00][00:40.00]")
+        assertEquals(listOf(12_000L to "Chorus", 20_000L to "Verse", 65_000L to "Chorus"), lines.map { it.timestampMs to it.text })
+
+        val timedByWord = parseLrc("[00:10.00][00:50.00]<00:10.00>Hey <00:10.50>you")
+        assertEquals(listOf(0L, 500L), timedByWord.last().words?.map { it.offsetMs })
+    }
+
+    @Test
     fun keepsOnlyNamedRadioBrowserMirrors() {
         val mirrors = radioBrowserMirrors(
             listOf("de1.api.radio-browser.info", "91.132.145.114", "all.api.radio-browser.info", "de1.api.radio-browser.info")

@@ -23,9 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R
+import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.listeningroom.ListeningRoomRole
 import `in`.caffeinelabs.cassettecat.data.listeningroom.ListeningRoomState
@@ -147,6 +149,7 @@ internal fun RadioControlsRow(
                     iconRes = R.drawable.lucide_ic_skip_back,
                     size = 56.dp,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    contentDescription = stringResource(AppR.string.now_playing_previous),
                     onClick = onSkipPrevious
                 )
             }
@@ -159,6 +162,7 @@ internal fun RadioControlsRow(
                     iconRes = if (playing) R.drawable.lucide_ic_pause else R.drawable.lucide_ic_play,
                     size = 80.dp,
                     tint = MaterialTheme.colorScheme.tertiary,
+                    contentDescription = stringResource(AppR.string.now_playing_play_pause),
                     onClick = onTogglePlayPause,
                     accented = playing
                 )
@@ -168,6 +172,7 @@ internal fun RadioControlsRow(
                     iconRes = R.drawable.lucide_ic_skip_forward,
                     size = 56.dp,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    contentDescription = stringResource(AppR.string.now_playing_next),
                     onClick = onSkipNext
                 )
             }

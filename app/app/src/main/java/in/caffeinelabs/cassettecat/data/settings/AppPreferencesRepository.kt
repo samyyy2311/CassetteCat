@@ -1021,12 +1021,12 @@ class AppPreferencesRepository(private val context: Context) {
             // Older backups have none, so it's worked out again from the restored theme.
             backup.systemDarkTheme?.let { prefs[SYSTEM_DARK_THEME] = it } ?: prefs.remove(SYSTEM_DARK_THEME)
             prefs[DEFAULT_LIBRARY_TAB] = backup.defaultLibraryTab
-            prefs[ALBUM_ART_CORNER_RADIUS] = backup.albumArtCornerRadiusDp
+            prefs[ALBUM_ART_CORNER_RADIUS] = backup.albumArtCornerRadiusDp.coerceIn(0, AlbumArtCornerStyle.entries.maxOf { it.radiusDp })
             prefs[SHOW_REMAINING_TIME] = backup.showRemainingTime
             prefs[HAPTIC_FEEDBACK_ENABLED] = backup.hapticFeedbackEnabled
-            prefs[CROSSFADE_SECONDS] = backup.crossfadeSeconds
+            prefs[CROSSFADE_SECONDS] = backup.crossfadeSeconds.coerceIn(0, 12)
             prefs[SKIP_SILENCE] = backup.skipSilence
-            prefs[REPLAY_GAIN_PRE_AMP_DB] = backup.replayGainPreAmpDb
+            prefs[REPLAY_GAIN_PRE_AMP_DB] = backup.replayGainPreAmpDb.coerceIn(-6, 6)
             prefs[MONO_AUDIO] = backup.monoAudio
             prefs[AUTOPLAY_ENABLED] = backup.autoplayEnabled
             prefs[VOLUME_LIMIT_ENABLED] = backup.volumeLimitEnabled
@@ -1042,9 +1042,7 @@ class AppPreferencesRepository(private val context: Context) {
             if (backup.libraryTabOrder.isNotEmpty()) {
                 prefs[LIBRARY_TAB_ORDER] = backup.libraryTabOrder.joinToString(",")
             }
-            if (backup.hiddenLibraryTabs.isNotEmpty()) {
-                prefs[HIDDEN_LIBRARY_TABS] = backup.hiddenLibraryTabs.joinToString(",")
-            }
+            prefs[HIDDEN_LIBRARY_TABS] = backup.hiddenLibraryTabs.joinToString(",")
             if (backup.navTabOrder.isNotEmpty()) {
                 prefs[NAV_TAB_ORDER] = backup.navTabOrder.joinToString(",")
             }
@@ -1062,7 +1060,7 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[LIBRARY_GENRE_SORT_DIRECTION] = backup.libraryGenreSortDirection
             prefs[SWIPE_UP_LYRICS_ENABLED] = backup.swipeUpLyricsEnabled
             prefs[SHAKE_TO_SKIP_ENABLED] = backup.shakeToSkipEnabled
-            prefs[SHAKE_SENSITIVITY] = backup.shakeSensitivity
+            prefs[SHAKE_SENSITIVITY] = backup.shakeSensitivity.coerceIn(1, 5)
             prefs[FLIP_TO_PAUSE_ENABLED] = backup.flipToPauseEnabled
             prefs[PROXIMITY_WAVE_SKIP_ENABLED] = backup.proximityWaveSkipEnabled
             prefs[MINI_PLAYER_SWIPE_TO_SKIP] = backup.miniPlayerSwipeToSkip

@@ -142,8 +142,11 @@ class BackupRepository(private val context: Context) {
             bundle.appPreferences?.let { appPreferencesRepository.restoreFromBackup(it) }
             bundle.downloadRules?.let { downloadSettingsRepository.setRules(it.validated()) }
 
+            // Blackout mode reads as every service being off, so each service's own choice is read without it.
+            if (bundle.serviceSettings.offlineBlackoutMode) serviceSettingsRepository.setOfflineBlackoutMode(true)
+            val services = bundle.serviceSettings.copy(offlineBlackoutMode = false)
             ExternalService.entries.forEach { service ->
-                serviceSettingsRepository.setEnabled(service, bundle.serviceSettings.isEnabled(service))
+                serviceSettingsRepository.setEnabled(service, services.isEnabled(service))
             }
             equalizerSettingsRepository.restore(bundle.equalizer)
             favoritesRepository.replaceAll(bundle.favoriteIds)

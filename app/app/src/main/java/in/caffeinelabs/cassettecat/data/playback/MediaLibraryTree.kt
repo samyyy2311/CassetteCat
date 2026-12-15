@@ -7,6 +7,7 @@ import `in`.caffeinelabs.cassettecat.R
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistRepository
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.library.songsIn
 import `in`.caffeinelabs.cassettecat.data.library.local.LocalLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.radio.RadioBrowserApiClient
 import `in`.caffeinelabs.cassettecat.data.radio.RadioFavoritesRepository
@@ -130,8 +131,7 @@ class MediaLibraryTree(private val context: Context) {
             parentId.startsWith(PLAYLIST_PREFIX) -> {
                 val playlist = playlistRepository.playlists.first()
                 .firstOrNull { it.id == parentId.removePrefix(PLAYLIST_PREFIX) } ?: return emptyList()
-                val songsById = songs.associateBy { it.id }
-                playlist.songIds.mapNotNull { songsById[it] }.map { it.toMediaItem(context) }
+                playlist.songsIn(songs, favoritesRepository.favoriteIds.first()).map { it.toMediaItem(context) }
             }
 
             parentId == ALBUMS_ID -> songs.groupBy { it.albumId }

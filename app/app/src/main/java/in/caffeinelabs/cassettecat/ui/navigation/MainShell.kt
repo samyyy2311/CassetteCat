@@ -98,6 +98,7 @@ import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.library.songsIn
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.radio.RadioFavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.radio.toSong
@@ -255,8 +256,7 @@ private fun tabAwareExit(tabOrder: List<String>): AnimatedContentTransitionScope
 
 private fun resolvePlaylistMatch(q: String, songs: List<Song>, playlists: List<Playlist>): List<Song>? {
     val playlist = playlists.firstOrNull { it.name.equals(q, ignoreCase = true) } ?: return null
-    val byId = songs.associateBy { it.id }
-    return playlist.songIds.mapNotNull { byId[it] }
+    return playlist.songsIn(songs, songs.filter { it.isFavorite }.mapTo(HashSet()) { it.id })
 }
 
 private suspend fun songForOpenedFile(context: Context, uri: Uri, librarySongs: List<Song>): Song? {
@@ -808,6 +808,7 @@ fun MainShell(
                         GenreDetailScreen(
                             genre = genre,
                             libraryViewModel = libraryViewModel,
+                            playlistViewModel = playlistViewModel,
                             playbackViewModel = playbackViewModel,
                             onBack = { navController.popBackStack() },
                             onNavigateToNowPlaying = { scope.launch { scaffoldState.bottomSheetState.expand() } },

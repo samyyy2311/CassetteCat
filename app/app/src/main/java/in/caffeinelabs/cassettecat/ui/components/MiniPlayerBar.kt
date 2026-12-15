@@ -142,6 +142,7 @@ fun MiniPlayerRow(
                 iconRes = if (state.playWhenReady) R.drawable.lucide_ic_pause else R.drawable.lucide_ic_play,
                 size = 44.dp,
                 tint = MaterialTheme.colorScheme.tertiary,
+                contentDescription = stringResource(AppR.string.now_playing_play_pause),
                 onClick = { playbackViewModel.togglePlayPause() },
                 accented = state.playWhenReady
             )

@@ -356,7 +356,7 @@ fun RadioScreen(
                 message = stringResource(if (serviceSettings.offlineBlackoutMode) AppR.string.radio_offline_blackout_message else AppR.string.radio_offline_message),
                 modifier = Modifier.weight(1f)
             )
-        } else if (stations.isEmpty() && favorites.isEmpty() && recentStations.isEmpty()) {
+        } else if (stations.isEmpty() && (showingSearch || favorites.isEmpty() && recentStations.isEmpty())) {
             EmptyState(
                 iconRes = R.drawable.lucide_ic_radio,
                 title = when {

@@ -169,7 +169,7 @@ fun DriveModeScreen(
                             showThumbnail = false,
                             audioFormat = playbackState.audioFormat,
                             onToggleFavorite = { playbackViewModel.toggleFavoriteForCurrentSong() },
-                            onShowMenu = {},
+                            onShowMenu = null,
                             onArtistClick = {}
                         )
                         Spacer(Modifier.height(28.dp))
@@ -207,7 +207,7 @@ fun DriveModeScreen(
                         showThumbnail = false,
                         audioFormat = playbackState.audioFormat,
                         onToggleFavorite = { playbackViewModel.toggleFavoriteForCurrentSong() },
-                        onShowMenu = {},
+                        onShowMenu = null,
                         onArtistClick = {}
                     )
                     Spacer(Modifier.height(24.dp))

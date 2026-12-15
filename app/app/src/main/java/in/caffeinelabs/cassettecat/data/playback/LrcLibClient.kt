@@ -15,7 +15,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Request
 
-private val LRC_LINE_REGEX = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]\s*(.*)""")
+private val LRC_TIME_REGEX = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]""")
+private val LRC_LINE_REGEX = Regex("""((?:\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?]\s*)+)(.*)""")
 private val WORD_TIME_REGEX = Regex("""<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>""")
 private val CLEAN_TITLE_REGEX = Regex("""\s*[\(\[\{](?:feat\.?|ft\.?|remaster(?:ed)?|bonus|explicit|version|deluxe|edit|live|mono|stereo|single).*?[\)\]\}]""", RegexOption.IGNORE_CASE)
 
@@ -354,10 +355,16 @@ fun adjustLyricsSync(syncedLyrics: List<LyricLine>, offsetMs: Long): List<LyricL
 
 fun parseLrc(lrc: String): List<LyricLine> =
     lrc.lineSequence()
-        .flatMap { line -> LRC_LINE_REGEX.findAll(line).asSequence() }
-        .mapNotNull { match ->
-            val (min, sec, fraction, text) = match.destructured
-            lyricLine(stampMs(min, sec, fraction), text)
+        .mapNotNull { LRC_LINE_REGEX.find(it) }
+        .flatMap { match ->
+            val (stamps, text) = match.destructured
+            // A repeated line, such as a chorus, has one time for each repeat.
+            val times = LRC_TIME_REGEX.findAll(stamps).map { time ->
+                val (min, sec, fraction) = time.destructured
+                stampMs(min, sec, fraction)
+            }.toList()
+            val line = lyricLine(times.first(), text)
+            times.mapNotNull { line?.copy(timestampMs = it) }
         }
         .sortedBy { it.timestampMs }
         .toList()
