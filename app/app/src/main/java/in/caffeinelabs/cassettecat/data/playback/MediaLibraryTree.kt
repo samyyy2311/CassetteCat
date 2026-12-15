@@ -12,6 +12,7 @@ import `in`.caffeinelabs.cassettecat.data.library.local.LocalLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.radio.RadioBrowserApiClient
 import `in`.caffeinelabs.cassettecat.data.radio.RadioFavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.radio.toSong
+import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import kotlinx.coroutines.flow.first
 
 private const val ROOT_ID = "root"
@@ -38,6 +39,7 @@ class MediaLibraryTree(private val context: Context) {
     private val favoritesRepository = FavoritesRepository(context)
     private val radioFavoritesRepository = RadioFavoritesRepository(context)
     private val radioBrowserApiClient = RadioBrowserApiClient()
+    private val autoplayPicker = AutoplayPicker(ListeningStatsRepository(context))
 
     // Caches recent browsing batches to resolve unfavorited stations on Android Auto.
     @Volatile private var cachedRadioResults: Map<String, Song> = emptyMap()
@@ -78,6 +80,13 @@ class MediaLibraryTree(private val context: Context) {
     suspend fun localSongItems(ids: Collection<String>): Map<String, MediaItem> {
         val wanted = ids.toSet()
         return localLibrary.getSongs().filter { it.id in wanted }.associate { it.id to it.toMediaItem(context) }
+    }
+
+    /** Songs on the phone that go with [seed], without the ones in [exclude]. */
+    suspend fun autoplayItems(seed: Song, exclude: Set<String>): List<MediaItem> {
+        val songs = localLibrary.getSongs()
+        val known = songs.firstOrNull { it.id == seed.id } ?: seed
+        return autoplayPicker.pick(songs, known, exclude + seed.id, previous = known).map { it.toMediaItem(context) }
     }
 
     suspend fun children(parentId: String): List<MediaItem>? {

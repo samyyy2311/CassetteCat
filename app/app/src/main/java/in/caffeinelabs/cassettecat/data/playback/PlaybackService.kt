@@ -176,6 +176,7 @@ class PlaybackService : MediaLibraryService() {
     private var lastWaveSkipTime: Long = 0L
     private var sequentialNavigationPlayer: SequentialNavigationPlayer? = null
     private val queueOwners = mutableSetOf<MediaSession.ControllerInfo>()
+    private var autoplayJob: Job? = null
     private var desktopSession: MediaSession? = null
 
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
@@ -464,12 +465,13 @@ class PlaybackService : MediaLibraryService() {
         navigationPlayer.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 followListening(navigationPlayer)
-                if (!isPlaying) saveQueueWhileAppClosed(navigationPlayer)
+                if (isPlaying) autoplayWhileAppClosed(navigationPlayer) else saveQueueWhileAppClosed(navigationPlayer)
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 advanceListen(navigationPlayer)
                 saveQueueWhileAppClosed(navigationPlayer)
+                autoplayWhileAppClosed(navigationPlayer)
             }
 
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
@@ -693,6 +695,23 @@ class PlaybackService : MediaLibraryService() {
         if (ids[index].startsWith("radio:")) return
         val positionMs = player.currentPosition
         serviceScope.launch { PlaybackStateRepository(this@PlaybackService).saveQueue(ids, index, positionMs) }
+    }
+
+    // The open app tops the queue up itself. With it closed, only the phone's own songs are picked from, the same ones
+    // that can be resumed then.
+    private fun autoplayWhileAppClosed(player: SequentialNavigationPlayer) {
+        val current = player.currentMediaItem ?: return
+        if (queueOwners.isNotEmpty() || !player.autoplayEnabled || player.repeatMode != Player.REPEAT_MODE_OFF) return
+        if (player.hasNextMediaItem() || current.mediaId.startsWith("radio:") || autoplayJob?.isActive == true) return
+        autoplayJob = serviceScope.launch {
+            val queued = (0 until player.mediaItemCount).mapTo(mutableSetOf()) { player.getMediaItemAt(it).mediaId }
+            val picks = runCatching { libraryTree.autoplayItems(current.toSessionSong(), queued) }.getOrDefault(emptyList())
+            // The app was opened, or something else was queued, while these were picked.
+            if (picks.isEmpty() || queueOwners.isNotEmpty() || player.currentMediaItem?.mediaId != current.mediaId || player.hasNextMediaItem()) return@launch
+            val ended = player.playbackState == Player.STATE_ENDED
+            player.addMediaItems(picks)
+            if (ended && player.playWhenReady) player.seekToNextMediaItem()
+        }
     }
 
     override fun onDestroy() {

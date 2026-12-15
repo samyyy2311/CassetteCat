@@ -100,7 +100,11 @@ import `in`.caffeinelabs.cassettecat.ui.theme.artworkAccentFromPixels
 import `in`.caffeinelabs.cassettecat.ui.theme.normalizeArtworkAccent
 import `in`.caffeinelabs.cassettecat.data.stats.countsAsPlay
 import `in`.caffeinelabs.cassettecat.data.playback.countsAsScrobble
-import `in`.caffeinelabs.cassettecat.ui.playback.playedNear
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import `in`.caffeinelabs.cassettecat.data.playback.AutoplayPicker
+import `in`.caffeinelabs.cassettecat.data.playback.playedNear
+import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.ui.screens.library.isExtendedCut
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.isSeekablePlayback
 import `in`.caffeinelabs.cassettecat.data.device.DesktopAddress
@@ -784,6 +788,17 @@ class CoreLogicTest {
             )
         )
         assertEquals(mapOf(songMatchKey("Before", "B") to 1, songMatchKey("After", "B") to 2), near)
+    }
+
+    @Test
+    fun autoplayPicksEverySongOnceAndNoneAlreadyInTheQueue(): Unit = runBlocking {
+        val stats = org.mockito.Mockito.mock(ListeningStatsRepository::class.java)
+        org.mockito.Mockito.`when`(stats.listens).thenReturn(flowOf(emptyList()))
+        org.mockito.Mockito.`when`(stats.monthlyStats).thenReturn(flowOf(emptyMap()))
+        val songs = (1..5).map { testSong("$it", title = "Song $it") }
+        val picker = AutoplayPicker(stats)
+        assertEquals(listOf("3", "4", "5"), picker.pick(songs, songs[1], setOf("1", "2"), songs[1]).map { it.id }.sorted())
+        assertEquals(emptyList<Song>(), picker.pick(songs, songs[1], songs.map { it.id }.toSet(), songs[1]))
     }
 
     @Test
