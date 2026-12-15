@@ -131,8 +131,9 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun largestBoostDb(filters: List<EqFilter>): Double {
         // A narrow peak can fall between the points spread across the range, so each filter's own frequency is checked too.
-        // A resonant shelf peaks away from its own frequency, so the range is searched closely enough to find it.
-        val frequencies = (0..CLIPPING_SEARCH_POINTS).map { 20.0 * Math.pow(1000.0, it.toDouble() / CLIPPING_SEARCH_POINTS) } +
+        // A resonant shelf peaks away from its own frequency, even below 20 Hz, so everything the audio can hold is
+        // searched closely enough to find it.
+        val frequencies = (0..CLIPPING_SEARCH_POINTS).map { Math.pow(CLIPPING_SEARCH_TOP_HZ, it.toDouble() / CLIPPING_SEARCH_POINTS) } +
             filters.map { it.hz.toDouble() }
         return frequencies.maxOf { responseDb(filters, it) }.coerceAtLeast(0.0)
     }
@@ -270,4 +271,6 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
 
 private const val IMPORT_MAX_BYTES = 64 * 1024
 // About a third of a percent apart, well inside the narrowest peak or shelf bump the filters allow.
-private const val CLIPPING_SEARCH_POINTS = 2000
+private const val CLIPPING_SEARCH_POINTS = 3000
+// Just under half the 48 kHz rate the curve is worked out at.
+private const val CLIPPING_SEARCH_TOP_HZ = 23_999.0

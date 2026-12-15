@@ -87,7 +87,8 @@ private fun PickComputer(state: PartyGuestState, viewModel: PartyViewModel) {
 
 @Composable
 private fun JoinedParty(state: PartyGuestState, viewModel: PartyViewModel) {
-    LaunchedEffect(Unit) { viewModel.follow() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.follow() } }
     val results by viewModel.results.collectAsStateWithLifecycle()
     val view = state.view
     val me = deviceName.trim()

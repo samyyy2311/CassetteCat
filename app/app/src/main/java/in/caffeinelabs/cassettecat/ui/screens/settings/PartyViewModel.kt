@@ -51,13 +51,8 @@ class PartyViewModel(app: Application) : AndroidViewModel(app) {
                 failed.value = songs == null
             }
         }
-        // A failed search runs again once the computer answers, even if its notice came and went between looks.
-        viewModelScope.launch {
-            state.map { it.code != null && it.notice == null }
-                .combine(failed) { answering, failed -> answering && failed }
-                .distinctUntilChanged()
-                .collect { if (it) retries.value++ }
-        }
+        // A failed search runs again once the computer answers a look at the party, whatever notice is showing.
+        viewModelScope.launch { PartyGuest.answers.collect { if (failed.value) retries.value++ } }
         // Another party starts with an empty search.
         viewModelScope.launch { state.map { it.code }.distinctUntilChanged().drop(1).collect { query = "" } }
     }

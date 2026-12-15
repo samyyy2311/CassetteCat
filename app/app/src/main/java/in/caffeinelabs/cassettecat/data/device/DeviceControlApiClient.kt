@@ -6,6 +6,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.streaming.DesktopCertificate
 import `in`.caffeinelabs.cassettecat.data.streaming.findUntrustedCertificateCause
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
+import `in`.caffeinelabs.cassettecat.data.streaming.sha256Fingerprint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -19,6 +20,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.security.cert.X509Certificate
 
 @Serializable
 data class DevicePlaybackStatus(
@@ -167,6 +169,12 @@ private data class PairingTicket(val id: String)
 @Serializable
 data class PairingStatus(val status: String, val code: String? = null)
 
+/** A pairing code the computer took, answering over a connection that showed [fingerprint], or one it refused. */
+sealed interface CodeAnswer {
+    data class Accepted(val fingerprint: String?) : CodeAnswer
+    data object Refused : CodeAnswer
+}
+
 @Serializable
 data class DesktopPlaylist(val name: String, val tracks: List<HandoffTrack>)
 
@@ -267,14 +275,17 @@ class DeviceControlApiClient(
             }.getOrNull()
         }
 
-    suspend fun acceptsPairingCode(host: String, port: Int, token: String): Boolean? =
+    /** Null when the computer couldn't be reached or answered with neither a yes nor a no, such as a server error. */
+    suspend fun acceptsPairingCode(host: String, port: Int, token: String): CodeAnswer? =
         withContext(Dispatchers.IO) {
             pinOnFirstContact(host) {
                 val request = Request.Builder().url("${baseUrl(host, port, token)}/api/playback").withPairingCode(token).build()
                 deviceHttpClient(null).newCall(request).execute().use {
                     when {
-                        it.isSuccessful -> true
-                        it.code == 401 -> false
+                        it.isSuccessful -> CodeAnswer.Accepted(
+                            (it.handshake?.peerCertificates?.firstOrNull() as? X509Certificate)?.sha256Fingerprint()
+                        )
+                        it.code == 401 -> CodeAnswer.Refused
                         else -> null
                     }
                 }

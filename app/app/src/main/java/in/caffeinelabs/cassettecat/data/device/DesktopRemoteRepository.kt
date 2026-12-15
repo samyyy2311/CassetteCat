@@ -431,11 +431,11 @@ class DesktopRemoteRepository private constructor(context: Context) {
     // The code is checked first, so a mistyped one is caught here instead of failing quietly afterwards.
     private suspend fun pairAddress(text: String, name: String?): PairingResult {
         val address = parseDesktopAddress(text) ?: return PairingResult.INVALID_ADDRESS
-        return when (apiClient.acceptsPairingCode(address.host, address.port, address.code)) {
-            true -> PairingResult.PAIRED.also {
-                save(text, name, controlling = true, certificate = pairingCertificateAt(address.host))
+        return when (val answer = apiClient.acceptsPairingCode(address.host, address.port, address.code)) {
+            is CodeAnswer.Accepted -> PairingResult.PAIRED.also {
+                save(text, name, controlling = true, certificate = pairingCertificateAt(address.host, answer.fingerprint))
             }
-            false -> PairingResult.WRONG_CODE
+            CodeAnswer.Refused -> PairingResult.WRONG_CODE
             null -> PairingResult.UNREACHABLE
         }
     }

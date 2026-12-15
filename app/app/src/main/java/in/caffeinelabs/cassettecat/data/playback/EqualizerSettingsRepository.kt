@@ -60,9 +60,10 @@ data class OutputEqualizer(
     val advanced: Boolean,
     val advancedPreampDb: Float,
     val filters: List<EqFilter>,
-    val bassBoostStrength: Int = 0,
-    val virtualizerStrength: Int = 0,
-    val loudnessNormalization: Boolean = false
+    // Null in a profile saved before outputs kept their own effects, which then keep the current ones.
+    val bassBoostStrength: Int? = null,
+    val virtualizerStrength: Int? = null,
+    val loudnessNormalization: Boolean? = null
 )
 
 private fun EqualizerLevels.profile() =
@@ -71,7 +72,11 @@ private fun EqualizerLevels.profile() =
         bassBoostStrength, virtualizerStrength, loudnessNormalization
     )
 
-private fun EqualizerLevels.using(profile: OutputEqualizer) = copy(
+// Earlier saves left out effects that were 0 or off, so a profile with any effect saved had the missing ones off. One
+// with none saved may be from before outputs kept their own effects.
+private fun EqualizerLevels.using(profile: OutputEqualizer): EqualizerLevels {
+    val older = profile.bassBoostStrength == null && profile.virtualizerStrength == null && profile.loudnessNormalization == null
+    return copy(
     enabled = profile.enabled,
     bandLevelsMb = toTenBands(profile.bandLevelsMb),
     preampGainMb = profile.preampGainMb,
@@ -80,10 +85,11 @@ private fun EqualizerLevels.using(profile: OutputEqualizer) = copy(
     advanced = profile.advanced,
     advancedPreampDb = profile.advancedPreampDb,
     filters = profile.filters,
-    bassBoostStrength = profile.bassBoostStrength,
-    virtualizerStrength = profile.virtualizerStrength,
-    loudnessNormalization = profile.loudnessNormalization
-)
+    bassBoostStrength = profile.bassBoostStrength ?: if (older) bassBoostStrength else 0,
+    virtualizerStrength = profile.virtualizerStrength ?: if (older) virtualizerStrength else 0,
+    loudnessNormalization = profile.loudnessNormalization ?: (older && loudnessNormalization)
+    )
+}
 
 internal fun EqualizerLevels.reset(): EqualizerLevels {
     val effectsOff = copy(bassBoostStrength = 0, virtualizerStrength = 0, loudnessNormalization = false)
@@ -177,7 +183,7 @@ private fun EqualizerLevels.normalized(): EqualizerLevels {
 
 private val PREAMP_LINE = Regex("""^\s*Preamp:\s*([+-]?[\d.]+)\s*dB""", RegexOption.IGNORE_CASE)
 private val FILTER_LINE = Regex(
-    """^\s*Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s+(\S+?)\s*dB)?(?:\s+Q\s+(\S+))?""",
+    """^\s*Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s*(\S*?)(?:\s*dB\b|(?=\s|$)))?(?:\s+Q\s*(\S*))?""",
     RegexOption.IGNORE_CASE
 )
 private val FILTER_CODES = mapOf(
@@ -203,9 +209,9 @@ fun equalizerFromText(text: String): EqualizerCurve? {
         val type = FILTER_CODES[match.groupValues[1].uppercase(Locale.ROOT)] ?: continue
         val hz = match.groupValues[2].toFloatOrNull() ?: continue
         val defaultQ = if (type == EqFilterType.PEAK) EQ_BAND_Q else 0.71f
-        // A gain or Q left out takes the usual value; one given but unreadable leaves the filter out instead.
-        val gain = match.groupValues[3].ifEmpty { "0" }.toFloatOrNull() ?: continue
-        val q = match.groupValues[4].ifEmpty { "$defaultQ" }.toFloatOrNull()?.takeIf { it > 0 } ?: continue
+        // A gain or Q left out takes the usual value; one named but missing or unreadable leaves the filter out instead.
+        val gain = (match.groups[3]?.value ?: "0").toFloatOrNull() ?: continue
+        val q = (match.groups[4]?.value ?: "$defaultQ").toFloatOrNull()?.takeIf { it > 0 } ?: continue
         filters += EqFilter(type, hz, gain, q)
     }
     val usable = normalizedFilters(filters)

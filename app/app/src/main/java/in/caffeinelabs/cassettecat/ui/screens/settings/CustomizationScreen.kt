@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1468,7 +1469,8 @@ fun <T> SheetPickerRow(
             )
         }
     }
-    // A row that turns disabled, such as when another output's equalizer is off, closes its open picker.
+    // A row that turns disabled, such as when another output's equalizer is off, closes its open picker for good.
+    LaunchedEffect(enabled) { if (!enabled) open = false }
     if (open && enabled) {
         FullOpenBottomSheet(onDismiss = { open = false }) {
             Column(
