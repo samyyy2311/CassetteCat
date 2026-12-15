@@ -1373,9 +1373,11 @@ class CoreLogicTest {
 
     @Test
     fun eachOutputGetsBackItsOwnEqualizerAndANewOneKeepsTheCurrent() {
-        val headphones = OutputEqualizer(true, List(10) { 300 }, -300, -1, null, false, 0f, emptyList())
+        val headphones = OutputEqualizer(true, List(10) { 300 }, -300, -1, null, false, 0f, emptyList(), bassBoostStrength = 500, loudnessNormalization = true)
         val onSpeaker = EqualizerLevels(bandLevelsMb = List(10) { 0 }, perOutput = true, output = "speaker", outputProfiles = mapOf("4:Buds" to headphones))
         assertEquals(List(10) { 300 }, onSpeaker.onOutput("4:Buds").bandLevelsMb)
+        assertEquals(500, onSpeaker.onOutput("4:Buds").bassBoostStrength)
+        assertEquals(true, onSpeaker.onOutput("4:Buds").loudnessNormalization)
         assertEquals(List(10) { 0 }, onSpeaker.onOutput("8:Car").bandLevelsMb)
         assertEquals("8:Car", onSpeaker.onOutput("8:Car").output)
         assertEquals(List(10) { 0 }, onSpeaker.copy(perOutput = false).onOutput("4:Buds").bandLevelsMb)

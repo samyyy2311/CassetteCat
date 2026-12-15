@@ -59,11 +59,17 @@ data class OutputEqualizer(
     val selectedCustomPresetId: String?,
     val advanced: Boolean,
     val advancedPreampDb: Float,
-    val filters: List<EqFilter>
+    val filters: List<EqFilter>,
+    val bassBoostStrength: Int = 0,
+    val virtualizerStrength: Int = 0,
+    val loudnessNormalization: Boolean = false
 )
 
 private fun EqualizerLevels.profile() =
-    OutputEqualizer(enabled, bandLevelsMb, preampGainMb, selectedPresetIndex, selectedCustomPresetId, advanced, advancedPreampDb, filters)
+    OutputEqualizer(
+        enabled, bandLevelsMb, preampGainMb, selectedPresetIndex, selectedCustomPresetId, advanced, advancedPreampDb, filters,
+        bassBoostStrength, virtualizerStrength, loudnessNormalization
+    )
 
 private fun EqualizerLevels.using(profile: OutputEqualizer) = copy(
     enabled = profile.enabled,
@@ -73,7 +79,10 @@ private fun EqualizerLevels.using(profile: OutputEqualizer) = copy(
     selectedCustomPresetId = profile.selectedCustomPresetId,
     advanced = profile.advanced,
     advancedPreampDb = profile.advancedPreampDb,
-    filters = profile.filters
+    filters = profile.filters,
+    bassBoostStrength = profile.bassBoostStrength,
+    virtualizerStrength = profile.virtualizerStrength,
+    loudnessNormalization = profile.loudnessNormalization
 )
 
 /** Moves to [key]'s own equalizer when each output keeps one; an output seen for the first time starts from the current one. */
