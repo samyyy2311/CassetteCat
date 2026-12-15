@@ -7,6 +7,7 @@ import `in`.caffeinelabs.cassettecat.BuildConfig
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteState
 import `in`.caffeinelabs.cassettecat.data.download.DownloadSettingsRepository
+import `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository
 import `in`.caffeinelabs.cassettecat.data.library.FolderFilterConfig
 import `in`.caffeinelabs.cassettecat.data.library.LibraryFolderRepository
 import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
@@ -73,8 +74,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val updateChecker = GitHubUpdateChecker()
     private val currentVersion = BuildConfig.VERSION_NAME
 
-    val maxCacheBytes = downloadSettingsRepository.maxCacheBytes
-    val autoDownloadFavorites = downloadSettingsRepository.autoDownloadFavorites
+    val downloadRules = downloadSettingsRepository.rules
+    val downloadPlan = SongDownloadRepository.getInstance(app).plan
+    val downloads = SongDownloadRepository.getInstance(app).downloads
 
     val uiState: StateFlow<SettingsUiState> = combine(
         serverRepository.config(StreamingProtocol.SUBSONIC),
@@ -390,6 +392,23 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setAutoDownloadFavorites(enabled: Boolean) {
         viewModelScope.launch { downloadSettingsRepository.setAutoDownloadFavorites(enabled) }
+    }
+
+    fun setDownloadMostPlayed(count: Int) {
+        viewModelScope.launch { downloadSettingsRepository.setMostPlayed(count) }
+    }
+
+    fun setDownloadRecentlyPlayed(count: Int) {
+        viewModelScope.launch { downloadSettingsRepository.setRecentlyPlayed(count) }
+    }
+
+    fun setDownloadKbps(kbps: Int) {
+        viewModelScope.launch { downloadSettingsRepository.setDownloadKbps(kbps) }
+    }
+
+    // The rules go off first, so they don't fetch the songs again.
+    fun removeAllDownloads() {
+        viewModelScope.launch { SongDownloadRepository.getInstance(getApplication()).removeAll() }
     }
 
     fun setAutoDriveModeBluetooth(enabled: Boolean) {

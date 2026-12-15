@@ -74,6 +74,8 @@ import `in`.caffeinelabs.cassettecat.data.playback.equalizerFromText
 import `in`.caffeinelabs.cassettecat.data.playback.equalizerText
 import `in`.caffeinelabs.cassettecat.data.playback.EqualizerLevels
 import `in`.caffeinelabs.cassettecat.data.playback.OutputEqualizer
+import `in`.caffeinelabs.cassettecat.data.download.DownloadRules
+import `in`.caffeinelabs.cassettecat.data.download.plannedDownloads
 import `in`.caffeinelabs.cassettecat.data.playback.onOutput
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
@@ -1374,6 +1376,36 @@ class CoreLogicTest {
         assertEquals(List(10) { 0 }, onSpeaker.onOutput("8:Car").bandLevelsMb)
         assertEquals("8:Car", onSpeaker.onOutput("8:Car").output)
         assertEquals(List(10) { 0 }, onSpeaker.copy(perOutput = false).onOutput("4:Buds").bandLevelsMb)
+    }
+
+
+    @Test
+    fun downloadRulesKeepLikedThenMostPlayedThenRecentWithinTheSpace() {
+        val songs = listOf("liked", "top", "second", "recent", "huge").map { testSong("subsonic:$it") }
+            .map { if (it.id == "subsonic:liked") it.copy(isFavorite = true) else it }
+        fun heard(id: String, at: Long, plays: Int? = null) = Listen(at = at, title = id, artist = "", ms = 1, songId = "subsonic:$id", plays = plays)
+        val listens = listOf(
+            heard("second", 1), heard("second", 2), heard("top", 3, plays = 5), heard("recent", 9), heard("huge", 8), heard("gone", 10)
+        )
+        val size = { song: Song -> if (song.id == "subsonic:huge") 1_000L else 10L }
+        val rules = DownloadRules(liked = true, mostPlayed = 2, recentlyPlayed = 2, limitBytes = 100)
+        assertEquals(
+            listOf("liked", "top", "second", "recent"),
+            plannedDownloads(rules, songs, listens, byHand = emptyMap(), sizeOf = size).map { it.id.removePrefix("subsonic:") }
+        )
+        // Songs downloaded by hand use up the space first, and the lowest priority goes.
+        assertEquals(
+            listOf("liked", "top"),
+            plannedDownloads(rules, songs, listens, byHand = mapOf("other" to 75L), sizeOf = size).map { it.id.removePrefix("subsonic:") }
+        )
+        // A liked song downloaded by hand takes its space once, not again as a liked song.
+        assertEquals(
+            listOf("liked", "top", "second", "recent"),
+            plannedDownloads(rules, songs, listens, byHand = mapOf("subsonic:liked" to 70L), sizeOf = size).map { it.id.removePrefix("subsonic:") }
+        )
+        assertEquals(emptyList<Song>(), plannedDownloads(DownloadRules(), songs, listens, emptyMap(), size))
+        assertEquals(1024L * 1024 * 1024, DownloadRules(limitBytes = 512L * 1024 * 1024, mostPlayed = 30).validated().limitBytes)
+        assertEquals(25, DownloadRules(mostPlayed = 30).validated().mostPlayed)
     }
 
 }

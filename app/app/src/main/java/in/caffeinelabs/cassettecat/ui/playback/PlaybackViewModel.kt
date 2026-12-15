@@ -22,7 +22,6 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.library.isFromAnotherDevice
 import `in`.caffeinelabs.cassettecat.data.library.local.LocalLibraryRepository
-import `in`.caffeinelabs.cassettecat.data.download.DownloadSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteState
 import `in`.caffeinelabs.cassettecat.data.device.HandoffTrack
@@ -200,8 +199,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private val appPreferencesRepository = AppPreferencesRepository(app)
     private val appPreferences = appPreferencesRepository.preferences
         .stateIn(viewModelScope, SharingStarted.Eagerly, `in`.caffeinelabs.cassettecat.data.settings.AppPreferences())
-    private val autoDownloadFavorites = DownloadSettingsRepository(app).autoDownloadFavorites
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     private val _syncedLyrics = MutableStateFlow<List<LyricLine>?>(null)
     val syncedLyrics: StateFlow<List<LyricLine>?> = _syncedLyrics.asStateFlow()
     // The song the lyrics above belong to; for a moment after a change they're still the previous song's.
@@ -881,9 +878,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                     likeEdits.withLock {
                         favoritesRepository.setFavorite(song.id, newValue)
                         scrobbleManager.love(listOf(song), newValue)
-                    }
-                    if (newValue && autoDownloadFavorites.value && song.source != MusicSource.Local) {
-                        `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository.getInstance(getApplication()).download(song)
                     }
                 }
             }.onFailure { _isCurrentSongFavorite.value = !newValue }

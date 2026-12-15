@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.text.format.Formatter
 import androidx.annotation.RequiresApi
 import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
@@ -61,10 +62,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.exoplayer.offline.Download
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
-import `in`.caffeinelabs.cassettecat.data.download.DEFAULT_MAX_CACHE_BYTES
 import `in`.caffeinelabs.cassettecat.data.download.DOWNLOAD_CACHE_LIMIT_OPTIONS_MB
+import `in`.caffeinelabs.cassettecat.data.download.DownloadPlan
+import `in`.caffeinelabs.cassettecat.data.download.DownloadRules
+import `in`.caffeinelabs.cassettecat.data.download.MOST_PLAYED_OPTIONS
+import `in`.caffeinelabs.cassettecat.data.download.RECENTLY_PLAYED_OPTIONS
 import `in`.caffeinelabs.cassettecat.data.library.AlbumCoverRepository
 import `in`.caffeinelabs.cassettecat.data.library.AlbumCoverStorage
 import `in`.caffeinelabs.cassettecat.data.settings.AlbumArtCornerStyle
@@ -89,6 +94,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.wallpaperAccentColor
 import `in`.caffeinelabs.cassettecat.data.settings.TrackRowDensity
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamQuality
 import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.components.invalidateAlbumArtCache
 import `in`.caffeinelabs.cassettecat.ui.components.miniPlayerActionLabel
@@ -997,6 +1003,7 @@ fun CustomizationLyricsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, 
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun CustomizationStorageScreen(
     viewModel: SettingsViewModel,
@@ -1006,8 +1013,10 @@ fun CustomizationStorageScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs = uiState.preferences
-    val maxCacheBytes by viewModel.maxCacheBytes.collectAsStateWithLifecycle(initialValue = DEFAULT_MAX_CACHE_BYTES)
-    val autoDownloadFavorites by viewModel.autoDownloadFavorites.collectAsStateWithLifecycle(initialValue = false)
+    val rules by viewModel.downloadRules.collectAsStateWithLifecycle(initialValue = DownloadRules())
+    val plan by viewModel.downloadPlan.collectAsStateWithLifecycle()
+    val downloads by viewModel.downloads.collectAsStateWithLifecycle()
+    var showRemoveDownloads by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val albumCoverRepo = remember { AlbumCoverRepository.getInstance(context) }
@@ -1020,25 +1029,75 @@ fun CustomizationStorageScreen(
         PageHeader(stringResource(AppR.string.customization_storage), onBack)
         Spacer(Modifier.height(16.dp))
         SettingsSection {
+            ToggleRow(
+                title = stringResource(AppR.string.download_rules_liked),
+                subtitle = stringResource(AppR.string.download_rules_liked_description),
+                checked = rules.liked,
+                onCheckedChange = viewModel::setAutoDownloadFavorites,
+                iconRes = R.drawable.lucide_ic_heart,
+            )
+            SettingsDivider()
             SheetPickerRow(
-                title = stringResource(AppR.string.customization_streaming_cache),
-                subtitle = stringResource(AppR.string.customization_streaming_cache_description),
-                iconRes = R.drawable.lucide_ic_download,
+                title = stringResource(AppR.string.download_rules_most_played),
+                subtitle = stringResource(AppR.string.download_rules_most_played_description),
+                iconRes = R.drawable.lucide_ic_trending_up,
+                options = MOST_PLAYED_OPTIONS,
+                selected = rules.mostPlayed,
+                label = { if (it == 0) stringResource(AppR.string.download_rules_off) else stringResource(AppR.string.download_rules_top, it) },
+                onSelect = viewModel::setDownloadMostPlayed
+            )
+            SettingsDivider()
+            SheetPickerRow(
+                title = stringResource(AppR.string.download_rules_recently_played),
+                subtitle = stringResource(AppR.string.download_rules_recently_played_description),
+                iconRes = R.drawable.lucide_ic_history,
+                options = RECENTLY_PLAYED_OPTIONS,
+                selected = rules.recentlyPlayed,
+                label = { if (it == 0) stringResource(AppR.string.download_rules_off) else stringResource(AppR.string.download_rules_last, it) },
+                onSelect = viewModel::setDownloadRecentlyPlayed
+            )
+            SettingsDivider()
+            SheetPickerRow(
+                title = stringResource(AppR.string.download_rules_quality),
+                subtitle = stringResource(AppR.string.download_rules_quality_description),
+                iconRes = R.drawable.lucide_ic_audio_lines,
+                options = StreamQuality.choicesKbps,
+                selected = rules.kbps,
+                label = { streamQualityLabel(it) },
+                onSelect = viewModel::setDownloadKbps
+            )
+            SettingsDivider()
+            SheetPickerRow(
+                title = stringResource(AppR.string.download_rules_space),
+                subtitle = stringResource(AppR.string.download_rules_space_description),
+                iconRes = R.drawable.lucide_ic_hard_drive,
                 options = DOWNLOAD_CACHE_LIMIT_OPTIONS_MB,
-                selected = (maxCacheBytes / 1024 / 1024).toInt(),
-                label = {
-                    if (it < 1024) stringResource(AppR.string.customization_mb, it)
-                    else stringResource(AppR.string.customization_gb, it / 1024)
-                },
+                selected = (rules.limitBytes / 1024 / 1024).toInt(),
+                label = { stringResource(AppR.string.customization_gb, it / 1024) },
                 onSelect = viewModel::setMaxCacheSizeMb
             )
             SettingsDivider()
-            ToggleRow(
-                title = stringResource(AppR.string.customization_auto_cache),
-                subtitle = stringResource(AppR.string.customization_auto_cache_description),
-                checked = autoDownloadFavorites,
-                onCheckedChange = viewModel::setAutoDownloadFavorites,
-                iconRes = R.drawable.lucide_ic_heart,
+            val stored = downloads.values.filter { it.state == Download.STATE_COMPLETED }
+            val status = listOfNotNull(
+                pluralStringResource(
+                    AppR.plurals.download_rules_on_phone,
+                    stored.size,
+                    stored.size,
+                    Formatter.formatShortFileSize(context, stored.sumOf { it.bytesDownloaded })
+                ),
+                plan.wanted.count { downloads[it]?.state != Download.STATE_COMPLETED }.takeIf { it > 0 }
+                    ?.let { stringResource(AppR.string.download_rules_to_download, it) },
+                when (plan.held) {
+                    DownloadPlan.Held.OFFLINE -> stringResource(AppR.string.download_rules_held_offline)
+                    DownloadPlan.Held.METERED -> stringResource(AppR.string.download_rules_held_metered)
+                    null -> null
+                }
+            ).joinToString(" · ")
+            ActionRow(
+                title = stringResource(AppR.string.download_rules_on_this_phone),
+                subtitle = status,
+                iconRes = R.drawable.lucide_ic_download,
+                onClick = { if (stored.isNotEmpty()) showRemoveDownloads = true }
             )
             SettingsDivider()
             val coverCount = albumCovers.values.toSet().size
@@ -1083,6 +1142,21 @@ fun CustomizationStorageScreen(
                     storageSizeBytes = 0L
                     invalidateAlbumArtCache(context)
                 }
+            }
+        )
+    }
+
+    if (showRemoveDownloads) {
+        AppDialog(
+            title = stringResource(AppR.string.downloads_remove_all_title),
+            message = stringResource(AppR.string.download_rules_remove_all_message),
+            onDismiss = { showRemoveDownloads = false },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.downloads_remove_all_action),
+            confirmStyle = PillStyle.DESTRUCTIVE,
+            onConfirm = {
+                showRemoveDownloads = false
+                viewModel.removeAllDownloads()
             }
         )
     }

@@ -3,6 +3,7 @@ package `in`.caffeinelabs.cassettecat.data.backup
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
+import `in`.caffeinelabs.cassettecat.data.download.DownloadSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryFolderRepository
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
@@ -37,6 +38,7 @@ class BackupRepository(private val context: Context) {
     private val playlistRepository = PlaylistRepository(context)
     private val statsRepository = ListeningStatsRepository(context)
     private val serverRepository = StreamingServerRepository(context)
+    private val downloadSettingsRepository = DownloadSettingsRepository(context)
     private val coverStorage = PlaylistCoverStorage(context)
 
     suspend fun createBackup(): String = withContext(Dispatchers.IO) {
@@ -76,7 +78,8 @@ class BackupRepository(private val context: Context) {
             listeningMilestones = statsRepository.milestones.first(),
             listeningLog = statsRepository.listens.first(),
             streamingServers = streamingServers,
-            appPreferences = appPreferencesRepository.exportForBackup()
+            appPreferences = appPreferencesRepository.exportForBackup(),
+            downloadRules = downloadSettingsRepository.rules.first()
         )
         sharedJson.encodeToString(bundle)
     }
@@ -103,6 +106,7 @@ class BackupRepository(private val context: Context) {
             val bundle = sharedJson.decodeFromString<BackupBundle>(content)
 
             bundle.appPreferences?.let { appPreferencesRepository.restoreFromBackup(it) }
+            bundle.downloadRules?.let { downloadSettingsRepository.setRules(it.validated()) }
 
             ExternalService.entries.forEach { service ->
                 serviceSettingsRepository.setEnabled(service, bundle.serviceSettings.isEnabled(service))
