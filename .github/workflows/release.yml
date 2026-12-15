@@ -228,6 +228,7 @@ jobs:
         run: |
           # Embeds don't show headings, so they go as bold lines.
           notes=$(tail -n +2 release-assets/release_notes.md | sed 's/^### \(.*\)/**\1**/')
-          jq -n --arg title "CassetteCat $TAG for Android" --arg url "$URL" --arg notes "$notes" \
-            '{embeds: [{title: $title, url: $url, description: (if ($notes | length) > 4000 then $notes[:4000] + "…" else $notes end)}]}' |
+          download="**Download:** [APK](${URL/\/tag\//\/download\/}/CassetteCat-$TAG.apk) · [Google Play](https://play.google.com/store/apps/details?id=in.caffeinelabs.cassettecat)"
+          jq -n --arg title "CassetteCat $TAG for Android" --arg url "$URL" --arg notes "$notes" --arg download "$download" \
+            '{embeds: [{title: $title, url: $url, description: ((if ($notes | length) > 3800 then $notes[:3800] + "…" else $notes end) + "\n\n" + $download)}]}' |
             curl -fsS --retry 3 -H 'Content-Type: application/json' -d @- "$DISCORD_WEBHOOK"
