@@ -110,7 +110,7 @@ class PlaylistRepository(private val context: Context) {
     }
 
     suspend fun addSongs(playlistId: String, songIds: List<String>) = update { list ->
-        list.map { if (it.id == playlistId) it.copy(songIds = it.songIds + songIds.filterNot { id -> id in it.songIds }) else it }
+        list.map { if (it.id == playlistId) it.copy(songIds = it.songIds + (songIds.distinct() - it.songIds.toSet())) else it }
     }
 
     suspend fun removeSong(playlistId: String, songId: String) = update { list ->
