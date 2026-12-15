@@ -111,7 +111,7 @@ class BackupRepository(private val context: Context) {
             ExternalService.entries.forEach { service ->
                 serviceSettingsRepository.setEnabled(service, bundle.serviceSettings.isEnabled(service))
             }
-            equalizerSettingsRepository.setBandLevels(bundle.equalizer.bandLevelsMb)
+            equalizerSettingsRepository.restore(bundle.equalizer)
             favoritesRepository.replaceAll(bundle.favoriteIds)
             bundle.likedArtists?.let { favoritesRepository.replaceLikedArtists(it) }
             folderRepository.setFolderFilter(bundle.folderFilter)

@@ -24,6 +24,8 @@ import `in`.caffeinelabs.cassettecat.data.playback.curve
 import `in`.caffeinelabs.cassettecat.data.playback.equalizerFromText
 import `in`.caffeinelabs.cassettecat.data.playback.equalizerText
 import `in`.caffeinelabs.cassettecat.data.playback.normalizedFilters
+import `in`.caffeinelabs.cassettecat.data.playback.readNBytesCompat
+import `in`.caffeinelabs.cassettecat.data.playback.reset
 import `in`.caffeinelabs.cassettecat.data.playback.responseDb
 import kotlin.math.ceil
 import kotlinx.coroutines.CoroutineScope
@@ -124,18 +126,27 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun importFilters(uri: Uri) {
+        // Saved to the output in use when the file was picked, even if another is connected while it's read.
+        val output = levels.value.output
         viewModelScope.launch {
-            val text = withContext(Dispatchers.IO) {
-                runCatching { getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.reader().readText() } }.getOrNull()
+            // Only read up to a size no filter file comes near, so a large file picked by mistake can't fill memory.
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readNBytesCompat(IMPORT_MAX_BYTES + 1) }
+                }.getOrNull()
             }
-            val imported = text?.let(::equalizerFromText)
+            if (bytes != null && bytes.size > IMPORT_MAX_BYTES) {
+                fileMessage.value = R.string.equalizer_import_too_large
+                return@launch
+            }
+            val imported = bytes?.let { withContext(Dispatchers.Default) { equalizerFromText(it.decodeToString()) } }
             if (imported == null) {
                 fileMessage.value = R.string.equalizer_import_no_filters
                 return@launch
             }
             fileMessage.value = null
-            EqualizerEngine.curve = imported
-            repository.setAdvanced(advanced = true, preampDb = imported.preampDb, filters = imported.filters, enabled = true)
+            if (levels.value.output == output) EqualizerEngine.curve = imported
+            repository.setAdvanced(output, advanced = true, preampDb = imported.preampDb, filters = imported.filters, enabled = true)
         }
     }
 
@@ -155,7 +166,7 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun saveAdvanced(updated: EqualizerLevels) {
         EqualizerEngine.curve = updated.curve()
-        viewModelScope.launch { repository.setAdvanced(updated.advanced, updated.advancedPreampDb, updated.filters) }
+        viewModelScope.launch { repository.setAdvanced(updated.output, updated.advanced, updated.advancedPreampDb, updated.filters) }
     }
 
     fun setPerOutput(perOutput: Boolean) {
@@ -187,11 +198,8 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         EqualizerEngine.curve = levels.value.copy(bandLevelsMb = bands, preampGainMb = preset.preampGainMb).curve()
         EqualizerController.setBassBoostStrength(preset.bassBoostStrength)
         EqualizerController.setVirtualizerStrength(preset.virtualizerStrength)
-        viewModelScope.launch {
-            repository.setBandLevels(bands, customPresetId = preset.id, preampGainMb = preset.preampGainMb)
-            repository.setBassBoostStrength(preset.bassBoostStrength)
-            repository.setVirtualizerStrength(preset.virtualizerStrength)
-        }
+        val output = levels.value.output
+        viewModelScope.launch { repository.applyCustomPreset(output, preset, bands) }
     }
 
     fun saveCurrentAsPreset(name: String) {
@@ -220,11 +228,10 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun reset() {
-        val flat = List(EQ_BAND_HZ.size) { 0 }
         EqualizerController.setBassBoostStrength(0)
         EqualizerController.setVirtualizerStrength(0)
         EqualizerController.setLoudnessNormalization(false)
-        EqualizerEngine.curve = levels.value.copy(bandLevelsMb = flat, preampGainMb = 0).curve()
+        EqualizerEngine.curve = levels.value.reset().curve()
         viewModelScope.launch { repository.resetLevels() }
     }
 
@@ -245,3 +252,5 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         audioDspScope.cancel()
     }
 }
+
+private const val IMPORT_MAX_BYTES = 64 * 1024

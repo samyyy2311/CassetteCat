@@ -79,7 +79,7 @@ class SongDownloadRepository private constructor(private val context: Context) {
                 // A download resumed later carries on at the quality it began with, so its bytes are all one file.
                 val kbps = spec.uri.fragment?.removePrefix(KBPS_FRAGMENT)?.toIntOrNull() ?: downloadKbps
                 val rewritten = StreamQuality.limit(ServerAddresses.rewrite(url), kbps)
-                return if (rewritten == spec.uri.toString()) spec else spec.withUri(rewritten.toUri())
+                return if (rewritten == requested.toString()) spec else spec.withUri(rewritten.toUri())
             }
 
             // The cache records the address it read from, which would otherwise keep the sign-in.
@@ -160,13 +160,17 @@ class SongDownloadRepository private constructor(private val context: Context) {
         // Downloads from before the rules can't be told apart from ones made by hand, so they're all kept as by hand.
         val ruleIds = downloadSettings.ruleDownloads.first() ?: emptySet()
         current.values.filter { it.state == Download.STATE_COMPLETED }.forEach { knownBytes[it.request.id] = it.bytesDownloaded }
-        val byHand = current.values.filter { it.request.id !in ruleIds }.associate { it.request.id to it.bytesDownloaded }
-        val wanted = plannedDownloads(rules, songs, listens, byHand) { song -> knownBytes[song.id] ?: estimatedBytes(song, rules.kbps) }
-        val wantedIds = wanted.mapTo(HashSet()) { it.id }
-        // A server that didn't load this time leaves its songs out, so only songs from servers that did are removed.
+        // A server that didn't load this time leaves its songs out, so its rule downloads are kept, and their space
+        // held, until it does.
         val loaded = songs.mapTo(HashSet()) { it.id.substringBefore(':') }
-        val (unwanted, unloaded) = (ruleIds - wantedIds).partition { it.substringBefore(':') in loaded }
-        unwanted.forEach(::remove)
+        val unloaded = ruleIds.filterTo(HashSet()) { it.substringBefore(':') !in loaded }
+        // A failed download holds no song, so only the others take up space.
+        val taken = current.values
+            .filter { it.state != Download.STATE_FAILED && (it.request.id !in ruleIds || it.request.id in unloaded) }
+            .associate { it.request.id to it.bytesDownloaded }
+        val wanted = plannedDownloads(rules, songs, listens, taken) { song -> knownBytes[song.id] ?: estimatedBytes(song, rules.kbps) }
+        val wantedIds = wanted.mapTo(HashSet()) { it.id }
+        (ruleIds - wantedIds - unloaded).forEach(::remove)
         // A failed song is tried again on the next plan, which a failure doesn't start, so one can't fail in a loop.
         val missing = wanted.filter { current[it.id].let { download -> download == null || download.state == Download.STATE_FAILED } }
         val held = when {

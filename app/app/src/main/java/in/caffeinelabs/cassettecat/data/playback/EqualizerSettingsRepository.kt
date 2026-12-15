@@ -86,6 +86,15 @@ private fun EqualizerLevels.using(profile: OutputEqualizer) = copy(
 )
 
 /** Moves to [key]'s own equalizer when each output keeps one; an output seen for the first time starts from the current one. */
+internal fun EqualizerLevels.reset(): EqualizerLevels {
+    val effectsOff = copy(bassBoostStrength = 0, virtualizerStrength = 0, loudnessNormalization = false)
+    return if (advanced) {
+        effectsOff.copy(filters = emptyList(), advancedPreampDb = 0f)
+    } else {
+        effectsOff.copy(bandLevelsMb = List(EQ_BAND_HZ.size) { 0 }, selectedPresetIndex = -1, selectedCustomPresetId = null, preampGainMb = 0)
+    }
+}
+
 internal fun EqualizerLevels.onOutput(key: String): EqualizerLevels {
     if (key == output) return this
     val profile = outputProfiles[key]
@@ -260,20 +269,20 @@ class EqualizerSettingsRepository(private val context: Context) {
         }
     }
 
-    /** Flattens the bands and turns the phone's effects off, leaving the output and the other outputs' settings as they are. */
+    /**
+     * Flattens the curve in use, the bands or Advanced mode's filters, and turns the phone's effects off, leaving the
+     * output and the other outputs' settings as they are.
+     */
     suspend fun resetLevels() {
+        context.equalizerDataStore.edit { prefs -> prefs.save(prefs.decode().reset()) }
+    }
+
+    /** Takes a backup's equalizer, kept for this phone's current output rather than the one the backup was made on. */
+    suspend fun restore(backup: EqualizerLevels) {
         context.equalizerDataStore.edit { prefs ->
-            prefs.save(
-                prefs.decode().copy(
-                    bandLevelsMb = List(EQ_BAND_HZ.size) { 0 },
-                    bassBoostStrength = 0,
-                    virtualizerStrength = 0,
-                    selectedPresetIndex = -1,
-                    selectedCustomPresetId = null,
-                    preampGainMb = 0,
-                    loudnessNormalization = false
-                )
-            )
+            val output = prefs.decode().output
+            val restored = backup.normalized().copy(output = null)
+            prefs.save(if (output == null) restored else restored.onOutput(output))
         }
     }
 
@@ -285,9 +294,11 @@ class EqualizerSettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun setAdvanced(advanced: Boolean, preampDb: Float, filters: List<EqFilter>, enabled: Boolean? = null) {
+    /** Saved only while [output] is still the one in use, so a change made for one output can't land on another. */
+    suspend fun setAdvanced(output: String?, advanced: Boolean, preampDb: Float, filters: List<EqFilter>, enabled: Boolean? = null) {
         context.equalizerDataStore.edit { prefs ->
             val current = prefs.decode()
+            if (current.output != output) return@edit
             val updated = current.copy(
                 advanced = advanced,
                 advancedPreampDb = preampDb,
@@ -330,8 +341,32 @@ class EqualizerSettingsRepository(private val context: Context) {
         }
     }
 
+    /** A custom preset's bands, preamp and effects in one save, all for [output] if it's still the one in use. */
+    suspend fun applyCustomPreset(output: String?, preset: CustomEqualizerPreset, bandLevelsMb: List<Int>) {
+        context.equalizerDataStore.edit { prefs ->
+            val current = prefs.decode()
+            if (current.output != output) return@edit
+            prefs.save(
+                current.copy(
+                    bandLevelsMb = bandLevelsMb,
+                    selectedPresetIndex = -1,
+                    selectedCustomPresetId = preset.id,
+                    preampGainMb = preset.preampGainMb,
+                    bassBoostStrength = preset.bassBoostStrength,
+                    virtualizerStrength = preset.virtualizerStrength
+                )
+            )
+        }
+    }
+
     suspend fun setPerOutput(perOutput: Boolean) {
-        context.equalizerDataStore.edit { prefs -> prefs.save(prefs.decode().copy(perOutput = perOutput)) }
+        context.equalizerDataStore.edit { prefs ->
+            val current = prefs.decode()
+            // While it was off the output kept changing without its own equalizer loading, so that's loaded now
+            // rather than written over with the one in use.
+            val profile = current.output?.let(current.outputProfiles::get)?.takeIf { perOutput && !current.perOutput }
+            prefs.save((if (profile != null) current.using(profile) else current).copy(perOutput = perOutput))
+        }
     }
 
     suspend fun useOutput(key: String) {

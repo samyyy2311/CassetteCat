@@ -60,7 +60,13 @@ fun trustPairingCertificate(certificate: DesktopCertificate?) {
     CertificatePinStore.pairingDesktop = certificate
 }
 
-val pairingCertificate: DesktopCertificate? get() = CertificatePinStore.pairingDesktop
+/**
+ * The certificate trusted at [host] while pairing: the one met while pairing, or one already trusted there, such as
+ * from joining that computer's party, so permanent pairing keeps it.
+ */
+fun pairingCertificateAt(host: String): DesktopCertificate? =
+    listOfNotNull(CertificatePinStore.pairingDesktop, CertificatePinStore.partyDesktop, CertificatePinStore.desktop)
+        .firstOrNull { it.host.equals(host, ignoreCase = true) }
 
 fun trustPartyCertificate(certificate: DesktopCertificate?) {
     CertificatePinStore.partyDesktop = certificate

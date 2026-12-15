@@ -30,7 +30,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.DesktopCertificate
-import `in`.caffeinelabs.cassettecat.data.streaming.pairingCertificate
+import `in`.caffeinelabs.cassettecat.data.streaming.pairingCertificateAt
 import `in`.caffeinelabs.cassettecat.data.streaming.trustDesktopCertificate
 import `in`.caffeinelabs.cassettecat.data.streaming.trustPairingCertificate
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
@@ -433,7 +433,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val address = parseDesktopAddress(text) ?: return PairingResult.INVALID_ADDRESS
         return when (apiClient.acceptsPairingCode(address.host, address.port, address.code)) {
             true -> PairingResult.PAIRED.also {
-                save(text, name, controlling = true, certificate = pairingCertificate?.takeIf { it.host == address.host })
+                save(text, name, controlling = true, certificate = pairingCertificateAt(address.host))
             }
             false -> PairingResult.WRONG_CODE
             null -> PairingResult.UNREACHABLE

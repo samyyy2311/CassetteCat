@@ -95,8 +95,13 @@ fun EqualizerScreen(
     val isLoudnessEnhancerSupported by viewModel.isLoudnessEnhancerSupported.collectAsStateWithLifecycle()
 
     val isEnabled = levels.enabled
-    val hasCustomModifications = levels.bandLevelsMb.any { it != 0 } || levels.bassBoostStrength > 0 ||
-        levels.virtualizerStrength > 0 || levels.preampGainMb != 0 || levels.loudnessNormalization
+    val curveChanged = if (levels.advanced) {
+        levels.filters.isNotEmpty() || levels.advancedPreampDb != 0f
+    } else {
+        levels.bandLevelsMb.any { it != 0 } || levels.preampGainMb != 0
+    }
+    val hasCustomModifications = curveChanged || levels.bassBoostStrength > 0 || levels.virtualizerStrength > 0 ||
+        levels.loudnessNormalization
     val contentAlpha by animateFloatAsState(targetValue = if (isEnabled) 1.0f else 0.45f, label = "eqContentAlpha")
 
     var showAutoEqPicker by remember { mutableStateOf(false) }
@@ -124,7 +129,7 @@ fun EqualizerScreen(
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.weight(1f)
             )
-            AnimatedVisibility(visible = hasCustomModifications && !levels.advanced) {
+            AnimatedVisibility(visible = hasCustomModifications) {
                 PressDepthIconButton(
                     iconRes = R.drawable.lucide_ic_rotate_ccw,
                     contentDescription = stringResource(AppR.string.equalizer_reset),

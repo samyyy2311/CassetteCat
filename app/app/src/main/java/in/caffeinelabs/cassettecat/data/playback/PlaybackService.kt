@@ -193,14 +193,19 @@ class PlaybackService : MediaLibraryService() {
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = useCurrentOutput()
     }
 
-    private var currentOutput: String? = null
+    // The output last asked for. It's cleared if saving fails, so the next change of outputs tries again.
+    private var requestedOutput: String? = null
 
     private fun useCurrentOutput() {
         val audioManager = getSystemService(AudioManager::class.java)
         val output = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             audioManager.getAudioDevicesForAttributes(MUSIC_ATTRIBUTES.audioAttributesV21.audioAttributes).firstOrNull()
         } else {
-            audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type in HEADPHONE_OUTPUTS }
+            // Before Android 13 there's no asking where music plays, so with more than one pair of headphones
+            // connected the output is left as it was rather than guessed.
+            val headphones = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { it.type in HEADPHONE_OUTPUTS }
+            if (headphones.size > 1) return
+            headphones.singleOrNull()
         }
         val key = when {
             output == null || output.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "speaker"
@@ -208,9 +213,30 @@ class PlaybackService : MediaLibraryService() {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && output.address.isNotBlank() -> "${output.type}:${output.address}"
             else -> "${output.type}:${output.productName}"
         }
-        if (key == currentOutput) return
-        currentOutput = key
-        serviceScope.launch { EqualizerSettingsRepository(this@PlaybackService).useOutput(key) }
+        if (key == requestedOutput) return
+        requestedOutput = key
+        serviceScope.launch {
+            val saved = runCatching { EqualizerSettingsRepository(this@PlaybackService).useOutput(key) }.isSuccess
+            if (!saved && requestedOutput == key) requestedOutput = null
+        }
+    }
+
+    // The phone's own effects follow the player's audio session here, so they're on however playback started, even
+    // from the widget with the app closed.
+    private fun attachEffects(sessionId: Int) {
+        if (sessionId == C.AUDIO_SESSION_ID_UNSET) return
+        serviceScope.launch {
+            val levels = EqualizerSettingsRepository(this@PlaybackService).levels.first()
+            EqualizerController.attach(sessionId, levels.bassBoostStrength > 0, levels.virtualizerStrength > 0, levels.loudnessNormalization)
+            applyEffects(levels)
+        }
+    }
+
+    private fun applyEffects(levels: EqualizerLevels) {
+        EqualizerController.setMasterEnabled(levels.enabled)
+        EqualizerController.setBassBoostStrength(levels.bassBoostStrength)
+        EqualizerController.setVirtualizerStrength(levels.virtualizerStrength)
+        EqualizerController.setLoudnessNormalization(levels.loudnessNormalization)
     }
 
     override fun onCreate() {
@@ -266,6 +292,10 @@ class PlaybackService : MediaLibraryService() {
             .build()
         val navigationPlayer = SequentialNavigationPlayer(player, serviceScope)
         sequentialNavigationPlayer = navigationPlayer
+        attachEffects(player.audioSessionId)
+        player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) = attachEffects(audioSessionId)
+        })
 
         registerReceiver(becomingNoisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         getSystemService(AudioManager::class.java).registerAudioDeviceCallback(headphonesRemoved, Handler(Looper.getMainLooper()))
@@ -439,10 +469,7 @@ class PlaybackService : MediaLibraryService() {
             EqualizerSettingsRepository(this@PlaybackService).levels.collect { levels ->
                 EqualizerEngine.curve = levels.curve()
                 // Switching output brings that output's settings for the phone's own effects too, not just the bands.
-                EqualizerController.setMasterEnabled(levels.enabled)
-                EqualizerController.setBassBoostStrength(levels.bassBoostStrength)
-                EqualizerController.setVirtualizerStrength(levels.virtualizerStrength)
-                EqualizerController.setLoudnessNormalization(levels.loudnessNormalization)
+                applyEffects(levels)
             }
         }
 
@@ -609,6 +636,7 @@ class PlaybackService : MediaLibraryService() {
         stopWatchingCalls()
         getSystemService(AudioManager::class.java).unregisterAudioPlaybackCallback(otherSounds)
         serviceScope.cancel()
+        EqualizerController.release()
         mediaSession?.run {
             player.release()
             release()

@@ -1673,6 +1673,7 @@
     <string name="equalizer_clear">Clear All Filters</string>
     <string name="equalizer_clear_description">Start again from a flat curve</string>
     <string name="equalizer_import_no_filters">That file has no Filter lines to import.</string>
+    <string name="equalizer_import_too_large">That file is too large to be an equalizer file.</string>
     <string name="equalizer_exported">Filters exported.</string>
     <string name="equalizer_export_failed">Couldn’t write to that file.</string>
     <string name="equalizer_save_preset">Save Preset</string>

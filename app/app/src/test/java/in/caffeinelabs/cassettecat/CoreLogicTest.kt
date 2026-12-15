@@ -79,7 +79,9 @@ import `in`.caffeinelabs.cassettecat.data.download.plannedDownloads
 import `in`.caffeinelabs.cassettecat.data.stats.FriendYear
 import `in`.caffeinelabs.cassettecat.data.stats.friendYearFromJson
 import `in`.caffeinelabs.cassettecat.data.stats.toJson
+import `in`.caffeinelabs.cassettecat.data.playback.biquadFor
 import `in`.caffeinelabs.cassettecat.data.playback.onOutput
+import `in`.caffeinelabs.cassettecat.data.playback.reset
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import java.nio.ByteBuffer
@@ -1372,6 +1374,29 @@ class CoreLogicTest {
         assertEquals(null, equalizerFromText("not a profile"))
     }
 
+
+    @Test
+    fun resetFlattensOnlyTheCurveInUseAndTurnsTheEffectsOff() {
+        val peak = EqFilter(EqFilterType.PEAK, 1000f, 3f, 1f)
+        val advanced = EqualizerLevels(bandLevelsMb = List(10) { 200 }, advanced = true, filters = listOf(peak), advancedPreampDb = -3f, bassBoostStrength = 500)
+        val resetAdvanced = advanced.reset()
+        assertEquals(emptyList<EqFilter>(), resetAdvanced.filters)
+        assertEquals(0f, resetAdvanced.advancedPreampDb)
+        assertEquals(List(10) { 200 }, resetAdvanced.bandLevelsMb)
+        assertEquals(0, resetAdvanced.bassBoostStrength)
+        val resetBands = advanced.copy(advanced = false).reset()
+        assertEquals(List(10) { 0 }, resetBands.bandLevelsMb)
+        assertEquals(listOf(peak), resetBands.filters)
+    }
+
+    @Test
+    fun aFilterAboveWhatLowRateAudioHoldsIsLeftOutExceptALowShelf() {
+        val passThrough = listOf(1.0, 0.0, 0.0, 0.0, 0.0)
+        assertEquals(passThrough, biquadFor(EqFilter(EqFilterType.PEAK, 4000f, 6f, 1f), 8000).toList())
+        assertEquals(passThrough, biquadFor(EqFilter(EqFilterType.HIGH_SHELF, 8000f, 6f, 0.7f), 8000).toList())
+        assertNotEquals(passThrough, biquadFor(EqFilter(EqFilterType.LOW_SHELF, 4000f, 6f, 0.7f), 8000).toList())
+        assertNotEquals(passThrough, biquadFor(EqFilter(EqFilterType.PEAK, 16000f, 6f, 1f), 48_000).toList())
+    }
 
     @Test
     fun eachOutputGetsBackItsOwnEqualizerAndANewOneKeepsTheCurrent() {

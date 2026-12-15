@@ -94,8 +94,9 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
     // Held while a point or slider is dragged, so the curve follows before anything is saved.
     var dragged by remember { mutableStateOf<List<EqFilter>?>(null) }
     val filters = dragged ?: levels.filters
-    // Turning the equalizer off cancels a drag before it's let go, so the curve goes back to what was saved.
-    LaunchedEffect(enabled) { if (!enabled) dragged = null }
+    // Turning the equalizer off, or moving to another output, cancels a drag before it's let go, so the curve goes back
+    // to what was saved.
+    LaunchedEffect(enabled, levels.output) { dragged = null }
     val shown = selected.coerceIn(0, (filters.size - 1).coerceAtLeast(0))
     val fileMessage by viewModel.fileMessage.collectAsStateWithLifecycle()
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -118,6 +119,7 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
             filters = filters,
             selected = shown,
             enabled = enabled,
+            output = levels.output,
             onSelect = { selected = it },
             onDrag = ::live,
             onRelease = ::commit
@@ -267,6 +269,7 @@ private fun EqualizerCurve(
     filters: List<EqFilter>,
     selected: Int,
     enabled: Boolean,
+    output: String?,
     onSelect: (Int) -> Unit,
     onDrag: (List<EqFilter>) -> Unit,
     onRelease: (List<EqFilter>) -> Unit
@@ -295,7 +298,8 @@ private fun EqualizerCurve(
                 // Without a pointer, each filter is picked from the accessibility actions instead of by its point.
                 customActions = selectLabels.mapIndexed { i, label -> CustomAccessibilityAction(label) { onSelect(i); true } }
             }
-            .pointerInput(enabled) {
+            // A new output cancels a drag under way, so the curve it started on isn't saved to the new one.
+            .pointerInput(enabled, output) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown()
@@ -314,6 +318,7 @@ private fun EqualizerCurve(
                     down.consume()
                     var working = start
                     var startSpan: Float? = null
+                    var startQ = 0f
                     while (true) {
                         val event = awaitPointerEvent()
                         val pressed = event.changes.filter { it.pressed }
@@ -323,13 +328,13 @@ private fun EqualizerCurve(
                         val moved = if (pressed.size >= 2) {
                             // Spreading two fingers widens the filter, the way a pinch zooms out.
                             val span = (pressed[0].position - pressed[1].position).getDistance().coerceAtLeast(1f)
-                            val first = startSpan ?: span.also { startSpan = it }
-                            filter.copy(q = (start[hit].q * first / span).coerceIn(EQ_FILTER_Q))
-                        } else if (startSpan == null) {
+                            val first = startSpan ?: span.also { startSpan = it; startQ = filter.q }
+                            filter.copy(q = (startQ * first / span).coerceIn(EQ_FILTER_Q))
+                        } else {
+                            // The finger left after a pinch moves the point again, and a second pinch starts from here.
+                            startSpan = null
                             val at = pressed[0].position
                             filter.copy(hz = roundHz(geometry.hz(at.x)), gainDb = (geometry.db(at.y) * 10).roundToInt() / 10f)
-                        } else {
-                            filter
                         }
                         if (moved != filter) {
                             working = working.toMutableList().apply { this[hit] = moved }

@@ -12,7 +12,6 @@ import android.os.SystemClock
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.media3.common.C
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
@@ -33,8 +32,6 @@ import `in`.caffeinelabs.cassettecat.data.listeningroom.LocalListeningRoomReposi
 import `in`.caffeinelabs.cassettecat.data.listeningroom.NearbyListeningRoom
 import `in`.caffeinelabs.cassettecat.data.listeningroom.RoomSnapshot
 import `in`.caffeinelabs.cassettecat.data.listeningroom.RoomTrack
-import `in`.caffeinelabs.cassettecat.data.playback.EqualizerController
-import `in`.caffeinelabs.cassettecat.data.playback.EqualizerSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.playback.EmbeddedLyricsLoader
 import `in`.caffeinelabs.cassettecat.data.playback.SmartShuffle
 import `in`.caffeinelabs.cassettecat.data.playback.LocalLrcLoader
@@ -216,7 +213,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     val monthlyStats: StateFlow<Map<String, MonthlyStats>> = statsRepository.monthlyStats
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val listens: Flow<List<Listen>> = statsRepository.listens
-    private val equalizerSettingsRepository = EqualizerSettingsRepository(app)
     private val scrobbleManager = `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleManager(app, viewModelScope)
     private var hasAttemptedRestore = false
     private var currentListen: CurrentListen? = null
@@ -433,22 +429,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                         if (playing) delay(QUEUE_SAVE_INTERVAL_MS)
                     } while (playing)
                 }
-        }
-        viewModelScope.launch {
-            localState.map { it.audioSessionId }.distinctUntilChanged().collect { sessionId ->
-                if (sessionId == C.AUDIO_SESSION_ID_UNSET) return@collect
-                val levels = equalizerSettingsRepository.levels.first()
-                EqualizerController.attach(
-                    audioSessionId = sessionId,
-                    bassBoostActive = levels.bassBoostStrength > 0,
-                    virtualizerActive = levels.virtualizerStrength > 0,
-                    loudnessActive = levels.loudnessNormalization
-                )
-                EqualizerController.setMasterEnabled(levels.enabled)
-                EqualizerController.setBassBoostStrength(levels.bassBoostStrength)
-                EqualizerController.setVirtualizerStrength(levels.virtualizerStrength)
-                EqualizerController.setLoudnessNormalization(levels.loudnessNormalization)
-            }
         }
     }
 
