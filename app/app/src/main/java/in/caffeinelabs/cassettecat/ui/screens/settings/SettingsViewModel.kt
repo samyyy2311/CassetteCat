@@ -34,7 +34,6 @@ import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.settings.AppTheme
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
 import `in`.caffeinelabs.cassettecat.data.settings.TrackRowDensity
-import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
@@ -66,7 +65,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val pairedComputer: StateFlow<DesktopRemoteState> = DesktopRemoteRepository.getInstance(app).state
 
     private val serverRepository = StreamingServerRepository(app)
-    private val credentialStore = CredentialStore(app)
     private val serviceSettingsRepository = ServiceSettingsRepository(app)
     private val libraryFolderRepository = LibraryFolderRepository(app)
     private val appPreferencesRepository = AppPreferencesRepository(app)
@@ -92,10 +90,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val updateCheckResult: StateFlow<UpdateCheckResult?> = _updateCheckResult.asStateFlow()
 
     fun disconnect(protocol: StreamingProtocol) {
-        viewModelScope.launch {
-            serverRepository.disconnect(protocol)
-            credentialStore.clear(protocol)
-        }
+        viewModelScope.launch { serverRepository.disconnect(protocol) }
     }
 
     fun setOfflineBlackoutMode(enabled: Boolean) {

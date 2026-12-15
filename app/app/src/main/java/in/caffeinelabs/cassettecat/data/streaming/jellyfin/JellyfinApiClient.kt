@@ -134,6 +134,16 @@ class JellyfinApiClient(serverUrl: String, private val deviceId: String) {
         response.close()
     }
 
+    /** Ends this phone's sign-in on the server, so it isn't left in the server's list of devices. */
+    suspend fun logout(accessToken: String) = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("$baseUrl/Sessions/Logout")
+            .header("Authorization", authorizationHeader(accessToken))
+            .post("".toRequestBody(null))
+            .build()
+        sharedHttpClient.newCall(request).await().use { if (!it.isSuccessful) throw JellyfinApiException("Signing out failed (${it.code})") }
+    }
+
     suspend fun getLyrics(itemId: String, accessToken: String): String? = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url("$baseUrl/Audio/$itemId/Lyrics")

@@ -107,6 +107,7 @@ import `in`.caffeinelabs.cassettecat.data.playback.playedNear
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.ui.screens.library.isExtendedCut
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.isSeekablePlayback
+import `in`.caffeinelabs.cassettecat.data.streaming.pinsWithout
 import `in`.caffeinelabs.cassettecat.data.device.DesktopAddress
 import `in`.caffeinelabs.cassettecat.data.device.FirmwareUpdateInfo
 import `in`.caffeinelabs.cassettecat.data.device.newestFirmware
@@ -1681,6 +1682,13 @@ class CoreLogicTest {
         val releases = listOf(release("v3.0", "app.apk"), release("v2.1", "beta.bin", true), release("v2.0", "new.bin"), release("v1.0", "old.bin"))
         assertEquals(FirmwareUpdateInfo("2.0", "https://example.com/new.bin"), newestFirmware(releases.joinToString(",", "[", "]")))
         assertEquals(null, newestFirmware("[${release("v3.0", "app.apk")}]"))
+    }
+
+    @Test
+    fun leavingAServerForgetsOnlyItsOwnCertificates() {
+        val pins = setOf("home.example.com aa", "home.example.com bb", "home.example.com.au cc", "other.example.com dd")
+        assertEquals(setOf("home.example.com.au cc", "other.example.com dd"), pinsWithout(pins, listOf("Home.example.com")))
+        assertEquals(pins, pinsWithout(pins, emptyList()))
     }
 
     @Test

@@ -39,7 +39,6 @@ import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.diagnostics.CrashLogRepository
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
-import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
@@ -49,7 +48,9 @@ import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import `in`.caffeinelabs.cassettecat.ui.util.hapticToggle
 import `in`.caffeinelabs.cassettecat.ui.util.openLink
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier, listBottomPadding: Dp = 0.dp) {
@@ -173,11 +174,8 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
                 showClearCredentialsConfirm = false
                 scope.launch {
                     val servers = StreamingServerRepository(context)
-                    val credentials = CredentialStore(context)
-                    StreamingProtocol.entries.forEach { protocol ->
-                        servers.disconnect(protocol)
-                        credentials.clear(protocol)
-                    }
+                    // Signing out can take a while, and leaving the screen mustn't keep the other server's sign-in.
+                    withContext(NonCancellable) { StreamingProtocol.entries.forEach { servers.disconnect(it) } }
                 }
             }
         )

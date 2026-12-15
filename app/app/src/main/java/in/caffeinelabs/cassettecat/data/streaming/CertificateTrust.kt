@@ -80,6 +80,9 @@ private fun desktopCertificates() = listOfNotNull(CertificatePinStore.desktop, C
 
 private fun pinEntry(host: String, fingerprint: String) = "${host.lowercase()} $fingerprint"
 
+internal fun pinsWithout(pins: Set<String>, hosts: Collection<String>): Set<String> =
+    pins.filterNotTo(mutableSetOf()) { pin -> hosts.any { pin.startsWith(pinEntry(it, "")) } }
+
 private fun isPinnedAt(host: String, fingerprint: String) = pinEntry(host, fingerprint) in CertificatePinStore.pinned
 
 private fun systemDefaultTrustManager(): X509TrustManager {
@@ -173,5 +176,12 @@ class CertificatePinRepository(private val context: Context) {
             prefs[PINNED_FINGERPRINTS] = (prefs[PINNED_FINGERPRINTS] ?: emptySet()) + entry
         }
         CertificatePinStore.pinned = CertificatePinStore.pinned + entry
+    }
+
+    suspend fun forget(hosts: Collection<String>) {
+        context.certificatePinDataStore.edit { prefs ->
+            prefs[PINNED_FINGERPRINTS]?.let { prefs[PINNED_FINGERPRINTS] = pinsWithout(it, hosts) }
+        }
+        CertificatePinStore.pinned = pinsWithout(CertificatePinStore.pinned, hosts)
     }
 }

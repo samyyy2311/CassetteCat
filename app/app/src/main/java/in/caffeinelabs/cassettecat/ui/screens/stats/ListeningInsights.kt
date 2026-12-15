@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
+import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.sharedFilesDir
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.stats.FriendYear
 import `in`.caffeinelabs.cassettecat.data.stats.friendYearFromJson
@@ -486,7 +487,7 @@ internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, 
 
 private suspend fun shareYear(context: Context, year: FriendYear) {
     val file = withContext(Dispatchers.IO) {
-        File(context.cacheDir, "cassettecat-year-${year.year}.json").apply { writeText(year.toJson()) }
+        File(sharedFilesDir(context, "shared_files"), "cassettecat-year-${year.year}.json").apply { writeText(year.toJson()) }
     }
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "application/json"
