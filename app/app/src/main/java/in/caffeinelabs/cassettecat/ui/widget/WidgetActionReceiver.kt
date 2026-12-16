@@ -2,6 +2,8 @@
 
 package `in`.caffeinelabs.cassettecat.ui.widget
 
+import android.os.Looper
+import android.os.Handler
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -29,11 +31,26 @@ class WidgetActionReceiver : BroadcastReceiver() {
         val future = MediaController.Builder(appContext, token).buildAsync()
         future.addListener({
             val controller = runCatching { future.get() }.getOrNull()
-            try {
-                controller?.let { perform(it, action) }
-            } finally {
-                controller?.release()
-                pending.finish()
+            var finished = false
+            val finish = Runnable {
+                if (!finished) {
+                    finished = true
+                    controller?.release()
+                    pending.finish()
+                }
+            }
+            if (action == ACTION_LIKE && controller != null) {
+                // Letting go sooner closes the player's service before the like is saved, when the app is closed. Android
+                // stops waiting after ten seconds, so a server that doesn't answer isn't waited for that long.
+                controller.sendCustomCommand(SessionCommand(PlaybackService.ACTION_CUSTOM_FAVORITE, Bundle.EMPTY), Bundle.EMPTY)
+                    .addListener(finish, ContextCompat.getMainExecutor(appContext))
+                Handler(Looper.getMainLooper()).postDelayed(finish, LIKE_TIMEOUT_MS)
+            } else {
+                try {
+                    controller?.let { perform(it, action) }
+                } finally {
+                    finish.run()
+                }
             }
         }, ContextCompat.getMainExecutor(appContext))
     }
@@ -44,14 +61,11 @@ class WidgetActionReceiver : BroadcastReceiver() {
             ACTION_PREVIOUS -> controller.seekToPrevious()
             ACTION_SHUFFLE -> controller.shuffleModeEnabled = !controller.shuffleModeEnabled
             ACTION_REPEAT -> controller.repeatMode = nextRepeatMode(controller.repeatMode)
-            ACTION_LIKE -> controller.sendCustomCommand(
-                SessionCommand(PlaybackService.ACTION_CUSTOM_FAVORITE, Bundle.EMPTY),
-                Bundle.EMPTY
-            )
         }
     }
 
     companion object {
+        private const val LIKE_TIMEOUT_MS = 7_000L
         const val ACTION_NEXT = "in.caffeinelabs.cassettecat.widget.NEXT"
         const val ACTION_PREVIOUS = "in.caffeinelabs.cassettecat.widget.PREVIOUS"
         const val ACTION_SHUFFLE = "in.caffeinelabs.cassettecat.widget.SHUFFLE"

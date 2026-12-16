@@ -113,29 +113,23 @@ class PlaybackRepository(private val context: Context) {
                             c.play()
                         }
                         c != null && c.repeatMode == Player.REPEAT_MODE_ALL && currentQueue.isNotEmpty() -> {
-                            if (shuffleEnabled && originalQueue.isNotEmpty()) {
-                                val justPlayed = currentQueue.getOrNull(currentIndex)
-                                val freshShuffle = SmartShuffle.reShuffleCycle(
-                                    originalQueue = originalQueue,
-                                    justPlayed = justPlayed,
-                                    skippedIds = skipTracker.skippedSongIds()
-                                )
-                                currentQueue = freshShuffle
-                                queueGeneration++
-                                val mediaItems = freshShuffle.map { it.toMediaItem(context) }
-                                c.setMediaItems(mediaItems, 0, 0L)
-                                c.prepare()
-                                c.play()
-                            } else {
-                                c.seekTo(0, 0L)
-                                c.prepare()
-                                c.play()
-                            }
+                            c.seekTo(0, 0L)
+                            c.prepare()
+                            c.play()
                         }
                         else -> onQueueExhausted?.invoke()
                     }
                 }
                 updateState()
+            }
+            // The player goes from the last song back to the first on its own, so a repeated queue is shuffled afresh here.
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                val c = controller ?: return
+                if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION || !shuffleEnabled || c.repeatMode != Player.REPEAT_MODE_ALL) return
+                if (new.mediaItemIndex == 0 && old.mediaItemIndex > 0 && old.mediaItemIndex == currentQueue.lastIndex) {
+                    shuffleUpNext(c)
+                    updateState()
+                }
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = updateState()
             override fun onPlayerErrorChanged(error: PlaybackException?) = updateState()
@@ -168,7 +162,6 @@ class PlaybackRepository(private val context: Context) {
         playWhenReady: Boolean = true
     ) {
         if (songs.isEmpty()) return
-        originalQueue = songs
 
         val (finalQueue, targetIndex) = if (shuffle) {
             SmartShuffle.shuffleAll(
@@ -182,11 +175,13 @@ class PlaybackRepository(private val context: Context) {
         }
 
         val generation = ++queueGeneration
-        shuffleEnabled = shuffle
-        resetHistoryTracking(finalQueue.getOrNull(targetIndex))
         val mediaItems = withContext(Dispatchers.Default) { finalQueue.map { it.toMediaItem(context) } }
         // A queue started while these were mapped replaces this one.
         if (generation != queueGeneration) return
+        // Not before, as the queue it replaces is still in use while these are mapped.
+        originalQueue = songs
+        shuffleEnabled = shuffle
+        resetHistoryTracking(finalQueue.getOrNull(targetIndex))
         currentQueue = finalQueue
         // Again once in place, so nothing read from the queue it replaces while these were mapped counts as this one.
         queueGeneration++
@@ -227,9 +222,9 @@ class PlaybackRepository(private val context: Context) {
     suspend fun restoreQueue(songs: List<Song>, startIndex: Int, positionMs: Long) {
         if (songs.isEmpty() || controller?.currentMediaItem != null) return
         val generation = ++queueGeneration
-        originalQueue = songs
         val mediaItems = withContext(Dispatchers.Default) { songs.map { it.toMediaItem(context) } }
         if (generation != queueGeneration) return
+        originalQueue = songs
         currentQueue = songs
         queueGeneration++
         controller?.apply {
@@ -248,10 +243,10 @@ class PlaybackRepository(private val context: Context) {
         var catchUp = 0f
         if (!sameQueue) {
             val generation = ++queueGeneration
-            originalQueue = songs
-            shuffleEnabled = false
             val mediaItems = withContext(Dispatchers.Default) { songs.map { it.toMediaItem(context) } }
             if (generation != queueGeneration) return
+            originalQueue = songs
+            shuffleEnabled = false
             currentQueue = songs
             queueGeneration++
             val prepareStartedAtMs = SystemClock.elapsedRealtime()
@@ -273,6 +268,8 @@ class PlaybackRepository(private val context: Context) {
         updateState()
     }
 
+    private var readyListener: Player.Listener? = null
+
     private fun correctPositionOnceReady(c: MediaController, basePositionMs: Long, startedAtMs: Long, speed: Float) {
         val mediaId = c.currentMediaItem?.mediaId
         val listener = object : Player.Listener {
@@ -293,6 +290,9 @@ class PlaybackRepository(private val context: Context) {
                 }
             }
         }
+        // Only the newest song waits, as one skipped before it was ready would otherwise keep its listener.
+        readyListener?.let(c::removeListener)
+        readyListener = listener
         c.addListener(listener)
     }
 
