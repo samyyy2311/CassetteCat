@@ -38,7 +38,7 @@ fun TransportButton(
     size: Dp,
     tint: Color,
     onClick: () -> Unit,
-    contentDescription: String? = null,
+    contentDescription: String?,
     modifier: Modifier = Modifier,
     accented: Boolean = false
 ) {

@@ -1049,7 +1049,7 @@ internal fun NowPlayingPlaylistPicker(
                         Spacer(Modifier.width(16.dp))
                         Column {
                             Text(playlist.name, style = MaterialTheme.typography.bodyLarge)
-                            Text(
+                            if (!playlist.isSmart) Text(
                                 pluralStringResource(
                                     AppR.plurals.playlist_song_count,
                                     playlist.songIds.size,

@@ -600,6 +600,7 @@ private fun HomeSongSection(
                 iconRes = R.drawable.lucide_ic_play,
                 size = 38.dp,
                 tint = MaterialTheme.colorScheme.tertiary,
+                contentDescription = stringResource(AppR.string.library_play),
                 accented = true,
                 onClick = onPlay
             )
@@ -608,6 +609,7 @@ private fun HomeSongSection(
                 iconRes = R.drawable.lucide_ic_shuffle,
                 size = 38.dp,
                 tint = MaterialTheme.colorScheme.onSurface,
+                contentDescription = stringResource(AppR.string.now_playing_shuffle),
                 onClick = onShuffle
             )
         }

@@ -185,7 +185,7 @@ internal fun TitleRow(
     isFavorite: Boolean,
     showThumbnail: Boolean,
     onToggleFavorite: () -> Unit,
-    onShowMenu: () -> Unit,
+    onShowMenu: (() -> Unit)?,
     modifier: Modifier = Modifier,
     audioFormat: AudioTrackFormat? = null,
     onArtistClick: () -> Unit = {},
@@ -303,10 +303,12 @@ internal fun TitleRow(
             tint = if (isFavorite) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
             onClick = onToggleFavorite
         )
-        PressDepthIconButton(
-            iconRes = R.drawable.lucide_ic_ellipsis_vertical,
-            contentDescription = stringResource(AppR.string.now_playing_more),
-            onClick = onShowMenu
-        )
+        if (onShowMenu != null) {
+            PressDepthIconButton(
+                iconRes = R.drawable.lucide_ic_ellipsis_vertical,
+                contentDescription = stringResource(AppR.string.now_playing_more),
+                onClick = onShowMenu
+            )
+        }
     }
 }

@@ -35,10 +35,11 @@ class PlaylistCoverStorage(private val context: Context) {
         File(path).delete()
     }
 
-    // Hashed because a restored backup's id could hold a path or characters no file name can.
+    // Hashed because a restored backup's id could hold a path or characters no file name can. A new name each time, as
+    // a cover already shown is remembered by its path.
     private fun coverFile(playlistId: String): File {
         val dir = File(context.filesDir, "playlist_covers").apply { mkdirs() }
         val digest = MessageDigest.getInstance("SHA-256").digest(playlistId.toByteArray())
-        return File(dir, digest.joinToString("") { "%02x".format(it) } + ".jpg")
+        return File(dir, digest.joinToString("") { "%02x".format(it) } + "-${System.currentTimeMillis()}.jpg")
     }
 }

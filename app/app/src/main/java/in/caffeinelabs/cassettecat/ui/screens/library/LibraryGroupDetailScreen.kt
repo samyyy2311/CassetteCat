@@ -358,6 +358,7 @@ private fun ArtistCatalogScreen(
                     iconRes = R.drawable.lucide_ic_play,
                     size = 40.dp,
                     tint = MaterialTheme.colorScheme.tertiary,
+                    contentDescription = stringResource(AppR.string.library_play),
                     accented = true,
                     onClick = ::playAll
                 )
@@ -366,6 +367,7 @@ private fun ArtistCatalogScreen(
                     iconRes = R.drawable.lucide_ic_shuffle,
                     size = 40.dp,
                     tint = MaterialTheme.colorScheme.onSurface,
+                    contentDescription = stringResource(AppR.string.now_playing_shuffle),
                     onClick = ::shuffleAll
                 )
             }
@@ -723,6 +725,7 @@ fun AlbumDetailScreen(
 fun GenreDetailScreen(
     genre: String,
     libraryViewModel: LibraryViewModel,
+    playlistViewModel: PlaylistViewModel,
     playbackViewModel: PlaybackViewModel,
     onBack: () -> Unit,
     onNavigateToNowPlaying: () -> Unit,
@@ -737,6 +740,7 @@ fun GenreDetailScreen(
 
     LibraryGroupDetailScreen(
         title = genre,
+        playlistViewModel = playlistViewModel,
         subtitle = null,
         wikipediaQuery = null,
         artistForHero = null,
@@ -1013,7 +1017,7 @@ private fun LibraryGroupDetailScreen(
             if (albumHeroSong != null) {
                 about?.let { aboutText -> item(contentType = "about") { WikipediaAboutBlock(aboutText) } }
             }
-            if (songs.isNotEmpty()) {
+            if (songs.isNotEmpty() || isRefined) {
                 item(contentType = "songs_header") {
                     SongSectionHeader(
                         title = stringResource(if (albumHeroSong == null && artistForHero != null) AppR.string.artist_section_popular else AppR.string.album_section_tracks),
@@ -1256,6 +1260,7 @@ private fun ArtistDetailHeader(
                 iconRes = R.drawable.lucide_ic_play,
                 size = 48.dp,
                 tint = MaterialTheme.colorScheme.tertiary,
+                contentDescription = stringResource(AppR.string.library_play),
                 accented = true,
                 onClick = onPlayAll,
                 modifier = Modifier.padding(end = 10.dp)
@@ -1264,6 +1269,7 @@ private fun ArtistDetailHeader(
                 iconRes = R.drawable.lucide_ic_shuffle,
                 size = 48.dp,
                 tint = MaterialTheme.colorScheme.onSurface,
+                contentDescription = stringResource(AppR.string.now_playing_shuffle),
                 onClick = onShuffleAll
             )
         }
@@ -1852,6 +1858,7 @@ private fun SongSectionHeader(
                     iconRes = R.drawable.lucide_ic_play,
                     size = 42.dp,
                     tint = MaterialTheme.colorScheme.tertiary,
+                    contentDescription = stringResource(AppR.string.library_play),
                     accented = true,
                     onClick = onPlayAll
                 )
@@ -1859,6 +1866,7 @@ private fun SongSectionHeader(
                     iconRes = R.drawable.lucide_ic_shuffle,
                     size = 42.dp,
                     tint = MaterialTheme.colorScheme.onSurface,
+                    contentDescription = stringResource(AppR.string.now_playing_shuffle),
                     onClick = onShuffleAll
                 )
             }

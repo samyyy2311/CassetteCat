@@ -1216,6 +1216,7 @@
     <string name="playlist_new_title">New Playlist</string>
     <string name="playlist_empty_title">No songs yet</string>
     <string name="playlist_empty_message">Add some tracks to start this playlist.</string>
+    <string name="playlist_smart_empty_message">Songs that match this playlist’s rules will show up here.</string>
     <string name="playlist_options_title">Playlist Options</string>
     <string name="playlist_type_standard">Standard</string>
     <string name="playlist_type_smart">Smart Rules</string>

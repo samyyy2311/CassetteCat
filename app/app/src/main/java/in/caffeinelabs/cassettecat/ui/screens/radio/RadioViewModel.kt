@@ -138,6 +138,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         if (_isOffline.value) {
             _topStations.value = emptyList()
             _searchResults.value = emptyList()
+            _isSearching.value = false
             _fetchFailed.value = false
             return
         }
@@ -166,7 +167,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() {
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
-            if (isRadioEnabled()) performRefresh()
+            if (isRadioEnabled()) performRefresh() else _isSearching.value = false
         }
     }
 
@@ -178,12 +179,16 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             appPreferencesRepository.setRadioSelectedCountry(country ?: "")
             appPreferencesRepository.setRadioSelectedState("")
-            if (isRadioEnabled()) {
-                val states = apiClient.states(country)
-                if (_selectedCountry.value == country) _states.value = states
-                performRefresh()
-            }
+            refresh()
+            loadStates()
         }
+    }
+
+    private suspend fun loadStates() {
+        if (!isRadioEnabled()) return
+        val country = _selectedCountry.value
+        val states = apiClient.states(country)
+        if (_selectedCountry.value == country) _states.value = states
     }
 
     fun setState(state: String?) {
@@ -211,16 +216,20 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun search(query: String) {
+        val wasSearching = lastQuery.isNotBlank()
         lastQuery = query
-        fetchJob?.cancel()
         if (query.isBlank()) {
             _searchResults.value = emptyList()
             _isSearching.value = false
+            // The filters may have changed during the search, so the top stations are fetched again.
+            if (wasSearching) refresh()
             return
         }
+        fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
             if (!isRadioEnabled()) {
                 _searchResults.value = emptyList()
+                _isSearching.value = false
                 return@launch
             }
             performRefresh()
@@ -251,7 +260,8 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             appPreferencesRepository.setRadioSelectedTag("")
             appPreferencesRepository.setRadioSortOrder(RadioSortOrder.POPULARITY.name)
             appPreferencesRepository.setRadioSortDirection(SortDirection.DESCENDING.name)
-            if (isRadioEnabled()) refresh()
+            refresh()
+            loadStates()
         }
     }
 

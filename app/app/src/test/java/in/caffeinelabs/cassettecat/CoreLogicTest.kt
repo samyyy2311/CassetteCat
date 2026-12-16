@@ -94,6 +94,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
 import `in`.caffeinelabs.cassettecat.data.settings.orderedEnumValues
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.library.filterSongsForSmartCriteria
 import `in`.caffeinelabs.cassettecat.data.playback.SessionSkipTracker
 import `in`.caffeinelabs.cassettecat.data.playback.SmartShuffle
 import `in`.caffeinelabs.cassettecat.ui.theme.artworkAccentFromPixels
@@ -267,6 +268,25 @@ class CoreLogicTest {
 
         assertEquals(listOf(1_200L, 62_345L), lines.map { it.timestampMs })
         assertEquals(0L, adjustLyricsSync(lines, -2_000L).first().timestampMs)
+    }
+
+    @Test
+    fun aSmartPlaylistWithADamagedLimitIsEmpty() {
+        val songs = listOf(localSong("1", "One", 1_000L))
+        assertEquals(songs, filterSongsForSmartCriteria(songs, emptySet(), SmartPlaylistCriteria(emptyList(), maxSongs = 1)))
+        assertEquals(emptyList<Song>(), filterSongsForSmartCriteria(songs, emptySet(), SmartPlaylistCriteria(emptyList(), maxSongs = -1)))
+    }
+
+    @Test
+    fun showsARepeatedLyricsLineAtEachOfItsTimes() {
+        val lines = parseLrc("[00:12.00] [01:05.00]Chorus\n[00:20.00]Verse\n[00:30.00][00:40.00]")
+        assertEquals(listOf(12_000L to "Chorus", 20_000L to "Verse", 65_000L to "Chorus"), lines.map { it.timestampMs to it.text })
+
+        val latestFirst = parseLrc("[00:50.00][00:10.00]<00:10.20>Hey <00:10.50>you")
+        assertEquals(listOf(10_000L, 50_000L), latestFirst.map { it.timestampMs })
+        latestFirst.forEach { line -> assertEquals(listOf(200L, 500L), line.words?.map { it.offsetMs }) }
+        val timedByWord = parseLrc("[00:10.00][00:50.00]<00:10.00>Hey <00:10.50>you")
+        assertEquals(listOf(0L, 500L), timedByWord.last().words?.map { it.offsetMs })
     }
 
     @Test

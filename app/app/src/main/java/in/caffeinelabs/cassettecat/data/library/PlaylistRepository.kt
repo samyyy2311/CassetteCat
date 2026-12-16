@@ -7,7 +7,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -16,6 +15,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 
 private val Context.playlistDataStore by preferencesDataStore(name = "playlists", corruptionHandler = resetWhenDamaged)
 private val PLAYLISTS_KEY = stringPreferencesKey("playlists_json")
+private val UNREADABLE_PLAYLISTS_KEY = stringPreferencesKey("playlists_json_unreadable")
 
 enum class PlaylistCoverType { NONE, IMAGE, ICON, EMOJI }
 
@@ -86,11 +86,7 @@ class PlaylistRepository(private val context: Context) {
         list.map { if (it.id == id) it.copy(name = name) else it }
     }
 
-    suspend fun delete(id: String) {
-        val target = playlists.first().find { it.id == id }
-        if (target?.coverType == PlaylistCoverType.IMAGE) target.coverValue?.let { coverStorage.delete(it) }
-        update { list -> list.filterNot { it.id == id } }
-    }
+    suspend fun delete(id: String) = update { list -> list.filterNot { it.id == id } }
 
     suspend fun setCover(id: String, type: PlaylistCoverType, value: String?) = update { list ->
         list.map { if (it.id == id) it.copy(coverType = type, coverValue = value) else it }
@@ -123,11 +119,29 @@ class PlaylistRepository(private val context: Context) {
     }
 
     private suspend fun update(transform: (List<Playlist>) -> List<Playlist>) {
-        context.playlistDataStore.edit { prefs -> prefs[PLAYLISTS_KEY] = sharedJson.encodeToString(transform(prefs.decode())) }
+        var unusedCovers = emptySet<String>()
+        context.playlistDataStore.edit { prefs ->
+            val before = prefs.decode()
+            // Playlists saved by a newer version can't always be read by an older one, so they're set aside, and come back
+            // when the app is updated again.
+            val unreadable = prefs[PLAYLISTS_KEY]?.takeIf { decoded(it) == null }
+            if (unreadable != null) prefs[UNREADABLE_PLAYLISTS_KEY] = unreadable
+            else if (prefs[UNREADABLE_PLAYLISTS_KEY]?.let(::decoded) != null) prefs.remove(UNREADABLE_PLAYLISTS_KEY)
+            val after = transform(before)
+            unusedCovers = before.coverFiles() - after.coverFiles()
+            prefs[PLAYLISTS_KEY] = sharedJson.encodeToString(after)
+        }
+        unusedCovers.forEach(coverStorage::delete)
     }
 
+    private fun List<Playlist>.coverFiles(): Set<String> =
+        mapNotNullTo(HashSet()) { playlist -> playlist.coverValue.takeIf { playlist.coverType == PlaylistCoverType.IMAGE } }
+
     private fun Preferences.decode(): List<Playlist> =
-        this[PLAYLISTS_KEY]?.let { runCatching { sharedJson.decodeFromString<List<Playlist>>(it) }.getOrNull() } ?: emptyList()
+        withRestored(this[PLAYLISTS_KEY]?.let(::decoded).orEmpty(), this[UNREADABLE_PLAYLISTS_KEY]?.let(::decoded).orEmpty())
+
+    private fun decoded(json: String): List<Playlist>? =
+        runCatching { sharedJson.decodeFromString<List<Playlist>>(json) }.getOrNull()
 }
 
 /** Playlists made since a backup are kept: the backup's replace those with the same id, and add the rest. */
@@ -158,6 +172,13 @@ internal fun withImported(current: List<Playlist>, imported: List<Playlist>): Li
     return merged.values.toList() + added
 }
 
+/** The playlist's songs that are in the library; a smart playlist's are the ones that match its rules now. */
+fun Playlist.songsIn(library: List<Song>, favorites: Set<String>): List<Song> {
+    if (isSmart && smartCriteria != null) return filterSongsForSmartCriteria(library, favorites, smartCriteria)
+    val byId = library.associateBy { it.id }
+    return songIds.mapNotNull { byId[it] }
+}
+
 fun filterSongsForSmartCriteria(songs: List<Song>, favorites: Set<String>, criteria: SmartPlaylistCriteria): List<Song> {
     var filtered = songs
     for (rule in criteria.rules) {
@@ -175,5 +196,5 @@ fun filterSongsForSmartCriteria(songs: List<Song>, favorites: Set<String>, crite
             SmartRuleType.DECADE_2020S -> filtered.filter { (it.releaseYear ?: 0) >= 2020 }
         }
     }
-    return filtered.take(criteria.maxSongs)
+    return filtered.take(criteria.maxSongs.coerceAtLeast(0))
 }

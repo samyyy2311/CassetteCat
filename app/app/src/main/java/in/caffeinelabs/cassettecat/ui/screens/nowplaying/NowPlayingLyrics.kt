@@ -149,7 +149,7 @@ internal fun LyricsView(
     val appPreferencesRepository = remember { AppPreferencesRepository(context) }
     val preferences by appPreferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = AppPreferences())
 
-    if (preferences.keepScreenOnLyrics) {
+    if (preferences.keepScreenOnLyrics && LocalNowPlayingShown.current) {
         val activity = context as? android.app.Activity
         DisposableEffect(activity) {
             activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

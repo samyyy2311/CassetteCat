@@ -101,7 +101,10 @@ internal fun <T : SortOption> LibraryRefineSheet(
                             .tapScale {
                                 onFilterSelect(SongFilter.ALL)
                                 onSourceFilterSelect(LibrarySourceFilter.ALL)
-                                sortOptions.firstOrNull()?.let { onSortSelect(it) }
+                                // Choosing the sort already in use flips its direction, so it's only chosen when that's needed.
+                                if (selectedSort != sortOptions.firstOrNull() || sortDirection != SortDirection.ASCENDING) {
+                                    sortOptions.firstOrNull()?.let { onSortSelect(it) }
+                                }
                             }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -357,7 +360,7 @@ internal fun PlaylistPickerSheet(playlists: List<Playlist>, onSelect: (Playlist)
     NamedPlaylistPickerSheet(
         title = stringResource(AppR.string.library_add_to_playlist),
         emptyText = stringResource(AppR.string.library_no_playlists),
-        playlists = playlists,
+        playlists = playlists.filterNot { it.isSmart },
         name = { it.name },
         songCount = { it.songIds.size },
         onSelect = onSelect,
@@ -523,7 +526,7 @@ internal fun SongOptionsSheet(
                     iconRes = R.drawable.lucide_ic_list_music,
                     title = stringResource(AppR.string.library_add_to_playlist),
                     subtitle = stringResource(AppR.string.library_add_to_playlist_description),
-                    onClick = { onAddToPlaylist(); onDismiss() }
+                    onClick = onAddToPlaylist
                 )
                 if (onEditTags != null) {
                     SongOptionCardRow(

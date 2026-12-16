@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,6 +76,8 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val SmoothEasing = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
 private val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
@@ -98,11 +101,16 @@ fun QueueList(
     onInteraction: () -> Unit = {},
     state: LazyListState = rememberLazyListState()
 ) {
-    var order by remember(upNext) { mutableStateOf(upNext.mapIndexed { index, song -> index to song }) }
-    var draggingIndex by remember { mutableIntStateOf(-1) }
-    var dragStartIndex by remember { mutableIntStateOf(-1) }
-    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
-    var isReordering by remember { mutableStateOf(false) }
+    // Keyed by song and which copy of it, so a row's swipe stays with its song when the songs around it move.
+    val rows = remember(upNext) {
+        val copies = HashMap<String, Int>()
+        upNext.map { song -> "${song.id}:${copies.merge(song.id, 1, Int::plus)}" to song }
+    }
+    var order by remember(rows) { mutableStateOf(rows) }
+    var draggingIndex by remember(rows) { mutableIntStateOf(-1) }
+    var dragStartIndex by remember(rows) { mutableIntStateOf(-1) }
+    var dragOffsetPx by remember(rows) { mutableFloatStateOf(0f) }
+    var isReordering by remember(rows) { mutableStateOf(false) }
     val rowHeightPx = with(LocalDensity.current) { QUEUE_ROW_HEIGHT.toPx() }
     val scrollThresholdPx = with(LocalDensity.current) { 1.5.dp.toPx() }
     val haptics = LocalHapticFeedback.current
@@ -209,13 +217,8 @@ fun QueueList(
                 val isDragging = index == draggingIndex
                 var dismissed by remember { mutableStateOf(false) }
                 val currentSong by rememberUpdatedState(song)
-                LaunchedEffect(dismissed) {
-                    if (dismissed) {
-                        // Wait for shrinkVertically animation to finish before notifying caller.
-                        delay(280)
-                        onRemoveUpNext(currentSong)
-                    }
-                }
+                val currentIndex by rememberUpdatedState(index)
+                val currentRows by rememberUpdatedState(rows)
                 @Suppress("DEPRECATION")
                 val dismissState = rememberSwipeToDismissBoxState(
                     positionalThreshold = { distance -> distance * 0.40f },
@@ -227,6 +230,22 @@ fun QueueList(
                         true
                     }
                 )
+                LaunchedEffect(dismissed) {
+                    if (dismissed) {
+                        // Wait for shrinkVertically animation to finish before notifying caller.
+                        delay(280)
+                        // Already hidden, and the swipe is saved with the row, so an undo would bring it back swiped away.
+                        dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+                        val removed = currentSong
+                        fun copies() = currentRows.count { it.second.id == removed.id }
+                        val copiesBefore = copies()
+                        onRemoveUpNext(removed)
+                        // Still here once the song has gone means another copy of the song has taken this row's
+                        // place, and still here a moment later means it wasn't removed, so it's shown again.
+                        withTimeoutOrNull(1_000) { snapshotFlow { copies() }.first { it < copiesBefore } }
+                        dismissed = false
+                    }
+                }
                 AnimatedVisibility(
                     visible = !dismissed,
                     exit = shrinkVertically(
@@ -301,11 +320,11 @@ fun QueueList(
                                 .graphicsLayer { alpha = handleAlpha }
                                 .padding(end = 20.dp)
                                 .size(20.dp)
-                                .pointerInput(song.id) {
+                                .pointerInput(rows) {
                                     detectDragGestures(
                                         onDragStart = {
-                                            draggingIndex = index
-                                            dragStartIndex = index
+                                            draggingIndex = currentIndex
+                                            dragStartIndex = currentIndex
                                             dragOffsetPx = 0f
                                             isReordering = true
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -320,7 +339,7 @@ fun QueueList(
                                             isReordering = false
                                         },
                                         onDragCancel = {
-                                            order = upNext.mapIndexed { index, song -> index to song }
+                                            order = rows
                                             draggingIndex = -1
                                             dragStartIndex = -1
                                             dragOffsetPx = 0f

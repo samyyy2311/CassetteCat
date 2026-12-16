@@ -79,6 +79,7 @@ import `in`.caffeinelabs.cassettecat.data.library.PlaylistCoverType
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.matchM3uEntries
 import `in`.caffeinelabs.cassettecat.data.library.parseM3u
+import `in`.caffeinelabs.cassettecat.data.library.songsIn
 import `in`.caffeinelabs.cassettecat.data.settings.DefaultLibraryTab
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
 import `in`.caffeinelabs.cassettecat.ui.components.rememberMusicAccessRequest
@@ -283,8 +284,7 @@ fun LibraryScreen(
         LibraryViewMode.FOLDERS -> groupedFolders.filter { it.folderPath in selectedIds }.flatMap { it.songs }
         LibraryViewMode.PLAYLISTS -> {
             val allSongs = loadedState?.songs.orEmpty()
-            playlists.filter { it.id in selectedIds }.flatMap { it.songIds }.distinct()
-                .mapNotNull { id -> allSongs.find { it.id == id } }
+            playlists.filter { it.id in selectedIds }.flatMap { it.songsIn(allSongs, favoriteIds) }
         }
     }.distinctBy { it.id }
 
@@ -590,6 +590,7 @@ fun LibraryScreen(
                             playlists = playlists,
                             allSongs = loadedState?.songs.orEmpty(),
                             likedSongs = favoriteSongs,
+                            favoriteIds = favoriteIds,
                             modifier = Modifier.fillMaxSize(),
                             listBottomPadding = listBottomPadding,
                             onClick = onNavigateToPlaylist,
@@ -605,6 +606,7 @@ fun LibraryScreen(
                             playlists = playlists,
                             allSongs = loadedState?.songs.orEmpty(),
                             likedSongs = favoriteSongs,
+                            favoriteIds = favoriteIds,
                             state = playlistListState,
                             modifier = Modifier.fillMaxSize(),
                             listBottomPadding = listBottomPadding,

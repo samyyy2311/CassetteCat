@@ -1515,8 +1515,10 @@ private suspend fun resolveArtworkBitmap(
             "content" -> {
                 decodeLocalArtwork(context, uri, 360)?.let { return it }
 
+                // A song without a cover gives its own address here, and reading that would load the whole song.
                 val streamBitmap = runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                    if (context.contentResolver.getType(uri)?.startsWith("image/") != true) null
+                    else context.contentResolver.openInputStream(uri)?.use { stream ->
                         decodeSampledBitmap(stream.readBytes(), maxDimension = 360)
                     }
                 }.getOrNull()

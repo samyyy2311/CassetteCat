@@ -95,7 +95,8 @@ class RadioBrowserApiClient {
     suspend fun tags(): List<String> = getNames("/tags")
 
     suspend fun states(country: String? = null): List<String> =
-        getNames(if (country.isNullOrBlank()) "/states" else "/states/${country.pathEncode()}")
+        // Without the last slash the name is taken as a state to look for, not a country.
+        getNames(if (country.isNullOrBlank()) "/states" else "/states/${country.pathEncode()}/")
 
     // Best-effort click telemetry requested by Radio Browser to maintain station popularity ranking.
     suspend fun trackClick(uuid: String) {
@@ -111,6 +112,7 @@ class RadioBrowserApiClient {
                 sharedJson.decodeFromString<List<RadioBrowserNamedCountResponse>>(body)
                     .filter { it.stationcount > 0 && it.name.isNotBlank() }
                     .map { it.name }
+                    .distinct()
                     .sorted()
             }
         ) ?: emptyList()

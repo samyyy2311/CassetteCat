@@ -92,6 +92,7 @@ import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.ui.components.SourceTag
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.library.songsIn
 import `in`.caffeinelabs.cassettecat.data.settings.TrackRowDensity
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.ArtistImage
@@ -162,6 +163,7 @@ internal fun SongCollectionHeader(
             iconRes = R.drawable.lucide_ic_play,
             size = 42.dp,
             tint = MaterialTheme.colorScheme.tertiary,
+            contentDescription = stringResource(AppR.string.library_play),
             accented = true,
             onClick = { onPlay(false) }
         )
@@ -170,6 +172,7 @@ internal fun SongCollectionHeader(
             iconRes = R.drawable.lucide_ic_shuffle,
             size = 42.dp,
             tint = MaterialTheme.colorScheme.onSurface,
+            contentDescription = stringResource(AppR.string.now_playing_shuffle),
             onClick = { onPlay(true) }
         )
     }
@@ -917,6 +920,7 @@ internal fun CollectionListRow(
                     iconRes = R.drawable.lucide_ic_play,
                     size = 36.dp,
                     tint = MaterialTheme.colorScheme.tertiary,
+                    contentDescription = stringResource(AppR.string.library_play),
                     accented = true,
                     onClick = onPlay
                 )
@@ -1060,6 +1064,7 @@ internal fun LikedSongsCard(songs: List<Song>, onClick: () -> Unit, onPlay: () -
                     iconRes = R.drawable.lucide_ic_play,
                     size = 36.dp,
                     tint = MaterialTheme.colorScheme.tertiary,
+                    contentDescription = stringResource(AppR.string.library_play),
                     accented = true,
                     onClick = onPlay,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
@@ -1099,6 +1104,7 @@ internal fun PlaylistCard(
                     iconRes = R.drawable.lucide_ic_play,
                     size = 36.dp,
                     tint = MaterialTheme.colorScheme.tertiary,
+                    contentDescription = stringResource(AppR.string.library_play),
                     accented = true,
                     onClick = onPlay,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
@@ -1121,6 +1127,7 @@ internal fun PlaylistGrid(
     playlists: List<Playlist>,
     allSongs: List<Song>,
     likedSongs: List<Song>,
+    favoriteIds: Set<String>,
     listBottomPadding: Dp,
     onClick: (String) -> Unit,
     onPlay: (List<Song>) -> Unit,
@@ -1152,9 +1159,7 @@ internal fun PlaylistGrid(
             )
         }
         items(playlists, key = { it.id }) { playlist ->
-            val songs = remember(playlist.songIds, allSongs) {
-                playlist.songIds.mapNotNull { id -> allSongs.find { it.id == id } }
-            }
+            val songs = remember(playlist, allSongs, favoriteIds) { playlist.songsIn(allSongs, favoriteIds) }
             PlaylistCard(
                 playlist = playlist,
                 songs = songs,
@@ -1211,6 +1216,7 @@ internal fun PlaylistList(
     playlists: List<Playlist>,
     allSongs: List<Song>,
     likedSongs: List<Song>,
+    favoriteIds: Set<String>,
     state: androidx.compose.foundation.lazy.LazyListState,
     listBottomPadding: Dp,
     onClick: (String) -> Unit,
@@ -1258,9 +1264,7 @@ internal fun PlaylistList(
             }
         }
         items(playlists, key = { it.id }) { playlist ->
-            val songs = remember(playlist.songIds, allSongs) {
-                playlist.songIds.mapNotNull { id -> allSongs.find { it.id == id } }
-            }
+            val songs = remember(playlist, allSongs, favoriteIds) { playlist.songsIn(allSongs, favoriteIds) }
             CollectionListRow(
                 title = playlist.name,
                 subtitle = pluralStringResource(AppR.plurals.library_songs, songs.size, songs.size),
