@@ -40,6 +40,14 @@ class LibraryScanViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { withContext(NonCancellable) { repository.updateFolderFilter(change) } }
     }
 
+    fun finish(onSaved: () -> Unit) {
+        viewModelScope.launch {
+            // Changes are saved in order, so this one waits for the folders picked just before.
+            repository.updateFolderFilter { it }
+            onSaved()
+        }
+    }
+
     fun skip(onSkipped: () -> Unit) {
         viewModelScope.launch {
             repository.setFolderFilter(FolderFilterConfig())
