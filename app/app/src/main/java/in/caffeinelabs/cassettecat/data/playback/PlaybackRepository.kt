@@ -103,7 +103,7 @@ class PlaybackRepository(private val context: Context) {
                 }
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) {
+                if (playbackState == Player.STATE_ENDED && !SleepTimer.stoppedAtSongEnd) {
                     val c = controller
                     val currentIndex = c?.currentMediaItemIndex ?: C.INDEX_UNSET
                     when {

@@ -517,7 +517,7 @@ class PlaybackService : MediaLibraryService() {
             }
         })
 
-        SleepTimer.attach(navigationPlayer, navigationPlayer::fadeForSleep)
+        SleepTimer.attach(navigationPlayer, navigationPlayer::fadeForSleep) { player.pauseAtEndOfMediaItems = it }
 
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {

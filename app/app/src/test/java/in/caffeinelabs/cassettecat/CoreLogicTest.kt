@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat
 
+import `in`.caffeinelabs.cassettecat.data.playback.sleepFade
 import `in`.caffeinelabs.cassettecat.data.device.checkInDelayMs
 import `in`.caffeinelabs.cassettecat.data.backup.RestorePutBackException
 import `in`.caffeinelabs.cassettecat.data.backup.applyOrPutBack
@@ -2007,5 +2008,14 @@ class CoreLogicTest {
         // The computer stops showing the phone after six seconds without one.
         assertTrue(checkInDelayMs(pausedForMs = 0, inFront = false) < 6_000)
         assertEquals(30_000L, checkInDelayMs(pausedForMs = 10 * 60 * 1000L, inFront = true))
+    }
+
+    @Test
+    fun theSleepTimerFadesOverTheEndOfTheSong() {
+        assertEquals(1f, sleepFade(leftMs = 30_000, fadeMs = 10_000))
+        assertEquals(0.5f, sleepFade(leftMs = 5_000, fadeMs = 10_000))
+        assertEquals(0f, sleepFade(leftMs = 0, fadeMs = 10_000))
+        assertEquals(1f, sleepFade(leftMs = 0, fadeMs = 0))
+        assertEquals(1f, sleepFade(leftMs = null, fadeMs = 10_000))
     }
 }
