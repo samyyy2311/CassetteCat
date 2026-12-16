@@ -1,5 +1,11 @@
 package `in`.caffeinelabs.cassettecat.data.backup
 
+import `in`.caffeinelabs.cassettecat.data.library.SongMetadataOverridesRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
+import `in`.caffeinelabs.cassettecat.data.streaming.isSameAccountAs
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerSwitch
+import java.util.UUID
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -57,6 +63,21 @@ class BackupRepository(private val context: Context) {
     suspend fun createBackup(): String = restoreLock.withLock { collectBackup() }
 
     private suspend fun collectBackup(): String = withContext(Dispatchers.IO) {
+        val bundle = currentData()
+        val named = bundle.localSongIds()
+        val localSongs = localSongs().filter { it.id in named }
+            .map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) }
+        sharedJson.encodeToString(bundle.copy(installId = installId(), localSongs = localSongs))
+    }
+
+    // Kept out of Android's own backups, so a phone set up from another one isn't taken for it.
+    private fun installId(): String {
+        val file = File(context.noBackupFilesDir, "install_id")
+        return runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: UUID.randomUUID().toString().also { file.writeText(it) }
+    }
+
+    private suspend fun currentData(): BackupBundle {
         val playlists = playlistRepository.playlists.first().map { playlist ->
             val coverImageBase64 = if (playlist.coverType == PlaylistCoverType.IMAGE) {
                 playlist.coverValue?.let { path ->
@@ -81,7 +102,7 @@ class BackupRepository(private val context: Context) {
             protocol.name to serverRepository.config(protocol).first()
         }
 
-        val bundle = BackupBundle(
+        return BackupBundle(
             createdAt = System.currentTimeMillis(),
             serviceSettings = serviceSettingsRepository.settings.first(),
             equalizer = equalizerSettingsRepository.levels.first(),
@@ -96,10 +117,6 @@ class BackupRepository(private val context: Context) {
             appPreferences = appPreferencesRepository.exportForBackup(),
             downloadRules = downloadSettingsRepository.rules.first()
         )
-        val named = bundle.localSongIds()
-        val localSongs = localSongs().filter { it.id in named }
-            .map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) }
-        sharedJson.encodeToString(bundle.copy(localSongs = localSongs))
     }
 
     private fun canReadMusic(): Boolean {
@@ -152,47 +169,85 @@ class BackupRepository(private val context: Context) {
             val saved = sharedJson.decodeFromString<BackupBundle>(content)
             // Without the phone's songs to match, the likes and playlists would end up on whichever songs have those ids.
             if (saved.localSongIds().isNotEmpty() && !canReadMusic()) throw SecurityException("No access to the phone's music")
-            val bundle = saved.withSongIdsOf(localSongs())
-
-            bundle.appPreferences?.let { appPreferencesRepository.restoreFromBackup(it) }
-            bundle.downloadRules?.let { downloadSettingsRepository.setRules(it.validated()) }
-
-            // Blackout mode reads as every service being off, so each service's own choice is read without it.
-            if (bundle.serviceSettings.offlineBlackoutMode) serviceSettingsRepository.setOfflineBlackoutMode(true)
-            val services = bundle.serviceSettings.copy(offlineBlackoutMode = false)
-            ExternalService.entries.forEach { service ->
-                serviceSettingsRepository.setEnabled(service, services.isEnabled(service))
-            }
-            equalizerSettingsRepository.restore(bundle.equalizer)
-            favoritesRepository.replaceAll(bundle.favoriteIds)
-            bundle.likedArtists?.let { favoritesRepository.replaceLikedArtists(it) }
-            folderRepository.setFolderFilter(bundle.folderFilter)
-            statsRepository.restore(bundle.listeningLog, bundle.listeningStatsMonthly, bundle.listeningMilestones)
-
-            val restoredPlaylists = bundle.playlists.map { backupPlaylist ->
-                val coverValue = if (backupPlaylist.coverType == PlaylistCoverType.IMAGE) {
-                    backupPlaylist.coverImageBase64
-                        ?.let { runCatching { Base64.decode(it, Base64.NO_WRAP) }.getOrNull() }
-                        ?.let { bytes -> coverStorage.restore(backupPlaylist.id, bytes) }
-                } else {
-                    backupPlaylist.coverValue
+            val bundle = saved.withSongIdsOf(localSongs(), anotherInstall = saved.installId != installId())
+            // The covers are the most there is to write, so a full disk stops this before anything has changed.
+            val playlists = bundle.playlists.map { it.withSavedCover() }
+            val previous = currentData()
+            val previousPlaylists = playlistRepository.playlists.first()
+            val previousServerSongs = StreamingProtocol.entries.associateWith { ServerSongs.load(context, it) }
+            val edits = SongMetadataOverridesRepository.getInstance(context)
+            val previousEdits = edits.overrides.value
+            applyOrPutBack(
+                apply = {
+                    // Before the backup's own playlists and likes, whose songs are on its server.
+                    otherServers(bundle).forEach { (protocol, server) -> ServerSwitch.leaveLastServer(context, protocol, server) }
+                    applySettings(bundle, puttingBack = false)
+                    statsRepository.restore(bundle.listeningLog, bundle.listeningStatsMonthly, bundle.listeningMilestones)
+                    playlistRepository.restore(playlists)
+                },
+                putBack = {
+                    applySettings(previous, puttingBack = true)
+                    statsRepository.replaceAll(previous.listeningLog, previous.listeningStatsMonthly, previous.listeningMilestones)
+                    playlistRepository.replaceAll(previousPlaylists)
+                    edits.removeOverrides(edits.overrides.value.keys - previousEdits.keys)
+                    edits.saveOverrides(previousEdits.values.toList())
+                    previousServerSongs.forEach { (protocol, songs) -> if (songs != null) ServerSongs.save(context, protocol, songs) }
+                    playlists.forEach { if (it.coverType == PlaylistCoverType.IMAGE) it.coverValue?.let(coverStorage::delete) }
                 }
-                Playlist(
-                    id = backupPlaylist.id,
-                    name = backupPlaylist.name,
-                    songIds = backupPlaylist.songIds,
-                    coverType = if (coverValue == null) PlaylistCoverType.NONE else backupPlaylist.coverType,
-                    coverValue = coverValue,
-                    isSmart = backupPlaylist.isSmart,
-                    smartCriteria = backupPlaylist.smartCriteria
-                )
-            }
-            playlistRepository.restore(restoredPlaylists)
+            )
+        }
 
-            bundle.streamingServers.forEach { (protocolName, config) ->
-                runCatching { StreamingProtocol.valueOf(protocolName) }.getOrNull()?.let { protocol ->
-                    serverRepository.setConfig(protocol, config.copy(connected = false))
-                }
+    /** Whether restoring [content] changes the music server, which removes the songs downloaded from the current one. */
+    suspend fun changesServer(content: String): Boolean = withContext(Dispatchers.Default) {
+        runCatching { otherServers(sharedJson.decodeFromString<BackupBundle>(content)).isNotEmpty() }.getOrDefault(false)
+    }
+
+    private suspend fun otherServers(bundle: BackupBundle): Map<StreamingProtocol, StreamingServerConfig> =
+        StreamingProtocol.entries.mapNotNull { protocol ->
+            val restored = bundle.streamingServers[protocol.name]?.takeIf { it.serverUrl.isNotBlank() } ?: return@mapNotNull null
+            val last = ServerSwitch.lastServer(context, protocol) ?: return@mapNotNull null
+            if (last.isSameAccountAs(restored)) null else protocol to restored
+        }.toMap()
+
+    private suspend fun applySettings(bundle: BackupBundle, puttingBack: Boolean) {
+        bundle.appPreferences?.let { appPreferencesRepository.restoreFromBackup(it) }
+        bundle.downloadRules?.let { downloadSettingsRepository.setRules(it.validated()) }
+
+        // Blackout mode reads as every service being off, so each service's own choice is read without it.
+        if (puttingBack || bundle.serviceSettings.offlineBlackoutMode) {
+            serviceSettingsRepository.setOfflineBlackoutMode(bundle.serviceSettings.offlineBlackoutMode)
+        }
+        val services = bundle.serviceSettings.copy(offlineBlackoutMode = false)
+        ExternalService.entries.forEach { service ->
+            serviceSettingsRepository.setEnabled(service, services.isEnabled(service))
+        }
+        equalizerSettingsRepository.restore(bundle.equalizer)
+        favoritesRepository.replaceAll(bundle.favoriteIds)
+        bundle.likedArtists?.let { favoritesRepository.replaceLikedArtists(it) }
+        folderRepository.setFolderFilter(bundle.folderFilter)
+        bundle.streamingServers.forEach { (protocolName, config) ->
+            runCatching { StreamingProtocol.valueOf(protocolName) }.getOrNull()?.let { protocol ->
+                serverRepository.setConfig(protocol, config.copy(connected = puttingBack && config.connected))
             }
         }
+    }
+
+    private suspend fun BackupPlaylist.withSavedCover(): Playlist {
+        val cover = if (coverType == PlaylistCoverType.IMAGE) {
+            coverImageBase64
+                ?.let { runCatching { Base64.decode(it, Base64.NO_WRAP) }.getOrNull() }
+                ?.let { bytes -> coverStorage.restore(id, bytes) }
+        } else {
+            coverValue
+        }
+        return Playlist(
+            id = id,
+            name = name,
+            songIds = songIds,
+            coverType = if (cover == null) PlaylistCoverType.NONE else coverType,
+            coverValue = cover,
+            isSmart = isSmart,
+            smartCriteria = smartCriteria
+        )
+    }
 }

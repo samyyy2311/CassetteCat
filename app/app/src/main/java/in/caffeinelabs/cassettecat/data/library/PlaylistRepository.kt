@@ -96,6 +96,8 @@ class PlaylistRepository(private val context: Context) {
 
     suspend fun restore(restored: List<Playlist>) = update { current -> withRestored(current, restored) }
 
+    suspend fun replaceAll(playlists: List<Playlist>) = update { playlists }
+
     suspend fun import(imported: List<Playlist>) = update { current -> withImported(current, imported) }
 
     suspend fun setSongs(playlistId: String, songIds: List<String>) = update { list ->

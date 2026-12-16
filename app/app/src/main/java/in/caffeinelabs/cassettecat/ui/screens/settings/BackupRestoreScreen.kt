@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import `in`.caffeinelabs.cassettecat.data.backup.RestorePutBackException
+import androidx.compose.runtime.produceState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -64,6 +66,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
     val backupFailedMessage = stringResource(AppR.string.backup_create_failed)
     val restoreSuccessMessage = stringResource(AppR.string.backup_restore_success)
     val restoreFailedMessage = stringResource(AppR.string.backup_restore_failed)
+    val putBackMessage = stringResource(AppR.string.backup_restore_put_back)
     val musicAccessMessage = stringResource(AppR.string.backup_restore_needs_music)
     val computerBackupDoneMessage = stringResource(AppR.string.backup_computer_done)
     val computerBackupFailedMessage = stringResource(AppR.string.backup_computer_failed)
@@ -72,6 +75,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
     val desktopState by desktopRemote.state.collectAsStateWithLifecycle()
 
     var backupToRestore by remember { mutableStateOf<String?>(null) }
+    val changesServer by produceState(false, backupToRestore) { value = backupToRestore?.let { backupRepository.changesServer(it) } == true }
     var resultMessage by remember { mutableStateOf<String?>(null) }
 
     val createLauncher = rememberLauncherForActivityResult(
@@ -199,7 +203,10 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
     if (backupToRestore != null) {
         AppDialog(
             title = stringResource(AppR.string.backup_restore_confirm_title),
-            message = stringResource(AppR.string.backup_restore_confirm_message),
+            message = listOfNotNull(
+                stringResource(AppR.string.backup_restore_confirm_message),
+                stringResource(AppR.string.backup_restore_other_server).takeIf { changesServer }
+            ).joinToString("\n\n"),
             onDismiss = { backupToRestore = null },
             dismissLabel = stringResource(AppR.string.action_cancel),
             confirmLabel = stringResource(AppR.string.action_restore),
@@ -212,6 +219,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
                         resultMessage = when (backupRepository.restoreBackup(text).exceptionOrNull()) {
                             null -> restoreSuccessMessage
                             is SecurityException -> musicAccessMessage
+                            is RestorePutBackException -> putBackMessage
                             else -> restoreFailedMessage
                         }
                     }

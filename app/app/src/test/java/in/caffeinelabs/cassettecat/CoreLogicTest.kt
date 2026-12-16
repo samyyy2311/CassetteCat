@@ -1,5 +1,11 @@
 package `in`.caffeinelabs.cassettecat
 
+import `in`.caffeinelabs.cassettecat.data.backup.RestorePutBackException
+import `in`.caffeinelabs.cassettecat.data.backup.applyOrPutBack
+import `in`.caffeinelabs.cassettecat.data.scrobble.renewedFor
+import `in`.caffeinelabs.cassettecat.data.scrobble.withinPlayLimit
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
+import `in`.caffeinelabs.cassettecat.data.streaming.trimOldest
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.library.withImported
@@ -1896,5 +1902,101 @@ class CoreLogicTest {
         assertEquals(-7.5f, parseGainDb("-7.5 dB"))
         assertFalse(isNewer("2.1.0", "2.1.0-debug"))
         assertTrue(isNewer("2.1.1", "2.1.0-debug"))
+    }
+
+    @Test
+    fun aHomeAddressIsUsedOnlyWhenItIsTheSameServer() {
+        val home = "http://192.168.1.5:4533"
+        val away = "https://music.example.com"
+        fun pick(known: String? = null, vararg ids: Pair<String, String>) =
+            ServerAddresses.pickAddress(listOf(home, away), known, ids.toMap()::get)
+        assertEquals(ServerAddresses.Picked(home, true), pick(null, home to "a", away to "a"))
+        assertEquals(ServerAddresses.Picked(away, true), pick(null, home to "b", away to "a"))
+        assertEquals(ServerAddresses.Picked(away, true), pick(null, away to "a"))
+        // With the away address out of reach, the server signed in to is what counts.
+        assertEquals(ServerAddresses.Picked(home, true), pick("a", home to "a"))
+        assertEquals(ServerAddresses.Picked(away, false), pick("a", home to "b"))
+        assertEquals(ServerAddresses.Picked(home, true), pick(null, home to "a"))
+        assertNull(pick("a"))
+        // HTTPS already says whose address it is, and one address has nothing to be compared with.
+        assertEquals(ServerAddresses.Picked(away, true), ServerAddresses.pickAddress(listOf(away, home), null, mapOf(away to "a", home to "b")::get))
+        assertEquals(ServerAddresses.Picked(home, true), ServerAddresses.pickAddress(listOf(home), "a", mapOf(home to "b")::get))
+    }
+
+    @Test
+    fun aServerIsToldByWhatItCallsItself() {
+        val jellyfin = StreamingProtocol.JELLYFIN
+        assertEquals("abc", ServerAddresses.serverIdentity(jellyfin, """{"LocalAddress":"x","ServerName":"Home","Id": "abc"}"""))
+        assertNull(ServerAddresses.serverIdentity(jellyfin, "<html>Router</html>"))
+        val ping = """<subsonic-response xmlns="x" status="failed" type="navidrome" serverVersion="0.5">"""
+        assertEquals(ping, ServerAddresses.serverIdentity(StreamingProtocol.SUBSONIC, "$ping<error code=\"10\"/></subsonic-response>"))
+        assertNull(ServerAddresses.serverIdentity(StreamingProtocol.SUBSONIC, "<html>Router</html>"))
+    }
+
+    @Test
+    fun theOldestSavedCoversGoFirst() {
+        val dir = java.nio.file.Files.createTempDirectory("covers").toFile()
+        listOf("old" to 1_000L, "middle" to 2_000L, "new" to 3_000L).forEach { (name, time) ->
+            java.io.File(dir, name).apply { writeBytes(ByteArray(10)); setLastModified(time) }
+        }
+        trimOldest(dir, 20)
+        assertEquals(setOf("middle", "new"), dir.list()!!.toSet())
+        trimOldest(dir, 20)
+        assertEquals(2, dir.list()!!.size)
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun theSessionKeyIsReadHoweverTheAnswerIsSpaced() {
+        assertEquals("k1", AudioscrobblerClient.sessionKey("""{"session":{"name":"me","key":"k1"}}"""))
+        assertEquals("k1", AudioscrobblerClient.sessionKey("{ \"session\" : {\n \"key\" : \"k1\" } }"))
+        assertEquals("k1", AudioscrobblerClient.sessionKey("<lfm><session><key>k1</key></session></lfm>"))
+        assertNull(AudioscrobblerClient.sessionKey("<html>"))
+    }
+
+    @Test
+    fun waitingPlaysAreLimitedAndOnlyWhatAnAccountStillNeedsIsRenewed() {
+        fun item(id: Long, kind: OutboxItem.Kind = OutboxItem.Kind.SCROBBLE, delivered: Set<String> = emptySet()) =
+            OutboxItem(id, kind, "A", "T$id", "", delivered = delivered, addedAtMs = 1L, nextTryAtMs = 9L)
+        val items = listOf(item(3), item(1), item(0, OutboxItem.Kind.LOVE), item(2))
+        assertEquals(listOf(3L, 0L, 2L), withinPlayLimit(items, 2).map { it.id })
+        assertEquals(items, withinPlayLimit(items, 3))
+        val account = ScrobbleAccount.entries.first()
+        val renewed = renewedFor(listOf(item(1), item(2, delivered = setOf(account.id))), setOf(account), now = 50L)
+        assertEquals(listOf(50L, 1L), renewed.map { it.addedAtMs })
+        assertEquals(listOf(0L, 9L), renewed.map { it.nextTryAtMs })
+    }
+
+    @Test
+    fun aRestoreThatFailsPartwayPutsThePreviousDataBack() = runBlocking {
+        var first = "old"
+        var second = "old"
+        suspend fun apply(value: String, fails: Boolean) = applyOrPutBack(
+            apply = {
+                first = value
+                if (fails) throw IOException("full")
+                second = value
+            },
+            putBack = { first = "old"; second = "old" }
+        )
+        assertTrue(runCatching { apply("new", fails = true) }.exceptionOrNull() is RestorePutBackException)
+        assertEquals("old" to "old", first to second)
+        apply("new", fails = false)
+        assertEquals("new" to "new", first to second)
+    }
+
+    @Test
+    fun aBackupFromAnotherInstallSetsAsideSongsItCannotFind() {
+        val backup = BackupBundle(
+            createdAt = 0, serviceSettings = ServiceSettings(), equalizer = EqualizerLevels(),
+            favoriteIds = setOf("local:1", "local:2", "local:3", "subsonic:1"), folderFilter = FolderFilterConfig(), playlists = emptyList(),
+            listeningStatsMonthly = emptyMap(), listeningMilestones = emptyList(), streamingServers = emptyMap(),
+            localSongs = listOf(BackupSong("local:1", "Here", "A"), BackupSong("local:2", "Gone", "A"))
+        )
+        val library = listOf(testSong("local:9", artist = "A", title = "Here"), testSong("local:3", artist = "B", title = "Someone else's"))
+        assertEquals(setOf("local:9", "local:2", "local:3", "subsonic:1"), backup.withSongIdsOf(library).favoriteIds)
+        val moved = backup.withSongIdsOf(library, anotherInstall = true).favoriteIds
+        assertEquals(setOf("local:9", "subsonic:1"), moved.filterTo(mutableSetOf()) { !it.startsWith("song:") })
+        assertEquals(4, moved.size)
     }
 }

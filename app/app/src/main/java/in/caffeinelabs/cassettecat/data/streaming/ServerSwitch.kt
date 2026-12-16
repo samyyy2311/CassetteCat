@@ -36,8 +36,10 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
         }
 
         suspend fun save(context: Context, protocol: StreamingProtocol, server: StreamingServerConfig, songs: List<Song>) =
+            save(context, protocol, ServerSongs(server, songs.map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) }))
+
+        suspend fun save(context: Context, protocol: StreamingProtocol, named: ServerSongs) =
             withContext(Dispatchers.IO) {
-                val named = ServerSongs(server, songs.map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) })
                 val file = file(context, protocol)
                 val next = File(file.path + ".new")
                 saving.withLock {
@@ -115,6 +117,16 @@ internal class ServerSwitch private constructor(
     }
 
     companion object {
+        suspend fun lastServer(context: Context, protocol: StreamingProtocol): StreamingServerConfig? =
+            StreamingServerRepository(context).config(protocol).first().takeIf { it.serverUrl.isNotBlank() }
+                ?: ServerSongs.load(context, protocol)?.server
+
+        /** Moves to [server] before it's signed in to, so every song of the last one is set aside. */
+        suspend fun leaveLastServer(context: Context, protocol: StreamingProtocol, server: StreamingServerConfig) {
+            val match = ServerSongMatch("${protocol.name.lowercase()}:", ServerSongs.load(context, protocol)?.songs.orEmpty(), emptyList())
+            ServerSwitch(context, protocol, server, emptyList(), match, total = 0, found = 0, downloads = 0).apply()
+        }
+
         /** Null when there's nothing to ask: the same server, or nothing here belongs to the last one. */
         suspend fun prepare(
             context: Context,
@@ -123,8 +135,7 @@ internal class ServerSwitch private constructor(
             library: suspend () -> List<Song>
         ): ServerSwitch? = withContext(Dispatchers.Default) {
             val saved = ServerSongs.load(context, protocol)
-            val last = StreamingServerRepository(context).config(protocol).first().takeIf { it.serverUrl.isNotBlank() }
-                ?: saved?.server ?: return@withContext null
+            val last = lastServer(context, protocol) ?: return@withContext null
             if (last.isSameAccountAs(server)) return@withContext null
 
             val prefix = "${protocol.name.lowercase()}:"
