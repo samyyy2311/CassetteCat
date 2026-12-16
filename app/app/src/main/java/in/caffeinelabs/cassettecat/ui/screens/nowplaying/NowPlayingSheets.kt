@@ -605,13 +605,14 @@ internal fun PlaybackSpeedSheet(
 @Composable
 private fun RoomSoundTiming(offsetMs: Int, onChange: (Int) -> Unit) {
     var value by remember(offsetMs) { mutableStateOf(offsetMs.toFloat()) }
-    val rounded = (value / 10).roundToInt() * 10
+    // Read when it's needed, as a tap finishes before the new value is drawn.
+    fun rounded() = (value / 10).roundToInt() * 10
     val title = stringResource(AppR.string.listening_room_sound_timing)
     Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(
-                stringResource(AppR.string.listening_room_sound_timing_value, rounded),
+                stringResource(AppR.string.listening_room_sound_timing_value, rounded()),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -624,7 +625,7 @@ private fun RoomSoundTiming(offsetMs: Int, onChange: (Int) -> Unit) {
         Slider(
             value = value,
             onValueChange = { value = it },
-            onValueChangeFinished = { onChange(rounded) },
+            onValueChangeFinished = { onChange(rounded()) },
             valueRange = -MAX_ROOM_SOUND_OFFSET_MS.toFloat()..MAX_ROOM_SOUND_OFFSET_MS.toFloat(),
             modifier = Modifier.semantics { contentDescription = title }
         )
