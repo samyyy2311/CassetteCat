@@ -140,6 +140,7 @@ import `in`.caffeinelabs.cassettecat.data.device.newestFirmware
 import `in`.caffeinelabs.cassettecat.data.device.HandoffTrack
 import `in`.caffeinelabs.cassettecat.data.device.findAllInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.matchInLibrary
+import `in`.caffeinelabs.cassettecat.data.device.movedDesktop
 import `in`.caffeinelabs.cassettecat.data.device.planLikesSync
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.playback.spectrumBands
@@ -1924,5 +1925,15 @@ class CoreLogicTest {
             assertFalse(migration.shouldMigrate(new))
         }
         assertFalse(migration.shouldMigrate(preferencesOf()))
+    }
+
+    @Test
+    fun aPairedComputerIsFollowedOnlyWhenItIsTheSameOne() = runBlocking {
+        val home = DesktopAddress("192.168.1.20", 47800, "ABC234")
+        val namesake = DiscoveredDesktop("Desk", "192.168.1.30", 47800)
+        val moved = DiscoveredDesktop("Desk", "192.168.1.31", 47800)
+        assertEquals(moved, movedDesktop(listOf(namesake, moved), home) { it == moved })
+        assertNull(movedDesktop(listOf(namesake), home) { false })
+        assertNull(movedDesktop(listOf(moved, DiscoveredDesktop("Desk", home.host, home.port)), home) { true })
     }
 }

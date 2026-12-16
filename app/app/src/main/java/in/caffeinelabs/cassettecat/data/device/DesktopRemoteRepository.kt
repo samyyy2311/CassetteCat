@@ -131,6 +131,16 @@ internal fun parseDesktopAddress(text: String): DesktopAddress? {
     return DesktopAddress(host, port, code)
 }
 
+/** Where the computer paired at [address] is now, if it isn't there any more. Any computer can have its name, so [isPaired] has the last word. */
+internal suspend fun movedDesktop(
+    sameName: List<DiscoveredDesktop>,
+    address: DesktopAddress,
+    isPaired: suspend (DiscoveredDesktop) -> Boolean
+): DiscoveredDesktop? {
+    if (sameName.any { it.host == address.host && it.port == address.port }) return null
+    return sameName.firstOrNull { isPaired(it) }
+}
+
 // A phone that can't encrypt right now stays paired, and the next start tries again.
 private fun CredentialStore.encryptOrKeep(code: String): String = runCatching { encrypt(code) }.getOrDefault(code)
 
@@ -443,10 +453,12 @@ class DesktopRemoteRepository private constructor(context: Context) {
         _found.value = desktops
         val current = state.value
         val address = current.address ?: return
-        val sameName = desktops.filter { it.name == current.name }
-        // Another computer with the same name doesn't take its place while it's still there.
-        if (sameName.any { it.host == address.host && it.port == address.port }) return
-        val moved = sameName.firstOrNull() ?: return
+        val moved = movedDesktop(desktops.filter { it.name == current.name }, address) { desktop ->
+            val fingerprint = dataStore.data.first()[DESKTOP_CERTIFICATE]
+            fingerprint == null || apiClient.hasCertificate(desktop.host, desktop.port, fingerprint)
+        } ?: return
+        // It could be unpaired, or another one paired, while this one was looked for.
+        if (state.value.address != address) return
         save("${moved.host}:${moved.port}#${address.code}", moved.name)
     }
 
