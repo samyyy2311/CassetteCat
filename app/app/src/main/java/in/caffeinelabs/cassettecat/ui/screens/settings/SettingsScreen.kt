@@ -94,7 +94,6 @@ fun SettingsScreen(
     onNavigateToPrivacy: () -> Unit,
     modifier: Modifier = Modifier,
     onNavigateToCustomization: () -> Unit = {},
-    onNavigateToPairing: () -> Unit = {},
     onNavigateToDesktopRemote: () -> Unit = {},
     onNavigateToAboutLegal: () -> Unit = {},
     onNavigateToCredits: () -> Unit = {},
@@ -308,14 +307,6 @@ fun SettingsScreen(
         Spacer(Modifier.height(20.dp))
 
         SettingsSection(title = stringResource(AppR.string.settings_devices_section)) {
-            NavigationRow(
-                title = stringResource(AppR.string.settings_player_name),
-                subtitle = stringResource(AppR.string.settings_player_description),
-                iconRes = R.drawable.lucide_ic_cassette_tape,
-                iconTint = MaterialTheme.colorScheme.onSurface,
-                onClick = onNavigateToPairing
-            )
-            SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.desktop_remote_title),
                 subtitle = stringResource(AppR.string.desktop_remote_description),

@@ -114,7 +114,6 @@ private val settingsEntries = listOfNotNull(
     SettingsEntry(AppR.string.scrobbling_title, emptyList(), MainRoute.SCROBBLING),
     SettingsEntry(AppR.string.settings_external_services, emptyList(), MainRoute.EXTERNAL_SERVICES),
     SettingsEntry(AppR.string.settings_offline_blackout, listOf(AppR.string.settings_external_services), MainRoute.EXTERNAL_SERVICES),
-    SettingsEntry(AppR.string.settings_player_name, emptyList(), MainRoute.COMPANION_DEVICE),
     SettingsEntry(AppR.string.desktop_remote_title, emptyList(), MainRoute.DESKTOP_REMOTE),
     SettingsEntry(AppR.string.settings_privacy_security, emptyList(), MainRoute.PRIVACY),
     SettingsEntry(AppR.string.settings_notifications, emptyList(), SYSTEM_NOTIFICATIONS),
