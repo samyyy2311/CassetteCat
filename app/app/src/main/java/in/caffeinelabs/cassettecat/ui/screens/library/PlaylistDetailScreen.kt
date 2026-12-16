@@ -68,6 +68,7 @@ import `in`.caffeinelabs.cassettecat.data.library.buildM3u
 import `in`.caffeinelabs.cassettecat.data.library.songsIn
 import `in`.caffeinelabs.cassettecat.data.library.isFromAnotherDevice
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
@@ -154,7 +155,7 @@ fun PlaylistDetailScreen(
         if (uri != null) {
             val (text, skipped) = buildM3u(sortedSongs)
             scope.launch {
-                withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } }
+                withContext(NonCancellable + Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } }
                 if (skipped > 0) skippedExportCount = skipped
             }
         }

@@ -174,7 +174,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
                     onClick = {
                         scope.launch {
                             val saved = withContext(NonCancellable) {
-                                runCatching { desktopRemote.backUp(backupRepository.createBackup()) }.getOrDefault(false)
+                                runCatching { desktopRemote.backUp(backupRepository::createBackup) }.getOrDefault(false)
                             }
                             resultMessage = if (saved) computerBackupDoneMessage else computerBackupFailedMessage
                         }
