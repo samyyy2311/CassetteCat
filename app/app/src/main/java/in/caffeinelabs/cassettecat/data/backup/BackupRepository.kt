@@ -30,11 +30,15 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 // A backup with years of plays and playlist covers runs to a few megabytes. The cap stops a wrongly picked
 // video or disk image from being read into memory whole.
 private const val MAX_BACKUP_BYTES = 64 * 1024 * 1024
+
+private val restoreLock = Mutex()
 
 // Excludes hardware-backed Keystore credentials (undecryptable across installs) and transient session state.
 class BackupRepository(private val context: Context) {
@@ -137,6 +141,10 @@ class BackupRepository(private val context: Context) {
      * names songs on the phone and the app may not read them.
      */
     suspend fun restoreBackup(content: String): Result<Unit> = withContext(Dispatchers.IO + NonCancellable) {
+        restoreLock.withLock { restore(content) }
+    }
+
+    private suspend fun restore(content: String): Result<Unit> =
         runCatching {
             val saved = sharedJson.decodeFromString<BackupBundle>(content)
             // Without the phone's songs to match, the likes and playlists would end up on whichever songs have those ids.
@@ -184,5 +192,4 @@ class BackupRepository(private val context: Context) {
                 }
             }
         }
-    }
 }
