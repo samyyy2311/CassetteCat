@@ -144,6 +144,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         if (_isOffline.value) {
             _topStations.value = emptyList()
             _searchResults.value = emptyList()
+            _isSearching.value = false
             _fetchFailed.value = false
             return
         }
@@ -172,7 +173,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() {
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
-            if (isRadioEnabled()) performRefresh()
+            if (isRadioEnabled()) performRefresh() else _isSearching.value = false
         }
     }
 
@@ -234,6 +235,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         fetchJob = viewModelScope.launch {
             if (!isRadioEnabled()) {
                 _searchResults.value = emptyList()
+                _isSearching.value = false
                 return@launch
             }
             performRefresh()
