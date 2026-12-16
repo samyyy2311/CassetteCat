@@ -1,5 +1,8 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.search
 
+import `in`.caffeinelabs.cassettecat.ui.screens.library.FolderGroup
+import `in`.caffeinelabs.cassettecat.ui.screens.library.AlbumGroup
+import kotlinx.coroutines.delay
 import `in`.caffeinelabs.cassettecat.data.playback.LrcLibClient
 import `in`.caffeinelabs.cassettecat.data.settings.TrackRowDensity
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
@@ -115,6 +118,51 @@ internal fun nameMatchRank(name: String, query: String): Int? {
 // An album only matched through its artist comes after every album matched by its own name.
 private const val ALBUM_BY_ARTIST = 10
 
+private const val SEARCH_DEBOUNCE_MS = 150L
+
+/** The library sorted into what a search looks through. Albums and folders are only grouped once there's a query. */
+internal class LibraryGroups(val songs: List<Song>) {
+    val artists = songs.groupedByArtist()
+    val albums by lazy { songs.groupedByAlbum() }
+    val genres = songs.groupedByGenre()
+    val folders by lazy { songs.groupedByFolder() }
+}
+
+internal class SearchResults(
+    val query: String,
+    val songs: List<Song> = emptyList(),
+    val artists: List<ArtistGroup> = emptyList(),
+    val albums: List<AlbumGroup> = emptyList(),
+    val genres: List<GenreGroup> = emptyList(),
+    val folders: List<FolderGroup> = emptyList()
+) {
+    companion object {
+        val NONE = SearchResults("")
+    }
+}
+
+internal fun searchLibrary(library: LibraryGroups, query: String): SearchResults {
+    val tokens = query.lowercase().split("\\s+".toRegex()).filter { it.isNotEmpty() }
+    return SearchResults(
+        query,
+        songs = library.songs.map { it to scoreSongMatch(it, query, tokens) }.filter { it.second > 0 }
+            .sortedByDescending { it.second }.map { it.first },
+        // An artist matches by their own name, so a collaborator credited beside them isn't listed in their place.
+        artists = library.artists.mapNotNull { group -> nameMatchRank(group.artist, query)?.let { group to it } }
+            .sortedWith(compareBy<Pair<ArtistGroup, Int>> { it.second }.thenByDescending { it.first.songs.size })
+            .map { it.first },
+        albums = library.albums.mapNotNull { album ->
+            val byName = nameMatchRank(album.album, query)
+            val byArtist = (album.artist.splitArtists() + album.artist).mapNotNull { nameMatchRank(it, query) }.minOrNull()
+            (byName ?: byArtist?.plus(ALBUM_BY_ARTIST))?.let { album to it }
+        }.sortedBy { it.second }.map { it.first },
+        genres = library.genres.filter { it.genre.contains(query, ignoreCase = true) },
+        folders = library.folders.filter {
+            it.folderName.contains(query, ignoreCase = true) || it.folderPath.contains(query, ignoreCase = true)
+        }
+    )
+}
+
 private fun scoreSongMatch(song: Song, query: String, tokens: List<String>): Int {
     val q = query.trim().lowercase()
     val title = song.title.lowercase()
@@ -193,58 +241,21 @@ fun SearchScreen(
     val allSongs = (libraryState as? LibraryUiState.Loaded)?.songs.orEmpty()
 
     val trimmed = query.trim()
-    val tokens = remember(trimmed) {
-        trimmed.lowercase().split("\\s+".toRegex()).filter { it.isNotEmpty() }
-    }
-
-    val matchedSongs = remember(trimmed, allSongs) {
-        if (trimmed.isBlank()) emptyList()
-        else allSongs
-            .mapNotNull { song ->
-                val score = scoreSongMatch(song, trimmed, tokens)
-                if (score > 0) song to score else null
-            }
-            .sortedByDescending { it.second }
-            .map { it.first }
-    }
-
-    // Albums and folders are only grouped once there's a query to match them against.
-    val allArtists = remember(allSongs) { allSongs.groupedByArtist() }
-    val allAlbums by remember(allSongs) { lazy { allSongs.groupedByAlbum() } }
-    val allGenres = remember(allSongs) { allSongs.groupedByGenre() }
-    val allFolders by remember(allSongs) { lazy { allSongs.groupedByFolder() } }
-
-    // An artist matches by their own name, so a collaborator credited beside them isn't listed in their place.
-    val matchedArtists = remember(trimmed, allArtists) {
-        if (trimmed.isBlank()) emptyList()
-        else allArtists.mapNotNull { group -> nameMatchRank(group.artist, trimmed)?.let { group to it } }
-            .sortedWith(compareBy<Pair<ArtistGroup, Int>> { it.second }.thenByDescending { it.first.songs.size })
-            .map { it.first }
-    }
-
-    val matchedAlbums = remember(trimmed, allSongs) {
-        if (trimmed.isBlank()) emptyList()
-        else allAlbums.mapNotNull { album ->
-            val byName = nameMatchRank(album.album, trimmed)
-            val byArtist = (album.artist.splitArtists() + album.artist).mapNotNull { nameMatchRank(it, trimmed) }.minOrNull()
-            (byName ?: byArtist?.plus(ALBUM_BY_ARTIST))?.let { album to it }
-        }.sortedBy { it.second }.map { it.first }
-    }
-
-    val matchedGenres = remember(trimmed, allGenres) {
-        if (trimmed.isBlank()) emptyList()
-        else allGenres.filter {
-            it.genre.contains(trimmed, ignoreCase = true)
+    val groups by produceState<LibraryGroups?>(null, allSongs) { value = withContext(Dispatchers.Default) { LibraryGroups(allSongs) } }
+    val results by produceState(SearchResults.NONE, trimmed, groups) {
+        val library = groups
+        if (library == null || trimmed.isEmpty()) {
+            value = SearchResults.NONE
+        } else {
+            delay(SEARCH_DEBOUNCE_MS)
+            value = withContext(Dispatchers.Default) { searchLibrary(library, trimmed) }
         }
     }
-
-    val matchedFolders = remember(trimmed, allSongs) {
-        if (trimmed.isBlank()) emptyList()
-        else allFolders.filter {
-            it.folderName.contains(trimmed, ignoreCase = true) ||
-                it.folderPath.contains(trimmed, ignoreCase = true)
-        }
-    }
+    val matchedSongs = results.songs
+    val matchedArtists = results.artists
+    val matchedAlbums = results.albums
+    val matchedGenres = results.genres
+    val matchedFolders = results.folders
 
     // Loaded on the first lyric search, released when the query is cleared.
     val lrcLibClient = remember { LrcLibClient(context) }
@@ -265,12 +276,12 @@ fun SearchScreen(
     }
     val lyricLineIndent = if (LocalAppPreferences.current.trackRowDensity == TrackRowDensity.COMPACT) 80.dp else 86.dp
 
-    val topArtists = remember(allArtists) {
-        allArtists.sortedByDescending { it.songs.size }.take(10)
+    val topArtists = remember(groups) {
+        groups?.artists.orEmpty().sortedByDescending { it.songs.size }.take(10)
     }
 
-    val popularGenres = remember(allGenres) {
-        allGenres.sortedByDescending { it.songs.size }.take(8)
+    val popularGenres = remember(groups) {
+        groups?.genres.orEmpty().sortedByDescending { it.songs.size }.take(8)
     }
 
     fun recordQuery() {
@@ -438,7 +449,8 @@ fun SearchScreen(
 
             matchedSongs.isEmpty() && matchedArtists.isEmpty() && matchedAlbums.isEmpty() && matchedGenres.isEmpty() &&
                 matchedFolders.isEmpty() && lyricHits.isEmpty() -> {
-                SearchPrompt(
+                // Still looking, so it's too early to say there's nothing.
+                if (results.query != trimmed) Spacer(Modifier.weight(1f)) else SearchPrompt(
                     iconRes = R.drawable.lucide_ic_search_x,
                     title = stringResource(AppR.string.search_no_matches_title),
                     subtitle = stringResource(AppR.string.search_no_matches_message, query),

@@ -1,5 +1,9 @@
 package `in`.caffeinelabs.cassettecat.data.stats
 
+import kotlinx.serialization.json.decodeToSequence
+import kotlinx.serialization.json.DecodeSequenceMode
+import kotlinx.serialization.ExperimentalSerializationApi
+import java.io.IOException
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
@@ -11,7 +15,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
-import java.io.BufferedReader
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.Reader
@@ -33,6 +36,14 @@ private const val SLOT_MS = 180_000L
 private const val SAME_PLAY_MS = 75_000L
 // A stream shorter than this was skipped at once; kept, it would count a day as one with music.
 private const val HEARD_MS = 1_000L
+
+private val BYTE_ORDER_MARK = intArrayOf(0xEF, 0xBB, 0xBF)
+private const val MAX_JSON_BYTES = 64L * 1024 * 1024
+// Read a row at a time, and years of Apple Music plays come to far more than any other file.
+private const val MAX_CSV_BYTES = 512L * 1024 * 1024
+private const val MAX_CSV_FIELD = 64 * 1024
+
+internal class HistoryTooLargeException : IOException("The file is too large to import")
 
 /**
  * Listening history downloaded from Spotify, Apple Music, YouTube Music and ListenBrainz, read into listens. A file
@@ -158,18 +169,19 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         override fun close() = Unit
     }
 
+    @OptIn(ExperimentalSerializationApi::class)
     private fun readFile(input: InputStream, found: Found) {
-        val reader = input.bufferedReader()
-        reader.mark(1)
-        if (reader.read() != 0xFEFF) reader.reset()
-        val first = reader.peekNonBlank()
-        if (first != '[' && first != '{') return readCsv(csvRows(reader), found)
-        val text = reader.readText()
-        val records = runCatching { sharedJson.parseToJsonElement(text) }.map(::recordsOf).getOrElse {
-            // One record a line, as in some exports; a line that isn't one stops the import rather than leave a gap.
-            text.lineSequence().filter { it.isNotBlank() }.map { line -> sharedJson.parseToJsonElement(line).jsonObject }.toList()
-        }
-        records.forEach { record ->
+        val limited = Limited(input, MAX_CSV_BYTES)
+        val text = limited.buffered()
+        text.mark(BYTE_ORDER_MARK.size)
+        if (!BYTE_ORDER_MARK.all { text.read() == it }) text.reset()
+        val first = text.peekNonBlank()
+        if (first != '[' && first != '{') return readCsv(csvRows(text.bufferedReader()), found)
+        limited.limit = MAX_JSON_BYTES
+        // A list, or one record or several a line each, as in some exports. Anything that isn't a record stops the
+        // import rather than leave a gap.
+        val format = if (first == '[') DecodeSequenceMode.ARRAY_WRAPPED else DecodeSequenceMode.WHITESPACE_SEPARATED
+        sharedJson.decodeToSequence(text, JsonElement.serializer(), format).flatMap(::recordsOf).forEach { record ->
             when {
                 "playlists" in record -> spotifyPlaylists(record, found)
                 "Track Identifier" in record -> record.long("Track Identifier")?.let { id ->
@@ -200,7 +212,21 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         }
     }
 
-    private fun BufferedReader.peekNonBlank(): Char? {
+    // A damaged file or a zip made to unpack without end would fill the phone's memory.
+    private class Limited(input: InputStream, var limit: Long) : FilterInputStream(input) {
+        private var count = 0L
+
+        override fun read(): Int = super.read().also { if (it >= 0) counted(1) }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) counted(it) }
+
+        private fun counted(bytes: Int) {
+            count += bytes
+            if (count > limit) throw HistoryTooLargeException()
+        }
+    }
+
+    private fun InputStream.peekNonBlank(): Char? {
         while (true) {
             mark(1)
             val c = read()
@@ -213,7 +239,6 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
     }
 
     private fun recordsOf(element: JsonElement): List<JsonObject> = when (element) {
-        is JsonArray -> element.filterIsInstance<JsonObject>()
         is JsonObject -> (element["payload"] as? JsonObject)?.get("listens")?.jsonArray?.filterIsInstance<JsonObject>() ?: listOf(element)
         else -> emptyList()
     }
@@ -509,6 +534,8 @@ internal fun csvRows(reader: Reader): Sequence<List<String>> = sequence {
             }
             else -> field.append(ch)
         }
+        // A quote that never closes would read the rest of the file as one value.
+        if (field.length > MAX_CSV_FIELD) throw HistoryTooLargeException()
         c = next
     }
     row += field.toString()

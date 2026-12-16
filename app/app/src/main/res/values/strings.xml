@@ -2032,6 +2032,7 @@
     </plurals>
     <string name="stats_import_nothing_new">Everything in these files is already in your record</string>
     <string name="stats_import_unreadable">No listening history found in these files</string>
+    <string name="stats_import_too_large">This file is too large to import.</string>
     <string name="stats_import_failed">Couldn\'t add these listens. Try again.</string>
     <plurals name="stats_import_playlists_title">
         <item quantity="one">Import %1$d playlist too?</item>

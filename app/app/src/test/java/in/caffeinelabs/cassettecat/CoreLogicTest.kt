@@ -1,5 +1,10 @@
 package `in`.caffeinelabs.cassettecat
 
+import java.io.SequenceInputStream
+import java.io.InputStream
+import `in`.caffeinelabs.cassettecat.data.stats.HistoryTooLargeException
+import `in`.caffeinelabs.cassettecat.ui.screens.search.searchLibrary
+import `in`.caffeinelabs.cassettecat.ui.screens.search.LibraryGroups
 import androidx.datastore.preferences.core.stringPreferencesKey
 import `in`.caffeinelabs.cassettecat.data.library.unusedCovers
 import `in`.caffeinelabs.cassettecat.data.savedCovers
@@ -1983,5 +1988,46 @@ class CoreLogicTest {
         val files = listOf(cover("used.jpg", 9 * hour), cover("new.jpg", hour / 2), cover("old.jpg", 2 * hour))
         val unused = unusedCovers(files, setOf("/data/user/0/app/playlist_covers/used.jpg"), 100 * hour)
         assertEquals(listOf("old.jpg"), unused.map { it.name })
+    }
+
+    @Test
+    fun searchPutsTheBestMatchesFirst() {
+        val library = LibraryGroups(listOf(
+            testSong("inside", artist = "Others", title = "Deep Blue Sea"),
+            testSong("start", artist = "Others", title = "Blue Moon"),
+            testSong("whole", artist = "Others", title = "Blue"),
+            testSong("artist", artist = "Blue", title = "One Love"),
+            testSong("none", artist = "Others", title = "Red")
+        ))
+        val found = searchLibrary(library, "blue")
+        assertEquals(listOf("whole", "artist", "start", "inside"), found.songs.map { it.id })
+        assertEquals(listOf("Blue"), found.artists.map { it.artist })
+        assertEquals("blue", found.query)
+        assertEquals(listOf("start"), searchLibrary(library, "moon others").songs.map { it.id })
+        assertEquals(emptyList<Song>(), searchLibrary(library, "green").songs)
+    }
+
+    @Test
+    fun historyImportReadsRecordsALineEachAndRefusesWhatIsTooLarge() {
+        fun import(text: InputStream) = HistoryImport { _, _ -> null }.apply { add("plays.json", text) }.listens()
+        fun play(title: String) =
+            """{"listened_at":1700000000,"track_metadata":{"track_name":"$title","artist_name":"Artist"}}"""
+        assertEquals(listOf("A", "B"), import((play("A") + "\n" + play("B") + "\n").byteInputStream()).map { it.title })
+        assertEquals(listOf("A", "B"), import("\uFEFF [${play("A")},\n${play("B")}]".byteInputStream()).map { it.title })
+        assertEquals(listOf("A"), import("""{"payload":{"listens":[${play("A")}]}}""".byteInputStream()).map { it.title })
+        assertThrows(Exception::class.java) { import((play("A") + "\n{\"listened_at\":17").byteInputStream()) }
+
+        // As from a zip that unpacks without end.
+        fun endless(start: String) = SequenceInputStream(start.byteInputStream(), object : InputStream() {
+            override fun read() = 'a'.code
+            override fun read(b: ByteArray, off: Int, len: Int) = len.also { b.fill('a'.code.toByte(), off, off + len) }
+        })
+        assertThrows(HistoryTooLargeException::class.java) { import(endless("title,\"")) }
+        assertThrows(HistoryTooLargeException::class.java) {
+            import(SequenceInputStream("[".byteInputStream(), object : InputStream() {
+                override fun read() = ' '.code
+                override fun read(b: ByteArray, off: Int, len: Int) = len.also { b.fill(' '.code.toByte(), off, off + len) }
+            }))
+        }
     }
 }

@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
+import `in`.caffeinelabs.cassettecat.data.stats.HistoryTooLargeException
 import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -113,12 +114,13 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: HistoryTooLargeException) {
+                ImportOutcome.TooLarge
             } catch (e: Exception) {
                 // A file the app was refused, or one that ended halfway: nothing from this import is kept.
                 ImportOutcome.Failed
             } catch (e: OutOfMemoryError) {
-                // Too large for this phone to read.
-                ImportOutcome.Failed
+                ImportOutcome.TooLarge
             } finally {
                 _importing.value = false
             }
@@ -178,6 +180,7 @@ sealed interface ImportOutcome {
     data class Added(val count: Int) : ImportOutcome
     data object NothingFound : ImportOutcome
     data object Failed : ImportOutcome
+    data object TooLarge : ImportOutcome
     data class PlaylistsAdded(val count: Int) : ImportOutcome
 }
 
@@ -202,6 +205,7 @@ internal fun rememberHistoryImporter(songs: Collection<Song>, viewModel: History
                 else resources.getQuantityString(AppR.plurals.stats_import_added, shown.count, NumberFormat.getIntegerInstance().format(shown.count))
             ImportOutcome.NothingFound -> resources.getString(AppR.string.stats_import_unreadable)
             ImportOutcome.Failed -> resources.getString(AppR.string.stats_import_failed)
+            ImportOutcome.TooLarge -> resources.getString(AppR.string.stats_import_too_large)
             is ImportOutcome.PlaylistsAdded -> resources.getQuantityString(AppR.plurals.stats_import_playlists_added, shown.count, shown.count)
         }
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
