@@ -101,14 +101,14 @@ internal fun BackupBundle.withSongIdsOf(library: List<Song>, anotherInstall: Boo
     )
 }
 
-/** A restore that stopped partway, with the data from before it back in place. */
-internal class RestorePutBackException(cause: Throwable) : Exception(cause)
+/** A restore that stopped partway, with the data from before it back in place, or only some of it when not [complete]. */
+internal class RestorePutBackException(cause: Throwable, val complete: Boolean = true) : Exception(cause)
 
 internal suspend fun applyOrPutBack(apply: suspend () -> Unit, putBack: suspend () -> Unit) {
     try {
         apply()
     } catch (failure: Throwable) {
-        runCatching { putBack() }.onFailure { failure.addSuppressed(it); throw failure }
+        runCatching { putBack() }.onFailure { failure.addSuppressed(it); throw RestorePutBackException(failure, complete = false) }
         throw RestorePutBackException(failure)
     }
 }

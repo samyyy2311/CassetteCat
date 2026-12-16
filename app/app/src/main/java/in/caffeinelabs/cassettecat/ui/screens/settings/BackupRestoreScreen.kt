@@ -67,6 +67,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
     val restoreSuccessMessage = stringResource(AppR.string.backup_restore_success)
     val restoreFailedMessage = stringResource(AppR.string.backup_restore_failed)
     val putBackMessage = stringResource(AppR.string.backup_restore_put_back)
+    val notPutBackMessage = stringResource(AppR.string.backup_restore_not_put_back)
     val musicAccessMessage = stringResource(AppR.string.backup_restore_needs_music)
     val computerBackupDoneMessage = stringResource(AppR.string.backup_computer_done)
     val computerBackupFailedMessage = stringResource(AppR.string.backup_computer_failed)
@@ -216,10 +217,10 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
                 backupToRestore = null
                 if (text != null) {
                     scope.launch {
-                        resultMessage = when (backupRepository.restoreBackup(text).exceptionOrNull()) {
+                        resultMessage = when (val failure = backupRepository.restoreBackup(text).exceptionOrNull()) {
                             null -> restoreSuccessMessage
                             is SecurityException -> musicAccessMessage
-                            is RestorePutBackException -> putBackMessage
+                            is RestorePutBackException -> if (failure.complete) putBackMessage else notPutBackMessage
                             else -> restoreFailedMessage
                         }
                     }

@@ -1986,6 +1986,8 @@ class CoreLogicTest {
         )
         assertTrue(runCatching { apply("new", fails = true) }.exceptionOrNull() is RestorePutBackException)
         assertEquals("old" to "old", first to second)
+        val notPutBack = runCatching { applyOrPutBack(apply = { throw IOException("full") }, putBack = { throw IOException("still full") }) }
+        assertFalse((notPutBack.exceptionOrNull() as RestorePutBackException).complete)
         apply("new", fails = false)
         assertEquals("new" to "new", first to second)
     }
