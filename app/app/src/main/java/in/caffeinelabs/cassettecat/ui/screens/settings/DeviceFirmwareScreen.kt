@@ -47,6 +47,7 @@ import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import com.composables.icons.lucide.R
 import java.io.File
+import `in`.caffeinelabs.cassettecat.data.update.isNewer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,6 +59,9 @@ private sealed interface UpdateCheckState {
     data object NoReleaseYet : UpdateCheckState
     data object CheckFailed : UpdateCheckState
 }
+
+// Every program for the ESP32 chip in the player starts with this byte.
+private const val ESP32_IMAGE_START = 0xE9
 
 @Composable
 fun DeviceFirmwareScreen(
@@ -81,6 +85,7 @@ fun DeviceFirmwareScreen(
 
     val remoteUpdateStartedMessage = stringResource(AppR.string.device_firmware_remote_started)
     val updateFailedMessage = stringResource(AppR.string.device_firmware_update_failed)
+    val notFirmwareMessage = stringResource(AppR.string.device_firmware_not_firmware)
     val localUpdateDoneMessage = stringResource(AppR.string.device_firmware_local_done)
 
     fun runCheck() {
@@ -88,8 +93,8 @@ fun DeviceFirmwareScreen(
         pairingViewModel.checkForFirmwareUpdate { result ->
             checkState = when (result) {
                 is GitHubReleaseResult.Found ->
-                    if (result.info.version == currentFirmwareVersion) UpdateCheckState.UpToDate
-                    else UpdateCheckState.Available(result.info)
+                    if (isNewer(result.info.version, currentFirmwareVersion)) UpdateCheckState.Available(result.info)
+                    else UpdateCheckState.UpToDate
                 GitHubReleaseResult.NoReleaseYet -> UpdateCheckState.NoReleaseYet
                 GitHubReleaseResult.CheckFailed -> UpdateCheckState.CheckFailed
             }
@@ -104,6 +109,8 @@ fun DeviceFirmwareScreen(
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val pick = ++latestPick
+        pendingLocalFile?.delete()
+        pendingLocalFile = null
         scope.launch {
             // A file of its own, so a second pick made while this one copies can't write into it.
             val cacheFile = withContext(Dispatchers.IO) {
@@ -119,8 +126,10 @@ fun DeviceFirmwareScreen(
                         } != null
                     }.getOrDefault(false)
                 }
-                if (copied && pick == latestPick) {
-                    pendingLocalFile?.delete()
+                val isFirmware = copied && withContext(Dispatchers.IO) { cacheFile.inputStream().use { it.read() } == ESP32_IMAGE_START }
+                if (copied && !isFirmware && pick == latestPick) {
+                    resultMessage = notFirmwareMessage
+                } else if (copied && pick == latestPick) {
                     pendingLocalFile = cacheFile
                     kept = true
                 } else if (!copied && pick == latestPick) {

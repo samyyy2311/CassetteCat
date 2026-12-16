@@ -30,7 +30,7 @@ class RemoteAlbumArtLoader {
         saved?.let { decodeSavedBitmap(it, maxDimension) }?.let { return@runCatching it }
         sharedHttpClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
             if (!response.isSuccessful) return@runCatching null
-            val bytes = response.body.bytes()
+            val bytes = response.body.pictureBytes() ?: return@runCatching null
             saved?.let { saveWhole(it, bytes) }
             decodeSampledBitmap(bytes, maxDimension = maxDimension)
         }

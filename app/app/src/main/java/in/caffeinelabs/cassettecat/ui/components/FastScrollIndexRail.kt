@@ -151,6 +151,8 @@ fun <T> FastScrollIndexRail(
                         },
                         onVerticalDrag = { change, _ ->
                             change.consume()
+                            // The press below ends when a drag takes over, and hides the letter.
+                            isDragging = true
                             selectLetterAtY(change.position.y)
                         }
                     )

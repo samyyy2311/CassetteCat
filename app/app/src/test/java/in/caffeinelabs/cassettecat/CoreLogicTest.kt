@@ -101,10 +101,21 @@ import `in`.caffeinelabs.cassettecat.ui.theme.artworkAccentFromPixels
 import `in`.caffeinelabs.cassettecat.ui.theme.normalizeArtworkAccent
 import `in`.caffeinelabs.cassettecat.data.stats.countsAsPlay
 import `in`.caffeinelabs.cassettecat.data.playback.countsAsScrobble
-import `in`.caffeinelabs.cassettecat.ui.playback.playedNear
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import `in`.caffeinelabs.cassettecat.data.playback.AutoplayPicker
+import `in`.caffeinelabs.cassettecat.data.playback.ROOM_SONG_PREFIX
+import `in`.caffeinelabs.cassettecat.data.playback.carriesOnWhenClosed
+import `in`.caffeinelabs.cassettecat.data.playback.playedNear
+import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.ui.screens.library.isExtendedCut
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.isSeekablePlayback
+import `in`.caffeinelabs.cassettecat.data.streaming.pictureBytes
+import `in`.caffeinelabs.cassettecat.data.streaming.pinsWithout
+import okhttp3.ResponseBody.Companion.asResponseBody
 import `in`.caffeinelabs.cassettecat.data.device.DesktopAddress
+import `in`.caffeinelabs.cassettecat.data.device.FirmwareUpdateInfo
+import `in`.caffeinelabs.cassettecat.data.device.newestFirmware
 import `in`.caffeinelabs.cassettecat.data.device.HandoffTrack
 import `in`.caffeinelabs.cassettecat.data.device.findAllInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.matchInLibrary
@@ -169,6 +180,8 @@ import `in`.caffeinelabs.cassettecat.data.backup.BackupSong
 import `in`.caffeinelabs.cassettecat.data.backup.withSongIdsOf
 import `in`.caffeinelabs.cassettecat.data.library.isAboutMusic
 import `in`.caffeinelabs.cassettecat.data.library.isSameAlbum
+import `in`.caffeinelabs.cassettecat.data.playback.lyricsFromId3
+import `in`.caffeinelabs.cassettecat.data.playback.parseGainDb
 import `in`.caffeinelabs.cassettecat.data.library.isSameArtistAs
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import `in`.caffeinelabs.cassettecat.data.library.LIKES_STARTED_OVER
@@ -821,6 +834,30 @@ class CoreLogicTest {
             )
         )
         assertEquals(mapOf(songMatchKey("Before", "B") to 1, songMatchKey("After", "B") to 2), near)
+    }
+
+    @Test
+    fun musicCarriesOnAfterClosingOnlyWhenAskedToAndPlaying() {
+        val ready = Player.STATE_READY
+        assertTrue(carriesOnWhenClosed(true, true, ready, "local:1"))
+        assertTrue(carriesOnWhenClosed(true, true, Player.STATE_BUFFERING, "local:1"))
+        assertFalse(carriesOnWhenClosed(false, true, ready, "local:1"))
+        assertFalse(carriesOnWhenClosed(true, false, ready, "local:1"))
+        assertFalse(carriesOnWhenClosed(true, true, Player.STATE_IDLE, "local:1"))
+        assertFalse(carriesOnWhenClosed(true, true, Player.STATE_ENDED, "local:1"))
+        assertFalse(carriesOnWhenClosed(true, true, ready, ROOM_SONG_PREFIX + "song"))
+        assertFalse(carriesOnWhenClosed(true, true, ready, null))
+    }
+
+    @Test
+    fun autoplayPicksEverySongOnceAndNoneAlreadyInTheQueue(): Unit = runBlocking {
+        val stats = org.mockito.Mockito.mock(ListeningStatsRepository::class.java)
+        org.mockito.Mockito.`when`(stats.listens).thenReturn(flowOf(emptyList()))
+        org.mockito.Mockito.`when`(stats.monthlyStats).thenReturn(flowOf(emptyMap()))
+        val songs = (1..5).map { testSong("$it", title = "Song $it") }
+        val picker = AutoplayPicker(stats)
+        assertEquals(listOf("3", "4", "5"), picker.pick(songs, songs[1], setOf("1", "2"), songs[1]).map { it.id }.sorted())
+        assertEquals(emptyList<Song>(), picker.pick(songs, songs[1], songs.map { it.id }.toSet(), songs[1]))
     }
 
     @Test
@@ -1682,5 +1719,54 @@ class CoreLogicTest {
         assertFalse(isAboutMusic("Journey is the act of travelling, and its husband word is travel."))
         assertTrue("AC/DC".isSameArtistAs("ac dc"))
         assertFalse("Nirvana UK".isSameArtistAs("Nirvana"))
+    }
+
+    @Test
+    fun embeddedLyricsAreReadFromEveryKindOfTag() {
+        // Flags, size and text of one lyrics frame: UTF-8 or Latin, "eng", an empty description, then the words.
+        fun frame(body: ByteArray, flags: Int = 0) = "USLT".toByteArray() + byteArrayOf(0, 0, 0, body.size.toByte(), 0, flags.toByte()) + body
+        val body = byteArrayOf(0) + "eng".toByteArray() + byteArrayOf(0) + "La la".toByteArray()
+        assertEquals("La la", lyricsFromId3(frame(body), version = 3, flags = 0))
+        assertEquals("La la", lyricsFromId3(byteArrayOf(0, 0, 0, 6) + ByteArray(6) + frame(body), version = 3, flags = 0x40))
+        assertEquals("La la", lyricsFromId3(byteArrayOf(0, 0, 0, 6) + ByteArray(2) + frame(body), version = 4, flags = 0x40))
+        assertEquals("La la", lyricsFromId3(frame(byteArrayOf(0, 0, 0, 10) + body, flags = 0x01), version = 4, flags = 0))
+        assertEquals("La la", lyricsFromId3(frame(byteArrayOf(0x80.toByte()) + body, flags = 0x20), version = 3, flags = 0))
+        assertEquals("La la", lyricsFromId3(frame(byteArrayOf(0x80.toByte(), 0, 0, 0, 10) + body, flags = 0x41), version = 4, flags = 0))
+        val marked = byteArrayOf(0) + "eng".toByteArray() + byteArrayOf(0, 0xFF.toByte(), 0, 'a'.code.toByte())
+        assertEquals("\u00ffa", lyricsFromId3(frame(marked, flags = 0x02), version = 4, flags = 0))
+        assertEquals(null, lyricsFromId3(frame(body, flags = 0x08), version = 4, flags = 0))
+    }
+
+    @Test
+    fun picturesCutShortAreNotKept() {
+        fun picture(length: Long) = okio.Buffer().writeUtf8("abc").asResponseBody(null, length).pictureBytes()?.size
+        assertEquals(3, picture(3))
+        assertEquals(3, picture(-1))
+        assertEquals(null, picture(5))
+    }
+
+    @Test
+    fun firmwareComesFromTheNewestReleaseThatHasIt() {
+        fun release(tag: String, file: String, prerelease: Boolean = false) =
+            """{"tag_name":"$tag","prerelease":$prerelease,"assets":[{"name":"$file","browser_download_url":"https://example.com/$file"}]}"""
+        val releases = listOf(release("v3.0", "app.apk"), release("v2.1", "beta.bin", true), release("v2.0", "new.bin"), release("v1.0", "old.bin"))
+        assertEquals(FirmwareUpdateInfo("2.0", "https://example.com/new.bin"), newestFirmware(releases.joinToString(",", "[", "]")))
+        assertEquals(null, newestFirmware("[${release("v3.0", "app.apk")}]"))
+    }
+
+    @Test
+    fun leavingAServerForgetsOnlyItsOwnCertificates() {
+        val pins = setOf("home.example.com aa", "home.example.com bb", "home.example.com.au cc", "other.example.com dd")
+        assertEquals(setOf("home.example.com.au cc", "other.example.com dd"), pinsWithout(pins, listOf("Home.example.com")))
+        assertEquals(pins, pinsWithout(pins, emptyList()))
+    }
+
+    @Test
+    fun oddFilesAndVersionsAreRead() {
+        assertEquals(listOf("/a.mp3"), parseM3u("\uFEFF#EXTM3U\n/a.mp3").map { it.path })
+        assertEquals(null, parseGainDb("NaN dB"))
+        assertEquals(-7.5f, parseGainDb("-7.5 dB"))
+        assertFalse(isNewer("2.1.0", "2.1.0-debug"))
+        assertTrue(isNewer("2.1.1", "2.1.0-debug"))
     }
 }

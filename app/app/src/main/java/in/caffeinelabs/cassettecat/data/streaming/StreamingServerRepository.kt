@@ -6,11 +6,13 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinApiClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 import kotlinx.serialization.Serializable
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private val Context.streamingDataStore by preferencesDataStore(name = "streaming_servers", corruptionHandler = resetWhenDamaged)
 private val DEVICE_ID = stringPreferencesKey("device_id")
@@ -53,9 +55,23 @@ class StreamingServerRepository(private val context: Context) {
         }
     }
 
+    /** Forgets the server with its sign-in, and the certificates trusted for it. */
     suspend fun disconnect(protocol: StreamingProtocol) {
+        val server = config(protocol).first()
+        val credentials = CredentialStore(context)
+        val jellyfinToken = credentials.getJellyfinAccessToken().takeIf { protocol == StreamingProtocol.JELLYFIN }
         setConfig(protocol, StreamingServerConfig())
+        credentials.clear(protocol)
+        if (jellyfinToken != null) {
+            // Only tried, as the server may be off or out of reach.
+            server.addresses().any { runCatching { JellyfinApiClient(it, deviceId()).logout(jellyfinToken) }.isSuccess }
+        }
+        // The other server can be on the same computer.
+        val stillUsed = StreamingProtocol.entries.flatMap { config(it).first().addresses() }.mapNotNull { it.toHttpUrlOrNull()?.host }
+        CertificatePinRepository(context).forget(server.addresses().mapNotNull { it.toHttpUrlOrNull()?.host } - stillUsed.toSet())
     }
+
+    private fun StreamingServerConfig.addresses() = listOf(serverUrl, awayUrl).filter { it.isNotBlank() }
 
     suspend fun deviceId(): String {
         val existing = context.streamingDataStore.data.map { it[DEVICE_ID] }.first()

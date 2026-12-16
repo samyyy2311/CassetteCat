@@ -164,8 +164,9 @@ fun LibraryScreen(
     val folderListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val playlistListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val viewMode = visibleModes.getOrElse(pagerState.currentPage) { visibleModes.first() }
-    LaunchedEffect(viewMode, preferencesLoaded) {
-        if (preferencesLoaded) {
+    LaunchedEffect(viewMode, hasSyncedDefaultPage, preferencesLoaded) {
+        // Before that, the first tab is only showing until the one to open is known.
+        if (hasSyncedDefaultPage && preferencesLoaded) {
             appPreferencesRepository.setLastLibraryTab(DefaultLibraryTab.valueOf(viewMode.name))
         }
     }

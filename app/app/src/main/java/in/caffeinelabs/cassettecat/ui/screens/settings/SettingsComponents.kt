@@ -1,5 +1,11 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
@@ -232,8 +238,23 @@ fun ServerRow(
                     )
                 }
             }
-            TextButton(onClick = hapticClick(onDisconnect)) {
+            var confirming by remember { mutableStateOf(false) }
+            TextButton(onClick = hapticClick { confirming = true }) {
                 Text(stringResource(AppR.string.action_disconnect))
+            }
+            if (confirming) {
+                AppDialog(
+                    title = stringResource(AppR.string.server_disconnect_title, title),
+                    message = stringResource(AppR.string.server_disconnect_message),
+                    onDismiss = { confirming = false },
+                    dismissLabel = stringResource(AppR.string.action_cancel),
+                    confirmLabel = stringResource(AppR.string.action_disconnect),
+                    confirmStyle = PillStyle.DESTRUCTIVE,
+                    onConfirm = {
+                        confirming = false
+                        onDisconnect()
+                    }
+                )
             }
         } else {
             Icon(

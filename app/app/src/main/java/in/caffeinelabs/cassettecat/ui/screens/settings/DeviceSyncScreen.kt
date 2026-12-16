@@ -21,7 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.device.SyncItemState
+import `in`.caffeinelabs.cassettecat.data.device.isUnderWay
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
@@ -62,8 +65,12 @@ fun DeviceSyncScreen(
 
     LaunchedEffect(Unit) { pairingViewModel.refreshSyncManifest() }
 
-    val pending = remember(localSongs, remoteManifest) { pairingViewModel.pendingSyncSongs(localSongs) }
-    val pendingIds = remember(pending) { pending.map { it.id }.toSet() }
+    // Null until it's known which of these songs the player is missing.
+    var pending by remember(localSongs) { mutableStateOf<List<Song>?>(null) }
+    LaunchedEffect(localSongs, remoteManifest) { pending = pairingViewModel.pendingSyncSongs(localSongs) }
+    val missing = pending.orEmpty()
+    val syncing = syncStates.values.any { it.isUnderWay }
+    val pendingIds = remember(pending) { pending?.map { it.id }?.toSet() }
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
@@ -78,10 +85,10 @@ fun DeviceSyncScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text(stringResource(AppR.string.device_sync_title), style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    pluralStringResource(
+                    if (pending == null) "" else pluralStringResource(
                         AppR.plurals.device_sync_summary,
                         localSongs.size,
-                        localSongs.size - pending.size,
+                        localSongs.size - missing.size,
                         localSongs.size
                     ),
                     style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
@@ -98,17 +105,18 @@ fun DeviceSyncScreen(
                 modifier = Modifier.weight(1f)
             )
         } else {
-            if (pending.isNotEmpty()) {
+            if (missing.isNotEmpty()) {
                 Button(
-                    onClick = { pairingViewModel.syncSongs(pending) },
+                    onClick = { pairingViewModel.syncSongs(missing) },
+                    enabled = !syncing,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)
                 ) {
-                    Text(stringResource(AppR.string.device_sync_all_missing, pending.size))
+                    Text(stringResource(AppR.string.device_sync_all_missing, missing.size))
                 }
             }
             LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = listBottomPadding + 24.dp)) {
                 items(localSongs, key = { it.id }) { song ->
-                    SyncSongRow(song = song, state = syncStates[song.id], isPending = song.id in pendingIds)
+                    SyncSongRow(song = song, state = syncStates[song.id], isPending = pendingIds == null || song.id in pendingIds)
                 }
             }
         }

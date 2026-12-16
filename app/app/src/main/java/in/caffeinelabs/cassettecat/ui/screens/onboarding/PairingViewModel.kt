@@ -57,7 +57,7 @@ class PairingViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun pendingSyncSongs(localSongs: List<Song>): List<Song> = syncRepository.pendingSongs(localSongs)
+    suspend fun pendingSyncSongs(localSongs: List<Song>): List<Song> = syncRepository.pendingSongs(localSongs)
 
     fun syncSongs(songs: List<Song>) {
         val connected = pairingState.value as? DevicePairingState.Connected ?: return

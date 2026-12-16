@@ -45,6 +45,7 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
@@ -145,6 +146,7 @@ class PlaybackService : MediaLibraryService() {
     private var isPauseOnDisconnectEnabled: Boolean = true
     private var isPauseForOtherAppsEnabled: Boolean = true
     private var isListeningStatsEnabled: Boolean = true
+    private var keepPlayingWhenClosed: Boolean = false
     private val listenTracker = ListenTracker(
         onStarted = { scrobbleManager.onTrackStarted(it) },
         onScrobble = { song, startedAtMs -> scrobbleManager.onTrackPlayed(song, startedAtMs) },
@@ -176,6 +178,8 @@ class PlaybackService : MediaLibraryService() {
     private var lastWaveSkipTime: Long = 0L
     private var sequentialNavigationPlayer: SequentialNavigationPlayer? = null
     private val queueOwners = mutableSetOf<MediaSession.ControllerInfo>()
+    private var autoplayJob: Job? = null
+    private var songVolume: (Tracks) -> Float = { 1f }
     private var desktopSession: MediaSession? = null
 
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
@@ -389,6 +393,36 @@ class PlaybackService : MediaLibraryService() {
             }
         )
 
+        // Android 10's AAC decoder gives up partway through some files, and the player then flickers between playing
+        // and buffering for ever. Preparing again gives it a fresh decoder, and it pauses if that doesn't get it past there.
+        player.addListener(object : Player.Listener {
+            private var stuckAtMs = C.TIME_UNSET
+            private var times = 0
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                val songIsLoaded = player.duration != C.TIME_UNSET && player.totalBufferedDuration > 2_000
+                if (playbackState != Player.STATE_BUFFERING || !songIsLoaded) return
+                if (player.currentPosition != stuckAtMs) times = 0
+                stuckAtMs = player.currentPosition
+                when (++times) {
+                    3 -> {
+                        player.stop()
+                        player.prepare()
+                    }
+                    8 -> player.pause()
+                }
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                times = 0
+            }
+
+            // Going back to the same place again and again isn't the decoder giving up.
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) times = 0
+            }
+        })
+
         // A song from a server that's offline, and not downloaded, can't load, so the next song plays instead. It stops
         // once every song in the queue has been tried, rather than going round for ever.
         player.addListener(object : Player.Listener {
@@ -464,17 +498,26 @@ class PlaybackService : MediaLibraryService() {
         navigationPlayer.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 followListening(navigationPlayer)
-                if (!isPlaying) saveQueueWhileAppClosed(navigationPlayer)
+                if (isPlaying) autoplayWhileAppClosed(navigationPlayer) else saveQueueWhileAppClosed(navigationPlayer)
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 advanceListen(navigationPlayer)
                 saveQueueWhileAppClosed(navigationPlayer)
+                autoplayWhileAppClosed(navigationPlayer)
             }
 
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
                 // Shuffling or changing what's next while paused changes neither the song nor whether it plays.
                 if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) saveQueueWhileAppClosed(navigationPlayer)
+            }
+        })
+
+        SleepTimer.attach(navigationPlayer, navigationPlayer::fadeForSleep)
+
+        player.addListener(object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) {
+                navigationPlayer.volume = songVolume(tracks)
             }
         })
 
@@ -510,6 +553,7 @@ class PlaybackService : MediaLibraryService() {
             appPreferencesRepository.preferences.collect { prefs ->
                 isPauseOnDisconnectEnabled = prefs.pauseOnHeadphoneDisconnect
                 isListeningStatsEnabled = prefs.listeningStatsEnabled
+                keepPlayingWhenClosed = prefs.keepPlayingWhenClosed
                 isPauseForOtherAppsEnabled = prefs.pauseForOtherApps
                 player.setAudioAttributes(MUSIC_ATTRIBUTES, prefs.pauseForOtherApps)
                 // Dropping audio focus mid-call lifts the player's own call pause, so the call takes it over.
@@ -517,6 +561,10 @@ class PlaybackService : MediaLibraryService() {
                 updateDucking(getSystemService(AudioManager::class.java).activePlaybackConfigurations)
                 player.skipSilenceEnabled = prefs.skipSilence
                 sequentialNavigationPlayer?.autoplayEnabled = prefs.autoplayEnabled
+                songVolume = { tracks ->
+                    extractReplayGain(tracks).volumeMultiplier(prefs.replayGainEnabled, prefs.replayGainPreAmpDb) * prefs.volumeLimit
+                }
+                sequentialNavigationPlayer?.volume = songVolume(player.currentTracks)
                 sequentialNavigationPlayer?.crossfadeMs = prefs.crossfadeSeconds * 1000L
                 val maxChannels = if (prefs.monoAudio) 1 else Int.MAX_VALUE
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -695,7 +743,25 @@ class PlaybackService : MediaLibraryService() {
         serviceScope.launch { PlaybackStateRepository(this@PlaybackService).saveQueue(ids, index, positionMs) }
     }
 
+    // The open app tops the queue up itself. With it closed, only the phone's own songs are picked from, the same ones
+    // that can be resumed then.
+    private fun autoplayWhileAppClosed(player: SequentialNavigationPlayer) {
+        val current = player.currentMediaItem ?: return
+        if (queueOwners.isNotEmpty() || !player.autoplayEnabled || player.repeatMode != Player.REPEAT_MODE_OFF) return
+        if (player.hasNextMediaItem() || current.mediaId.startsWith("radio:") || autoplayJob?.isActive == true) return
+        autoplayJob = serviceScope.launch {
+            val queued = (0 until player.mediaItemCount).mapTo(mutableSetOf()) { player.getMediaItemAt(it).mediaId }
+            val picks = runCatching { libraryTree.autoplayItems(current.toSessionSong(), queued) }.getOrDefault(emptyList())
+            // The app was opened, or something else was queued, while these were picked.
+            if (picks.isEmpty() || queueOwners.isNotEmpty() || player.currentMediaItem?.mediaId != current.mediaId || player.hasNextMediaItem()) return@launch
+            val ended = player.playbackState == Player.STATE_ENDED
+            player.addMediaItems(picks)
+            if (ended && player.playWhenReady) player.seekToNextMediaItem()
+        }
+    }
+
     override fun onDestroy() {
+        SleepTimer.detach()
         listenTracker.finish(System.currentTimeMillis())
         CassetteWidgetProvider.onWidgetsAdded = null
         cancelFlipTimeout()
@@ -726,6 +792,11 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        val player = mediaSession?.player
+        if (player != null &&
+            carriesOnWhenClosed(keepPlayingWhenClosed, player.playWhenReady, player.playbackState, player.currentMediaItem?.mediaId)
+        ) return
+        autoplayJob?.cancel()
         mediaSession?.player?.stop()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -827,6 +898,7 @@ class PlaybackService : MediaLibraryService() {
             }
             if (controller.connectionHints.getBoolean(QUEUE_OWNER_HINT)) {
                 queueOwners += controller
+                autoplayJob?.cancel()
                 sequentialNavigationPlayer?.appOwnsQueue = true
             }
             return result
@@ -835,7 +907,10 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
-            if (queueOwners.remove(controller)) sequentialNavigationPlayer?.appOwnsQueue = queueOwners.isNotEmpty()
+            if (!queueOwners.remove(controller)) return
+            sequentialNavigationPlayer?.appOwnsQueue = queueOwners.isNotEmpty()
+            // The app may have been closed during the last song, before it added more.
+            sequentialNavigationPlayer?.takeIf { it.playWhenReady }?.let(::autoplayWhileAppClosed)
         }
 
         // Android sends headset buttons to this app's session that matches whether the phone is playing audio,
@@ -968,8 +1043,8 @@ class PlaybackService : MediaLibraryService() {
                     .onSuccess { children ->
                         future.set(
                             if (children != null) {
-                                val start = (page * pageSize).coerceIn(0, children.size)
-                                val end = (start + pageSize).coerceIn(start, children.size)
+                                val start = (page.toLong() * pageSize).coerceIn(0L, children.size.toLong()).toInt()
+                                val end = (start.toLong() + pageSize).coerceIn(start.toLong(), children.size.toLong()).toInt()
                                 LibraryResult.ofItemList(ImmutableList.copyOf(children.subList(start, end)), params)
                             } else {
                                 LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
@@ -1011,8 +1086,8 @@ class PlaybackService : MediaLibraryService() {
             serviceScope.launch {
                 runCatching { libraryTree.search(query) }
                     .onSuccess { results ->
-                        val start = (page * pageSize).coerceIn(0, results.size)
-                        val end = (start + pageSize).coerceIn(start, results.size)
+                        val start = (page.toLong() * pageSize).coerceIn(0L, results.size.toLong()).toInt()
+                        val end = (start.toLong() + pageSize).coerceIn(start.toLong(), results.size.toLong()).toInt()
                         future.set(LibraryResult.ofItemList(ImmutableList.copyOf(results.subList(start, end)), params))
                     }
                     .onFailure { future.setException(it) }
@@ -1204,10 +1279,16 @@ private val HEADPHONE_OUTPUTS = setOf(
     AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_HEARING_AID, AudioDeviceInfo.TYPE_BLE_HEADSET,
     AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_BLE_HEARING_AID
 )
+internal const val ROOM_SONG_PREFIX = "listeningroom:"
 private val MUSIC_ATTRIBUTES = AudioAttributes.Builder()
     .setUsage(C.USAGE_MEDIA)
     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
     .build()
+
+/** Whether the music goes on after the app is swiped away. A Listening Room's songs come from the host, and the room ends with the app. */
+internal fun carriesOnWhenClosed(enabled: Boolean, playWhenReady: Boolean, playbackState: Int, mediaId: String?): Boolean =
+    enabled && playWhenReady && (playbackState == Player.STATE_READY || playbackState == Player.STATE_BUFFERING) &&
+        mediaId?.startsWith(ROOM_SONG_PREFIX) == false
 
 private class SequentialNavigationPlayer(player: Player, private val scope: CoroutineScope) : ForwardingPlayer(player) {
     var autoplayEnabled: Boolean = false
@@ -1224,6 +1305,7 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
     var onUnshuffledOrder: (List<String>) -> Unit = {}
     private var baseVolume = 1f
     private var fadeMultiplier = 1f
+    private var sleepMultiplier = 1f
     private var fadeJob: Job? = null
     // Faded here rather than in the app, so songs still fade in and out with the app closed.
     var crossfadeMs = 0L
@@ -1281,7 +1363,7 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
 
     override fun pause() {
         // Silent already, as at the end of the sleep timer's fade, so a fade would only hold off a volume set just after.
-        if (!isPlaying || baseVolume == 0f) return super.pause()
+        if (!isPlaying || baseVolume * sleepMultiplier == 0f) return super.pause()
         pausing = true
         fadeTo(0f) {
             pauseNow()
@@ -1293,7 +1375,12 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
 
     private fun pauseNow() = super.pause()
 
-    private fun applyVolume() = super.setVolume(baseVolume * fadeMultiplier * crossfadeMultiplier * duckMultiplier)
+    private fun applyVolume() = super.setVolume(baseVolume * fadeMultiplier * sleepMultiplier * crossfadeMultiplier * duckMultiplier)
+
+    fun fadeForSleep(fraction: Float) {
+        sleepMultiplier = fraction
+        applyVolume()
+    }
 
     fun duck(ducked: Boolean) {
         val target = if (ducked) DUCK_VOLUME else 1f
@@ -1453,8 +1540,10 @@ private class MediaBitmapLoader(
 
     override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> {
         val future = SettableFuture.create<Bitmap>()
-        val bitmap = decodeSampledBitmap(data, maxDimension = 720)
-        if (bitmap != null) future.set(bitmap) else future.setException(IllegalArgumentException("Failed to decode artwork"))
+        scope.launch(Dispatchers.IO) {
+            val bitmap = runCatching { decodeSampledBitmap(data, maxDimension = 720) }.getOrNull()
+            if (bitmap != null) future.set(bitmap) else future.setException(IllegalArgumentException("Failed to decode artwork"))
+        }
         return future
     }
 

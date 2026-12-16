@@ -458,6 +458,22 @@ fun SearchScreen(
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(bottom = listBottomPadding + 24.dp)
                     ) {
+                        val nothingHere = when (selectedCategory) {
+                            SearchCategory.ALL -> false
+                            SearchCategory.SONGS -> matchedSongs.isEmpty()
+                            SearchCategory.ARTISTS -> matchedArtists.isEmpty()
+                            SearchCategory.ALBUMS -> matchedAlbums.isEmpty()
+                            SearchCategory.GENRES -> matchedGenres.isEmpty()
+                            SearchCategory.FOLDERS -> matchedFolders.isEmpty()
+                        }
+                        if (nothingHere) item {
+                            SearchPrompt(
+                                iconRes = R.drawable.lucide_ic_search_x,
+                                title = stringResource(AppR.string.search_no_matches_title),
+                                subtitle = stringResource(AppR.string.search_no_matches_message, query),
+                                modifier = Modifier.fillParentMaxSize()
+                            )
+                        }
                         when (selectedCategory) {
                             SearchCategory.ALL -> {
                                 if (matchedArtists.isNotEmpty()) {

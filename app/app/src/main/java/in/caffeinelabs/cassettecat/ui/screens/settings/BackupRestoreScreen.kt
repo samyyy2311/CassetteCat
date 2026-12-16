@@ -38,6 +38,7 @@ import android.net.Uri
 import java.io.Writer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,10 +79,13 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val wrote = runCatching {
-                    val json = backupRepository.createBackup()
-                    withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } != null }
-                }.getOrDefault(false)
+                // Leaving the screen halfway would leave an empty or broken file.
+                val wrote = withContext(NonCancellable) {
+                    runCatching {
+                        val json = backupRepository.createBackup()
+                        withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } != null }
+                    }.getOrDefault(false)
+                }
                 resultMessage = if (wrote) backupCreatedMessage else backupFailedMessage
             }
         }
@@ -169,7 +173,9 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
                     iconRes = R.drawable.lucide_ic_monitor,
                     onClick = {
                         scope.launch {
-                            val saved = runCatching { desktopRemote.backUp(backupRepository.createBackup()) }.getOrDefault(false)
+                            val saved = withContext(NonCancellable) {
+                                runCatching { desktopRemote.backUp(backupRepository::createBackup) }.getOrDefault(false)
+                            }
                             resultMessage = if (saved) computerBackupDoneMessage else computerBackupFailedMessage
                         }
                     }

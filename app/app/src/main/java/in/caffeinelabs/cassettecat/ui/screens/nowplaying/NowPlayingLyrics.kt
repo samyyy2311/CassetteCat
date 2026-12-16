@@ -635,7 +635,7 @@ private fun GapItemView(
     } else {
         MaterialTheme.colorScheme.onSurface
     }
-    val pulseScale = if (LocalEffectsLevel.current == EffectsLevel.FULL) {
+    val pulseScale = if (LocalNowPlayingShown.current && LocalEffectsLevel.current == EffectsLevel.FULL) {
         rememberInfiniteTransition(label = "gapPulse").animateFloat(
             initialValue = 1f,
             targetValue = 1.15f,
@@ -935,7 +935,7 @@ internal fun InstrumentalWaveformView(
     modifier: Modifier = Modifier
 ) {
     val barWeights = remember { floatArrayOf(0.42f, 0.72f, 0.56f, 1.0f, 0.62f, 0.82f, 0.46f) }
-    val amplitudes = if (LocalEffectsLevel.current == EffectsLevel.FULL) animatedWaveformAmplitudes() else List(barWeights.size) { 0.55f }
+    val amplitudes = if (LocalNowPlayingShown.current && LocalEffectsLevel.current == EffectsLevel.FULL) animatedWaveformAmplitudes() else List(barWeights.size) { 0.55f }
 
     Column(
         modifier = modifier

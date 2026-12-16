@@ -4,7 +4,7 @@ data class M3uEntry(val title: String?, val artist: String?, val path: String)
 
 // Local songs only: streaming URLs contain transient credentials.
 fun buildM3u(songs: List<Song>): Pair<String, Int> {
-    val local = songs.filter { it.source == MusicSource.Local && it.filePath != null }
+    val local = songs.filter { it.source == MusicSource.Local && !it.filePath.isNullOrEmpty() }
     val skipped = songs.size - local.size
     val text = buildString {
         appendLine("#EXTM3U")
@@ -20,7 +20,8 @@ fun parseM3u(text: String): List<M3uEntry> {
     val entries = mutableListOf<M3uEntry>()
     var pendingTitle: String? = null
     var pendingArtist: String? = null
-    text.lineSequence().map { it.trim() }.forEach { line ->
+    // Some apps start the file with a byte order mark.
+    text.removePrefix("\uFEFF").lineSequence().map { it.trim() }.forEach { line ->
         when {
             line.startsWith("#EXTINF:") -> {
                 val meta = line.substringAfter(",", "")

@@ -34,13 +34,13 @@ import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.settings.AppTheme
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
 import `in`.caffeinelabs.cassettecat.data.settings.TrackRowDensity
-import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.update.GitHubUpdateChecker
 import `in`.caffeinelabs.cassettecat.data.update.UpdateCheckResult
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class SettingsUiState(
     val subsonic: StreamingServerConfig = StreamingServerConfig(),
@@ -66,7 +67,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val pairedComputer: StateFlow<DesktopRemoteState> = DesktopRemoteRepository.getInstance(app).state
 
     private val serverRepository = StreamingServerRepository(app)
-    private val credentialStore = CredentialStore(app)
     private val serviceSettingsRepository = ServiceSettingsRepository(app)
     private val libraryFolderRepository = LibraryFolderRepository(app)
     private val appPreferencesRepository = AppPreferencesRepository(app)
@@ -92,10 +92,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val updateCheckResult: StateFlow<UpdateCheckResult?> = _updateCheckResult.asStateFlow()
 
     fun disconnect(protocol: StreamingProtocol) {
-        viewModelScope.launch {
-            serverRepository.disconnect(protocol)
-            credentialStore.clear(protocol)
-        }
+        viewModelScope.launch { withContext(NonCancellable) { serverRepository.disconnect(protocol) } }
     }
 
     fun setOfflineBlackoutMode(enabled: Boolean) {
@@ -131,6 +128,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setPauseOnHeadphoneDisconnect(enabled: Boolean) {
         viewModelScope.launch { appPreferencesRepository.setPauseOnHeadphoneDisconnect(enabled) }
+    }
+
+    fun setKeepPlayingWhenClosed(enabled: Boolean) {
+        viewModelScope.launch { appPreferencesRepository.setKeepPlayingWhenClosed(enabled) }
     }
 
     fun setPauseForOtherApps(enabled: Boolean) {

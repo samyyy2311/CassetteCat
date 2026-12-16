@@ -81,6 +81,7 @@ import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.PI
@@ -265,6 +266,13 @@ internal fun ScrubberControl(
     LaunchedEffect(positionMs, pendingSeekMs) {
         val pending = pendingSeekMs
         if (pending != null && abs(positionMs - pending) < 1200L) {
+            pendingSeekMs = null
+        }
+    }
+    LaunchedEffect(pendingSeekMs) {
+        // A seek that never lands, such as when the song changes, must not hold the bar there.
+        if (pendingSeekMs != null) {
+            delay(3_000)
             pendingSeekMs = null
         }
     }

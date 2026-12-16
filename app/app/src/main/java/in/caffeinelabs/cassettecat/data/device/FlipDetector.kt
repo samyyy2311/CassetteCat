@@ -24,6 +24,7 @@ class FlipDetector(
 
     @Volatile
     private var isFaceDown = false
+    private var isFirstReading = true
 
     @Volatile
     private var isProximityNear = false
@@ -47,6 +48,7 @@ class FlipDetector(
             sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
         }
         isListening = true
+        isFirstReading = true
     }
 
     fun stop() {
@@ -101,6 +103,11 @@ class FlipDetector(
     private fun checkOrientation(gz: Float, gx: Float, gy: Float) {
         val lateralForceSq = gx * gx + gy * gy
         val isPhysicallyFaceDown = gz < FACE_DOWN_GZ_THRESHOLD && lateralForceSq < FACE_DOWN_MAX_LATERAL_FORCE_SQ
+        if (isFirstReading) {
+            isFirstReading = false
+            // Started while already lying face down, which isn't a flip.
+            if (isPhysicallyFaceDown) isFaceDown = true
+        }
         val isConfirmedFaceDown = if (isProximityRegistered) {
             isPhysicallyFaceDown && isProximityNear
         } else {

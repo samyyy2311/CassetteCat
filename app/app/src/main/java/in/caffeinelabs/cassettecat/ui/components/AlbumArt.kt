@@ -86,20 +86,20 @@ suspend fun prefetchAlbumArt(context: Context, song: Song?, thumbnail: Boolean =
     }
 }
 
-suspend fun loadSongArtwork(context: Context, song: Song, thumbnail: Boolean = false): Bitmap? {
+suspend fun loadSongArtwork(context: Context, song: Song, thumbnail: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
     val customPath = AlbumCoverRepository.getInstance(context).getCoverPath(song.album, song.artist, song.albumId)
     if (customPath != null) {
         val file = java.io.File(customPath)
         if (file.exists()) {
             val maxDim = if (thumbnail) 300 else 1440
             val customBitmap = decodeSampledBitmap(file, maxDimension = maxDim)
-            if (customBitmap != null) return customBitmap
+            if (customBitmap != null) return@withContext customBitmap
         }
     }
     val settings = AlbumArtLoaders.settingsRepository(context).settings.first()
     val isOffline = settings.offlineBlackoutMode
     val coverArtArchiveEnabled = settings.isEnabled(ExternalService.COVER_ART_ARCHIVE)
-    return when (song.source) {
+    when (song.source) {
         MusicSource.Local -> AlbumArtLoaders.local(context).load(song, coverArtArchiveEnabled, thumbnail)
         MusicSource.Subsonic, MusicSource.Jellyfin, MusicSource.Radio, MusicSource.Desktop, MusicSource.Computer -> if (!isOffline) song.artUri?.let { AlbumArtLoaders.remote.load(it, thumbnail) } else null
         MusicSource.ListeningRoomHost -> null

@@ -3,6 +3,7 @@ package `in`.caffeinelabs.cassettecat.data.library
 import android.graphics.Bitmap
 import android.util.LruCache
 import `in`.caffeinelabs.cassettecat.data.streaming.decodeSampledBitmap
+import `in`.caffeinelabs.cassettecat.data.streaming.pictureBytes
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedHttpClient
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import java.net.URLEncoder
@@ -188,7 +189,7 @@ class CoverArtArchiveClient private constructor() {
                 .build()
         ).execute().use {
             if (!it.isSuccessful) return null
-            it.body.bytes().let { bytes -> decodeSampledBitmap(bytes, maxDimension = maxDimension) }
+            it.body.pictureBytes()?.let { bytes -> decodeSampledBitmap(bytes, maxDimension = maxDimension) }
         }
 
     private fun String.urlEncode(): String = URLEncoder.encode(this, "UTF-8")

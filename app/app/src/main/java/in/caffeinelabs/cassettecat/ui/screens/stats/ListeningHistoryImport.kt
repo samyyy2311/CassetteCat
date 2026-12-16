@@ -116,6 +116,9 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 // A file the app was refused, or one that ended halfway: nothing from this import is kept.
                 ImportOutcome.Failed
+            } catch (e: OutOfMemoryError) {
+                // Too large for this phone to read.
+                ImportOutcome.Failed
             } finally {
                 _importing.value = false
             }

@@ -3,8 +3,17 @@ package `in`.caffeinelabs.cassettecat.data.streaming
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.File
+import okhttp3.ResponseBody
 
 // Cap decoded dimensions at 1440px to balance display resolution with memory usage.
+private const val MAX_PICTURE_BYTES = 40L * 1024 * 1024
+
+/** The picture's bytes, or null when it was cut short or is far larger than any cover, which would run the app out of memory. */
+internal fun ResponseBody.pictureBytes(): ByteArray? {
+    val bytes = source().let { if (it.request(MAX_PICTURE_BYTES + 1)) null else it.readByteArray() }
+    return bytes?.takeIf { contentLength() == -1L || contentLength() == it.size.toLong() }
+}
+
 internal fun decodeSampledBitmap(
     bytes: ByteArray,
     maxDimension: Int = 1440,

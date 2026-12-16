@@ -80,9 +80,9 @@ fun DriveModeScreen(
         detectHorizontalDragGestures(
             onDragStart = { dragAccumulator = 0f },
             onDragEnd = {
-                if (dragAccumulator < -60f) {
+                if (dragAccumulator < -48.dp.toPx()) {
                     playbackViewModel.skipNext()
-                } else if (dragAccumulator > 60f) {
+                } else if (dragAccumulator > 48.dp.toPx()) {
                     playbackViewModel.skipPrevious()
                 }
                 dragAccumulator = 0f

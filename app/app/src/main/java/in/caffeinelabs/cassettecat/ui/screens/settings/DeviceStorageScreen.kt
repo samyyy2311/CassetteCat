@@ -37,6 +37,7 @@ import `in`.caffeinelabs.cassettecat.data.device.DeviceFileEntry
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.screens.onboarding.PairingViewModel
+import `in`.caffeinelabs.cassettecat.ui.navigation.AppBackHandler
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 
@@ -65,6 +66,10 @@ fun DeviceStorageScreen(
     }
 
     LaunchedEffect(currentPath) { load(currentPath) }
+    fun openParent() {
+        currentPath = currentPath.substringBeforeLast('/', "")
+    }
+    AppBackHandler(enabled = currentPath.isNotEmpty(), onBack = ::openParent)
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
@@ -74,7 +79,7 @@ fun DeviceStorageScreen(
             PressDepthIconButton(
                 iconRes = R.drawable.lucide_ic_chevron_left,
                 contentDescription = stringResource(AppR.string.action_back),
-                onClick = { if (currentPath.isEmpty()) onBack() else currentPath = currentPath.substringBeforeLast('/', "") }
+                onClick = { if (currentPath.isEmpty()) onBack() else openParent() }
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(stringResource(AppR.string.device_storage_title), style = MaterialTheme.typography.headlineSmall)

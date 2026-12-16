@@ -126,7 +126,7 @@ private fun ClickWheel(
 ) {
     val haptics = LocalHapticFeedback.current
     val view = LocalView.current
-    val hapticsEnabled = LocalAppPreferences.current.hapticFeedbackEnabled
+    val hapticsEnabled by rememberUpdatedState(LocalAppPreferences.current.hapticFeedbackEnabled)
     val touchSlop = LocalViewConfiguration.current.touchSlop
 
     var pressedZone by remember { mutableStateOf<WheelZone?>(null) }

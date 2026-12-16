@@ -40,7 +40,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 private const val HISTORY_LIMIT = 50
@@ -48,13 +47,8 @@ private const val HISTORY_MIN_PLAYED_MS = 30_000L
 
 @UnstableApi
 class PlaybackRepository(private val context: Context) {
-    private val appPreferencesRepository = `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository(context)
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var controller: MediaController? = null
-    private var replayGainVolume = 1f
-    private var replayGainJob: Job? = null
-    private var volumeOverrideActive = false
-    private var volumeLimitMultiplier = 1f
     private var currentQueue: List<Song> = emptyList()
     // Snapshot of the order playQueue() was called with, untouched by shuffle
     // or manual drag-reorder: what toggling shuffle off restores.
@@ -152,13 +146,7 @@ class PlaybackRepository(private val context: Context) {
             // Lyrics become known only once container tags parse during load, not at transition time.
             override fun onTracksChanged(tracks: Tracks) {
                 tracksSongId = controller?.currentMediaItem?.mediaId
-                replayGainJob?.cancel()
-                replayGainJob = repositoryScope.launch {
-                    val prefs = appPreferencesRepository.preferences.first()
-                    replayGainVolume = extractReplayGain(tracks).volumeMultiplier(prefs.replayGainEnabled, prefs.replayGainPreAmpDb)
-                    if (!volumeOverrideActive) controller?.volume = replayGainVolume * volumeLimitMultiplier
-                    updateState()
-                }
+                updateState()
             }
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
                 updateState()
@@ -166,14 +154,6 @@ class PlaybackRepository(private val context: Context) {
                 repositoryScope.launch { followPlayerQueue() }
             }
         })
-        repositoryScope.launch {
-            appPreferencesRepository.preferences.collect { prefs ->
-                // Squared, because loudness follows the level in decibels: a straight 50% sounds only a little
-                // quieter, while this turns 50% down by about 12 dB.
-                volumeLimitMultiplier = prefs.volumeLimit
-                if (!volumeOverrideActive) controller?.volume = replayGainVolume * volumeLimitMultiplier
-            }
-        }
         updateState()
     }
 
@@ -411,15 +391,6 @@ class PlaybackRepository(private val context: Context) {
 
     // Prevents an in-flight replay-gain recalculation (from a track change racing
     // a sleep-timer fade) from clobbering the fade with a jump in volume.
-    fun setVolumeOverrideActive(active: Boolean) {
-        volumeOverrideActive = active
-    }
-
-    // A share of the song's own volume, after ReplayGain and the Volume Limit, for the sleep timer's fade.
-    fun setFadeFraction(fraction: Float) {
-        controller?.volume = replayGainVolume * volumeLimitMultiplier * fraction.coerceIn(0f, 1f)
-    }
-
     fun toggleShuffle() {
         val next = !shuffleEnabled
         controller?.shuffleModeEnabled = next
@@ -920,5 +891,6 @@ internal suspend fun ListenableFuture<MediaController>.awaitController(context: 
                 .onSuccess { controller -> if (cont.isActive) cont.resume(controller) }
                 .onFailure { ex -> if (cont.isActive) cont.resumeWithException(ex) }
         }, ContextCompat.getMainExecutor(context))
-        cont.invokeOnCancellation { cancel(false) }
+        // Also closes a connection that was just made, which cancelling alone leaves open.
+        cont.invokeOnCancellation { MediaController.releaseFuture(this) }
     }

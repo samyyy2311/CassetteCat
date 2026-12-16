@@ -17,6 +17,8 @@ import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import `in`.caffeinelabs.cassettecat.data.streaming.pictureBytes
 
 private const val THUMBNAIL_CACHE_BYTES = 12 * 1024 * 1024
 private const val FULL_CACHE_BYTES = 16 * 1024 * 1024
@@ -87,7 +89,7 @@ class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) 
 
     private fun changed() {
         cache.clear()
-        changes.value++
+        changes.update { it + 1 }
     }
 
     private fun fileName(artist: String) = artist.canonicalArtistName().ifEmpty { "_" }
@@ -220,7 +222,7 @@ class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) 
 
     private fun downloadBytes(url: String): ByteArray? =
         sharedHttpClient.newCall(Request.Builder().url(url).build()).execute().use {
-            if (it.isSuccessful) it.body.bytes() else null
+            if (it.isSuccessful) it.body.pictureBytes() else null
         }
 
     private fun String.urlEncode(): String = URLEncoder.encode(this, "UTF-8")
