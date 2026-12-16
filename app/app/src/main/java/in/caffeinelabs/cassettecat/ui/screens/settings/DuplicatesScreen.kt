@@ -1,7 +1,5 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -31,8 +28,7 @@ import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryUiState
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryViewModel
-import `in`.caffeinelabs.cassettecat.ui.util.deleteSongFile
-import `in`.caffeinelabs.cassettecat.ui.util.retryDeleteAfterConsent
+import `in`.caffeinelabs.cassettecat.ui.util.rememberSongDeleter
 
 private const val DUPLICATE_DURATION_TOLERANCE_MS = 3_000L
 
@@ -56,21 +52,11 @@ private fun splitByDuration(songs: List<Song>): List<List<Song>> {
 
 @Composable
 fun DuplicatesScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modifier: Modifier = Modifier, listBottomPadding: Dp = 0.dp) {
-    val context = LocalContext.current
     val uiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
     val songs = (uiState as? LibraryUiState.Loaded)?.songs.orEmpty()
     val groups = remember(songs) { findDuplicateGroups(songs) }
     var songToDelete by remember { mutableStateOf<Song?>(null) }
-    var songPendingConsentRetry by remember { mutableStateOf<Song?>(null) }
-    val deleteRecoveryLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            songPendingConsentRetry?.let { retryDeleteAfterConsent(context, it) }
-        }
-        songPendingConsentRetry = null
-        libraryViewModel.refresh()
-    }
+    val deleteSong = rememberSongDeleter { libraryViewModel.refresh() }
 
     Column(modifier = modifier.fillMaxSize()) {
         PageHeader(stringResource(AppR.string.duplicates_title), onBack)
@@ -114,8 +100,7 @@ fun DuplicatesScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, mod
             confirmStyle = PillStyle.DESTRUCTIVE,
             onConfirm = {
                 songToDelete = null
-                deleteSongFile(context, song, deleteRecoveryLauncher) { pending -> songPendingConsentRetry = pending }
-                libraryViewModel.refresh()
+                deleteSong(song)
             }
         )
     }
