@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -280,8 +281,13 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             combine(
                 serverRepository.config(StreamingProtocol.SUBSONIC),
                 serverRepository.config(StreamingProtocol.JELLYFIN)
-            ) { sub, jelly -> sub.connected to jelly.connected }
-                .collect { (sub, jelly) -> updateAvailableSources(sub, jelly) }
+            ) { sub, jelly -> sub to jelly }
+                .distinctUntilChanged()
+                .collectIndexed { index, (sub, jelly) ->
+                    updateAvailableSources(sub.connected, jelly.connected)
+                    // The last server's songs would open other songs on this one.
+                    if (index > 0) refresh()
+                }
         }
         viewModelScope.launch {
             merge(
@@ -418,7 +424,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 if (serverRepository.config(protocol).first() != server) return@launch
                 if (id !in favoritesRepository.likesToAddOnServer()) return@forEach
                 runCatching { if (id !in onServer) source.repository.setFavorite(id, true) }
-                    .onSuccess { favoritesRepository.likeAddedOnServer(id) }
+                    // Signed out meanwhile, nothing was sent, so it's still to be added.
+                    .onSuccess { if (serverRepository.config(protocol).first() == server) favoritesRepository.likeAddedOnServer(id) }
                     .onFailure { if (it is CancellationException) throw it else if (it is IOException) return@launch }
             }
         }

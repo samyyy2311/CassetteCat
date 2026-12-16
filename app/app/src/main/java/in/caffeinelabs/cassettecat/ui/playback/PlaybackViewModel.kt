@@ -991,8 +991,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                     snapshot.roomToken?.let { token -> hostIp?.let { ip -> track.toRelaySong(ip, port, token) } }
                 }
             }
-        }.also { guestQueue = sentQueue to it }
+        }
         if (!isFollowingRoomHost()) return
+        guestQueue = sentQueue to resolved
         val hostNowMs = listeningRoomRepository.hostElapsedRealtimeMs()
         // The host's position moves at its speed; older hosts don't send one, so 1× is assumed as before.
         val hostSpeed = snapshot.speed ?: 1f

@@ -264,10 +264,11 @@ class SongDownloadRepository private constructor(private val context: Context) {
     }.isSuccess
 
     /** Its songs' ids can belong to other songs on the new server, which would then play these files. */
-    suspend fun removeFromOldServer(songIds: Set<String>) {
+    suspend fun removeFromOldServer(isFrom: (String) -> Boolean) {
         // The rules plan again once the new library loads.
         useLibrary(emptyList())
-        songIds.forEach(::remove)
+        val songIds = downloads.value.keys.filterTo(HashSet(), isFrom)
+        if (!songIds.all(::remove)) throw IOException("Couldn't remove the last server's downloads")
         downloadSettings.ruleDownloads.first()?.let { downloadSettings.setRuleDownloads(it - songIds) }
     }
 

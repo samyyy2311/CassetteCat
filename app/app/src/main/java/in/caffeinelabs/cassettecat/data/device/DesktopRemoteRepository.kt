@@ -420,8 +420,8 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val ask = apiClient.requestPairing(desktop.host, desktop.port, commit = sha256(random).toHex()) as? PairingAsk.Sent
             ?: return@pairing ApprovalResult.UNSUPPORTED
         val fingerprint = ask.fingerprint ?: return@pairing ApprovalResult.UNREACHABLE
-        val computerRandom = ask.nonce?.nonceBytes()
-        if (computerRandom != null) {
+        if (ask.nonce != null) {
+            val computerRandom = ask.nonce.nonceBytes() ?: return@pairing ApprovalResult.UNREACHABLE
             if (!apiClient.revealPairing(desktop.host, desktop.port, ask.id, random.toHex(), fingerprint)) {
                 return@pairing ApprovalResult.UNREACHABLE
             }

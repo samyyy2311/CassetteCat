@@ -23,6 +23,7 @@ import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.io.IOException
 import java.security.SecureRandom
 import java.util.concurrent.CopyOnWriteArrayList
@@ -376,10 +377,10 @@ class LocalListeningRoomRepository(context: Context) {
         var accepted = false
         while (true) {
             val socket = guestSocket ?: return
-            runCatching { readGuestMessages(socket) { accepted = true } }
+            val ended = runCatching { readGuestMessages(socket) { accepted = true } }
             currentCoroutineContext().ensureActive()
             // The host answers only once it takes the code, and hangs up without a word when it doesn't.
-            if (!accepted) {
+            if (!accepted && ended.exceptionOrNull() !is SocketTimeoutException) {
                 stopRoom(appContext.getString(R.string.listening_room_code_refused))
                 return
             }

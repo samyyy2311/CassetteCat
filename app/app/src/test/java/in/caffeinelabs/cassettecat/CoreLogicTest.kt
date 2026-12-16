@@ -747,7 +747,9 @@ class CoreLogicTest {
         assertTrue(match.isFrom(aside) && !match.isInLibrary(aside))
         assertEquals("subsonic:40", serverMatch(emptyList(), listOf(serverSong(40, "Taken over"))).newId(aside))
         assertEquals(aside, match.newId(aside))
-        assertEquals("subsonic:900", match.newId("subsonic:900"))
+        // Back on the server it came from, only its title and artist are left to find it by.
+        val gone = match.newId("subsonic:900")
+        assertEquals("subsonic:900", serverMatch(listOf(serverSong(7, "Found")), old).newId(gone))
         assertEquals("local:1", match.newId("local:1"))
         assertEquals("jellyfin:1", match.newId("jellyfin:1"))
         // One nobody knows the name of still isn't lost or given to the song that has its id.
@@ -772,9 +774,13 @@ class CoreLogicTest {
         val match = serverMatch(old, old.drop(2) + serverSong(2, "Renamed") + serverSong(30, "New"))
         assertTrue(match.sameSongs)
         (old.map { it.id }).forEach { assertEquals(it, match.newId(it)) }
+        val aside = serverMatch(listOf(serverSong(50, "New")), listOf(serverSong(50, "Other"))).newId("subsonic:50")
+        assertEquals("subsonic:30", match.newId(aside))
         val home = StreamingServerConfig(serverUrl = "http://192.168.1.5:4533", username = "Sam", awayUrl = "https://music.example.com/")
         assertTrue(home.isSameAccountAs(StreamingServerConfig(serverUrl = "https://music.example.com", username = "sam")))
         assertFalse(home.isSameAccountAs(home.copy(username = "Alex")))
+        assertTrue(home.isSameAccountAs(StreamingServerConfig(serverUrl = "HTTPS://Music.example.com/", username = "Sam")))
+        assertFalse(home.copy(serverUrl = "https://example.com/Music").isSameAccountAs(StreamingServerConfig(serverUrl = "https://example.com/music", username = "Sam")))
         assertFalse(home.isSameAccountAs(StreamingServerConfig(serverUrl = "http://192.168.1.6:4533", username = "Sam")))
     }
 

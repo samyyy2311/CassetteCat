@@ -14,8 +14,11 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * The server last loaded and what its songs are called, kept after it's disconnected. Likes, playlists and plays only
@@ -24,6 +27,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 internal data class ServerSongs(val server: StreamingServerConfig, val songs: List<BackupSong>) {
     companion object {
+        private val saving = Mutex()
+
         private fun file(context: Context, protocol: StreamingProtocol) = File(context.filesDir, "server_songs_${protocol.name}.json")
 
         suspend fun load(context: Context, protocol: StreamingProtocol): ServerSongs? = withContext(Dispatchers.IO) {
@@ -35,14 +40,17 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
                 val named = ServerSongs(server, songs.map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) })
                 val file = file(context, protocol)
                 val next = File(file.path + ".new")
-                next.writeText(sharedJson.encodeToString(named))
-                if (!next.renameTo(file)) throw IOException("Couldn't save the server's song names")
+                saving.withLock {
+                    next.writeText(sharedJson.encodeToString(named))
+                    if (!next.renameTo(file)) throw IOException("Couldn't save the server's song names")
+                }
             }
     }
 }
 
 internal fun StreamingServerConfig.isSameAccountAs(other: StreamingServerConfig): Boolean {
-    fun StreamingServerConfig.places() = listOf(serverUrl, awayUrl).filter { it.isNotBlank() }.map { it.trimEnd('/').lowercase() }
+    fun StreamingServerConfig.places() = listOf(serverUrl, awayUrl).filter { it.isNotBlank() }
+        .map { address -> address.trimEnd('/').let { it.toHttpUrlOrNull()?.toString() ?: it } }
     return username.equals(other.username, ignoreCase = true) && places().any { it in other.places() }
 }
 
@@ -65,15 +73,15 @@ internal class ServerSongMatch(private val prefix: String, oldSongs: List<Backup
     fun isInLibrary(id: String) = id in byId
 
     /**
-     * The song's id on the new server. One that isn't there keeps its id, unless another song has that id now; then
-     * it's set aside under its title and artist, which match nothing here but find it again on a later server.
+     * The song's id on the new server. One that isn't there is set aside under its title and artist, which match
+     * nothing here but find it again on a later server, even the old one, whose names are gone by then.
      */
     fun newId(id: String, named: BackupSong? = old[id]): String {
         if (id.startsWith(setAside)) return byKey[id.removePrefix(setAside)]?.first()?.id ?: id
         if (sameSongs || !id.startsWith(prefix)) return id
         val key = named?.let { songMatchKey(it.title, it.artist) }
         return byKey[key]?.closestTo(named!!)?.id
-            ?: if (id in byId) setAside + (key ?: id) else id
+            ?: if (key != null || id in byId) setAside + (key ?: id) else id
     }
 
     /** As [newId], going by what the play says was played, as it can be from a server before the last one. */
@@ -91,20 +99,17 @@ internal class ServerSwitch private constructor(
     /** Likes and playlist songs from the old server, and how many of them are on the new one. */
     val total: Int,
     val found: Int,
-    private val oldDownloads: Set<String>
+    val downloads: Int
 ) {
-    val downloads: Int get() = oldDownloads.size
-
     suspend fun apply() {
-        if (!match.sameSongs) {
-            PlaylistRepository(context).changeSongIds(match::newId)
-            ListeningStatsRepository(context).changeSongIds(
-                ofListen = { listen -> listen.songId?.let { match.newId(it, listen.title, listen.artist, listen.album) } },
-                ofTotal = match::newId
-            )
-            SongMetadataOverridesRepository.getInstance(context).changeSongIds(match::newId)
-            SongDownloadRepository.getInstance(context).removeFromOldServer(oldDownloads)
-        }
+        // First, as it can be refused, and nothing else has changed yet.
+        if (!match.sameSongs) SongDownloadRepository.getInstance(context).removeFromOldServer(match::isFrom)
+        SongMetadataOverridesRepository.getInstance(context).changeSongIds(match::newId)
+        PlaylistRepository(context).changeSongIds(match::newId)
+        ListeningStatsRepository(context).changeSongIds(
+            ofListen = { listen -> listen.songId?.let { match.newId(it, listen.title, listen.artist, listen.album) } },
+            ofTotal = match::newId
+        )
         FavoritesRepository(context).moveToServer(match::isFrom, match::newId, match::isInLibrary)
         ServerSongs.save(context, protocol, server, library)
     }
@@ -133,9 +138,9 @@ internal class ServerSwitch private constructor(
             val played = stats.listens.first().any { it.songId?.let(match::isFrom) == true } ||
                 stats.earlierMonthlyStats.first().values.any { month -> month.songPlayCounts.keys.any(match::isFrom) }
             val named = (likes + inPlaylists).filter(match::isFrom)
-            val downloads = if (match.sameSongs) emptySet()
-            else SongDownloadRepository.getInstance(context).downloads.value.keys.filterTo(HashSet()) { it.startsWith(prefix) }
-            if (named.isEmpty() && downloads.isEmpty() && !played) return@withContext null
+            val edited = SongMetadataOverridesRepository.getInstance(context).overrides.value.keys.any(match::isFrom)
+            val downloads = if (match.sameSongs) 0 else SongDownloadRepository.getInstance(context).downloads.value.keys.count(match::isFrom)
+            if (named.isEmpty() && downloads == 0 && !played && !edited) return@withContext null
             ServerSwitch(context, protocol, server, songs, match, named.size, named.count { match.isInLibrary(match.newId(it)) }, downloads)
         }
     }
