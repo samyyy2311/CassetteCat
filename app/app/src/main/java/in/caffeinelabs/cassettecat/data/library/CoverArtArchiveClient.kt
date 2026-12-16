@@ -77,9 +77,9 @@ private data class MusicBrainzRelease(
 private data class CreditedArtist(val name: String? = null)
 
 private val EDITION_PATTERNS = listOf(
-    Regex("(?i)\\[(remastered|deluxe|bonus|explicit|expanded|anniversary|edition|version|mono|stereo|reissue)[^\\]]*\\]"),
-    Regex("(?i)\\((remastered|deluxe|bonus|explicit|expanded|anniversary|edition|version|mono|stereo|reissue|feat\\.?)[^\\)]*\\)"),
-    Regex("(?i)-\\s*(remastered|deluxe|bonus|expanded|anniversary).*$")
+    Regex("(?i)\\[(remastered|deluxe|bonus|explicit|expanded|anniversary|edition|version|mono|stereo|reissue|feat|ft|featuring)\\b[^\\]]*\\]"),
+    Regex("(?i)\\((remastered|deluxe|bonus|explicit|expanded|anniversary|edition|version|mono|stereo|reissue|feat|ft|featuring)\\b[^\\)]*\\)"),
+    Regex("(?i)-\\s*(remastered|deluxe|bonus|expanded|anniversary)\\b.*$")
 )
 private val RELEASE_KIND = Regex("(?i)\\s-\\s(single|ep)$")
 private val ARTIST_SEPARATOR = Regex("(?i)\\s*[,;/&+]\\s*|\\s+(?:feat\\.?|ft\\.?|featuring|and|with|x)\\s+")
@@ -93,7 +93,7 @@ private fun comparable(name: String): String =
 /** Whether a search's result is the album looked for: the same title, whatever the edition, by at least one of the same artists. */
 internal fun isSameAlbum(album: String, artist: String, foundAlbum: String, foundArtist: String): Boolean {
     fun title(name: String) = comparable(withoutEdition(name).replace(RELEASE_KIND, ""))
-    fun artists(names: String) = names.split(ARTIST_SEPARATOR).map(::comparable).filterTo(mutableSetOf()) { it.isNotEmpty() }
+    fun artists(names: String) = withoutEdition(names).split(ARTIST_SEPARATOR).map(::comparable).filterTo(mutableSetOf()) { it.isNotEmpty() }
     return title(album) == title(foundAlbum) &&
         (comparable(artist).let { it.isNotEmpty() && it == comparable(foundArtist) } || artists(artist).any(artists(foundArtist)::contains))
 }
