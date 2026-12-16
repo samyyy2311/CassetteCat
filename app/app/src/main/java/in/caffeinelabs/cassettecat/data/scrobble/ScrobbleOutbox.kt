@@ -337,7 +337,8 @@ internal object ScrobbleOutbox {
                 items.value.firstOrNull { it.id == next.id }?.let { waiting ->
                     val rest = items.value.filterNot { it.id == next.id }
                     val delivered = waiting.delivered + accepted
-                    items.value = if (delivered.containsAll(connectedServices(current))) {
+                    // Signed out of everything meanwhile, it's only done with if it was taken.
+                    items.value = if (delivered.containsAll(connectedServices(current).ifEmpty { services - taken })) {
                         rest
                     } else {
                         val wait = (FIRST_RETRY_MS shl next.attempts.coerceAtMost(10)).coerceAtMost(LONGEST_RETRY_MS)
