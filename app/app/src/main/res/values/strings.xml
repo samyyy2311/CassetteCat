@@ -740,6 +740,8 @@
     <string name="customization_resume_queue_description">Restore the active track and queue on startup</string>
     <string name="customization_autoplay">Autoplay</string>
     <string name="customization_autoplay_description">Keep playing similar songs when the queue ends</string>
+    <string name="customization_keep_playing">Keep Playing When Closed</string>
+    <string name="customization_keep_playing_description">Music carries on after you swipe the app away from Recents</string>
     <string name="customization_pause_disconnect">Pause on Disconnect</string>
     <string name="customization_pause_disconnect_description">Pause when headphones or Bluetooth audio disconnect</string>
     <string name="customization_pause_for_other_apps">Pause for Other Apps</string>

@@ -145,6 +145,7 @@ class PlaybackService : MediaLibraryService() {
     private var isPauseOnDisconnectEnabled: Boolean = true
     private var isPauseForOtherAppsEnabled: Boolean = true
     private var isListeningStatsEnabled: Boolean = true
+    private var keepPlayingWhenClosed: Boolean = false
     private val listenTracker = ListenTracker(
         onStarted = { scrobbleManager.onTrackStarted(it) },
         onScrobble = { song, startedAtMs -> scrobbleManager.onTrackPlayed(song, startedAtMs) },
@@ -480,6 +481,8 @@ class PlaybackService : MediaLibraryService() {
             }
         })
 
+        SleepTimer.attach(navigationPlayer, navigationPlayer::fadeForSleep)
+
         val appPreferencesRepository = AppPreferencesRepository(this)
 
         serviceScope.launch {
@@ -512,6 +515,7 @@ class PlaybackService : MediaLibraryService() {
             appPreferencesRepository.preferences.collect { prefs ->
                 isPauseOnDisconnectEnabled = prefs.pauseOnHeadphoneDisconnect
                 isListeningStatsEnabled = prefs.listeningStatsEnabled
+                keepPlayingWhenClosed = prefs.keepPlayingWhenClosed
                 isPauseForOtherAppsEnabled = prefs.pauseForOtherApps
                 player.setAudioAttributes(MUSIC_ATTRIBUTES, prefs.pauseForOtherApps)
                 // Dropping audio focus mid-call lifts the player's own call pause, so the call takes it over.
@@ -715,6 +719,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        SleepTimer.detach()
         listenTracker.finish(System.currentTimeMillis())
         CassetteWidgetProvider.onWidgetsAdded = null
         cancelFlipTimeout()
@@ -745,6 +750,11 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        val player = mediaSession?.player
+        if (player != null &&
+            carriesOnWhenClosed(keepPlayingWhenClosed, player.playWhenReady, player.playbackState, player.currentMediaItem?.mediaId)
+        ) return
+        autoplayJob?.cancel()
         mediaSession?.player?.stop()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -854,7 +864,10 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
-            if (queueOwners.remove(controller)) sequentialNavigationPlayer?.appOwnsQueue = queueOwners.isNotEmpty()
+            if (!queueOwners.remove(controller)) return
+            sequentialNavigationPlayer?.appOwnsQueue = queueOwners.isNotEmpty()
+            // The app may have been closed during the last song, before it added more.
+            sequentialNavigationPlayer?.takeIf { it.playWhenReady }?.let(::autoplayWhileAppClosed)
         }
 
         // Android sends headset buttons to this app's session that matches whether the phone is playing audio,
@@ -1223,10 +1236,16 @@ private val HEADPHONE_OUTPUTS = setOf(
     AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_HEARING_AID, AudioDeviceInfo.TYPE_BLE_HEADSET,
     AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_BLE_HEARING_AID
 )
+internal const val ROOM_SONG_PREFIX = "listeningroom:"
 private val MUSIC_ATTRIBUTES = AudioAttributes.Builder()
     .setUsage(C.USAGE_MEDIA)
     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
     .build()
+
+/** Whether the music goes on after the app is swiped away. A Listening Room's songs come from the host, and the room ends with the app. */
+internal fun carriesOnWhenClosed(enabled: Boolean, playWhenReady: Boolean, playbackState: Int, mediaId: String?): Boolean =
+    enabled && playWhenReady && (playbackState == Player.STATE_READY || playbackState == Player.STATE_BUFFERING) &&
+        mediaId?.startsWith(ROOM_SONG_PREFIX) == false
 
 private class SequentialNavigationPlayer(player: Player, private val scope: CoroutineScope) : ForwardingPlayer(player) {
     var autoplayEnabled: Boolean = false
@@ -1243,6 +1262,7 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
     var onUnshuffledOrder: (List<String>) -> Unit = {}
     private var baseVolume = 1f
     private var fadeMultiplier = 1f
+    private var sleepMultiplier = 1f
     private var fadeJob: Job? = null
     // Faded here rather than in the app, so songs still fade in and out with the app closed.
     var crossfadeMs = 0L
@@ -1300,7 +1320,7 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
 
     override fun pause() {
         // Silent already, as at the end of the sleep timer's fade, so a fade would only hold off a volume set just after.
-        if (!isPlaying || baseVolume == 0f) return super.pause()
+        if (!isPlaying || baseVolume * sleepMultiplier == 0f) return super.pause()
         pausing = true
         fadeTo(0f) {
             pauseNow()
@@ -1312,7 +1332,12 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
 
     private fun pauseNow() = super.pause()
 
-    private fun applyVolume() = super.setVolume(baseVolume * fadeMultiplier * crossfadeMultiplier * duckMultiplier)
+    private fun applyVolume() = super.setVolume(baseVolume * fadeMultiplier * sleepMultiplier * crossfadeMultiplier * duckMultiplier)
+
+    fun fadeForSleep(fraction: Float) {
+        sleepMultiplier = fraction
+        applyVolume()
+    }
 
     fun duck(ducked: Boolean) {
         val target = if (ducked) DUCK_VOLUME else 1f

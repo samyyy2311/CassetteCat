@@ -88,6 +88,7 @@ private val settingsEntries = listOfNotNull(
     SettingsEntry(AppR.string.customization_pause_disconnect, customisation + AppR.string.customization_playback, CustomizationRoute.PLAYBACK),
     SettingsEntry(AppR.string.customization_resume_queue, customisation + AppR.string.customization_playback, CustomizationRoute.PLAYBACK),
     SettingsEntry(AppR.string.customization_autoplay, customisation + AppR.string.customization_playback, CustomizationRoute.PLAYBACK),
+    SettingsEntry(AppR.string.customization_keep_playing, customisation + AppR.string.customization_playback, CustomizationRoute.PLAYBACK),
     SettingsEntry(AppR.string.customization_drive_mode, customisation + AppR.string.customization_playback, CustomizationRoute.PLAYBACK),
     SettingsEntry(AppR.string.customization_lyrics, customisation, CustomizationRoute.LYRICS),
     SettingsEntry(AppR.string.customization_lyrics_font_size, customisation + AppR.string.customization_lyrics, CustomizationRoute.LYRICS),

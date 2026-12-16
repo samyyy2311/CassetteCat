@@ -37,6 +37,8 @@ import `in`.caffeinelabs.cassettecat.data.playback.LrcLibClient
 import `in`.caffeinelabs.cassettecat.data.playback.LyricLine
 import `in`.caffeinelabs.cassettecat.data.playback.AutoplayPicker
 import `in`.caffeinelabs.cassettecat.data.playback.PlaybackRepository
+import `in`.caffeinelabs.cassettecat.data.playback.ROOM_SONG_PREFIX
+import `in`.caffeinelabs.cassettecat.data.playback.SleepTimer
 import `in`.caffeinelabs.cassettecat.data.playback.PlaybackStateRepository
 import `in`.caffeinelabs.cassettecat.data.playback.updateResumePositions
 import `in`.caffeinelabs.cassettecat.data.playback.PlaybackUiState
@@ -78,7 +80,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 
 private const val POSITION_TICK_ACTIVE_MS = 250L
@@ -556,9 +557,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             _positionMs.value = repository.currentPositionMs()
         }
     }
-    private var sleepTimerJob: Job? = null
-    private val _sleepTimerEndMs = MutableStateFlow<Long?>(null)
-    val sleepTimerEndMs: StateFlow<Long?> = _sleepTimerEndMs.asStateFlow()
+    val sleepTimerEndMs: StateFlow<Long?> = SleepTimer.endMs
 
     private val _sleepTimerFadeOut = MutableStateFlow(true)
     val sleepTimerFadeOut: StateFlow<Boolean> = _sleepTimerFadeOut.asStateFlow()
@@ -597,64 +596,10 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         _sleepTimerFadeSeconds.value = seconds
     }
 
-    fun startSleepTimer(
-        durationMs: Long,
-        finishTrack: Boolean = _sleepTimerFinishTrack.value,
-        fadeOut: Boolean = _sleepTimerFadeOut.value,
-        fadeSeconds: Int = _sleepTimerFadeSeconds.value
-    ) {
-        sleepTimerJob?.cancel()
-        val effectiveDurationMs = if (durationMs == -1L) {
-            (localState.value.durationMs - _positionMs.value).coerceAtLeast(1_000L)
-        } else {
-            durationMs
-        }
-        _sleepTimerEndMs.value = SystemClock.elapsedRealtime() + effectiveDurationMs
-        sleepTimerJob = viewModelScope.launch {
-            var fadeStarted = false
-            try {
-                var remainingMs = effectiveDurationMs
-                // Waiting for the song to finish moves the end to wherever the song playing then finishes.
-                if (finishTrack && durationMs != -1L) {
-                    delay(effectiveDurationMs)
-                    remainingMs = (localState.value.durationMs - _positionMs.value).coerceAtLeast(1_000L)
-                    _sleepTimerEndMs.value = SystemClock.elapsedRealtime() + remainingMs
-                }
-                val fadeMs = if (fadeOut) (fadeSeconds * 1000L).coerceAtMost(remainingMs / 2) else 0L
-                val preFadeMs = (remainingMs - fadeMs).coerceAtLeast(0L)
-                if (preFadeMs > 0) {
-                    delay(preFadeMs)
-                }
-                if (fadeOut && fadeMs > 0) {
-                    repository.setVolumeOverrideActive(true)
-                    fadeStarted = true
-                    val steps = 20
-                    val stepDelay = fadeMs / steps
-                    for (i in 1..steps) {
-                        delay(stepDelay)
-                        repository.setFadeFraction(1f - (i.toFloat() / steps.toFloat()))
-                    }
-                }
-                // The timer is for the phone's own music, so it isn't sent to a computer being controlled.
-                repository.pause()
-            } finally {
-                if (fadeStarted) {
-                    repository.setFadeFraction(1f)
-                    repository.setVolumeOverrideActive(false)
-                }
-                if (coroutineContext[Job] === sleepTimerJob) {
-                    sleepTimerJob = null
-                    _sleepTimerEndMs.value = null
-                }
-            }
-        }
-    }
+    fun startSleepTimer(durationMs: Long) =
+        SleepTimer.start(durationMs, _sleepTimerFinishTrack.value, _sleepTimerFadeOut.value, _sleepTimerFadeSeconds.value)
 
-    fun cancelSleepTimer() {
-        sleepTimerJob?.cancel()
-        sleepTimerJob = null
-        _sleepTimerEndMs.value = null
-    }
+    fun cancelSleepTimer() = SleepTimer.cancel()
 
     suspend fun transferToDesktop(): Boolean {
         val local = localState.value
@@ -1125,7 +1070,7 @@ private fun Song.matchesRoomTrack(track: RoomTrack): Boolean =
 private fun roomKey(value: String): String = value.trim().lowercase()
 
 private fun RoomTrack.toRelaySong(hostIp: String, audioPort: Int, roomToken: String): Song {
-    val id = "listeningroom:${roomKey(title)}_${roomKey(artist)}_$durationMs"
+    val id = "$ROOM_SONG_PREFIX${roomKey(title)}_${roomKey(artist)}_$durationMs"
     val uri = "http://$hostIp:$audioPort/stream".toUri().buildUpon()
         .appendQueryParameter("title", title)
         .appendQueryParameter("artist", artist)

@@ -128,6 +128,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { appPreferencesRepository.setPauseOnHeadphoneDisconnect(enabled) }
     }
 
+    fun setKeepPlayingWhenClosed(enabled: Boolean) {
+        viewModelScope.launch { appPreferencesRepository.setKeepPlayingWhenClosed(enabled) }
+    }
+
     fun setPauseForOtherApps(enabled: Boolean) {
         viewModelScope.launch { appPreferencesRepository.setPauseForOtherApps(enabled) }
     }

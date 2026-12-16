@@ -884,6 +884,14 @@ fun CustomizationPlaybackScreen(
             )
             SettingsDivider()
             ToggleRow(
+                title = stringResource(AppR.string.customization_keep_playing),
+                subtitle = stringResource(AppR.string.customization_keep_playing_description),
+                checked = prefs.keepPlayingWhenClosed,
+                onCheckedChange = viewModel::setKeepPlayingWhenClosed,
+                iconRes = R.drawable.lucide_ic_music,
+            )
+            SettingsDivider()
+            ToggleRow(
                 title = stringResource(AppR.string.customization_pause_disconnect),
                 subtitle = stringResource(AppR.string.customization_pause_disconnect_description),
                 checked = prefs.pauseOnHeadphoneDisconnect,

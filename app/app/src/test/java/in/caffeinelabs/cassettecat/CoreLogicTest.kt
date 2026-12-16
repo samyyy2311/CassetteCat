@@ -103,6 +103,8 @@ import `in`.caffeinelabs.cassettecat.data.playback.countsAsScrobble
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import `in`.caffeinelabs.cassettecat.data.playback.AutoplayPicker
+import `in`.caffeinelabs.cassettecat.data.playback.ROOM_SONG_PREFIX
+import `in`.caffeinelabs.cassettecat.data.playback.carriesOnWhenClosed
 import `in`.caffeinelabs.cassettecat.data.playback.playedNear
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.ui.screens.library.isExtendedCut
@@ -819,6 +821,19 @@ class CoreLogicTest {
             )
         )
         assertEquals(mapOf(songMatchKey("Before", "B") to 1, songMatchKey("After", "B") to 2), near)
+    }
+
+    @Test
+    fun musicCarriesOnAfterClosingOnlyWhenAskedToAndPlaying() {
+        val ready = Player.STATE_READY
+        assertTrue(carriesOnWhenClosed(true, true, ready, "local:1"))
+        assertTrue(carriesOnWhenClosed(true, true, Player.STATE_BUFFERING, "local:1"))
+        assertFalse(carriesOnWhenClosed(false, true, ready, "local:1"))
+        assertFalse(carriesOnWhenClosed(true, false, ready, "local:1"))
+        assertFalse(carriesOnWhenClosed(true, true, Player.STATE_IDLE, "local:1"))
+        assertFalse(carriesOnWhenClosed(true, true, Player.STATE_ENDED, "local:1"))
+        assertFalse(carriesOnWhenClosed(true, true, ready, ROOM_SONG_PREFIX + "song"))
+        assertFalse(carriesOnWhenClosed(true, true, ready, null))
     }
 
     @Test
