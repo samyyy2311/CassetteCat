@@ -10,6 +10,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.sha256Fingerprint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import okhttp3.Handshake
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -129,10 +130,14 @@ data class DesktopListens(
 )
 
 @Serializable
-private data class PairingRequest(val name: String, val guest: Boolean = false)
+private data class PairingRequest(val name: String, val guest: Boolean = false, val commit: String? = null)
+
+@Serializable
+private data class PairingReveal(val id: String, val reveal: String)
 
 sealed interface PairingAsk {
-    data class Sent(val id: String) : PairingAsk
+    /** [nonce] is the computer's part of the number to compare, which older ones don't send. */
+    data class Sent(val id: String, val nonce: String? = null, val fingerprint: String? = null) : PairingAsk
     data object PartyOff : PairingAsk
     data object Busy : PairingAsk
     data object Refused : PairingAsk
@@ -164,7 +169,7 @@ sealed interface PartyReply {
 private data class PartyAddRequest(val id: String)
 
 @Serializable
-private data class PairingTicket(val id: String)
+private data class PairingTicket(val id: String, val nonce: String? = null)
 
 @Serializable
 data class PairingStatus(val status: String, val code: String? = null)
@@ -173,6 +178,8 @@ data class PairingStatus(val status: String, val code: String? = null)
 sealed interface CodeAnswer {
     data class Accepted(val fingerprint: String?) : CodeAnswer
     data object Refused : CodeAnswer
+    /** The code wasn't sent, as the computer that answered isn't the one that showed it. */
+    data object OtherComputer : CodeAnswer
 }
 
 @Serializable
@@ -245,23 +252,37 @@ class DeviceControlApiClient(
         }.build()
     }
 
-    suspend fun requestPairing(host: String, port: Int, guest: Boolean = false): PairingAsk =
+    suspend fun requestPairing(host: String, port: Int, guest: Boolean = false, commit: String? = null): PairingAsk =
         withContext(Dispatchers.IO) {
-            pinOnFirstContact(host) {
-                val body = sharedJson.encodeToString(PairingRequest.serializer(), PairingRequest(deviceName, guest))
+            pinOnFirstContact(host) { client ->
+                val body = sharedJson.encodeToString(PairingRequest.serializer(), PairingRequest(deviceName, guest, commit))
                 val request = Request.Builder()
                     .url("https://$host:$port/api/pair-request")
                     .post(body.toRequestBody("application/json".toMediaType()))
                     .build()
-                deviceHttpClient(null).newCall(request).execute().use {
+                client.newCall(request).execute().use {
                     when {
-                        it.isSuccessful -> PairingAsk.Sent(sharedJson.decodeFromString<PairingTicket>(it.body.string()).id)
+                        it.isSuccessful -> sharedJson.decodeFromString<PairingTicket>(it.body.string())
+                            .let { ticket -> PairingAsk.Sent(ticket.id, ticket.nonce, it.handshake.fingerprint()) }
                         it.code == 403 -> PairingAsk.PartyOff
                         it.code == 409 -> PairingAsk.Busy
                         else -> PairingAsk.Refused
                     }
                 }
             } ?: PairingAsk.Unreachable
+        }
+
+    /** Sends this phone's part of the number, after which the computer shows it, only to the computer that was asked. */
+    suspend fun revealPairing(host: String, port: Int, id: String, reveal: String, fingerprint: String): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = sharedJson.encodeToString(PairingReveal.serializer(), PairingReveal(id, reveal))
+                val request = Request.Builder()
+                    .url("https://$host:$port/api/pair-request")
+                    .post(body.toRequestBody("application/json".toMediaType()))
+                    .build()
+                onlyTo { it == fingerprint }.newCall(request).execute().use { it.isSuccessful }
+            }.getOrDefault(false)
         }
 
     suspend fun pairingStatus(host: String, port: Int, id: String): PairingStatus? =
@@ -276,31 +297,45 @@ class DeviceControlApiClient(
         }
 
     /** Null when the computer couldn't be reached or answered with neither a yes nor a no, such as a server error. */
-    suspend fun acceptsPairingCode(host: String, port: Int, token: String): CodeAnswer? =
+    suspend fun acceptsPairingCode(host: String, port: Int, token: String, isRightComputer: (String) -> Boolean): CodeAnswer? =
         withContext(Dispatchers.IO) {
-            pinOnFirstContact(host) {
+            val answer = runCatching { pinOnFirstContact(host, isRightComputer) { client ->
                 val request = Request.Builder().url("${baseUrl(host, port, token)}/api/playback").withPairingCode(token).build()
-                deviceHttpClient(null).newCall(request).execute().use {
+                client.newCall(request).execute().use {
                     when {
-                        it.isSuccessful -> CodeAnswer.Accepted(
-                            (it.handshake?.peerCertificates?.firstOrNull() as? X509Certificate)?.sha256Fingerprint()
-                        )
+                        it.isSuccessful -> CodeAnswer.Accepted(it.handshake.fingerprint())
                         it.code == 401 -> CodeAnswer.Refused
                         else -> null
                     }
                 }
-            }
+            } }
+            if (answer.exceptionOrNull() is OtherComputerException) CodeAnswer.OtherComputer else answer.getOrNull()
         }
+
+    private class OtherComputerException : IOException()
+
+    private fun Handshake?.fingerprint(): String? = (this?.peerCertificates?.firstOrNull() as? X509Certificate)?.sha256Fingerprint()
+
+    // Checked once the computer has shown its certificate and before anything, such as the code, is sent to it.
+    private fun onlyTo(isRightComputer: (String) -> Boolean): OkHttpClient =
+        deviceHttpClient(null).newBuilder().addNetworkInterceptor { chain ->
+            val fingerprint = chain.connection()?.handshake().fingerprint()
+            if (fingerprint == null || !isRightComputer(fingerprint)) throw OtherComputerException()
+            chain.proceed(chain.request())
+        }.build()
 
     /**
      * Runs a pairing request, trusting the self-signed certificate the computer at [host] presents for the rest of the
-     * pairing. It is saved only once pairing succeeds.
+     * pairing. It is saved only once pairing succeeds. Throws when [isRightComputer] turns its fingerprint down.
      */
-    private fun <T> pinOnFirstContact(host: String, request: () -> T): T? {
-        val first = runCatching(request)
+    private fun <T> pinOnFirstContact(host: String, isRightComputer: ((String) -> Boolean)? = null, request: (OkHttpClient) -> T): T? {
+        val client = if (isRightComputer != null) onlyTo(isRightComputer) else deviceHttpClient(null)
+        val first = runCatching { request(client) }
+        (first.exceptionOrNull() as? OtherComputerException)?.let { throw it }
         val untrusted = first.exceptionOrNull()?.findUntrustedCertificateCause() ?: return first.getOrNull()
+        if (isRightComputer?.invoke(untrusted.fingerprint) == false) throw OtherComputerException()
         trustPairingCertificate?.invoke(DesktopCertificate(host, untrusted.fingerprint)) ?: return null
-        return runCatching(request).getOrNull()
+        return runCatching { request(client) }.onFailure { if (it is OtherComputerException) throw it }.getOrNull()
     }
 
     private fun <T> postJson(host: String, port: Int, path: String, body: T, serializer: kotlinx.serialization.KSerializer<T>, network: Network?, token: String? = null): Boolean {

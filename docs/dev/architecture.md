@@ -83,6 +83,10 @@ The desktop runs an HTTPS server and the phone is the client. The [Desktop Remot
 - `DesktopSessionPlayer` is a Media3 `SimpleBasePlayer` that represents the computer. While the phone controls the desktop, the media session, notification and lock screen drive this player instead of ExoPlayer.
 - `DesktopRouteProvider` publishes the computer as a route in Android's output switcher.
 
+## Switching servers
+
+A server song's id only means something on its own server. The app keeps the last server's address, username and song titles after a disconnect, never its sign-in, and when someone signs in to another one `ServerSwitch` asks first and then moves likes, playlists and plays to the matching songs there. The ones without a match are kept.
+
 ## Listening Room
 
-The host registers a `_cassettecat-room._tcp.` service with Android's network service discovery, on a random port, and accepts up to eight guests. Host and guests exchange newline-delimited JSON over TCP, authenticated with a six-character room code. `RoomAudioServer` streams the host's audio, so guests can hear songs that exist only on the host's phone. A room with no guests closes after two minutes.
+The host registers a `_cassettecat-room._tcp.` service with Android's network service discovery, on a random port, and accepts up to eight guests. Host and guests exchange newline-delimited JSON over TCP, authenticated with a six-character room code. The announcement never holds the code, so a guest types it after picking a room. `RoomAudioServer` streams the host's audio, so guests can hear songs that exist only on the host's phone. A room nobody has joined closes after two minutes.

@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.security.SecureRandom
 import java.time.YearMonth
 import java.time.ZoneId
 
@@ -178,7 +179,11 @@ internal fun findAllInLibrary(tracks: List<HandoffTrack>, library: List<Song>): 
     return tracks.mapNotNull { byKey[songMatchKey(it.title, it.artist)] }.distinct()
 }
 
-enum class PairingResult { PAIRED, INVALID_ADDRESS, WRONG_CODE, UNREACHABLE }
+/**
+ * [OTHER_COMPUTER] when the code doesn't go with the computer that answered. [UNCHECKED] when the code has no check,
+ * as an older computer's doesn't, so nothing was sent and the person has to agree to go without.
+ */
+enum class PairingResult { PAIRED, INVALID_ADDRESS, WRONG_CODE, OTHER_COMPUTER, UNCHECKED, UNREACHABLE }
 
 enum class ApprovalResult { PAIRED, NOT_ALLOWED, UNREACHABLE, UNSUPPORTED }
 
@@ -406,23 +411,46 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
     }
 
-    suspend fun pair(text: String): PairingResult = pairing { pairAddress(text.trim(), name = null) }
+    suspend fun pair(text: String, unchecked: Boolean = false): PairingResult =
+        pairing { pairTyped(text.trim(), name = null, unchecked) }
 
-    suspend fun pairWithApproval(desktop: DiscoveredDesktop): ApprovalResult = pairing {
-        val id = (apiClient.requestPairing(desktop.host, desktop.port) as? PairingAsk.Sent)?.id
+    /** [onNumber] hears the number the computer should be showing too, or an empty one when it's too old to show any. */
+    suspend fun pairWithApproval(desktop: DiscoveredDesktop, onNumber: (String) -> Unit): ApprovalResult = pairing {
+        val random = ByteArray(16).also(SecureRandom()::nextBytes)
+        val ask = apiClient.requestPairing(desktop.host, desktop.port, commit = sha256(random).toHex()) as? PairingAsk.Sent
             ?: return@pairing ApprovalResult.UNSUPPORTED
-        val status = apiClient.awaitPairingAnswer(desktop, id) ?: return@pairing ApprovalResult.UNREACHABLE
+        val fingerprint = ask.fingerprint ?: return@pairing ApprovalResult.UNREACHABLE
+        if (ask.nonce != null) {
+            val computerRandom = ask.nonce.nonceBytes() ?: return@pairing ApprovalResult.UNREACHABLE
+            if (!apiClient.revealPairing(desktop.host, desktop.port, ask.id, random.toHex(), fingerprint)) {
+                return@pairing ApprovalResult.UNREACHABLE
+            }
+            onNumber(pairingNumber(fingerprint, random, computerRandom))
+        } else {
+            onNumber("")
+        }
+        val status = apiClient.awaitPairingAnswer(desktop, ask.id) ?: return@pairing ApprovalResult.UNREACHABLE
         if (status.status != "allowed") return@pairing ApprovalResult.NOT_ALLOWED
-        when (pair(desktop, status.code.orEmpty())) {
+        // Only the computer that showed the number gets the code, whoever answers at its address by now.
+        when (pairAddress("${desktop.host}:${desktop.port}#${status.code.orEmpty()}", desktop.name) { it == fingerprint }) {
             PairingResult.PAIRED -> ApprovalResult.PAIRED
             PairingResult.UNREACHABLE -> ApprovalResult.UNREACHABLE
-            PairingResult.INVALID_ADDRESS, PairingResult.WRONG_CODE -> ApprovalResult.NOT_ALLOWED
+            else -> ApprovalResult.NOT_ALLOWED
         }
     }
 
     // The computer's copy button gives the whole address, so a pasted one contributes just its code.
-    suspend fun pair(desktop: DiscoveredDesktop, code: String): PairingResult = pairing {
-        pairAddress("${desktop.host}:${desktop.port}#${code.substringAfterLast('#').trim()}", desktop.name)
+    suspend fun pair(desktop: DiscoveredDesktop, code: String, unchecked: Boolean = false): PairingResult = pairing {
+        pairTyped("${desktop.host}:${desktop.port}#${code.substringAfterLast('#').trim()}", desktop.name, unchecked)
+    }
+
+    private suspend fun pairTyped(text: String, name: String?, unchecked: Boolean): PairingResult {
+        val address = parseDesktopAddress(text) ?: return PairingResult.INVALID_ADDRESS
+        val typed = TypedCode.of(address.code)
+        if (typed.check == null && !unchecked) return PairingResult.UNCHECKED
+        return pairAddress("${address.host}:${address.port}#${typed.code}", name) { fingerprint ->
+            typed.check == null || typed.check == codeCheck(typed.code, fingerprint)
+        }
     }
 
     // A certificate trusted while pairing is forgotten when pairing ends; a successful pairing has saved it by then.
@@ -439,13 +467,14 @@ class DesktopRemoteRepository private constructor(context: Context) {
     private var pairingAttempt = 0
 
     // The code is checked first, so a mistyped one is caught here instead of failing quietly afterwards.
-    private suspend fun pairAddress(text: String, name: String?): PairingResult {
+    private suspend fun pairAddress(text: String, name: String?, isRightComputer: (String) -> Boolean): PairingResult {
         val address = parseDesktopAddress(text) ?: return PairingResult.INVALID_ADDRESS
-        return when (val answer = apiClient.acceptsPairingCode(address.host, address.port, address.code)) {
+        return when (val answer = apiClient.acceptsPairingCode(address.host, address.port, address.code, isRightComputer)) {
             is CodeAnswer.Accepted -> PairingResult.PAIRED.also {
                 save(text, name, controlling = true, certificate = pairingCertificateAt(address.host, answer.fingerprint))
             }
             CodeAnswer.Refused -> PairingResult.WRONG_CODE
+            CodeAnswer.OtherComputer -> PairingResult.OTHER_COMPUTER
             null -> PairingResult.UNREACHABLE
         }
     }

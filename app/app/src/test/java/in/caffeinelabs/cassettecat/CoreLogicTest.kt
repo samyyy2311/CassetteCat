@@ -30,7 +30,20 @@ import `in`.caffeinelabs.cassettecat.data.library.TagField
 import `in`.caffeinelabs.cassettecat.data.library.applyTagEdits
 import `in`.caffeinelabs.cassettecat.data.library.musicBrainzTagsFrom
 import `in`.caffeinelabs.cassettecat.data.library.tagChanges
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongMatch
+import `in`.caffeinelabs.cassettecat.data.streaming.isSameAccountAs
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
+import `in`.caffeinelabs.cassettecat.data.stats.withSongIds
+import `in`.caffeinelabs.cassettecat.data.device.TypedCode
+import `in`.caffeinelabs.cassettecat.data.device.codeCheck
+import `in`.caffeinelabs.cassettecat.data.device.nonceBytes
+import `in`.caffeinelabs.cassettecat.data.device.pairingNumber
+import `in`.caffeinelabs.cassettecat.data.device.sha256
+import `in`.caffeinelabs.cassettecat.data.device.toHex
+import `in`.caffeinelabs.cassettecat.ui.playback.matchRoomTracks
 import `in`.caffeinelabs.cassettecat.data.listeningroom.HostClock
+import `in`.caffeinelabs.cassettecat.data.listeningroom.RoomTrack
+import `in`.caffeinelabs.cassettecat.data.listeningroom.closingAfter
 import `in`.caffeinelabs.cassettecat.data.listeningroom.readLineBounded
 import `in`.caffeinelabs.cassettecat.data.listeningroom.roomCatchUp
 import `in`.caffeinelabs.cassettecat.data.listeningroom.isInvalidLocalRange
@@ -102,6 +115,8 @@ import `in`.caffeinelabs.cassettecat.ui.theme.normalizeArtworkAccent
 import `in`.caffeinelabs.cassettecat.data.stats.countsAsPlay
 import `in`.caffeinelabs.cassettecat.data.playback.countsAsScrobble
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import `in`.caffeinelabs.cassettecat.data.playback.AutoplayPicker
 import `in`.caffeinelabs.cassettecat.data.playback.ROOM_SONG_PREFIX
@@ -715,6 +730,111 @@ class CoreLogicTest {
         )
     }
 
+    private fun serverSong(id: Int, title: String, album: String = "", durationMs: Long = 200_000L) =
+        testSong("subsonic:$id").copy(title = title, artist = "Artist", album = album, durationMs = durationMs)
+
+    private fun serverMatch(old: List<Song>, new: List<Song>) =
+        ServerSongMatch("subsonic:", old.map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) }, new)
+
+    @Test
+    fun songsOnAnotherServerAreFoundAndTheRestAreKept() {
+        val old = listOf(serverSong(1, "Found"), serverSong(2, "Taken over"), serverSong(900, "Not there"))
+        val match = serverMatch(old, listOf(serverSong(1, "Other"), serverSong(2, "Another"), serverSong(7, "found ")))
+        assertFalse(match.sameSongs)
+        assertEquals("subsonic:7", match.newId("subsonic:1"))
+        // Its id is another song's now, so it's set aside, and found again on a server that has it.
+        val aside = match.newId("subsonic:2")
+        assertTrue(match.isFrom(aside) && !match.isInLibrary(aside))
+        assertEquals("subsonic:40", serverMatch(emptyList(), listOf(serverSong(40, "Taken over"))).newId(aside))
+        assertEquals(aside, match.newId(aside))
+        // Back on the server it came from, only its title and artist are left to find it by.
+        val gone = match.newId("subsonic:900")
+        assertEquals("subsonic:900", serverMatch(listOf(serverSong(7, "Found")), old).newId(gone))
+        assertEquals("local:1", match.newId("local:1"))
+        assertEquals("jellyfin:1", match.newId("jellyfin:1"))
+        // One nobody knows the name of still isn't lost or given to the song that has its id.
+        assertFalse(match.isInLibrary(serverMatch(emptyList(), listOf(serverSong(5, "Other"))).newId("subsonic:5")))
+    }
+
+    @Test
+    fun aSharedTitleGoesByAlbumAndThenLength() {
+        val old = listOf(serverSong(1, "Intro", "Second", 90_000L), serverSong(2, "Live", "Gone", 300_000L))
+        val new = listOf(
+            serverSong(11, "Intro", "First", 90_000L), serverSong(12, "Intro", "Second", 95_000L),
+            serverSong(13, "Live", "A", 180_000L), serverSong(14, "Live", "B", 300_500L)
+        )
+        assertEquals("subsonic:12", serverMatch(old, new).newId("subsonic:1"))
+        assertEquals("subsonic:14", serverMatch(old, new).newId("subsonic:2"))
+    }
+
+    @Test
+    fun theSameServerAtANewAddressChangesNothing() {
+        val old = (1..20).map { serverSong(it, "Song $it") }
+        // One was renamed, one deleted and one added since.
+        val match = serverMatch(old, old.drop(2) + serverSong(2, "Renamed") + serverSong(30, "New"))
+        assertTrue(match.sameSongs)
+        (old.map { it.id }).forEach { assertEquals(it, match.newId(it)) }
+        val aside = serverMatch(listOf(serverSong(50, "New")), listOf(serverSong(50, "Other"))).newId("subsonic:50")
+        assertEquals("subsonic:30", match.newId(aside))
+        val home = StreamingServerConfig(serverUrl = "http://192.168.1.5:4533", username = "Sam", awayUrl = "https://music.example.com/")
+        assertTrue(home.isSameAccountAs(StreamingServerConfig(serverUrl = "https://music.example.com", username = "sam")))
+        assertFalse(home.isSameAccountAs(home.copy(username = "Alex")))
+        assertTrue(home.isSameAccountAs(StreamingServerConfig(serverUrl = "HTTPS://Music.example.com/", username = "Sam")))
+        assertFalse(home.copy(serverUrl = "https://example.com/Music").isSameAccountAs(StreamingServerConfig(serverUrl = "https://example.com/music", username = "Sam")))
+        assertFalse(home.isSameAccountAs(StreamingServerConfig(serverUrl = "http://192.168.1.6:4533", username = "Sam")))
+    }
+
+    @Test
+    fun playCountsSurviveASwitchOfServer() {
+        val match = serverMatch(
+            listOf(serverSong(1, "Same"), serverSong(2, "Same"), serverSong(3, "Gone")),
+            listOf(serverSong(3, "Other"), serverSong(9, "Same"))
+        )
+        val month = MonthlyStats(
+            songPlayCounts = mapOf("subsonic:1" to 2, "subsonic:2" to 3, "subsonic:3" to 4, "local:1" to 5), listeningMs = 10
+        ).withSongIds(match::newId)
+        assertEquals(14, month.songPlayCounts.values.sum())
+        assertEquals(5, month.songPlayCounts["subsonic:9"])
+        assertNull(month.songPlayCounts["subsonic:3"])
+        // A play goes by its own title, as its id can be from a server before the last one.
+        assertEquals("subsonic:9", match.newId("subsonic:3", "Same", "Artist", ""))
+    }
+
+    @Test
+    fun pairingShowsWhatTheDesktopAppShows() {
+        // The values agreed with the desktop app, which tests against the same ones.
+        val fingerprint = sha256("example certificate".toByteArray()).joinToString(":") { "%02X".format(it) }
+        assertEquals("B2JT", codeCheck("ABC234", fingerprint))
+        val phone = "000102030405060708090a0b0c0d0e0f".nonceBytes()!!
+        val computer = "101112131415161718191a1b1c1d1e1f".nonceBytes()!!
+        assertEquals("be45cb2605bf36bebde684841a28f0fd43c69850a3dce5fedba69928ee3a8991", sha256(phone).toHex())
+        assertEquals("179 574", pairingNumber(fingerprint, phone, computer))
+        assertNull("10111213".nonceBytes())
+        assertNull("zz1112131415161718191a1b1c1d1e1f".nonceBytes())
+        listOf("abc234-b2jt", "ABC234B2JT", " ABC234 - B2JT ").forEach { assertEquals(TypedCode("ABC234", "B2JT"), TypedCode.of(it)) }
+        assertEquals(TypedCode("ABC234", null), TypedCode.of("ABC234"))
+    }
+
+    @Test
+    fun aRoomGuestWhoTricklesInTheirCodeIsCutOff() = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+        java.net.ServerSocket(0).use { server ->
+            java.net.Socket("127.0.0.1", server.localPort).use { client ->
+                val accepted = server.accept()
+                val trickle = launch {
+                    runCatching {
+                        while (true) {
+                            client.getOutputStream().write('A'.code)
+                            delay(50)
+                        }
+                    }
+                }
+                val reader = accepted.getInputStream().bufferedReader()
+                assertTrue(runCatching { closingAfter(300, accepted) { reader.readLineBounded(64_000) } }.isFailure)
+                trickle.cancel()
+            }
+        }
+    }
+
     @Test
     fun guestsTrustTheQuickestRecentPingForTheHostClock() {
         val clock = HostClock()
@@ -806,6 +926,14 @@ class CoreLogicTest {
         val body = """{"subsonic-response":{"status":"ok","sonicMatch":[{"entry":{"id":"7","title":"Smoke","artist":"Ann","bitDepth":16},"similarity":0.95}]}}"""
         val matches = sharedJson.decodeFromString(SubsonicEnvelope.serializer(), body).response.sonicMatch
         assertEquals(listOf("7" to 0.95), matches.map { it.entry.id to it.similarity })
+    }
+
+    @Test
+    fun findsTheHostsSongsInTheGuestsLibrary() {
+        val library = List(500) { testSong("$it", artist = "Artist", title = "Song $it") }
+        val tracks = library.takeLast(100).map { RoomTrack(" ${it.title.uppercase()}", it.artist, it.album, it.durationMs + 1_000) }
+        val matched = matchRoomTracks(tracks + RoomTrack("Song 1", "Somebody else", "", 0), library)
+        assertEquals(library.takeLast(100).map { it.id }, matched.values.map { it.id })
     }
 
     @Test

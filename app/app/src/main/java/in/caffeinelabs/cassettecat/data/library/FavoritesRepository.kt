@@ -20,6 +20,7 @@ private val Context.favoritesDataStore by preferencesDataStore(
 )
 private val FAVORITE_IDS = stringSetPreferencesKey("favorite_song_ids")
 private val LIKED_ARTISTS = stringSetPreferencesKey("liked_artists")
+private val LIKES_TO_ADD_ON_SERVER = stringSetPreferencesKey("likes_to_add_on_server")
 
 /**
  * The saved likes. [lost] after they were damaged and started over, when a missing like doesn't mean it was taken back.
@@ -62,6 +63,23 @@ class FavoritesRepository(private val context: Context) {
         context.favoritesDataStore.edit { prefs ->
             val current = prefs[FAVORITE_IDS] ?: emptySet()
             prefs[FAVORITE_IDS] = if (favorite) current + songId else current - songId
+            if (!favorite) prefs[LIKES_TO_ADD_ON_SERVER]?.let { prefs[LIKES_TO_ADD_ON_SERVER] = it - songId }
+        }
+    }
+
+    /** Likes brought from another server that this one doesn't have yet, and would otherwise take back on a load. */
+    suspend fun likesToAddOnServer(): Set<String> = context.favoritesDataStore.data.first()[LIKES_TO_ADD_ON_SERVER].orEmpty()
+
+    suspend fun likeAddedOnServer(songId: String) {
+        context.favoritesDataStore.edit { prefs -> prefs[LIKES_TO_ADD_ON_SERVER] = prefs[LIKES_TO_ADD_ON_SERVER].orEmpty() - songId }
+    }
+
+    internal suspend fun moveToServer(isFromServer: (String) -> Boolean, newId: (String) -> String, isOnServer: (String) -> Boolean) {
+        context.favoritesDataStore.edit { prefs ->
+            val moved = prefs[FAVORITE_IDS].orEmpty().filter(isFromServer).mapTo(HashSet(), newId)
+            prefs[FAVORITE_IDS] = prefs[FAVORITE_IDS].orEmpty().filterNotTo(HashSet(), isFromServer) + moved
+            prefs[LIKES_TO_ADD_ON_SERVER] =
+                prefs[LIKES_TO_ADD_ON_SERVER].orEmpty().filterNotTo(HashSet(), isFromServer) + moved.filter(isOnServer)
         }
     }
 
@@ -74,6 +92,7 @@ class FavoritesRepository(private val context: Context) {
     suspend fun replaceAll(songIds: Set<String>) {
         context.favoritesDataStore.edit { prefs ->
             prefs[FAVORITE_IDS] = songIds
+            prefs.remove(LIKES_TO_ADD_ON_SERVER)
             prefs.remove(LIKES_LOST)
             prefs.remove(LIKES_LOST_FOR_DESKTOP)
         }

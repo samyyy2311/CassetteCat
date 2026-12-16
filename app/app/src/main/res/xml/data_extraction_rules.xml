@@ -4,6 +4,8 @@
         <exclude domain="sharedpref" path="credentials.xml" />
         <exclude domain="root" path="cache" />
         <exclude domain="file" path="crash_log.txt" />
+        <exclude domain="file" path="server_songs_SUBSONIC.json" />
+        <exclude domain="file" path="server_songs_JELLYFIN.json" />
         <exclude domain="file" path="datastore/onboarding.preferences_pb" />
         <exclude domain="file" path="datastore/scrobble_settings.preferences_pb" />
         <exclude domain="file" path="datastore/desktop_remote.preferences_pb" />
@@ -12,6 +14,8 @@
         <exclude domain="sharedpref" path="credentials.xml" />
         <exclude domain="root" path="cache" />
         <exclude domain="file" path="crash_log.txt" />
+        <exclude domain="file" path="server_songs_SUBSONIC.json" />
+        <exclude domain="file" path="server_songs_JELLYFIN.json" />
         <exclude domain="file" path="datastore/onboarding.preferences_pb" />
         <exclude domain="file" path="datastore/scrobble_settings.preferences_pb" />
         <exclude domain="file" path="datastore/desktop_remote.preferences_pb" />

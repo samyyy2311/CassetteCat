@@ -28,12 +28,20 @@ import kotlinx.coroutines.launch
 import java.net.ConnectException
 import java.net.UnknownHostException
 import java.net.SocketTimeoutException
+import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerSwitch
+import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.allSongs
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.allSongs
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 sealed interface ConnectionState {
     data object Idle : ConnectionState
     data object Connecting : ConnectionState
     data class Connected(val displayName: String) : ConnectionState
     data class Failed(val message: String) : ConnectionState
+    /** Signed in to another server than last time, and waiting for a yes before anything is saved or changed. */
+    data class DifferentServer(val found: Int, val total: Int, val downloads: Int) : ConnectionState
     data class UntrustedCertificate(val fingerprint: String, val host: String) : ConnectionState
 }
 
@@ -59,6 +67,39 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
 
     private var pendingAttempt: (suspend () -> ConnectionState)? = null
     private var attemptJob: Job? = null
+    private var pendingSwitch: PendingSwitch? = null
+
+    private class PendingSwitch(val accept: suspend () -> ConnectionState, val decline: suspend () -> Unit)
+
+    fun acceptSwitch() {
+        val switch = pendingSwitch ?: return
+        pendingSwitch = null
+        runAttempt { withContext(NonCancellable) { switch.accept() } }
+    }
+
+    fun declineSwitch() {
+        val switch = pendingSwitch ?: return
+        pendingSwitch = null
+        _connectionState.value = ConnectionState.Idle
+        viewModelScope.launch { runCatching { switch.decline() } }
+    }
+
+    private suspend fun finish(
+        protocol: StreamingProtocol,
+        config: StreamingServerConfig,
+        library: suspend () -> List<Song>,
+        decline: suspend () -> Unit = {},
+        saveSignIn: () -> Unit
+    ): ConnectionState {
+        suspend fun connect(): ConnectionState {
+            saveSignIn()
+            serverRepository.setConfig(protocol, config)
+            return ConnectionState.Connected(config.username)
+        }
+        val switch = ServerSwitch.prepare(getApplication(), protocol, config, library) ?: return connect()
+        pendingSwitch = PendingSwitch(accept = { switch.apply(); connect() }, decline = decline)
+        return ConnectionState.DifferentServer(switch.found, switch.total, switch.downloads)
+    }
 
     fun connect(protocol: StreamingProtocol, serverUrl: String, awayUrl: String, username: String, password: String) {
         startAttempt(awayUrl) {
@@ -157,13 +198,13 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun connectSubsonic(serverUrl: String, awayUrl: String, username: String, password: String): ConnectionState {
-        SubsonicApiClient(serverUrl, SubsonicSignIn.Password(username, password)).ping()
-        credentialStore.saveSubsonicPassword(password)
-        serverRepository.setConfig(
+        val client = SubsonicApiClient(serverUrl, SubsonicSignIn.Password(username, password))
+        client.ping()
+        return finish(
             StreamingProtocol.SUBSONIC,
-            StreamingServerConfig(serverUrl = serverUrl, username = username, connected = true, awayUrl = awayUrl)
-        )
-        return ConnectionState.Connected(username)
+            StreamingServerConfig(serverUrl = serverUrl, username = username, connected = true, awayUrl = awayUrl),
+            library = client::allSongs
+        ) { credentialStore.saveSubsonicPassword(password) }
     }
 
     private suspend fun connectSubsonicWithAppKey(serverUrl: String, awayUrl: String, appKey: String): ConnectionState {
@@ -177,12 +218,11 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         }
         if ("apiKeyAuthentication" !in extensions) throw noAppKeys
         val username = client.keyOwner()
-        credentialStore.saveSubsonicAppKey(appKey)
-        serverRepository.setConfig(
+        return finish(
             StreamingProtocol.SUBSONIC,
-            StreamingServerConfig(serverUrl = serverUrl, username = username, connected = true, awayUrl = awayUrl)
-        )
-        return ConnectionState.Connected(username)
+            StreamingServerConfig(serverUrl = serverUrl, username = username, connected = true, awayUrl = awayUrl),
+            library = client::allSongs
+        ) { credentialStore.saveSubsonicAppKey(appKey) }
     }
 
     private suspend fun connectJellyfin(serverUrl: String, awayUrl: String, username: String, password: String): ConnectionState {
@@ -191,8 +231,8 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun finalizeJellyfinLogin(serverUrl: String, awayUrl: String, result: JellyfinAuthResult): ConnectionState {
-        credentialStore.saveJellyfinAccessToken(result.AccessToken)
-        serverRepository.setConfig(
+        val client = JellyfinApiClient(serverUrl, serverRepository.deviceId())
+        return finish(
             StreamingProtocol.JELLYFIN,
             StreamingServerConfig(
                 serverUrl = serverUrl,
@@ -200,8 +240,9 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
                 userId = result.User.Id,
                 connected = true,
                 awayUrl = awayUrl
-            )
-        )
-        return ConnectionState.Connected(result.User.Name)
+            ),
+            library = { client.allSongs(result.User.Id, result.AccessToken) },
+            decline = { client.logout(result.AccessToken) }
+        ) { credentialStore.saveJellyfinAccessToken(result.AccessToken) }
     }
 }

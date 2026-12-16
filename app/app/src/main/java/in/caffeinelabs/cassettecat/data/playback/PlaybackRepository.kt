@@ -44,6 +44,7 @@ import kotlinx.coroutines.withContext
 
 private const val HISTORY_LIMIT = 50
 private const val HISTORY_MIN_PLAYED_MS = 30_000L
+private const val ROOM_SONG_END_MS = 1_500L
 
 @UnstableApi
 class PlaybackRepository(private val context: Context) {
@@ -240,7 +241,8 @@ class PlaybackRepository(private val context: Context) {
     suspend fun applyRoomQueue(songs: List<Song>, positionMs: Long, isPlaying: Boolean, hostSpeed: Float?) {
         if (songs.isEmpty()) return
         val c = controller ?: return
-        val sameQueue = currentQueue.map { it.id } == songs.map { it.id }
+        // The address too, as the same song comes from a new one in another room.
+        val sameQueue = currentQueue.map { it.id to it.contentUri } == songs.map { it.id to it.contentUri }
         // The host sets the pace, so the guest's own speed setting can't pull it out of step.
         val baseSpeed = hostSpeed ?: currentSpeed
         var catchUp = 0f
@@ -256,10 +258,15 @@ class PlaybackRepository(private val context: Context) {
             c.setMediaItems(mediaItems, 0, positionMs.coerceAtLeast(0L))
             c.prepare()
             if (isPlaying) correctPositionOnceReady(c, positionMs, prepareStartedAtMs, baseSpeed)
+        } else if (c.currentMediaItemIndex != 0) {
+            // A guest slightly ahead reaches the next song first, and the host is about to follow it there.
+            if (positionMs < songs.first().durationMs - ROOM_SONG_END_MS) c.seekTo(0, positionMs.coerceAtLeast(0L))
         } else {
             // Small gaps close with a slight speed change, since a seek is audible and puts the guest behind again.
             val adjustment = roomCatchUp(c.currentPosition - positionMs, isPlaying)
             if (adjustment == null) c.seekTo(positionMs.coerceAtLeast(0L)) else catchUp = adjustment
+            // A song that failed, such as when the Wi-Fi dropped, only plays again once it's prepared again.
+            if (c.playerError != null) c.prepare()
         }
         c.playbackParameters = androidx.media3.common.PlaybackParameters(baseSpeed + catchUp, currentPitch)
         if (isPlaying) c.play() else c.pause()
@@ -267,11 +274,17 @@ class PlaybackRepository(private val context: Context) {
     }
 
     private fun correctPositionOnceReady(c: MediaController, basePositionMs: Long, startedAtMs: Long, speed: Float) {
+        val mediaId = c.currentMediaItem?.mediaId
         val listener = object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (mediaItem?.mediaId != mediaId) c.removeListener(this)
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
                     Player.STATE_READY -> {
                         c.removeListener(this)
+                        if (c.currentMediaItem?.mediaId != mediaId) return
                         val bufferedForMs = SystemClock.elapsedRealtime() - startedAtMs
                         if (bufferedForMs > 150L) c.seekTo(basePositionMs + (bufferedForMs * speed).toLong())
                     }

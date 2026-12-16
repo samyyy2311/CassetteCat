@@ -1,6 +1,9 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.nowplaying
 
 import android.os.SystemClock
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
@@ -68,6 +72,7 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.listeningroom.ListeningRoomRole
 import `in`.caffeinelabs.cassettecat.data.listeningroom.ListeningRoomState
 import `in`.caffeinelabs.cassettecat.data.listeningroom.NearbyListeningRoom
+import `in`.caffeinelabs.cassettecat.data.settings.MAX_ROOM_SOUND_OFFSET_MS
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.ArtistImage
 import `in`.caffeinelabs.cassettecat.ui.components.PlaylistCoverArt
@@ -597,21 +602,79 @@ internal fun PlaybackSpeedSheet(
     }
 }
 
+@Composable
+private fun RoomSoundTiming(offsetMs: Int, onChange: (Int) -> Unit) {
+    var value by remember(offsetMs) { mutableStateOf(offsetMs.toFloat()) }
+    // Read when it's needed, as a tap finishes before the new value is drawn.
+    fun rounded() = (value / 10).roundToInt() * 10
+    val title = stringResource(AppR.string.listening_room_sound_timing)
+    Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(AppR.string.listening_room_sound_timing_value, rounded()),
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(
+            stringResource(AppR.string.listening_room_sound_timing_description),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Slider(
+            value = value,
+            onValueChange = { value = it },
+            onValueChangeFinished = { onChange(rounded()) },
+            valueRange = -MAX_ROOM_SOUND_OFFSET_MS.toFloat()..MAX_ROOM_SOUND_OFFSET_MS.toFloat(),
+            modifier = Modifier.semantics { contentDescription = title }
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ListeningRoomSheet(
     state: ListeningRoomState,
+    soundOffsetMs: Int,
+    onSoundOffset: (Int) -> Unit,
     onStart: () -> Unit,
     onFindNearby: () -> Unit,
-    onJoin: (NearbyListeningRoom) -> Unit,
+    onJoin: (NearbyListeningRoom, String) -> Unit,
     onJoinManual: (String) -> Unit,
     onLeave: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    LaunchedEffect(Unit) {
+    // Joining stops the search, so it starts again when that fails.
+    LaunchedEffect(state.role, state.notice) {
         if (state.role == ListeningRoomRole.NONE) onFindNearby()
     }
     val listeningRoomLabel = stringResource(AppR.string.now_playing_listening_room)
+    var joining by remember { mutableStateOf<NearbyListeningRoom?>(null) }
+    joining?.let { room ->
+        var code by remember { mutableStateOf("") }
+        AppDialog(
+            title = stringResource(AppR.string.listening_room_join_title, room.name),
+            message = stringResource(AppR.string.listening_room_join_code_message),
+            onDismiss = { joining = null },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.listening_room_join),
+            confirmEnabled = code.isNotBlank(),
+            onConfirm = {
+                onJoin(room, code)
+                joining = null
+            }
+        ) {
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it },
+                label = { Text(stringResource(AppR.string.listening_room_code_label)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
     FullOpenBottomSheet(onDismiss = onDismiss) {
         Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
             Text(
@@ -671,10 +734,11 @@ internal fun ListeningRoomSheet(
                     SongActionRow(
                         iconRes = R.drawable.lucide_ic_users,
                         label = state.roomName ?: listeningRoomLabel,
-                        subtitle = stringResource(AppR.string.listening_room_following_host),
+                        subtitle = state.notice ?: stringResource(AppR.string.listening_room_following_host),
                         accented = true,
                         onClick = {}
                     )
+                    RoomSoundTiming(soundOffsetMs, onSoundOffset)
                     SongActionRow(
                         iconRes = R.drawable.lucide_ic_x,
                         label = stringResource(AppR.string.listening_room_leave),
@@ -715,7 +779,7 @@ internal fun ListeningRoomSheet(
                                 label = room.name,
                                 subtitle = stringResource(AppR.string.listening_room_join_wifi),
                                 accented = false,
-                                onClick = { onJoin(room) }
+                                onClick = { joining = room }
                             )
                         }
                     } else if (state.notice == null) {

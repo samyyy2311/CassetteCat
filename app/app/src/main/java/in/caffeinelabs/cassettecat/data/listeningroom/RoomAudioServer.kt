@@ -12,18 +12,24 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.Request
 
 private const val RELAY_CHUNK_BYTES = 64 * 1024
 private const val MAX_HTTP_LINE_LENGTH = 8 * 1024
 private const val SOCKET_TIMEOUT_MS = 10_000
+// Long, as a paused guest stops reading once it has enough; its player asks again from where it was cut off.
+private const val RELAY_WRITE_TIMEOUT_MS = 5 * 60_000L
+// A guest reads a song at the speed it plays, so there's no limit on the whole of it, only on the server going quiet.
+private val relayHttpClient by lazy {
+    sharedHttpClient.newBuilder().callTimeout(0, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+}
 
 class RoomAudioServer(
     private val context: Context,
@@ -70,22 +76,16 @@ class RoomAudioServer(
     private fun handleRequest(socket: Socket) {
         socket.use {
             socket.soTimeout = SOCKET_TIMEOUT_MS
-            // The read timeout restarts with every byte, so a client sending its request a byte at a time would hold
-            // one of the few connections for as long as it liked.
-            val requestDeadline = scope.launch {
-                delay(SOCKET_TIMEOUT_MS.toLong())
-                runCatching { socket.close() }
-            }
-            val reader = socket.getInputStream().bufferedReader()
-            val requestLine = reader.readLineBounded(MAX_HTTP_LINE_LENGTH) ?: return
-            val query = parseQuery(requestLine)
-            if (query["token"] != roomToken) {
-                writeHeaders(BufferedOutputStream(socket.getOutputStream()), 403, "Forbidden", null, "text/plain")
-                return
-            }
-            val rangeStart = readRangeStart(reader)
-            requestDeadline.cancel()
             val output = BufferedOutputStream(socket.getOutputStream())
+            val (query, rangeStart) = scope.closingAfter(SOCKET_TIMEOUT_MS.toLong(), socket) {
+                val reader = socket.getInputStream().bufferedReader()
+                val query = parseQuery(reader.readLineBounded(MAX_HTTP_LINE_LENGTH) ?: return)
+                if (query["token"] != roomToken) {
+                    writeHeaders(output, 403, "Forbidden", null, "text/plain")
+                    return
+                }
+                query to readRangeStart(reader)
+            }
             val queue = queueProvider()
             val song = resolveSong(queue, query)
             if (song == null) {
@@ -93,8 +93,8 @@ class RoomAudioServer(
                 return
             }
             when (song.source) {
-                MusicSource.Local -> relayLocalFile(output, song, rangeStart)
-                else -> relayRemoteFile(output, song, rangeStart)
+                MusicSource.Local -> relayLocalFile(socket, output, song, rangeStart)
+                else -> relayRemoteFile(socket, output, song, rangeStart)
             }
         }
     }
@@ -133,7 +133,7 @@ class RoomAudioServer(
         return rangeStart
     }
 
-    private fun relayLocalFile(output: BufferedOutputStream, song: Song, rangeStart: Long) {
+    private fun relayLocalFile(socket: Socket, output: BufferedOutputStream, song: Song, rangeStart: Long) {
         val totalSize = runCatching {
             context.contentResolver.openAssetFileDescriptor(song.contentUri, "r")?.use { it.length }
         }.getOrNull()?.takeIf { it > 0 }
@@ -160,20 +160,20 @@ class RoomAudioServer(
                 code = if (partial) 206 else 200,
                 message = if (partial) "Partial Content" else "OK",
                 contentLength = remaining,
-                contentType = "audio/mpeg",
+                contentType = context.contentResolver.getType(song.contentUri) ?: "audio/mpeg",
                 totalSize = totalSize,
                 rangeStart = rangeStart
             )
-            copyStream(it, output)
+            copyStream(it, socket, output)
         }
     }
 
-    private fun relayRemoteFile(output: BufferedOutputStream, song: Song, rangeStart: Long) {
+    private fun relayRemoteFile(socket: Socket, output: BufferedOutputStream, song: Song, rangeStart: Long) {
         val request = Request.Builder()
             .url(song.contentUri.toString())
             .apply { if (rangeStart > 0) header("Range", "bytes=$rangeStart-") }
             .build()
-        runCatching { sharedHttpClient.newCall(request).execute() }.getOrNull()?.use { response ->
+        runCatching { relayHttpClient.newCall(request).execute() }.getOrNull()?.use { response ->
             val body = response.body
             if (!response.isSuccessful) {
                 writeHeaders(output, 502, "Bad Gateway", contentLength = null, contentType = "text/plain")
@@ -192,7 +192,7 @@ class RoomAudioServer(
                 totalSize = contentLength?.let { rangeStart + it },
                 rangeStart = rangeStart
             )
-            body.byteStream().use { copyStream(it, output) }
+            body.byteStream().use { copyStream(it, socket, output) }
         } ?: writeHeaders(output, 502, "Bad Gateway", contentLength = null, contentType = "text/plain")
     }
 
@@ -220,12 +220,12 @@ class RoomAudioServer(
         output.flush()
     }
 
-    private fun copyStream(input: InputStream, output: BufferedOutputStream) {
+    private fun copyStream(input: InputStream, socket: Socket, output: BufferedOutputStream) {
         val buffer = ByteArray(RELAY_CHUNK_BYTES)
         while (true) {
             val read = input.read(buffer)
             if (read == -1) break
-            output.write(buffer, 0, read)
+            scope.closingAfter(RELAY_WRITE_TIMEOUT_MS, socket) { output.write(buffer, 0, read) }
         }
         output.flush()
     }

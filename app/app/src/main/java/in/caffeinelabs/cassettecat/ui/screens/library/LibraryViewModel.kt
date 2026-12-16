@@ -19,13 +19,16 @@ import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.DefaultSortMetric
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicLibraryRepository
 import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
@@ -36,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -153,7 +157,7 @@ fun List<Song>.groupedByFolder(): List<FolderGroup> {
 private inline fun <reified T : Enum<T>> enumFromNameOrDefault(name: String, default: T): T =
     try { enumValueOf<T>(name) } catch (_: Exception) { default }
 
-private data class LabeledSource(val label: String, val repository: LibraryRepository)
+private data class LabeledSource(val label: String, val repository: LibraryRepository, val server: StreamingProtocol? = null)
 
 @OptIn(FlowPreview::class)
 class LibraryViewModel(app: Application) : AndroidViewModel(app) {
@@ -173,8 +177,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     private val sources = listOf(
         LabeledSource("Local", LocalLibraryRepository(app)),
-        LabeledSource("Subsonic", SubsonicLibraryRepository(serverRepository, credentialStore)),
-        LabeledSource("Jellyfin", JellyfinLibraryRepository(serverRepository, credentialStore))
+        LabeledSource("Subsonic", SubsonicLibraryRepository(serverRepository, credentialStore), StreamingProtocol.SUBSONIC),
+        LabeledSource("Jellyfin", JellyfinLibraryRepository(serverRepository, credentialStore), StreamingProtocol.JELLYFIN)
     )
 
     private var rawSongs: List<Song> = emptyList()
@@ -277,8 +281,13 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             combine(
                 serverRepository.config(StreamingProtocol.SUBSONIC),
                 serverRepository.config(StreamingProtocol.JELLYFIN)
-            ) { sub, jelly -> sub.connected to jelly.connected }
-                .collect { (sub, jelly) -> updateAvailableSources(sub, jelly) }
+            ) { sub, jelly -> sub to jelly }
+                .distinctUntilChanged()
+                .collectIndexed { index, (sub, jelly) ->
+                    updateAvailableSources(sub.connected, jelly.connected)
+                    // The last server's songs would open other songs on this one.
+                    if (index > 0) refresh()
+                }
         }
         viewModelScope.launch {
             merge(
@@ -360,6 +369,9 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         val offline = isOfflineMode.value
         val activeSources = if (offline) sources.filter { it.label == "Local" } else sources
 
+        val servers = StreamingProtocol.entries.associateWith { serverRepository.config(it).first() }
+        // Read first, as one added on the server while its library loads is missing from that load.
+        val likesToAdd = favoritesRepository.likesToAddOnServer()
         // per-source, so one dead server doesn't blank out the others
         val results = coroutineScope {
             activeSources.map { source -> async {
@@ -378,21 +390,43 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         publishLoadedSongs()
         updateAvailableSources()
         _lastRefreshAtMs.value = System.currentTimeMillis()
-        results.forEach { (label, result) ->
+        activeSources.zip(results) { source, (label, result) ->
             val songs = result.getOrNull()
-            if (label != "Local" && songs != null) {
+            // A library loaded from a server that has been changed since would put its likes on the new one's songs.
+            val server = source.server?.let(servers::get)
+            if (server != null && songs != null && serverRepository.config(source.server).first() == server) {
                 runCatching {
-                    val liked = songs.filter { it.isFavorite }.mapTo(HashSet()) { it.id }
+                    val ids = songs.mapTo(HashSet()) { it.id }
+                    val onServer = songs.filter { it.isFavorite }.mapTo(HashSet()) { it.id }
                     // Likes changed in the server's own app become loves and unloves too.
                     // Saved before they're queued, so Sync Likes never reads likes older than a queued change.
                     val before = favoritesRepository.favoriteIds.first()
-                    favoritesRepository.mirror(songs.mapTo(HashSet()) { it.id }, liked)
+                    val toAdd = likesToAdd intersect ids intersect before
+                    val liked = onServer + toAdd
+                    favoritesRepository.mirror(ids, liked)
                     scrobbleManager.love(songs.filter { it.id in liked && it.id !in before }, loved = true)
                     scrobbleManager.love(songs.filter { it.id !in liked && it.id in before }, loved = false)
+                    if (toAdd.isNotEmpty()) addLikesOnServer(source, server, toAdd, onServer)
+                    if (songs.isNotEmpty()) ServerSongs.save(getApplication(), source.server, server, songs)
                 }.onFailure {
                     if (it is CancellationException) throw it
                     Log.w("LibraryViewModel", "Couldn't save $label likes", it)
                 }
+            }
+        }
+    }
+
+    private fun addLikesOnServer(source: LabeledSource, server: StreamingServerConfig, songIds: Set<String>, onServer: Set<String>) {
+        val protocol = source.server ?: return
+        viewModelScope.launch {
+            songIds.forEach { id ->
+                // The server can change, or the like be taken back, while this is going on.
+                if (serverRepository.config(protocol).first() != server) return@launch
+                if (id !in favoritesRepository.likesToAddOnServer()) return@forEach
+                runCatching { if (id !in onServer) source.repository.setFavorite(id, true) }
+                    // Signed out meanwhile, nothing was sent, so it's still to be added.
+                    .onSuccess { if (serverRepository.config(protocol).first() == server) favoritesRepository.likeAddedOnServer(id) }
+                    .onFailure { if (it is CancellationException) throw it else if (it is IOException) return@launch }
             }
         }
     }

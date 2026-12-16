@@ -66,14 +66,26 @@ class SongMetadataOverridesRepository private constructor(context: Context) {
         }
     }
 
-    private fun persist(overrides: Map<String, SongMetadataOverride>) {
-        runCatching {
-            val tempFile = File(file.parentFile, "${file.name}.tmp")
-            tempFile.writeText(sharedJson.encodeToString(overrides.values.toList()))
-            if (!tempFile.renameTo(file)) {
-                tempFile.copyTo(file, overwrite = true)
-                tempFile.delete()
+    suspend fun changeSongIds(newId: (String) -> String) = withContext(Dispatchers.IO) {
+        writeMutex.withLock {
+            val updated = _overrides.value.values.map { it.copy(songId = newId(it.songId)) }.associateBy { it.songId }
+            if (updated != _overrides.value) {
+                write(updated)
+                _overrides.value = updated
             }
+        }
+    }
+
+    private fun persist(overrides: Map<String, SongMetadataOverride>) {
+        runCatching { write(overrides) }
+    }
+
+    private fun write(overrides: Map<String, SongMetadataOverride>) {
+        val tempFile = File(file.parentFile, "${file.name}.tmp")
+        tempFile.writeText(sharedJson.encodeToString(overrides.values.toList()))
+        if (!tempFile.renameTo(file)) {
+            tempFile.copyTo(file, overwrite = true)
+            tempFile.delete()
         }
     }
 

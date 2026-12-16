@@ -165,6 +165,7 @@ private fun DesktopPairingForm(
     var waitingForAllow by remember { mutableStateOf(false) }
     var approval by remember { mutableStateOf<ApprovalResult?>(null) }
     var approvalJob by remember { mutableStateOf<Job?>(null) }
+    var approvalNumber by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { desktop.discover() }
     LaunchedEffect(found) {
@@ -189,7 +190,8 @@ private fun DesktopPairingForm(
                         approvalJob = scope.launch {
                             waitingForAllow = true
                             approval = try {
-                                desktop.pairWithApproval(computer)
+                                approvalNumber = null
+                                desktop.pairWithApproval(computer) { approvalNumber = it }
                             } finally {
                                 if (approvalJob === coroutineContext[Job]) waitingForAllow = false
                             }
@@ -211,7 +213,7 @@ private fun DesktopPairingForm(
                 val target = selected
                 Text(
                     when {
-                        target != null && waitingForAllow -> stringResource(AppR.string.desktop_remote_waiting_for_allow, target.name)
+                        target != null && waitingForAllow -> approvalPrompt(target.name, approvalNumber)
                         target != null && approval == ApprovalResult.NOT_ALLOWED ->
                             stringResource(AppR.string.desktop_remote_not_allowed, target.name)
                         target != null && approval == ApprovalResult.UNREACHABLE -> stringResource(AppR.string.desktop_remote_unreachable)
@@ -232,7 +234,7 @@ private fun DesktopPairingForm(
                     label = {
                         Text(stringResource(if (target != null) AppR.string.desktop_remote_code else AppR.string.desktop_remote_address))
                     },
-                    placeholder = { Text(if (target != null) "ABC234" else "192.168.1.20:47800#ABC234", maxLines = 1) },
+                    placeholder = { Text(if (target != null) "ABC234-B2JT" else "192.168.1.20:47800#ABC234-B2JT", maxLines = 1) },
                     leadingIcon = {
                         Icon(
                             painter = painterResource(if (target != null) R.drawable.lucide_ic_key_round else R.drawable.lucide_ic_monitor),
@@ -241,7 +243,7 @@ private fun DesktopPairingForm(
                             modifier = Modifier.size(20.dp)
                         )
                     },
-                    isError = result != null,
+                    isError = pairingError(result) != null,
                     supportingText = pairingError(result)?.let { message -> { Text(stringResource(message)) } },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
@@ -258,15 +260,29 @@ private fun DesktopPairingForm(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Button(
-                    onClick = hapticClick {
-                        connecting = true
-                        scope.launch {
-                            val outcome = if (target != null) desktop.pair(target, input) else desktop.pair(input)
-                            result = outcome.takeUnless { it == PairingResult.PAIRED }
-                            connecting = false
+                fun connect(unchecked: Boolean) {
+                    connecting = true
+                    scope.launch {
+                        val outcome = if (target != null) desktop.pair(target, input, unchecked) else desktop.pair(input, unchecked)
+                        result = outcome.takeUnless { it == PairingResult.PAIRED }
+                        connecting = false
+                    }
+                }
+                if (result == PairingResult.UNCHECKED) {
+                    AppDialog(
+                        title = stringResource(AppR.string.desktop_remote_unchecked_title),
+                        message = stringResource(AppR.string.desktop_remote_unchecked_message),
+                        onDismiss = { result = null },
+                        dismissLabel = stringResource(AppR.string.action_cancel),
+                        confirmLabel = stringResource(AppR.string.desktop_remote_unchecked_confirm),
+                        onConfirm = {
+                            result = null
+                            connect(unchecked = true)
                         }
-                    },
+                    )
+                }
+                Button(
+                    onClick = hapticClick { connect(unchecked = false) },
                     enabled = input.isNotBlank() && !connecting,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -282,7 +298,16 @@ private fun pairingError(result: PairingResult?): Int? = when (result) {
     PairingResult.INVALID_ADDRESS -> AppR.string.desktop_remote_address_invalid
     PairingResult.WRONG_CODE -> AppR.string.desktop_remote_wrong_code
     PairingResult.UNREACHABLE -> AppR.string.desktop_remote_unreachable
-    PairingResult.PAIRED, null -> null
+    PairingResult.OTHER_COMPUTER -> AppR.string.desktop_remote_other_computer
+    PairingResult.PAIRED, PairingResult.UNCHECKED, null -> null
+}
+
+/** [number] is null until the computer has answered, and empty when it's too old to show one. */
+@Composable
+private fun approvalPrompt(computer: String, number: String?): String = when (number) {
+    null -> stringResource(AppR.string.desktop_remote_waiting)
+    "" -> stringResource(AppR.string.desktop_remote_waiting_without_number, computer)
+    else -> stringResource(AppR.string.desktop_remote_waiting_with_number, computer, number)
 }
 
 @Composable
@@ -299,6 +324,7 @@ fun DeviceConnectSheet(
     val nearby by desktop.found.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var asking by remember { mutableStateOf<DiscoveredDesktop?>(null) }
+    var approvalNumber by remember { mutableStateOf<String?>(null) }
     var notAllowed by remember { mutableStateOf<DiscoveredDesktop?>(null) }
     var unreachable by remember { mutableStateOf<DiscoveredDesktop?>(null) }
     DisposableEffect(desktop) {
@@ -358,7 +384,7 @@ fun DeviceConnectSheet(
                     ActionRow(
                         title = computer.name,
                         subtitle = when (computer) {
-                            asking -> stringResource(AppR.string.desktop_remote_waiting_for_allow, computer.name)
+                            asking -> approvalPrompt(computer.name, approvalNumber)
                             notAllowed -> stringResource(AppR.string.desktop_remote_not_allowed_short)
                             unreachable -> stringResource(AppR.string.desktop_remote_unreachable)
                             else -> stringResource(AppR.string.desktop_remote_tap_to_connect)
@@ -368,11 +394,12 @@ fun DeviceConnectSheet(
                         onClick = {
                             if (asking != null) return@ActionRow
                             asking = computer
+                            approvalNumber = null
                             notAllowed = null
                             unreachable = null
                             scope.launch {
                                 val result = try {
-                                    desktop.pairWithApproval(computer)
+                                    desktop.pairWithApproval(computer) { approvalNumber = it }
                                 } finally {
                                     asking = null
                                 }

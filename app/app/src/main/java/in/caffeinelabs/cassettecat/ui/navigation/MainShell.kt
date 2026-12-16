@@ -229,6 +229,8 @@ object MainRoute {
     const val FIX_TAGS = "main/settings/fix_tags"
     const val SLEEP_TIMER = "main/settings/sleep_timer"
     const val PRIVACY = "main/settings/privacy"
+    // Nothing links to the CassetteCat Player until the hardware is ready: its row in Settings and its entry in
+    // settings search come back then.
     const val COMPANION_DEVICE = "main/settings/companion"
     const val DESKTOP_REMOTE = "main/settings/desktop_remote"
     const val COMPUTER_LIBRARY = "main/computer_library"
@@ -909,7 +911,6 @@ fun MainShell(
                             onNavigateToStorage = { navController.navigate(CustomizationRoute.STORAGE) },
                             onNavigateToPrivacy = { navController.navigate(MainRoute.PRIVACY) },
                             onNavigateToCustomization = { navController.navigate(MainRoute.CUSTOMIZATION) },
-                            onNavigateToPairing = { navController.navigate(MainRoute.COMPANION_DEVICE) },
                             onNavigateToDesktopRemote = { navController.navigate(MainRoute.DESKTOP_REMOTE) },
                             onNavigateToAboutLegal = { navController.navigate(MainRoute.ABOUT_LEGAL) },
                             onNavigateToCredits = { navController.navigate(MainRoute.CREDITS) },

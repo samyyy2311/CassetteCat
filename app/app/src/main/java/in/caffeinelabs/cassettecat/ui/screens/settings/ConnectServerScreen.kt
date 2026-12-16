@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -353,6 +354,22 @@ fun ConnectServerScreen(
             dismissLabel = stringResource(AppR.string.action_cancel),
             confirmLabel = stringResource(AppR.string.server_trust_and_connect),
             onConfirm = { viewModel.trustCertificateAndRetry() }
+        )
+    }
+
+    (state as? ConnectionState.DifferentServer)?.let { switch ->
+        AppDialog(
+            title = stringResource(AppR.string.server_switch_title),
+            message = listOfNotNull(
+                stringResource(AppR.string.server_switch_message),
+                if (switch.total > 0) stringResource(AppR.string.server_switch_found, switch.found, switch.total) else null,
+                if (switch.downloads > 0) pluralStringResource(AppR.plurals.server_switch_downloads, switch.downloads, switch.downloads) else null,
+                stringResource(AppR.string.server_switch_cancel)
+            ).joinToString("\n\n"),
+            onDismiss = viewModel::declineSwitch,
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.server_switch_confirm),
+            onConfirm = viewModel::acceptSwitch
         )
     }
 

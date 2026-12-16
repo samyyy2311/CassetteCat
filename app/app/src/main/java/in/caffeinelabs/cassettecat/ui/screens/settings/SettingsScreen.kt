@@ -94,7 +94,6 @@ fun SettingsScreen(
     onNavigateToPrivacy: () -> Unit,
     modifier: Modifier = Modifier,
     onNavigateToCustomization: () -> Unit = {},
-    onNavigateToPairing: () -> Unit = {},
     onNavigateToDesktopRemote: () -> Unit = {},
     onNavigateToAboutLegal: () -> Unit = {},
     onNavigateToCredits: () -> Unit = {},
@@ -309,14 +308,6 @@ fun SettingsScreen(
 
         SettingsSection(title = stringResource(AppR.string.settings_devices_section)) {
             NavigationRow(
-                title = stringResource(AppR.string.settings_player_name),
-                subtitle = stringResource(AppR.string.settings_player_description),
-                iconRes = R.drawable.lucide_ic_cassette_tape,
-                iconTint = MaterialTheme.colorScheme.onSurface,
-                onClick = onNavigateToPairing
-            )
-            SettingsDivider()
-            NavigationRow(
                 title = stringResource(AppR.string.desktop_remote_title),
                 subtitle = stringResource(AppR.string.desktop_remote_description),
                 iconRes = R.drawable.lucide_ic_monitor,
@@ -494,8 +485,11 @@ fun SettingsScreen(
     }
 
     if (showListeningRoom) {
+        val soundOffsetMs by playbackViewModel.roomSoundOffsetMs.collectAsStateWithLifecycle()
         ListeningRoomSheet(
             state = listeningRoom,
+            soundOffsetMs = soundOffsetMs,
+            onSoundOffset = playbackViewModel::setRoomSoundOffset,
             onStart = playbackViewModel::startListeningRoom,
             onFindNearby = playbackViewModel::findNearbyListeningRooms,
             onJoin = playbackViewModel::joinListeningRoom,

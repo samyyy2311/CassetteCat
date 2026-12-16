@@ -93,6 +93,8 @@ private data class LyricsRequest(val song: Song?, val embeddedLyrics: String?, v
 
 // Enough to carry on listening without sending a whole library.
 private const val HANDOFF_QUEUE_LIMIT = 100
+// Guests leave a room whose messages are too long for them, which a queue of several hundred songs would be.
+private const val ROOM_QUEUE_LIMIT = 100
 private const val DESKTOP_CHECK_IN_MS = 1_500L
 // Kept under the six seconds after which the computer stops showing the phone.
 private const val DESKTOP_BACKGROUND_CHECK_IN_MS = 4_000L
@@ -147,6 +149,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private val appPreferencesRepository = AppPreferencesRepository(app)
     private val appPreferences = appPreferencesRepository.preferences
         .stateIn(viewModelScope, SharingStarted.Eagerly, `in`.caffeinelabs.cassettecat.data.settings.AppPreferences())
+    val roomSoundOffsetMs: StateFlow<Int> = appPreferences.map { it.roomSoundOffsetMs }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     private val _syncedLyrics = MutableStateFlow<List<LyricLine>?>(null)
     val syncedLyrics: StateFlow<List<LyricLine>?> = _syncedLyrics.asStateFlow()
     // The song the lyrics above belong to; for a moment after a change they're still the previous song's.
@@ -248,6 +251,12 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             listeningRoomRepository.snapshots.collect { snapshot ->
                 if (listeningRoom.value.role == ListeningRoomRole.GUEST) applyRoomSnapshot(snapshot)
+            }
+        }
+        viewModelScope.launch {
+            // A paused host sends nothing by itself, so a guest who joins then would keep its own song.
+            listeningRoom.map { if (it.role == ListeningRoomRole.HOST) it.participantCount else 0 }.distinctUntilChanged().collect { guests ->
+                if (guests > 0) publishRoomSnapshot()
             }
         }
         viewModelScope.launch {
@@ -762,15 +771,20 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setRoomSoundOffset(offsetMs: Int) {
+        viewModelScope.launch { appPreferencesRepository.setRoomSoundOffsetMs(offsetMs) }
+    }
+
     fun startListeningRoom() = listeningRoomRepository.startRoom {
         localState.value.currentSong?.let { listOf(it) + localState.value.upNext } ?: emptyList()
     }
     fun findNearbyListeningRooms() = listeningRoomRepository.findNearbyRooms()
     fun stopFindingNearbyListeningRooms() = listeningRoomRepository.stopFindingNearbyRooms()
-    fun joinListeningRoom(room: NearbyListeningRoom) = listeningRoomRepository.joinRoom(room)
+    fun joinListeningRoom(room: NearbyListeningRoom, code: String) = listeningRoomRepository.joinRoom(room, code)
     fun joinListeningRoomManually(address: String) = listeningRoomRepository.joinRoomManually(address)
     fun leaveListeningRoom() {
         cachedGuestLibrary = null
+        guestQueue = null
         listeningRoomRepository.leaveRoom()
     }
 
@@ -870,7 +884,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun publishRoomSnapshot() {
         val current = localState.value.currentSong ?: return
-        val queue = listOf(current) + localState.value.upNext
+        val queue = listOf(current) + localState.value.upNext.take(ROOM_QUEUE_LIMIT)
         listeningRoomRepository.publish(
             RoomSnapshot(
                 tracks = queue.map { it.toRoomTrack() },
@@ -960,6 +974,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             ?.let { subsonicLibrary.soundsAlike(it.id) }.orEmpty()
 
     private var cachedGuestLibrary: List<Song>? = null
+    private var guestQueue: Pair<List<Any?>, List<Song>>? = null
 
     private suspend fun applyRoomSnapshot(snapshot: RoomSnapshot) {
         val receivedAtElapsedMs = SystemClock.elapsedRealtime()
@@ -967,12 +982,18 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { library.getSongs() }.getOrDefault(emptyList())
         }.also { cachedGuestLibrary = it }
         val hostIp = listeningRoomRepository.guestHostAddress
-        val resolved = snapshot.tracks.mapNotNull { track ->
-            available.firstOrNull { it.matchesRoomTrack(track) }
-                ?: snapshot.audioPort?.let { port ->
+        // Every snapshot holds the whole queue, so it's matched to the library only when it changes, off the main thread.
+        val sentQueue = listOf(snapshot.tracks, snapshot.audioPort, snapshot.roomToken, hostIp)
+        val resolved = guestQueue?.takeIf { it.first == sentQueue }?.second ?: withContext(Dispatchers.Default) {
+            val own = matchRoomTracks(snapshot.tracks, available)
+            snapshot.tracks.mapNotNull { track ->
+                own[track] ?: snapshot.audioPort?.let { port ->
                     snapshot.roomToken?.let { token -> hostIp?.let { ip -> track.toRelaySong(ip, port, token) } }
                 }
+            }
         }
+        if (!isFollowingRoomHost()) return
+        guestQueue = sentQueue to resolved
         val hostNowMs = listeningRoomRepository.hostElapsedRealtimeMs()
         // The host's position moves at its speed; older hosts don't send one, so 1× is assumed as before.
         val hostSpeed = snapshot.speed ?: 1f
@@ -982,7 +1003,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             hostNowMs != null && snapshot.capturedAtMs != null -> hostNowMs - snapshot.capturedAtMs
             else -> SystemClock.elapsedRealtime() - receivedAtElapsedMs
         }
-        val positionMs = snapshot.positionMs + (elapsedMs * hostSpeed).toLong()
+        val soundOffsetMs = if (snapshot.isPlaying) roomSoundOffsetMs.value else 0
+        val positionMs = (snapshot.positionMs + (elapsedMs * hostSpeed).toLong() + soundOffsetMs).coerceAtLeast(0L)
         if (resolved.isNotEmpty()) repository.applyRoomQueue(resolved, positionMs, snapshot.isPlaying, snapshot.speed)
     }
 
@@ -1061,9 +1083,15 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
 private fun Song.toRoomTrack() = RoomTrack(title, artist, album, durationMs)
 
+internal fun matchRoomTracks(tracks: List<RoomTrack>, library: List<Song>): Map<RoomTrack, Song> {
+    val byTitle = library.groupBy { roomKey(it.title) }
+    return tracks.distinct().mapNotNull { track ->
+        byTitle[roomKey(track.title)]?.firstOrNull { it.matchesRoomTrack(track) }?.let { track to it }
+    }.toMap()
+}
+
 private fun Song.matchesRoomTrack(track: RoomTrack): Boolean =
-    roomKey(title) == roomKey(track.title) &&
-        roomKey(artist) == roomKey(track.artist) &&
+    roomKey(artist) == roomKey(track.artist) &&
         roomKey(album) == roomKey(track.album) &&
         abs(durationMs - track.durationMs) <= 2_000L
 

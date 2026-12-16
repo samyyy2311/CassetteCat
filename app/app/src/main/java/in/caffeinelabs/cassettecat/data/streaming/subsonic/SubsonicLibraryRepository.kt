@@ -19,14 +19,7 @@ class SubsonicLibraryRepository(
     private val credentialStore: CredentialStore
 ) : LibraryRepository {
 
-    override suspend fun getSongs(): List<Song> {
-        val client = client() ?: return emptyList()
-        val turns = Semaphore(ALBUMS_AT_ONCE)
-        return coroutineScope {
-            client.getAllAlbumIds().map { albumId -> async { turns.withPermit { client.getAlbum(albumId) } } }.awaitAll()
-        }
-            .flatMap { album -> album.song.map { it.toSong(client, album) } }
-    }
+    override suspend fun getSongs(): List<Song> = client()?.allSongs().orEmpty()
 
     override suspend fun setFavorite(songId: String, favorite: Boolean) {
         val client = client() ?: return
@@ -74,6 +67,14 @@ class SubsonicLibraryRepository(
             ?: return null
         return SubsonicApiClient(config.serverUrl, signIn)
     }
+}
+
+internal suspend fun SubsonicApiClient.allSongs(): List<Song> {
+    val turns = Semaphore(ALBUMS_AT_ONCE)
+    return coroutineScope {
+        getAllAlbumIds().map { albumId -> async { turns.withPermit { getAlbum(albumId) } } }.awaitAll()
+    }
+        .flatMap { album -> album.song.map { it.toSong(this, album) } }
 }
 
 // Each album is a request of its own, so one after another a large library takes minutes over the internet.

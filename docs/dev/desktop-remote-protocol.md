@@ -28,10 +28,20 @@ The phone broadcasts the UDP datagram `CASSETTECAT_DISCOVER` to port 47800. Each
 
 | Request | Body | Response |
 | --- | --- | --- |
-| `POST /api/pair-request` | `{"name": "Pixel 8"}` | `{"id": "..."}`. The desktop shows an Allow / Deny prompt. `409` if another request is already waiting. |
+| `POST /api/pair-request` | `{"name": "Pixel 8", "commit": "..."}` | `{"id": "...", "nonce": "..."}`. `409` if another request is already waiting. |
+| `POST /api/pair-request` | `{"id": "...", "reveal": "..."}` | `200`, and the desktop shows an Allow / Deny prompt with the number to compare. `400` if `reveal` doesn't match `commit`. |
 | `GET /api/pair-request?id=...` | | `{"status":"waiting"}`, `{"status":"denied"}`, or `{"status":"allowed","code":"ABC234"}`. `404` once the request has expired. |
 
 An unanswered request expires after 60 seconds.
+
+### Checking it's the right computer
+
+Anyone on the Wi-Fi can answer in the computer's place, so the phone checks before it sends a code. In both, `fp` is the SHA-256 of the computer's certificate in DER form, as 32 bytes.
+
+* **Typed code.** The desktop shows `ABC234-B2JT`: the pairing code, then four characters of `SHA-256("CassetteCat code 1" + 0x00 + code + fp)`, each byte `& 31` picking from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`. The phone works them out from the certificate it sees, and sends nothing if they differ. The desktop takes the code with or without them, as older phones send back what was typed.
+* **Allow on the computer.** `commit` is the SHA-256 of 16 random bytes, `nonce` is 16 random bytes from the desktop, and `reveal` is the phone's 16 bytes, all in lower-case hex. Both show the first four bytes of `SHA-256("CassetteCat number 1" + 0x00 + fp + phone bytes + desktop bytes)`, big-endian, modulo 1,000,000, as six digits. Fixing the phone's bytes before it sees the desktop's stops someone in the middle searching for a match.
+
+A desktop without these answers without `nonce`, and shows a code without a check. The phone says so and asks before going on. A phone without them sends no `commit`, and the desktop shows its prompt at once. Party guests don't send `commit`.
 
 ## Playback
 
