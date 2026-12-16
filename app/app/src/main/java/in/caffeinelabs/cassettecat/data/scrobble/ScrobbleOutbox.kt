@@ -45,12 +45,28 @@ private const val LONGEST_RETRY_MS = 6 * 60 * 60_000L
 private const val KEEP_FOR_MS = 14 * 24 * 60 * 60_000L
 
 // The queue is saved every so many sends rather than after each, so a long Sync Likes doesn't rewrite it
-// every second. A crash then resends at most that many, which the services take as the same love again.
+// every second. A crash then resends at most that many, which the services take as the same love again. A play is saved
+// at once, as sending one again can count it twice.
 private const val SAVE_EVERY_SENDS = 20
+
+// Plays only pile up while an account waits to be signed in to. Loves are one a song, so they aren't counted.
+private const val MOST_PLAYS_WAITING = 5_000
 
 /** Nothing an account still has to get is dropped while it's [waiting] to be signed in to again, or was just signed in to. */
 internal fun itemsStillWanted(items: List<OutboxItem>, now: Long, waiting: Set<ScrobbleAccount>): List<OutboxItem> =
     items.filter { item -> now - item.addedAtMs <= KEEP_FOR_MS || waiting.any { it.id !in item.delivered } }
+
+/** The plays added longest ago go first when too many wait. */
+internal fun withinPlayLimit(items: List<OutboxItem>, limit: Int = MOST_PLAYS_WAITING): List<OutboxItem> {
+    val plays = items.filter { it.kind == OutboxItem.Kind.SCROBBLE }
+    if (plays.size <= limit) return items
+    val dropped = plays.sortedBy { it.id }.take(plays.size - limit).mapTo(HashSet()) { it.id }
+    return items.filterNot { it.id in dropped }
+}
+
+/** What waited for [accounts] goes out now rather than at its next try, hours away, and isn't too old for having waited. */
+internal fun renewedFor(items: List<OutboxItem>, accounts: Set<ScrobbleAccount>, now: Long): List<OutboxItem> =
+    items.map { item -> if (accounts.any { it.id !in item.delivered }) item.copy(nextTryAtMs = 0L, addedAtMs = now) else item }
 
 @Serializable
 internal data class OutboxItem(
@@ -155,7 +171,7 @@ internal object ScrobbleOutbox {
                 previous = records
                 val stillNeeded = ScrobbleAccount.entries.filterTo(mutableSetOf()) { settings.account(it).needsSignIn }
                 mutex.withLock {
-                    val signedInAgain = !stillNeeded.containsAll(signInNeeded)
+                    val signedInAgain = signInNeeded - stillNeeded
                     signInNeeded = stillNeeded
                     if (!signedIn.containsAll(lovedOn.keys)) {
                         lovedOn = lovedOn.filterKeys { it in signedIn }
@@ -165,12 +181,9 @@ internal object ScrobbleOutbox {
                         items.value = items.value.map { it.copy(delivered = it.delivered - changed) }
                         save()
                     }
-                    // What waited for the sign-in goes out now rather than at its next try, hours away, and isn't too old
-                    // for having waited.
-                    if (signedInAgain) {
+                    if (signedInAgain.isNotEmpty()) {
                         signInsRenewed++
-                        val now = System.currentTimeMillis()
-                        items.value = items.value.map { it.copy(nextTryAtMs = 0L, addedAtMs = now) }
+                        items.value = renewedFor(items.value, signedInAgain, System.currentTimeMillis())
                         save()
                     }
                 }
@@ -225,7 +238,7 @@ internal object ScrobbleOutbox {
             val waiting = items.value.filter { it.kind == OutboxItem.Kind.LOVE }.associateBy {
                 songMatchKey(it.title, it.artist)
             }
-            items.value = kept + songs.mapNotNull { song ->
+            items.value = withinPlayLimit(kept + songs.mapNotNull { song ->
                 val key = songMatchKey(song.title, song.artist)
                 val earlier = waiting[key]
                 val alreadyLoved = when {
@@ -241,7 +254,7 @@ internal object ScrobbleOutbox {
                 // Every connected service has it already; a service connected later still gets it from Sync Likes.
                 if (services.isNotEmpty() && alreadyLoved.containsAll(services)) return@mapNotNull null
                 OutboxItem(nextId++, kind, song.artist, song.title, song.album, listenedAtSec, loved, alreadyLoved, addedAtMs = now)
-            }
+            })
             save()
         }
         wake.trySend(Unit)
@@ -299,14 +312,17 @@ internal object ScrobbleOutbox {
                 withTimeoutOrNull(due?.minus(now) ?: Long.MAX_VALUE) { wake.receive() }
                 continue
             }
-            val accepted = (services - next.delivered).filterTo(mutableSetOf()) { service ->
+            val taken = (services - next.delivered).filterTo(mutableSetOf()) { service ->
                 deliver(service, next, settings, settingsRepository, listenBrainz)
             }
-            val delivered = next.delivered + accepted
             mutex.withLock {
+                // An account signed out of or swapped while this was being sent: what the old one took, the new one hasn't.
+                val current = settingsRepository.settings.first()
+                val sentTo = accountRecords(settings)
+                val accepted = accountRecords(current).let { records -> taken.filterTo(mutableSetOf()) { records[it] == sentTo[it] } }
                 if (next.kind == OutboxItem.Kind.LOVE && accepted.isNotEmpty()) {
                     val key = songMatchKey(next.title, next.artist)
-                    val acceptedRecords = accountRecords(settings).filterKeys { it in accepted }.values
+                    val acceptedRecords = sentTo.filterKeys { it in accepted }.values
                     lovedOn = (lovedOn.keys + acceptedRecords).associateWith { record ->
                         val songs = lovedOn[record].orEmpty()
                         when {
@@ -320,7 +336,8 @@ internal object ScrobbleOutbox {
                 // A newer love for the same song may have replaced this one while it was being sent.
                 items.value.firstOrNull { it.id == next.id }?.let { waiting ->
                     val rest = items.value.filterNot { it.id == next.id }
-                    items.value = if (delivered.containsAll(services)) {
+                    val delivered = waiting.delivered + accepted
+                    items.value = if (delivered.containsAll(connectedServices(current))) {
                         rest
                     } else {
                         val wait = (FIRST_RETRY_MS shl next.attempts.coerceAtMost(10)).coerceAtMost(LONGEST_RETRY_MS)
@@ -328,7 +345,7 @@ internal object ScrobbleOutbox {
                         val nextTry = if (signInsRenewed == renewedBefore) now + wait else 0L
                         rest + waiting.copy(delivered = delivered, attempts = next.attempts + 1, nextTryAtMs = nextTry)
                     }
-                    if (++sendsSinceSave >= SAVE_EVERY_SENDS || items.value.none { it.nextTryAtMs <= now }) {
+                    if (next.kind == OutboxItem.Kind.SCROBBLE || ++sendsSinceSave >= SAVE_EVERY_SENDS || items.value.none { it.nextTryAtMs <= now }) {
                         save()
                         if (lovedChanged) saveLoved()
                         lovedChanged = false

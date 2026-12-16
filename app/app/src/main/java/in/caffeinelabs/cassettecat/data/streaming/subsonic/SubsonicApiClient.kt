@@ -120,7 +120,10 @@ class SubsonicApiClient(serverUrl: String, private val signIn: SubsonicSignIn) {
         if (timeoutMs > 0) call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
         val response = call.await()
         val body = response.use { it.body.string() }
-        val result = sharedJson.decodeFromString(SubsonicEnvelope.serializer(), body).response
+        // A proxy's error page isn't the server's answer, though some servers send their own error with an error status.
+        val result = runCatching { sharedJson.decodeFromString(SubsonicEnvelope.serializer(), body).response }.getOrElse {
+            throw if (response.isSuccessful) it else SubsonicApiException("Subsonic request to $path failed (${response.code})", null)
+        }
         if (result.status != "ok") {
             throw SubsonicApiException(result.error?.message ?: "Subsonic request to $path failed", result.error?.code)
         }

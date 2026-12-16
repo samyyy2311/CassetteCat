@@ -79,12 +79,7 @@ class AudioscrobblerClient private constructor(
         val reply = post(mapOf("method" to "auth.getMobileSession", "username" to user, credential))
         if (reply == null || (reply.error != null && isTemporaryError(reply.error))) throw IOException("No answer from $apiUrl")
         if (reply.error != null) return null
-        val body = reply.body
-        return when {
-            body.contains("\"key\":\"") -> body.substringAfter("\"key\":\"").substringBefore("\"")
-            body.contains("<key>") -> body.substringAfter("<key>").substringBefore("</key>")
-            else -> null
-        }
+        return sessionKey(reply.body)
     }
 
     suspend fun updateNowPlaying(sessionKey: String, song: Song): Boolean =
@@ -135,6 +130,13 @@ class AudioscrobblerClient private constructor(
 
         internal fun errorCode(body: String): Int? =
             Regex("\"error\"\\s*:\\s*(\\d+)").find(body)?.groupValues?.get(1)?.toIntOrNull()
+
+        internal fun sessionKey(body: String): String? = when {
+            body.contains("<key>") -> body.substringAfter("<key>").substringBefore("</key>")
+            else -> runCatching {
+                sharedJson.parseToJsonElement(body).jsonObject["session"]?.jsonObject?.get("key")?.jsonPrimitive?.content
+            }.getOrNull()
+        }
 
         /**
          * Whether asking again later can succeed: a backend failure (8), a service that's down (11, 16), the rate
