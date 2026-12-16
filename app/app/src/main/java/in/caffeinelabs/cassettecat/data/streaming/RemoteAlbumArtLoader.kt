@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.streaming
 
+import java.util.concurrent.atomic.AtomicInteger
 import android.graphics.Bitmap
 import android.net.Uri
 import okhttp3.Request
@@ -9,6 +10,8 @@ import java.util.concurrent.ConcurrentHashMap
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private const val THUMBNAIL_CACHE_BYTES = 16 * 1024 * 1024
+private const val SAVED_COVERS_BYTES = 200L * 1024 * 1024
+private const val TRIM_EVERY_SAVES = 100
 private const val FULL_CACHE_BYTES = 24 * 1024 * 1024
 
 class RemoteAlbumArtLoader {
@@ -31,7 +34,11 @@ class RemoteAlbumArtLoader {
         sharedHttpClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
             if (!response.isSuccessful) return@runCatching null
             val bytes = response.body.pictureBytes() ?: return@runCatching null
-            saved?.let { saveWhole(it, bytes) }
+            saved?.let {
+                saveWhole(it, bytes)
+                // Reading the whole folder after each cover would slow down filling a screen with them.
+                if (saves.incrementAndGet() % TRIM_EVERY_SAVES == 0) trimSaved()
+            }
             decodeSampledBitmap(bytes, maxDimension = maxDimension)
         }
     }.getOrNull()
@@ -39,6 +46,12 @@ class RemoteAlbumArtLoader {
     companion object {
         @Volatile
         var diskDir: File? = null
+
+        private val saves = AtomicInteger()
+
+        fun trimSaved() {
+            diskDir?.let { trimOldest(it, SAVED_COVERS_BYTES) }
+        }
 
         // Named after the cover's address without the sign-in parts, which change between sign-ins. Covers are always
         // asked for at the server's home address, so the same cover keeps its name when you're away.
