@@ -1096,8 +1096,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private var manualLyricsPicks = 0
 
     fun applyManualLyrics(song: Song, synced: List<LyricLine>?, plain: String?, provider: String = "LRCLIB") {
-        manualLyricsPicks++
         if (playbackState.value.currentSong?.id == song.id) {
+            manualLyricsPicks++
             _syncedLyrics.value = synced
             _fallbackLyrics.value = plain
             _lyricsProvider.value = provider
