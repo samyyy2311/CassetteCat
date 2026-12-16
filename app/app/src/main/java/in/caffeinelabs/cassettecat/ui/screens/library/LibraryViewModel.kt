@@ -345,8 +345,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         val phoneSongs = runCatching { sources.first { it.label == "Local" }.repository.getSongs() }
             .onFailure { if (it is CancellationException) throw it }
             .getOrNull() ?: return
-        // A refresh started meanwhile has newer songs.
-        if (refreshJob !== refresh) return
+        // A refresh started meanwhile has newer songs, unless it couldn't read the phone's.
+        if (refreshJob !== refresh) return reloadPhoneSongs()
         loadedWarnings = loadedWarnings.filterNot { it.startsWith("Local: ") }
         rawSongs = phoneSongs + rawSongs.filter { it.source != MusicSource.Local }
         loadedSongs = metadataOverridesRepo.applyTo(rawSongs)
