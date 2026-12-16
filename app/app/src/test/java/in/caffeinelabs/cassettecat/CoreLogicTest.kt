@@ -163,12 +163,15 @@ import `in`.caffeinelabs.cassettecat.ui.screens.stats.periodRecord
 import `in`.caffeinelabs.cassettecat.data.stats.withListens
 import `in`.caffeinelabs.cassettecat.data.stats.withMilestones
 import `in`.caffeinelabs.cassettecat.data.device.parseDesktopAddress
+import `in`.caffeinelabs.cassettecat.ui.screens.settings.MAX_FIRMWARE_BYTES
+import `in`.caffeinelabs.cassettecat.ui.screens.settings.copyFirmwareTo
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.findDuplicateGroups
 import `in`.caffeinelabs.cassettecat.ui.widget.nextRepeatMode
 import androidx.media3.common.Player
 import android.net.Uri
 import java.io.BufferedReader
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.StringReader
 import kotlin.random.Random
@@ -1935,5 +1938,18 @@ class CoreLogicTest {
         assertEquals(moved, movedDesktop(listOf(namesake, moved), home) { it == moved })
         assertNull(movedDesktop(listOf(namesake), home) { false })
         assertNull(movedDesktop(listOf(moved, DiscoveredDesktop("Desk", home.host, home.port)), home) { true })
+    }
+
+    @Test
+    fun onlyAProgramThatFitsThePlayerIsSentToIt() {
+        fun copied(bytes: ByteArray) = ByteArrayOutputStream().let { bytes.inputStream().copyFirmwareTo(it) to it.toByteArray() }
+        val program = ByteArray(20_000).also { it[0] = 0xE9.toByte(); it[19_999] = 7 }
+        val (accepted, sent) = copied(program)
+        assertTrue(accepted)
+        assertTrue(program.contentEquals(sent))
+        assertFalse(copied(byteArrayOf(0xFF.toByte(), 0xD8.toByte())).first)
+        assertFalse(copied(ByteArray(0)).first)
+        assertTrue(copied(program.copyOf(MAX_FIRMWARE_BYTES)).first)
+        assertFalse(copied(program.copyOf(MAX_FIRMWARE_BYTES + 1)).first)
     }
 }
