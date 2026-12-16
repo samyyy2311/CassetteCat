@@ -65,6 +65,8 @@ private const val GUEST_WRITE_TIMEOUT_MS = 10_000L
 private const val MAX_RECONNECT_ATTEMPTS = 3
 private const val RECONNECT_DELAY_MS = 2_000L
 private const val CLOCK_PING_INTERVAL_MS = 2_000L
+// The host answers every ping, so a longer silence means its Wi-Fi or app is gone.
+private const val HOST_SILENCE_TIMEOUT_MS = 10_000
 // Clocks drift a little, so only recent pings count.
 private const val CLOCK_SAMPLES = 8
 // Within this the guest plays at normal speed; beyond it a gentle speed change closes the gap.
@@ -345,6 +347,7 @@ class LocalListeningRoomRepository(context: Context) {
         var joined = false
         try {
             socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+            socket.soTimeout = HOST_SILENCE_TIMEOUT_MS
             val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream()))
             writer.write(roomCode)
             writer.newLine()
@@ -579,6 +582,7 @@ class LocalListeningRoomRepository(context: Context) {
         val count = hostGuests.count { it.writer != null }
         if (count == _state.value.participantCount) return
         val joined = count > _state.value.participantCount
+        if (joined) noJoinTimeoutJob?.cancel()
         _state.value = _state.value.copy(participantCount = count)
         when {
             count == 0 -> notifications.cancel(GUESTS_NOTIFICATION)

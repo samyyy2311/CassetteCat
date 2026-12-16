@@ -45,6 +45,7 @@ import kotlinx.coroutines.withContext
 
 private const val HISTORY_LIMIT = 50
 private const val HISTORY_MIN_PLAYED_MS = 30_000L
+private const val ROOM_SONG_END_MS = 1_500L
 
 @UnstableApi
 class PlaybackRepository(private val context: Context) {
@@ -276,6 +277,9 @@ class PlaybackRepository(private val context: Context) {
             c.setMediaItems(mediaItems, 0, positionMs.coerceAtLeast(0L))
             c.prepare()
             if (isPlaying) correctPositionOnceReady(c, positionMs, prepareStartedAtMs, baseSpeed)
+        } else if (c.currentMediaItemIndex != 0) {
+            // A guest slightly ahead reaches the next song first, and the host is about to follow it there.
+            if (positionMs < songs.first().durationMs - ROOM_SONG_END_MS) c.seekTo(0, positionMs.coerceAtLeast(0L))
         } else {
             // Small gaps close with a slight speed change, since a seek is audible and puts the guest behind again.
             val adjustment = roomCatchUp(c.currentPosition - positionMs, isPlaying)

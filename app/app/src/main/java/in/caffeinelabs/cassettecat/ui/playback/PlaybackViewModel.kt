@@ -149,6 +149,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private val appPreferencesRepository = AppPreferencesRepository(app)
     private val appPreferences = appPreferencesRepository.preferences
         .stateIn(viewModelScope, SharingStarted.Eagerly, `in`.caffeinelabs.cassettecat.data.settings.AppPreferences())
+    val roomSoundOffsetMs: StateFlow<Int> = appPreferences.map { it.roomSoundOffsetMs }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     private val _syncedLyrics = MutableStateFlow<List<LyricLine>?>(null)
     val syncedLyrics: StateFlow<List<LyricLine>?> = _syncedLyrics.asStateFlow()
     // The song the lyrics above belong to; for a moment after a change they're still the previous song's.
@@ -250,6 +251,12 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             listeningRoomRepository.snapshots.collect { snapshot ->
                 if (listeningRoom.value.role == ListeningRoomRole.GUEST) applyRoomSnapshot(snapshot)
+            }
+        }
+        viewModelScope.launch {
+            // A paused host sends nothing by itself, so a guest who joins then would keep its own song.
+            listeningRoom.map { if (it.role == ListeningRoomRole.HOST) it.participantCount else 0 }.distinctUntilChanged().collect { guests ->
+                if (guests > 0) publishRoomSnapshot()
             }
         }
         viewModelScope.launch {
@@ -764,6 +771,10 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setRoomSoundOffset(offsetMs: Int) {
+        viewModelScope.launch { appPreferencesRepository.setRoomSoundOffsetMs(offsetMs) }
+    }
+
     fun startListeningRoom() = listeningRoomRepository.startRoom {
         localState.value.currentSong?.let { listOf(it) + localState.value.upNext } ?: emptyList()
     }
@@ -991,7 +1002,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             hostNowMs != null && snapshot.capturedAtMs != null -> hostNowMs - snapshot.capturedAtMs
             else -> SystemClock.elapsedRealtime() - receivedAtElapsedMs
         }
-        val positionMs = snapshot.positionMs + (elapsedMs * hostSpeed).toLong()
+        val soundOffsetMs = if (snapshot.isPlaying) roomSoundOffsetMs.value else 0
+        val positionMs = (snapshot.positionMs + (elapsedMs * hostSpeed).toLong() + soundOffsetMs).coerceAtLeast(0L)
         if (resolved.isNotEmpty()) repository.applyRoomQueue(resolved, positionMs, snapshot.isPlaying, snapshot.speed)
     }
 

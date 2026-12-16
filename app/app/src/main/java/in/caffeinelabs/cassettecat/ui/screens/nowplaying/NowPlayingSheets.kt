@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
@@ -71,6 +72,7 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.listeningroom.ListeningRoomRole
 import `in`.caffeinelabs.cassettecat.data.listeningroom.ListeningRoomState
 import `in`.caffeinelabs.cassettecat.data.listeningroom.NearbyListeningRoom
+import `in`.caffeinelabs.cassettecat.data.settings.MAX_ROOM_SOUND_OFFSET_MS
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.ArtistImage
 import `in`.caffeinelabs.cassettecat.ui.components.PlaylistCoverArt
@@ -600,10 +602,41 @@ internal fun PlaybackSpeedSheet(
     }
 }
 
+@Composable
+private fun RoomSoundTiming(offsetMs: Int, onChange: (Int) -> Unit) {
+    var value by remember(offsetMs) { mutableStateOf(offsetMs.toFloat()) }
+    val rounded = (value / 10).roundToInt() * 10
+    val title = stringResource(AppR.string.listening_room_sound_timing)
+    Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(AppR.string.listening_room_sound_timing_value, rounded),
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(
+            stringResource(AppR.string.listening_room_sound_timing_description),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Slider(
+            value = value,
+            onValueChange = { value = it },
+            onValueChangeFinished = { onChange(rounded) },
+            valueRange = -MAX_ROOM_SOUND_OFFSET_MS.toFloat()..MAX_ROOM_SOUND_OFFSET_MS.toFloat(),
+            modifier = Modifier.semantics { contentDescription = title }
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ListeningRoomSheet(
     state: ListeningRoomState,
+    soundOffsetMs: Int,
+    onSoundOffset: (Int) -> Unit,
     onStart: () -> Unit,
     onFindNearby: () -> Unit,
     onJoin: (NearbyListeningRoom, String) -> Unit,
@@ -700,10 +733,11 @@ internal fun ListeningRoomSheet(
                     SongActionRow(
                         iconRes = R.drawable.lucide_ic_users,
                         label = state.roomName ?: listeningRoomLabel,
-                        subtitle = stringResource(AppR.string.listening_room_following_host),
+                        subtitle = state.notice ?: stringResource(AppR.string.listening_room_following_host),
                         accented = true,
                         onClick = {}
                     )
+                    RoomSoundTiming(soundOffsetMs, onSoundOffset)
                     SongActionRow(
                         iconRes = R.drawable.lucide_ic_x,
                         label = stringResource(AppR.string.listening_room_leave),
