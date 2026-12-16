@@ -94,6 +94,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
 import `in`.caffeinelabs.cassettecat.data.settings.orderedEnumValues
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.library.filterSongsForSmartCriteria
 import `in`.caffeinelabs.cassettecat.data.playback.SessionSkipTracker
 import `in`.caffeinelabs.cassettecat.data.playback.SmartShuffle
 import `in`.caffeinelabs.cassettecat.ui.theme.artworkAccentFromPixels
@@ -280,6 +281,13 @@ class CoreLogicTest {
 
         assertEquals(listOf(1_200L, 62_345L), lines.map { it.timestampMs })
         assertEquals(0L, adjustLyricsSync(lines, -2_000L).first().timestampMs)
+    }
+
+    @Test
+    fun aSmartPlaylistWithADamagedLimitIsEmpty() {
+        val songs = listOf(localSong("1", "One", 1_000L))
+        assertEquals(songs, filterSongsForSmartCriteria(songs, emptySet(), SmartPlaylistCriteria(emptyList(), maxSongs = 1)))
+        assertEquals(emptyList<Song>(), filterSongsForSmartCriteria(songs, emptySet(), SmartPlaylistCriteria(emptyList(), maxSongs = -1)))
     }
 
     @Test
