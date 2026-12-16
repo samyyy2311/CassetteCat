@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat
 
+import `in`.caffeinelabs.cassettecat.data.library.PlaylistRepository
 import `in`.caffeinelabs.cassettecat.data.ResetSettings
 import android.app.Application
 import `in`.caffeinelabs.cassettecat.data.device.listDesktopInOutputSwitcher
@@ -47,6 +48,7 @@ class CassetteCatApplication : Application() {
         scheduleListeningNotifications(this)
         ServerAddresses.start(this)
         RemoteAlbumArtLoader.diskDir = java.io.File(cacheDir, "server_covers")
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { runCatching { PlaylistRepository(this@CassetteCatApplication).deleteUnusedCovers() } }
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             AppPreferencesRepository(this@CassetteCatApplication).preferences.collect {
                 StreamQuality.wifiKbps = it.streamQualityWifiKbps

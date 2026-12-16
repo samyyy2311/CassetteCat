@@ -1,5 +1,8 @@
 package `in`.caffeinelabs.cassettecat
 
+import androidx.datastore.preferences.core.stringPreferencesKey
+import `in`.caffeinelabs.cassettecat.data.library.unusedCovers
+import `in`.caffeinelabs.cassettecat.data.savedCovers
 import kotlinx.coroutines.CancellationException
 import `in`.caffeinelabs.cassettecat.ui.screens.library.showsPhoneSongs
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibrarySourceFilter
@@ -1951,5 +1954,34 @@ class CoreLogicTest {
         assertTrue(LibrarySourceFilter.LOCAL.showsPhoneSongs())
         assertFalse(LibrarySourceFilter.SUBSONIC.showsPhoneSongs())
         assertFalse(LibrarySourceFilter.JELLYFIN.showsPhoneSongs())
+    }
+
+    @Test
+    fun coversThatCannotBeReadAreSetAsideUntilTheyCan() {
+        val covers = savedCovers("covers")
+        val prefs = mutablePreferencesOf(stringPreferencesKey("covers") to "{not json")
+        assertEquals(emptyMap<String, String>(), covers.read(prefs))
+        covers.write(prefs, mapOf("a" to "new"))
+        assertEquals("{not json", prefs[stringPreferencesKey("covers_unreadable")])
+        covers.write(prefs, mapOf("a" to "newer"))
+        assertEquals("{not json", prefs[stringPreferencesKey("covers_unreadable")])
+
+        prefs[stringPreferencesKey("covers_unreadable")] = """{"a":"old","b":"old"}"""
+        assertEquals(mapOf("a" to "newer", "b" to "old"), covers.read(prefs))
+        covers.write(prefs, covers.read(prefs) - "b")
+        assertEquals(mapOf("a" to "newer"), covers.read(prefs))
+        covers.clear(prefs)
+        assertEquals(emptyMap<String, String>(), covers.read(prefs))
+    }
+
+    @Test
+    fun onlyOldCoversThatNoPlaylistUsesAreDeleted() {
+        val hour = 60 * 60 * 1_000L
+        fun cover(name: String, ageMs: Long) = object : File("/data/data/app/playlist_covers/$name") {
+            override fun lastModified() = 100 * hour - ageMs
+        }
+        val files = listOf(cover("used.jpg", 9 * hour), cover("new.jpg", hour / 2), cover("old.jpg", 2 * hour))
+        val unused = unusedCovers(files, setOf("/data/user/0/app/playlist_covers/used.jpg"), 100 * hour)
+        assertEquals(listOf("old.jpg"), unused.map { it.name })
     }
 }
