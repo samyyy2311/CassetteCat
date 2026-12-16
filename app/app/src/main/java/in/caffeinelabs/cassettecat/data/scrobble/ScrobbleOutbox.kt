@@ -279,6 +279,8 @@ internal object ScrobbleOutbox {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         while (true) {
             val now = System.currentTimeMillis()
+            // Read before the settings, so signing in again just after they're read counts as new.
+            val renewedBefore = signInsRenewed
             val settings = settingsRepository.settings.first()
             val needsSignIn = ScrobbleAccount.entries.filterTo(mutableSetOf()) { settings.account(it).needsSignIn }
             mutex.withLock {
@@ -297,7 +299,6 @@ internal object ScrobbleOutbox {
                 withTimeoutOrNull(due?.minus(now) ?: Long.MAX_VALUE) { wake.receive() }
                 continue
             }
-            val renewedBefore = signInsRenewed
             val accepted = (services - next.delivered).filterTo(mutableSetOf()) { service ->
                 deliver(service, next, settings, settingsRepository, listenBrainz)
             }
