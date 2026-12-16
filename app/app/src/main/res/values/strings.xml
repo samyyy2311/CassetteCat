@@ -1491,6 +1491,9 @@
     <string name="listening_room_end_description">Disconnect everyone immediately</string>
     <string name="listening_room_following_host">Following the host’s playback and queue</string>
     <string name="listening_room_leave">Leave room</string>
+    <string name="listening_room_sound_timing">Sound Timing</string>
+    <string name="listening_room_sound_timing_value">%1$+d ms</string>
+    <string name="listening_room_sound_timing_description">If this phone sounds later than the host’s, move it right. If it sounds earlier, move it left. The change takes a few seconds.</string>
     <string name="listening_room_leave_description">Return to your own playback controls</string>
     <string name="party_join">Join a Party</string>
     <string name="party_join_description">Add songs to a computer\'s Up Next</string>
