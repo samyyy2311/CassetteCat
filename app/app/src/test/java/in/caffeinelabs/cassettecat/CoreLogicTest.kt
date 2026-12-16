@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat
 
+import `in`.caffeinelabs.cassettecat.data.device.checkInDelayMs
 import `in`.caffeinelabs.cassettecat.data.backup.RestorePutBackException
 import `in`.caffeinelabs.cassettecat.data.backup.applyOrPutBack
 import `in`.caffeinelabs.cassettecat.data.scrobble.renewedFor
@@ -1998,5 +1999,13 @@ class CoreLogicTest {
         val moved = backup.withSongIdsOf(library, anotherInstall = true).favoriteIds
         assertEquals(setOf("local:9", "subsonic:1"), moved.filterTo(mutableSetOf()) { !it.startsWith("song:") })
         assertEquals(4, moved.size)
+    }
+
+    @Test
+    fun checkInsWithTheComputerSlowDownAfterALongPause() {
+        assertEquals(1_500L, checkInDelayMs(pausedForMs = 0, inFront = true))
+        // The computer stops showing the phone after six seconds without one.
+        assertTrue(checkInDelayMs(pausedForMs = 0, inFront = false) < 6_000)
+        assertEquals(30_000L, checkInDelayMs(pausedForMs = 10 * 60 * 1000L, inFront = true))
     }
 }

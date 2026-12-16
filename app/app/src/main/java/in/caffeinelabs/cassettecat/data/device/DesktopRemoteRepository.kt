@@ -79,6 +79,7 @@ private val DESKTOP_HISTORY_SENT_TO = stringPreferencesKey("listen_history_sent_
 // under the first key, and since 1.11.0 the time of songs never played through under the second.
 private val DESKTOP_PLAYED_TOTALS_SENT_TO = stringPreferencesKey("listen_totals_sent_to")
 private val DESKTOP_TOTALS_SENT_TO = stringPreferencesKey("listen_totals_all_time_sent_to")
+internal const val COMPUTER_SONG_PREFIX = "computer:"
 private const val MAX_PENDING_LISTENS = 2_000
 private const val LISTENS_PER_REQUEST = 5_000
 private const val QUEUE_SONG_PREFIX = "desktop:queue:"
@@ -684,6 +685,10 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
     }
 
+    fun syncSoon() {
+        scope.launch { syncWithDesktop() }
+    }
+
     suspend fun syncWithDesktop(): Boolean {
         val reached = syncListens()
         syncLikes()
@@ -839,7 +844,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val base = "https://${desktop.host}:${desktop.port}/api"
         return tracks.map { track ->
             Song(
-                id = "computer:${track.id}",
+                id = "$COMPUTER_SONG_PREFIX${track.id}",
                 title = track.title,
                 artist = track.artist,
                 album = track.album,

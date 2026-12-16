@@ -2,6 +2,8 @@
 
 package `in`.caffeinelabs.cassettecat.data.playback
 
+import `in`.caffeinelabs.cassettecat.data.library.local.LocalLibraryRepository
+import `in`.caffeinelabs.cassettecat.data.device.PhoneCheckIns
 import android.annotation.SuppressLint
 import android.util.Log
 import `in`.caffeinelabs.cassettecat.data.library.decodeLocalArtwork
@@ -621,6 +623,10 @@ class PlaybackService : MediaLibraryService() {
         notificationProvider.setSmallIcon(R.drawable.ic_notification_small)
         setMediaNotificationProvider(notificationProvider)
         serviceScope.launch { presentControlledDesktop(sessionActivity, bitmapLoader) }
+        val checkIns = PhoneCheckIns(this, navigationPlayer, SongMetadataOverridesRepository.getInstance(this)::applyTo) {
+            listOf(LocalLibraryRepository(this)) + streamingLibraries.values
+        }
+        serviceScope.launch { checkIns.run() }
     }
 
     // While this phone controls the computer, the computer takes the phone's place in the notification, lock screen
