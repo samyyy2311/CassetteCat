@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,6 +76,8 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val SmoothEasing = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
 private val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
@@ -215,6 +218,7 @@ fun QueueList(
                 var dismissed by remember { mutableStateOf(false) }
                 val currentSong by rememberUpdatedState(song)
                 val currentIndex by rememberUpdatedState(index)
+                val currentRows by rememberUpdatedState(rows)
                 @Suppress("DEPRECATION")
                 val dismissState = rememberSwipeToDismissBoxState(
                     positionalThreshold = { distance -> distance * 0.40f },
@@ -232,9 +236,11 @@ fun QueueList(
                         delay(280)
                         // Already hidden, and the swipe is saved with the row, so an undo would bring it back swiped away.
                         dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+                        val rowsBefore = currentRows
                         onRemoveUpNext(currentSong)
-                        // Still here a moment later means this row wasn't the one removed, so it's shown again.
-                        delay(1_000)
+                        // Still here once the queue has changed means another copy of the song has taken this row's
+                        // place, and still here a moment later means it wasn't removed, so it's shown again.
+                        withTimeoutOrNull(1_000) { snapshotFlow { currentRows }.first { it !== rowsBefore } }
                         dismissed = false
                     }
                 }
