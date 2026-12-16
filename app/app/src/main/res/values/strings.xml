@@ -249,7 +249,6 @@
     <string name="backup_export_done">Listening record exported.</string>
     <string name="backup_export_failed">Export failed: couldn’t open the destination file.</string>
     <string name="backup_computer_section">COMPUTER</string>
-    <string name="desktop_remote_waiting_for_allow">Click Allow on %1$s to connect…</string>
     <string name="desktop_remote_tap_to_connect">Tap to connect</string>
     <string name="desktop_remote_not_allowed_short">Not allowed. Tap to ask again</string>
     <string name="desktop_remote_not_allowed">%1$s didn’t allow this phone. Tap it to ask again, or enter the code shown on it.</string>
@@ -325,6 +324,13 @@
     <string name="desktop_remote_address">Address</string>
     <string name="desktop_remote_address_invalid">Enter the address exactly as shown, including the part after #.</string>
     <string name="desktop_remote_code_changed">The pairing code on %1$s has changed. Enter the new one shown under Settings, Phone Remote.</string>
+    <string name="desktop_remote_waiting">Asking the computer…</string>
+    <string name="desktop_remote_waiting_with_number">On %1$s, click Allow only if it shows %2$s</string>
+    <string name="desktop_remote_waiting_without_number">On %1$s, click Allow. If it shows a number, click Deny. Update CassetteCat there to check you’re connecting to the right computer.</string>
+    <string name="desktop_remote_other_computer">That code doesn’t match this computer, so it wasn’t sent. Check it and try again. If it keeps happening, another device on this Wi-Fi may be answering in its place.</string>
+    <string name="desktop_remote_unchecked_title">Connect without a check?</string>
+    <string name="desktop_remote_unchecked_message">If the computer shows four more characters after a dash, cancel and type those too. They prove it’s your computer.\n\nIf it doesn’t, it has an older version of CassetteCat. Update it there, or connect anyway on a Wi-Fi you trust.</string>
+    <string name="desktop_remote_unchecked_confirm">Connect anyway</string>
     <string name="desktop_remote_wrong_code">That code doesn’t match the one on the computer.</string>
     <string name="desktop_remote_unreachable">Couldn’t reach the computer. Check it’s on the same Wi-Fi, or wait a minute after several wrong codes.</string>
     <string name="desktop_remote_forget">Forget this computer</string>

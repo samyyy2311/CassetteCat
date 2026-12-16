@@ -34,6 +34,12 @@ import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongMatch
 import `in`.caffeinelabs.cassettecat.data.streaming.isSameAccountAs
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.stats.withSongIds
+import `in`.caffeinelabs.cassettecat.data.device.TypedCode
+import `in`.caffeinelabs.cassettecat.data.device.codeCheck
+import `in`.caffeinelabs.cassettecat.data.device.nonceBytes
+import `in`.caffeinelabs.cassettecat.data.device.pairingNumber
+import `in`.caffeinelabs.cassettecat.data.device.sha256
+import `in`.caffeinelabs.cassettecat.data.device.toHex
 import `in`.caffeinelabs.cassettecat.data.listeningroom.HostClock
 import `in`.caffeinelabs.cassettecat.data.listeningroom.closingAfter
 import `in`.caffeinelabs.cassettecat.data.listeningroom.readLineBounded
@@ -771,6 +777,21 @@ class CoreLogicTest {
         assertNull(month.songPlayCounts["subsonic:3"])
         // A play goes by its own title, as its id can be from a server before the last one.
         assertEquals("subsonic:9", match.newId("subsonic:3", "Same", "Artist", ""))
+    }
+
+    @Test
+    fun pairingShowsWhatTheDesktopAppShows() {
+        // The values agreed with the desktop app, which tests against the same ones.
+        val fingerprint = sha256("example certificate".toByteArray()).joinToString(":") { "%02X".format(it) }
+        assertEquals("B2JT", codeCheck("ABC234", fingerprint))
+        val phone = "000102030405060708090a0b0c0d0e0f".nonceBytes()!!
+        val computer = "101112131415161718191a1b1c1d1e1f".nonceBytes()!!
+        assertEquals("be45cb2605bf36bebde684841a28f0fd43c69850a3dce5fedba69928ee3a8991", sha256(phone).toHex())
+        assertEquals("179 574", pairingNumber(fingerprint, phone, computer))
+        assertNull("10111213".nonceBytes())
+        assertNull("zz1112131415161718191a1b1c1d1e1f".nonceBytes())
+        listOf("abc234-b2jt", "ABC234B2JT", " ABC234 - B2JT ").forEach { assertEquals(TypedCode("ABC234", "B2JT"), TypedCode.of(it)) }
+        assertEquals(TypedCode("ABC234", null), TypedCode.of("ABC234"))
     }
 
     @Test
