@@ -26,7 +26,7 @@ private data class AudioDbBiography(val strArtist: String? = null, val strBiogra
 data class ArtistBiography(val text: String, val source: String)
 
 private val MUSIC_WORDS = Regex(
-    """\b(bands?|singers?|vocalists?|musicians?|music|musical|songwriters?|rappers?|hip[- ]hop|composers?|djs?|duo|orchestra|choir|guitarists?|drummers?|bassists?|pianists?|violinists?|saxophonists?|trumpeters?|cellists?|jazz|ensemble|(boy|girl|pop|rock|vocal) group|record producers?|albums?)\b""",
+    """\b(bands?|singers?|vocalists?|musicians?|music|musical|songwriters?|rappers?|hip[- ]hop|composers?|djs?|duo|orchestra|choir|guitarists?|drummers?|bassists?|pianists?|violinists?|saxophonists?|trumpeters?|cellists?|organists?|(boy|girl|pop|rock|jazz|vocal|chamber) (group|ensemble)|record producers?|albums?)\b""",
     RegexOption.IGNORE_CASE
 )
 
