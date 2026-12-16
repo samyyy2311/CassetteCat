@@ -10,10 +10,12 @@ import `in`.caffeinelabs.cassettecat.data.library.FolderFilterConfig
 import `in`.caffeinelabs.cassettecat.data.library.FolderFilterMode
 import `in`.caffeinelabs.cassettecat.data.library.LibraryFolderRepository
 import `in`.caffeinelabs.cassettecat.data.library.resolveFolderPath
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class LibraryScanViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = LibraryFolderRepository(app)
@@ -35,7 +37,7 @@ class LibraryScanViewModel(app: Application) : AndroidViewModel(app) {
     fun removeFolder(path: String) = update { it.copy(folders = it.folders - path) }
 
     private fun update(change: (FolderFilterConfig) -> FolderFilterConfig) {
-        viewModelScope.launch { repository.updateFolderFilter(change) }
+        viewModelScope.launch { withContext(NonCancellable) { repository.updateFolderFilter(change) } }
     }
 
     fun skip(onSkipped: () -> Unit) {

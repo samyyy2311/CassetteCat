@@ -1691,6 +1691,8 @@ class CoreLogicTest {
     fun artistTextIsOnlyTakenForMusicians() {
         assertTrue(isAboutMusic("Boston is an American rock band formed in 1975."))
         assertTrue(isAboutMusic("Prince Rogers Nelson was an American singer-songwriter."))
+        assertTrue(isAboutMusic("Ben Webster was an American tenor saxophonist."))
+        assertTrue(isAboutMusic("Seventeen is a South Korean boy group."))
         assertFalse(isAboutMusic("Boston is the capital and most populous city of Massachusetts."))
         assertFalse(isAboutMusic("Journey is the act of travelling, and its husband word is travel."))
         assertTrue("AC/DC".isSameArtistAs("ac dc"))
