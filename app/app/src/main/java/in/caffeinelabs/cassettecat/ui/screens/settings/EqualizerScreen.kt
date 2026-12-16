@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
+import `in`.caffeinelabs.cassettecat.data.playback.CustomEqualizerPreset
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -112,6 +114,7 @@ fun EqualizerScreen(
     // Another output brings its own curve, which isn't the calibration picked here.
     LaunchedEffect(levels.output) { selectedAutoEqName = null }
     var showSavePresetDialog by remember { mutableStateOf(false) }
+    var deletingPreset by remember { mutableStateOf<CustomEqualizerPreset?>(null) }
 
     Column(
         modifier = modifier
@@ -283,7 +286,7 @@ fun EqualizerScreen(
                                 selectedAutoEqName = null
                                 viewModel.applyCustomPreset(preset)
                             },
-                            onDelete = { viewModel.deleteCustomPreset(preset.id) }
+                            onDelete = { deletingPreset = preset }
                         )
                     }
 
@@ -417,6 +420,21 @@ fun EqualizerScreen(
                 selectedAutoEqName = "${profile.brand} ${profile.name}"
                 viewModel.applyAutoEq(profile)
                 showAutoEqPicker = false
+            }
+        )
+    }
+
+    deletingPreset?.let { preset ->
+        AppDialog(
+            title = stringResource(AppR.string.equalizer_delete_title, preset.name),
+            message = stringResource(AppR.string.equalizer_delete_message),
+            onDismiss = { deletingPreset = null },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.action_delete),
+            confirmStyle = PillStyle.DESTRUCTIVE,
+            onConfirm = {
+                viewModel.deleteCustomPreset(preset.id)
+                deletingPreset = null
             }
         )
     }

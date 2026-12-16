@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.semantics.contentType
@@ -148,12 +149,11 @@ fun ScrobbleSettingsScreen(
             SettingsDivider()
 
             if (isConnected) {
-                TextButton(
-                    onClick = hapticClick { scope.launch { repository.disconnectListenBrainz() } },
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
-                ) {
-                    Text(stringResource(AppR.string.scrobbling_disconnect_listenbrainz), color = MaterialTheme.colorScheme.error)
-                }
+                DisconnectButton(
+                    label = stringResource(AppR.string.scrobbling_disconnect_listenbrainz),
+                    name = stringResource(AppR.string.scrobbling_listenbrainz_name),
+                    onDisconnect = { scope.launch { repository.disconnectListenBrainz() } }
+                )
             } else {
                 NavigationRow(
                     title = stringResource(AppR.string.scrobbling_connect_account),
@@ -297,6 +297,31 @@ internal val ScrobbleAccount.text: ScrobbleAccountText
     }
 
 @Composable
+private fun DisconnectButton(label: String, name: String, onDisconnect: () -> Unit) {
+    var confirming by remember { mutableStateOf(false) }
+    TextButton(
+        onClick = hapticClick { confirming = true },
+        modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+    ) {
+        Text(label, color = MaterialTheme.colorScheme.error)
+    }
+    if (confirming) {
+        AppDialog(
+            title = stringResource(AppR.string.server_disconnect_title, name),
+            message = stringResource(AppR.string.scrobbling_disconnect_message),
+            onDismiss = { confirming = false },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.action_disconnect),
+            confirmStyle = PillStyle.DESTRUCTIVE,
+            onConfirm = {
+                confirming = false
+                onDisconnect()
+            }
+        )
+    }
+}
+
+@Composable
 private fun ScrobbleAccountSection(
     account: ScrobbleAccount,
     config: ScrobbleAccountConfig,
@@ -349,12 +374,7 @@ private fun ScrobbleAccountSection(
                     Text(stringResource(AppR.string.scrobbling_sign_in_again_action), color = MaterialTheme.colorScheme.tertiary)
                 }
             }
-            TextButton(
-                onClick = hapticClick(onDisconnect),
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
-            ) {
-                Text(stringResource(text.disconnect), color = MaterialTheme.colorScheme.error)
-            }
+            DisconnectButton(stringResource(text.disconnect), stringResource(text.name), onDisconnect)
         } else {
             NavigationRow(
                 title = stringResource(AppR.string.scrobbling_connect_account),

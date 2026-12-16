@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -102,6 +104,21 @@ fun DesktopRemoteScreen(
                 )
             }
             Spacer(Modifier.height(20.dp))
+            var confirmingForget by remember { mutableStateOf(false) }
+            if (confirmingForget) {
+                AppDialog(
+                    title = stringResource(AppR.string.desktop_remote_forget_title),
+                    message = stringResource(AppR.string.desktop_remote_forget_message),
+                    onDismiss = { confirmingForget = false },
+                    dismissLabel = stringResource(AppR.string.action_cancel),
+                    confirmLabel = stringResource(AppR.string.desktop_remote_forget_confirm),
+                    confirmStyle = PillStyle.DESTRUCTIVE,
+                    onConfirm = {
+                        confirmingForget = false
+                        desktop.forget()
+                    }
+                )
+            }
             SettingsSection {
                 if (!state.disconnected) {
                     ActionRow(
@@ -116,7 +133,7 @@ fun DesktopRemoteScreen(
                     title = stringResource(AppR.string.desktop_remote_forget),
                     subtitle = stringResource(AppR.string.desktop_remote_forget_description),
                     iconRes = R.drawable.lucide_ic_x,
-                    onClick = desktop::forget
+                    onClick = { confirmingForget = true }
                 )
             }
             Spacer(Modifier.height(listBottomPadding))

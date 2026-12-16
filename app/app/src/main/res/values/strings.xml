@@ -267,6 +267,8 @@
     <string name="server_subsonic_subtitle">Works with Navidrome, gonic, and other Subsonic-API servers.</string>
     <string name="server_jellyfin_subtitle">Connect to a Jellyfin media server.</string>
     <string name="server_connected_as">Connected as %1$s</string>
+    <string name="server_disconnect_title">Disconnect %1$s?</string>
+    <string name="server_disconnect_message">Its songs leave your library and your sign-in is removed from this phone. Likes, playlists and downloads are kept, but downloads can’t be played until you connect again.</string>
     <string name="server_connected_description">Your library is synchronized and ready for streaming.</string>
     <string name="server_url">Server URL</string>
     <string name="server_away_url">Away address (optional)</string>
@@ -318,6 +320,9 @@
     <string name="desktop_remote_unreachable">Couldn’t reach the computer. Check it’s on the same Wi-Fi, or wait a minute after several wrong codes.</string>
     <string name="desktop_remote_forget">Forget this computer</string>
     <string name="desktop_remote_forget_description">Pair again with a new address or code</string>
+    <string name="desktop_remote_forget_title">Forget this computer?</string>
+    <string name="desktop_remote_forget_message">You’ll have to pair again to control it or share likes and plays. Nothing already on the phone or the computer is deleted.</string>
+    <string name="desktop_remote_forget_confirm">Forget</string>
     <string name="desktop_remote_offline">Desktop Remote is off while Offline Blackout Mode is on.</string>
     <string name="device_storage_title">Player Storage</string>
     <string name="device_storage_empty_title">Nothing here</string>
@@ -1708,6 +1713,8 @@
     <string name="equalizer_search_placeholder">Search brand or model (e.g. Sony, HD 600)…</string>
     <string name="equalizer_selected">Selected</string>
     <string name="equalizer_delete_preset">Delete preset</string>
+    <string name="equalizer_delete_title">Delete “%1$s”?</string>
+    <string name="equalizer_delete_message">The preset can’t be brought back. The sound stays as it is now.</string>
 
     <!-- Scrobbling -->
     <string name="scrobbling_title">Scrobbling</string>
@@ -1735,6 +1742,7 @@
     <string name="scrobbling_disconnect_listenbrainz">Disconnect ListenBrainz account</string>
     <string name="scrobbling_disconnect_librefm">Disconnect Libre.fm account</string>
     <string name="scrobbling_disconnect_lastfm">Disconnect Last.fm account</string>
+    <string name="scrobbling_disconnect_message">New plays and likes won’t be sent to it, and you’ll have to sign in again to reconnect. What’s already on your account stays.</string>
 
     <string name="scrobbling_listenbrainz_dialog_title">Connect ListenBrainz</string>
     <string name="scrobbling_listenbrainz_dialog_description">Paste your ListenBrainz User Token to enable scrobbling.</string>
