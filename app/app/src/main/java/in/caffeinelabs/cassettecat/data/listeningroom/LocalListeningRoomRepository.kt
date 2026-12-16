@@ -19,6 +19,7 @@ import java.io.BufferedWriter
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
@@ -26,6 +27,7 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.io.IOException
 import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +81,18 @@ private const val CATCH_UP_WINDOW_MS = 5_000f
 private val UNREACHABLE_NETWORKS = listOf("rmnet", "ccmni", "tun", "ppp")
 private val HOTSPOT_NETWORKS = listOf("ap", "swlan", "wlan")
 internal const val MAX_LISTENING_ROOM_GUESTS = 8
+internal const val MAX_WRONG_ROOM_CODES = 20
+
+/** Who keeps guessing a room's code. After [MAX_WRONG_ROOM_CODES] an address is turned away for as long as the room is open. */
+internal class WrongRoomCodes {
+    private val from = ConcurrentHashMap<InetAddress, Int>()
+
+    fun add(address: InetAddress) {
+        from.merge(address, 1, Int::plus)
+    }
+
+    fun tooManyFrom(address: InetAddress): Boolean = (from[address] ?: 0) >= MAX_WRONG_ROOM_CODES
+}
 
 private class HostGuest(val socket: Socket) {
     @Volatile var writer: BufferedWriter? = null
@@ -226,7 +240,8 @@ class LocalListeningRoomRepository(context: Context) {
                 val name = appContext.getString(R.string.listening_room_default_name, (100 + rng.nextInt(900)).toString())
                 registerHost(name, server.localPort)
                 val ip = localIpAddress()
-                val relay = RoomAudioServer(appContext, code, queueProvider)
+                val wrongCodes = WrongRoomCodes()
+                val relay = RoomAudioServer(appContext, code, wrongCodes, queueProvider)
                 audioServer = relay
                 audioPort = relay.start()
                 _state.value = ListeningRoomState(
@@ -242,7 +257,7 @@ class LocalListeningRoomRepository(context: Context) {
                         stopRoom(appContext.getString(R.string.listening_room_nobody_joined))
                     }
                 }
-                acceptGuests(server, code)
+                acceptGuests(server, code, wrongCodes)
             }.onFailure { error ->
                 stopRoom(appContext.getString(R.string.listening_room_start_failed))
             }
@@ -448,10 +463,10 @@ class LocalListeningRoomRepository(context: Context) {
         nsdManager.registerService(service, NsdManager.PROTOCOL_DNS_SD, listener)
     }
 
-    private fun acceptGuests(server: ServerSocket, roomCode: String) {
+    private fun acceptGuests(server: ServerSocket, roomCode: String, wrongCodes: WrongRoomCodes) {
         while (!server.isClosed) {
             runCatching { server.accept() }.getOrNull()?.let { socket ->
-                if (!guestSlots.tryAcquire()) {
+                if (wrongCodes.tooManyFrom(socket.inetAddress) || !guestSlots.tryAcquire()) {
                     runCatching { socket.close() }
                     return@let
                 }
@@ -462,7 +477,10 @@ class LocalListeningRoomRepository(context: Context) {
                         socket.soTimeout = CONNECT_TIMEOUT_MS
                         val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
                         val suppliedCode = scope.closingAfter(CONNECT_TIMEOUT_MS.toLong(), socket) { reader.readLineBounded(64) }
-                        if (suppliedCode != roomCode) throw IOException("Invalid room code")
+                        if (suppliedCode != roomCode) {
+                            if (suppliedCode != null) wrongCodes.add(socket.inetAddress)
+                            throw IOException("Invalid room code")
+                        }
                         socket.soTimeout = 0
                         val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream()))
                         guest.writer = writer

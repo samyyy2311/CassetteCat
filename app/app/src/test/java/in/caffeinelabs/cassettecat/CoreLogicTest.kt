@@ -42,7 +42,9 @@ import `in`.caffeinelabs.cassettecat.data.device.sha256
 import `in`.caffeinelabs.cassettecat.data.device.toHex
 import `in`.caffeinelabs.cassettecat.ui.playback.matchRoomTracks
 import `in`.caffeinelabs.cassettecat.data.listeningroom.HostClock
+import `in`.caffeinelabs.cassettecat.data.listeningroom.MAX_WRONG_ROOM_CODES
 import `in`.caffeinelabs.cassettecat.data.listeningroom.RoomTrack
+import `in`.caffeinelabs.cassettecat.data.listeningroom.WrongRoomCodes
 import `in`.caffeinelabs.cassettecat.data.listeningroom.closingAfter
 import `in`.caffeinelabs.cassettecat.data.listeningroom.readLineBounded
 import `in`.caffeinelabs.cassettecat.data.listeningroom.roomAddress
@@ -1963,5 +1965,16 @@ class CoreLogicTest {
         assertEquals("192.168.43.1", roomAddress(mobile + address("rndis0", "192.168.42.1") + address("ap0", "192.168.43.1"))?.hostAddress)
         assertEquals("192.168.42.1", roomAddress(mobile + address("rndis0", "192.168.42.1"))?.hostAddress)
         assertNull(roomAddress(mobile))
+    }
+
+    @Test
+    fun anAddressThatKeepsGuessingRoomCodesIsTurnedAway() {
+        val (guesser, guest) = listOf("192.168.1.8", "192.168.1.9").map(InetAddress::getByName)
+        val wrongCodes = WrongRoomCodes()
+        repeat(MAX_WRONG_ROOM_CODES - 1) { wrongCodes.add(guesser) }
+        assertFalse(wrongCodes.tooManyFrom(guesser))
+        wrongCodes.add(guesser)
+        assertTrue(wrongCodes.tooManyFrom(guesser))
+        assertFalse(wrongCodes.tooManyFrom(guest))
     }
 }

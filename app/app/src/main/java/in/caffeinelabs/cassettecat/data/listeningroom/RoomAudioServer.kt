@@ -31,9 +31,10 @@ private val relayHttpClient by lazy {
     sharedHttpClient.newBuilder().callTimeout(0, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
 }
 
-class RoomAudioServer(
+internal class RoomAudioServer(
     private val context: Context,
     private val roomToken: String,
+    private val wrongCodes: WrongRoomCodes,
     private val queueProvider: () -> List<Song>
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -48,7 +49,7 @@ class RoomAudioServer(
         scope.launch {
             while (!server.isClosed) {
                 val socket = runCatching { server.accept() }.getOrNull() ?: continue
-                if (!connections.tryAcquire()) {
+                if (wrongCodes.tooManyFrom(socket.inetAddress) || !connections.tryAcquire()) {
                     runCatching { socket.close() }
                 } else {
                     openSockets += socket
@@ -81,6 +82,7 @@ class RoomAudioServer(
                 val reader = socket.getInputStream().bufferedReader()
                 val query = parseQuery(reader.readLineBounded(MAX_HTTP_LINE_LENGTH) ?: return)
                 if (query["token"] != roomToken) {
+                    if (query["token"] != null) wrongCodes.add(socket.inetAddress)
                     writeHeaders(output, 403, "Forbidden", null, "text/plain")
                     return
                 }
