@@ -135,17 +135,23 @@ class SongDownloadRepository private constructor(private val context: Context) {
             }
         })
         repositoryScope.launch {
+            var offlineSince = Long.MAX_VALUE
             serviceSettingsRepository.settings
                 .map { it.offlineBlackoutMode }
                 .distinctUntilChanged()
                 .collect { offline ->
                     if (offline) {
+                        offlineSince = System.currentTimeMillis()
                         // Straight away rather than through the service, which can't be started in the background, so
                         // songs under way wait instead of failing.
                         withContext(Dispatchers.Main) { downloadManager.pauseDownloads() }
                     } else {
                         // Starting the service is refused while the app is in the background, as in download() and remove().
                         runCatching { DownloadService.sendResumeDownloads(context, SongDownloadService::class.java, false) }
+                        // A song cut off by it before it could be paused starts again.
+                        _downloads.value.values.filter { it.state == Download.STATE_FAILED && it.updateTimeMs >= offlineSince }
+                            .forEach { runCatching { DownloadService.sendAddDownload(context, SongDownloadService::class.java, it.request, false) } }
+                        offlineSince = Long.MAX_VALUE
                     }
                 }
         }
