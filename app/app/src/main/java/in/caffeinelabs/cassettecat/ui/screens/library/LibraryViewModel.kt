@@ -343,10 +343,14 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun reloadPhoneSongs() {
-        refreshJob?.join()
+        val refresh = refreshJob
+        refresh?.join()
         val phoneSongs = runCatching { sources.first { it.label == "Local" }.repository.getSongs() }
             .onFailure { if (it is CancellationException) throw it }
             .getOrNull() ?: return
+        // A refresh started meanwhile has newer songs.
+        if (refreshJob !== refresh) return
+        loadedWarnings = loadedWarnings.filterNot { it.startsWith("Local: ") }
         rawSongs = phoneSongs + rawSongs.filter { it.source != MusicSource.Local }
         loadedSongs = metadataOverridesRepo.applyTo(rawSongs)
         publishLoadedSongs()
