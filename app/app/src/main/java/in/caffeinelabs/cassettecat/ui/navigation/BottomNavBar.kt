@@ -28,12 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.settings.NavTab
-import `in`.caffeinelabs.cassettecat.ui.util.tapScale
-import `in`.caffeinelabs.cassettecat.ui.util.tapScaleSelectable
+import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
 
 private data class NavItem(val route: String, val iconRes: Int, val labelRes: Int)
 
@@ -131,8 +131,7 @@ private fun NavItemButton(
     val label = stringResource(item.labelRes)
     val onClick = { onNavigate(item.route) }
     val interactionModifier = if (interactive) {
-        if (item.route == MainRoute.SEARCH) Modifier.tapScaleSelectable(onClick = onClick, onLongClick = onSearchLongPress)
-        else Modifier.tapScale(onClick)
+        Modifier.tapScaleChoice(selected, Role.Tab, onSearchLongPress.takeIf { item.route == MainRoute.SEARCH }, onClick)
     } else Modifier
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -143,7 +142,7 @@ private fun NavItemButton(
     ) {
         Icon(
             painter = painterResource(item.iconRes),
-            contentDescription = label,
+            contentDescription = null,
             tint = tint,
             modifier = Modifier.size(24.dp)
         )

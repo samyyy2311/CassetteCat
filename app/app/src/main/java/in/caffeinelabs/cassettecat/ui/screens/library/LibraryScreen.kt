@@ -81,6 +81,7 @@ import `in`.caffeinelabs.cassettecat.data.library.matchM3uEntries
 import `in`.caffeinelabs.cassettecat.data.library.parseM3u
 import `in`.caffeinelabs.cassettecat.data.settings.DefaultLibraryTab
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
+import `in`.caffeinelabs.cassettecat.ui.components.rememberMusicAccessRequest
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
@@ -648,12 +649,13 @@ fun LibraryScreen(
                             }
 
                             is LibraryUiState.Empty -> {
+                                val askForAccess = rememberMusicAccessRequest(onGranted = viewModel::refresh)
                                 EmptyState(
                                     catRes = AppR.drawable.cat_black_cassette,
-                                    title = stringResource(AppR.string.library_no_music_title),
-                                    message = stringResource(AppR.string.library_no_music_message),
-                                    actionLabel = stringResource(AppR.string.library_scan_action),
-                                    onAction = { viewModel.refresh() },
+                                    title = stringResource(if (askForAccess != null) AppR.string.library_no_access_title else AppR.string.library_no_music_title),
+                                    message = stringResource(if (askForAccess != null) AppR.string.library_no_access_message else AppR.string.library_no_music_message),
+                                    actionLabel = stringResource(if (askForAccess != null) AppR.string.library_allow_access else AppR.string.library_scan_action),
+                                    onAction = askForAccess ?: { viewModel.refresh() },
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }

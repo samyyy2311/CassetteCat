@@ -64,8 +64,11 @@ import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.AlbumCoverRepository
 import `in`.caffeinelabs.cassettecat.data.library.AlbumCoverStorage
+import `in`.caffeinelabs.cassettecat.data.library.CoverSource
 import `in`.caffeinelabs.cassettecat.data.library.OnlineAlbumCoverClient
 import `in`.caffeinelabs.cassettecat.data.library.OnlineCoverResult
+import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
+import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.blackoutActive
 import `in`.caffeinelabs.cassettecat.data.streaming.decodeSampledBitmap
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedHttpClient
@@ -76,6 +79,7 @@ import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -111,6 +115,7 @@ internal fun OnlineAlbumCoverSearchSheet(
     var results by remember { mutableStateOf<List<OnlineCoverResult>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
     var hasSearched by remember { mutableStateOf(false) }
+    var turnedOff by remember { mutableStateOf(false) }
     var applyingCoverId by remember { mutableStateOf<String?>(null) }
 
     val galleryPicker = rememberLauncherForActivityResult(
@@ -144,7 +149,13 @@ internal fun OnlineAlbumCoverSearchSheet(
         isSearching = true
         hasSearched = true
         coroutineScope.launch {
-            results = client.searchCovers(albumQuery, artistQuery)
+            val services = ServiceSettingsRepository(context).settings.first()
+            val sources = buildSet {
+                if (services.isEnabled(ExternalService.COVER_ART_ARCHIVE)) add(CoverSource.ITUNES)
+                if (services.isEnabled(ExternalService.DEEZER)) add(CoverSource.DEEZER)
+            }
+            turnedOff = sources.isEmpty()
+            results = if (turnedOff) emptyList() else client.searchCovers(albumQuery, artistQuery, sources)
             isSearching = false
         }
     }
@@ -365,12 +376,16 @@ internal fun OnlineAlbumCoverSearchSheet(
                         Spacer(Modifier.height(10.dp))
                         Text(
                             stringResource(
-                                if (blackoutActive) AppR.string.offline_blackout_search else AppR.string.cover_no_covers_found
+                                when {
+                                    blackoutActive -> AppR.string.offline_blackout_search
+                                    turnedOff -> AppR.string.cover_search_off
+                                    else -> AppR.string.cover_no_covers_found
+                                }
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (!blackoutActive) {
+                        if (!turnedOff) {
                             Text(
                                 stringResource(AppR.string.cover_no_covers_suggestion),
                                 style = MaterialTheme.typography.bodySmall,

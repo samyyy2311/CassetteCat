@@ -48,6 +48,10 @@ private const val KEEP_FOR_MS = 14 * 24 * 60 * 60_000L
 // every second. A crash then resends at most that many, which the services take as the same love again.
 private const val SAVE_EVERY_SENDS = 20
 
+/** Nothing an account still has to get is dropped while it's [waiting] to be signed in to again, or was just signed in to. */
+internal fun itemsStillWanted(items: List<OutboxItem>, now: Long, waiting: Set<ScrobbleAccount>): List<OutboxItem> =
+    items.filter { item -> now - item.addedAtMs <= KEEP_FOR_MS || waiting.any { it.id !in item.delivered } }
+
 @Serializable
 internal data class OutboxItem(
     val id: Long,
@@ -97,6 +101,9 @@ internal object ScrobbleOutbox {
     private var syncsRunning = 0
     private var sendsSinceSave = 0
     private var lovedChanged = false
+    private var signInsRenewed = 0
+    // Emptied only along with the renewal of what waited, so the sender can't find an item too old in between.
+    private var signInNeeded = emptySet<ScrobbleAccount>()
     private lateinit var file: AtomicFile
     private lateinit var lovedFile: AtomicFile
     // The songs each signed-in account has loved through the app, by service and username, so Sync Likes only
@@ -146,13 +153,24 @@ internal object ScrobbleOutbox {
                 val signedIn = records.values
                 val changed = previous?.keys.orEmpty().filter { records[it] != previous?.get(it) }.toSet()
                 previous = records
+                val stillNeeded = ScrobbleAccount.entries.filterTo(mutableSetOf()) { settings.account(it).needsSignIn }
                 mutex.withLock {
+                    val signedInAgain = !stillNeeded.containsAll(signInNeeded)
+                    signInNeeded = stillNeeded
                     if (!signedIn.containsAll(lovedOn.keys)) {
                         lovedOn = lovedOn.filterKeys { it in signedIn }
                         saveLoved()
                     }
                     if (items.value.any { item -> item.delivered.any(changed::contains) }) {
                         items.value = items.value.map { it.copy(delivered = it.delivered - changed) }
+                        save()
+                    }
+                    // What waited for the sign-in goes out now rather than at its next try, hours away, and isn't too old
+                    // for having waited.
+                    if (signedInAgain) {
+                        signInsRenewed++
+                        val now = System.currentTimeMillis()
+                        items.value = items.value.map { it.copy(nextTryAtMs = 0L, addedAtMs = now) }
                         save()
                     }
                 }
@@ -259,14 +277,15 @@ internal object ScrobbleOutbox {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         while (true) {
             val now = System.currentTimeMillis()
+            val settings = settingsRepository.settings.first()
+            val needsSignIn = ScrobbleAccount.entries.filterTo(mutableSetOf()) { settings.account(it).needsSignIn }
             mutex.withLock {
-                val fresh = items.value.filter { now - it.addedAtMs <= KEEP_FOR_MS }
+                val fresh = itemsStillWanted(items.value, now, needsSignIn + signInNeeded)
                 if (fresh.size != items.value.size) {
                     items.value = fresh
                     save()
                 }
             }
-            val settings = settingsRepository.settings.first()
             val services = connectedServices(settings)
             val next = if (services.isEmpty()) null else items.value.firstOrNull { it.nextTryAtMs <= now }
             val online = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
@@ -276,6 +295,7 @@ internal object ScrobbleOutbox {
                 withTimeoutOrNull(due?.minus(now) ?: Long.MAX_VALUE) { wake.receive() }
                 continue
             }
+            val renewedBefore = signInsRenewed
             val accepted = (services - next.delivered).filterTo(mutableSetOf()) { service ->
                 deliver(service, next, settings, settingsRepository, listenBrainz)
             }
@@ -295,13 +315,15 @@ internal object ScrobbleOutbox {
                     lovedChanged = true
                 }
                 // A newer love for the same song may have replaced this one while it was being sent.
-                if (items.value.any { it.id == next.id }) {
+                items.value.firstOrNull { it.id == next.id }?.let { waiting ->
                     val rest = items.value.filterNot { it.id == next.id }
                     items.value = if (delivered.containsAll(services)) {
                         rest
                     } else {
                         val wait = (FIRST_RETRY_MS shl next.attempts.coerceAtMost(10)).coerceAtMost(LONGEST_RETRY_MS)
-                        rest + next.copy(delivered = delivered, attempts = next.attempts + 1, nextTryAtMs = now + wait)
+                        // An account signed in to again while this was being sent is tried straight away.
+                        val nextTry = if (signInsRenewed == renewedBefore) now + wait else 0L
+                        rest + waiting.copy(delivered = delivered, attempts = next.attempts + 1, nextTryAtMs = nextTry)
                     }
                     if (++sendsSinceSave >= SAVE_EVERY_SENDS || items.value.none { it.nextTryAtMs <= now }) {
                         save()
@@ -335,10 +357,15 @@ internal object ScrobbleOutbox {
         val config = settings.account(account)
         val client = account.client ?: return true
         if (!config.enabled || config.sessionKey.isBlank()) return true
-        return when (item.kind) {
+        val outcome = when (item.kind) {
             OutboxItem.Kind.SCROBBLE -> client.scrobble(config.sessionKey, song, item.listenedAtSec)
             OutboxItem.Kind.LOVE -> client.love(config.sessionKey, song, item.loved)
         }
+        val needsSignIn = outcome == AudioscrobblerClient.Outcome.SIGN_IN_AGAIN
+        if (outcome != AudioscrobblerClient.Outcome.TRY_LATER && needsSignIn != config.needsSignIn) {
+            settingsRepository.setAccountNeedsSignIn(account, config.sessionKey, needsSignIn)
+        }
+        return outcome == AudioscrobblerClient.Outcome.DONE
     }
 
     // What each connected account already has loved, whether from this app, another device or the website, so

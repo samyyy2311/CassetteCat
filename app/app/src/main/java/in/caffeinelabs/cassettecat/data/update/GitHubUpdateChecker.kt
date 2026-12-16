@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedHttpClient
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +17,7 @@ import okhttp3.Request
 private const val RELEASES_URL = "https://api.github.com/repos/samyyy2311/CassetteCat/releases/latest"
 private const val DAY_MS = 24 * 60 * 60 * 1000L
 
-private val Context.updateDataStore by preferencesDataStore(name = "updates")
+private val Context.updateDataStore by preferencesDataStore(name = "updates", corruptionHandler = resetWhenDamaged)
 private val LAST_CHECK = longPreferencesKey("last_check")
 private val PROMPTED_VERSION = stringPreferencesKey("prompted_version")
 private val NOTIFIED_VERSION = stringPreferencesKey("notified_version")

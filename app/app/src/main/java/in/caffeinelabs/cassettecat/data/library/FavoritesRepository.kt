@@ -1,19 +1,48 @@
 package `in`.caffeinelabs.cassettecat.data.library
 
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamagedTo
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-private val Context.favoritesDataStore by preferencesDataStore(name = "favorites")
+private val LIKES_LOST = booleanPreferencesKey("likes_lost")
+private val LIKES_LOST_FOR_DESKTOP = booleanPreferencesKey("likes_lost_for_desktop")
+internal val LIKES_STARTED_OVER = arrayOf(LIKES_LOST to true, LIKES_LOST_FOR_DESKTOP to true)
+private val Context.favoritesDataStore by preferencesDataStore(
+    name = "favorites", corruptionHandler = resetWhenDamagedTo(*LIKES_STARTED_OVER)
+)
 private val FAVORITE_IDS = stringSetPreferencesKey("favorite_song_ids")
 private val LIKED_ARTISTS = stringSetPreferencesKey("liked_artists")
+
+/**
+ * The saved likes. [lost] after they were damaged and started over, when a missing like doesn't mean it was taken back.
+ * The computer brings back only the likes it knows, so the rest stay lost for the accounts after [lostForDesktop] is over.
+ */
+internal class SavedLikes(val ids: Set<String>, val lost: Boolean, val lostForDesktop: Boolean)
+
+internal fun Preferences.savedLikes() =
+    SavedLikes(this[FAVORITE_IDS].orEmpty(), this[LIKES_LOST] == true, this[LIKES_LOST_FOR_DESKTOP] == true)
+
+internal fun MutablePreferences.recoverLikesFromDesktop() {
+    remove(LIKES_LOST_FOR_DESKTOP)
+}
 
 // The liked set for every library source; a streaming server's likes are mirrored in on each library load.
 class FavoritesRepository(private val context: Context) {
     val favoriteIds: Flow<Set<String>> = context.favoritesDataStore.data.map { it[FAVORITE_IDS] ?: emptySet() }
+
+    internal suspend fun savedLikes(): SavedLikes = context.favoritesDataStore.data.first().savedLikes()
+
+    suspend fun likesRecoveredFromDesktop() {
+        context.favoritesDataStore.edit { it.recoverLikesFromDesktop() }
+    }
 
     // Artists are liked by name, apart from their songs, and stay on the phone: they aren't sent as loves.
     val likedArtists: Flow<Set<String>> = context.favoritesDataStore.data.map { it[LIKED_ARTISTS] ?: emptySet() }
@@ -43,6 +72,10 @@ class FavoritesRepository(private val context: Context) {
     }
 
     suspend fun replaceAll(songIds: Set<String>) {
-        context.favoritesDataStore.edit { prefs -> prefs[FAVORITE_IDS] = songIds }
+        context.favoritesDataStore.edit { prefs ->
+            prefs[FAVORITE_IDS] = songIds
+            prefs.remove(LIKES_LOST)
+            prefs.remove(LIKES_LOST_FOR_DESKTOP)
+        }
     }
 }

@@ -15,9 +15,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 
-private val Context.equalizerDataStore by preferencesDataStore(name = "equalizer_settings")
+private val Context.equalizerDataStore by preferencesDataStore(name = "equalizer_settings", corruptionHandler = resetWhenDamaged)
 private val EQUALIZER_STATE = stringPreferencesKey("equalizer_state_json")
 
 @Serializable

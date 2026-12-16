@@ -7,7 +7,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.onboardingDataStore by preferencesDataStore(name = "onboarding")
+private val Context.onboardingDataStore by preferencesDataStore(name = "onboarding", corruptionHandler = resetWhenDamaged)
 private val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
 
 class OnboardingRepository(private val context: Context) {

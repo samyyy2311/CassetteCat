@@ -57,12 +57,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.playback.LrcLibClient
 import `in`.caffeinelabs.cassettecat.data.playback.LrcLibSearchResultItem
 import `in`.caffeinelabs.cassettecat.data.playback.parseLrc
+import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
+import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.blackoutActive
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
@@ -70,6 +73,7 @@ import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticToggle
 import androidx.compose.ui.res.pluralStringResource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -138,8 +142,10 @@ internal fun LrcLibSearchSheet(
     var hasSearched by remember { mutableStateOf(false) }
     var showCustomLyricsEditor by remember { mutableStateOf(false) }
     var customLyricsText by remember { mutableStateOf("") }
-    var contributeToLrcLib by remember { mutableStateOf(true) }
+    var contributeToLrcLib by remember { mutableStateOf(false) }
     var isPublishing by remember { mutableStateOf(false) }
+    val services = remember { ServiceSettingsRepository(context).settings }
+    val lrcLibEnabled = services.collectAsStateWithLifecycle(null).value?.isEnabled(ExternalService.LRCLIB)
 
     fun executeSearch() {
         if (query.isBlank() || isSearching) return
@@ -147,6 +153,11 @@ internal fun LrcLibSearchSheet(
         isSearching = true
         hasSearched = true
         coroutineScope.launch {
+            if (!services.first().isEnabled(ExternalService.LRCLIB)) {
+                results = emptyList()
+                isSearching = false
+                return@launch
+            }
             val list = lrcLibClient.search(query, artistQuery)
             if (list.isEmpty()) {
                 val cleanedTitle = cleanSearchTitle(query)
@@ -250,7 +261,7 @@ internal fun LrcLibSearchSheet(
 
                 Spacer(Modifier.height(14.dp))
 
-                Box(
+                if (lrcLibEnabled == true) Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
@@ -338,7 +349,7 @@ internal fun LrcLibSearchSheet(
                                 provider = if (hasSynced) "Custom LRC" else "Custom Plain"
                             )
 
-                            if (contributeToLrcLib) {
+                            if (contributeToLrcLib && lrcLibEnabled == true) {
                                 isPublishing = true
                                 coroutineScope.launch {
                                     val syncedPayload = if (hasSynced) customLyricsText.trim() else null
@@ -555,7 +566,11 @@ internal fun LrcLibSearchSheet(
                             )
                             Text(
                                 text = stringResource(
-                                    if (blackoutActive) AppR.string.offline_blackout_search else AppR.string.lrclib_no_results
+                                    when {
+                                        blackoutActive -> AppR.string.offline_blackout_search
+                                        lrcLibEnabled == false -> AppR.string.lrclib_off
+                                        else -> AppR.string.lrclib_no_results
+                                    }
                                 ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -575,7 +590,10 @@ internal fun LrcLibSearchSheet(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
-                                Text(stringResource(AppR.string.lrclib_add_contribute), fontSize = 13.sp)
+                                Text(
+                                    stringResource(if (lrcLibEnabled == true) AppR.string.lrclib_add_contribute else AppR.string.lrclib_add_custom_lyrics),
+                                    fontSize = 13.sp
+                                )
                             }
                         }
                     }

@@ -15,6 +15,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.media3.common.Player
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
@@ -60,7 +61,7 @@ import kotlinx.coroutines.sync.withLock
 import java.time.YearMonth
 import java.time.ZoneId
 
-private val Context.desktopRemoteDataStore by preferencesDataStore(name = "desktop_remote")
+private val Context.desktopRemoteDataStore by preferencesDataStore(name = "desktop_remote", corruptionHandler = resetWhenDamaged)
 private val DESKTOP_ADDRESS = stringPreferencesKey("address")
 private val DESKTOP_NAME = stringPreferencesKey("name")
 private val DESKTOP_ACTIVE = booleanPreferencesKey("active")
@@ -571,10 +572,11 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val desktop = connectedDesktop() ?: return
         val remote = apiClient.getLikes(desktop.host, desktop.port, desktop.code) ?: return
         val songsByKey = localLibrary.getSongs().groupBy { songMatchKey(it.title, it.artist) }
-        val favoriteIds = favoritesRepository.favoriteIds.first()
-        val phoneLiked = songsByKey.filterValues { songs -> songs.any { it.id in favoriteIds } }.keys
+        val saved = favoritesRepository.savedLikes()
+        val phoneLiked = songsByKey.filterValues { songs -> songs.any { it.id in saved.ids } }.keys
         val shared = songsByKey.keys intersect remote.library.toSet()
-        val plan = planLikesSync(phoneLiked, remote.liked.toSet(), shared, dataStore.data.first()[DESKTOP_AGREED_LIKES])
+        val lastAgreed = if (saved.lostForDesktop) null else dataStore.data.first()[DESKTOP_AGREED_LIKES]
+        val plan = planLikesSync(phoneLiked, remote.liked.toSet(), shared, lastAgreed)
         if ((plan.likeOnDesktop.isNotEmpty() || plan.unlikeOnDesktop.isNotEmpty()) &&
             !apiClient.changeLikes(desktop.host, desktop.port, desktop.code, plan.likeOnDesktop, plan.unlikeOnDesktop)
         ) return
@@ -590,6 +592,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
             it[DESKTOP_AGREED_LIKES] = plan.agreed
             syncedLikesRevision = remote.revision
         }
+        if (saved.lostForDesktop) favoritesRepository.likesRecoveredFromDesktop()
     }
 
     suspend fun handOff(songs: List<Song>, positionMs: Long, playing: Boolean): Boolean {

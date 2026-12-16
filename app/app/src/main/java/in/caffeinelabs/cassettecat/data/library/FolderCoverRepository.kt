@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +17,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 
-private val Context.folderCoverDataStore by preferencesDataStore(name = "folder_covers")
+private val Context.folderCoverDataStore by preferencesDataStore(name = "folder_covers", corruptionHandler = resetWhenDamaged)
 private val FOLDER_COVERS = stringPreferencesKey("folder_covers_json")
 
 class FolderCoverRepository private constructor(private val context: Context) {

@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import `in`.caffeinelabs.cassettecat.data.streaming.CertificatePinRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerAddresses
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
@@ -60,19 +61,16 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
     private var attemptJob: Job? = null
 
     fun connect(protocol: StreamingProtocol, serverUrl: String, awayUrl: String, username: String, password: String) {
-        val attempt: suspend () -> ConnectionState = {
+        startAttempt(awayUrl) {
             when (protocol) {
                 StreamingProtocol.SUBSONIC -> connectSubsonic(serverUrl, awayUrl, username, password)
                 StreamingProtocol.JELLYFIN -> connectJellyfin(serverUrl, awayUrl, username, password)
             }
         }
-        pendingAttempt = attempt
-        runAttempt(attempt)
     }
+
     fun connectWithAppKey(serverUrl: String, awayUrl: String, appKey: String) {
-        val attempt: suspend () -> ConnectionState = { connectSubsonicWithAppKey(serverUrl, awayUrl, appKey) }
-        pendingAttempt = attempt
-        runAttempt(attempt)
+        startAttempt(awayUrl) { connectSubsonicWithAppKey(serverUrl, awayUrl, appKey) }
     }
 
     fun trustCertificateAndRetry() {
@@ -91,7 +89,8 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun startQuickConnect(serverUrl: String, awayUrl: String) {
-        val attempt: suspend () -> ConnectionState = {
+        _quickConnectState.value = QuickConnectState.Idle
+        startAttempt(awayUrl) {
             val client = JellyfinApiClient(serverUrl, serverRepository.deviceId())
             val initiate = client.initiateQuickConnect()
             _quickConnectState.value = QuickConnectState.AwaitingApproval(initiate.Code)
@@ -109,15 +108,22 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
             checkNotExpired()
             finalizeJellyfinLogin(serverUrl, awayUrl, client.authenticateWithQuickConnect(initiate.Secret))
         }
-        pendingAttempt = attempt
-        _quickConnectState.value = QuickConnectState.Idle
-        runAttempt(attempt)
     }
 
     fun cancelQuickConnect() {
         attemptJob?.cancel()
         _quickConnectState.value = QuickConnectState.Idle
         _connectionState.value = ConnectionState.Idle
+    }
+
+    // Only the home address is used to connect, so the away one's certificate is asked about here or it'd fail unseen later.
+    private fun startAttempt(awayUrl: String, connect: suspend () -> ConnectionState) {
+        val attempt: suspend () -> ConnectionState = {
+            if (awayUrl.isNotBlank()) ServerAddresses.checkCertificate(awayUrl)
+            connect()
+        }
+        pendingAttempt = attempt
+        runAttempt(attempt)
     }
 
     // One attempt at a time, so a Quick Connect retried after trusting a certificate can still be cancelled.

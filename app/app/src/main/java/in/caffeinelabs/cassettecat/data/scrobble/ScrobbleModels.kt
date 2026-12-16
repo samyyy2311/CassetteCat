@@ -25,7 +25,9 @@ enum class ScrobbleAccount(val id: String) {
 data class ScrobbleAccountConfig(
     val enabled: Boolean = false,
     val username: String = "",
-    val sessionKey: String = ""
+    val sessionKey: String = "",
+    /** Set once the service turns the session down, until signing in again. */
+    val needsSignIn: Boolean = false
 )
 
 @Serializable

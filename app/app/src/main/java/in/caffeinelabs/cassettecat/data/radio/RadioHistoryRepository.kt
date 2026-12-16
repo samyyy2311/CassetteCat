@@ -5,12 +5,13 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private const val HISTORY_LIMIT = 10
-private val Context.radioHistoryDataStore by preferencesDataStore(name = "radio_history")
+private val Context.radioHistoryDataStore by preferencesDataStore(name = "radio_history", corruptionHandler = resetWhenDamaged)
 private val RECENT_STATIONS_KEY = stringPreferencesKey("recent_stations_json")
 
 class RadioHistoryRepository(private val context: Context) {

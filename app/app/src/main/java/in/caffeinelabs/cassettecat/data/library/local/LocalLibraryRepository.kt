@@ -27,22 +27,23 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
     private val overridesRepository = SongMetadataOverridesRepository.getInstance(context)
 
     override suspend fun getSongs(): List<Song> = withContext(Dispatchers.IO) {
-        ensureContentObserverRegistered(context)
         val folderConfig = folderRepository.folderFilterConfig.first()
-        val favoriteIds = favoritesRepository.favoriteIds.first()
-        val appPreferences = appPreferencesRepository.preferences.first()
+        val ignoreShort = appPreferencesRepository.preferences.first().ignoreShortAudioClips
+        allSongs().filter { song ->
+            song.filePath.orEmpty().matchesFolderFilter(folderConfig) && !(ignoreShort && song.durationMs in 1..SHORT_CLIP_MAX_MS)
+        }
+    }
 
+    /** Every song on the phone, including those the folder and short clip settings hide. */
+    suspend fun allSongs(): List<Song> = withContext(Dispatchers.IO) {
+        ensureContentObserverRegistered(context)
+        val favoriteIds = favoritesRepository.favoriteIds.first()
         val rawSongs = cachedRawSongs ?: run {
             val generation = cacheGeneration
             publishScan(generation, scanMediaStore())
         }
 
-        val songs = rawSongs.filter { song ->
-            song.filePath.orEmpty().matchesFolderFilter(folderConfig) &&
-                !(appPreferences.ignoreShortAudioClips && song.durationMs in 1..SHORT_CLIP_MAX_MS)
-        }.map { it.copy(isFavorite = it.id in favoriteIds) }
-
-        overridesRepository.applyTo(songs)
+        overridesRepository.applyTo(rawSongs.map { it.copy(isFavorite = it.id in favoriteIds) })
     }
 
     private fun scanMediaStore(): List<Song> {

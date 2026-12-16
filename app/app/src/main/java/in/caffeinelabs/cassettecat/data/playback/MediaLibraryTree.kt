@@ -82,8 +82,13 @@ class MediaLibraryTree(private val context: Context) {
     suspend fun children(parentId: String): List<MediaItem>? {
         val songs = localLibrary.getSongs()
         return when {
+            // Playlists and stations don't need songs on the phone.
             parentId == ROOT_ID -> if (songs.isEmpty()) {
-                listOf(messageItem())
+                listOf(
+                    messageItem(),
+                    folderItem(PLAYLISTS_ID, context.getString(R.string.auto_playlists)),
+                    folderItem(RADIO_ID, context.getString(R.string.auto_radio))
+                )
             } else {
                 listOf(
                     folderItem(LIKED_SONGS_ID, context.getString(R.string.auto_liked_songs)),

@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.streaming
 
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -157,7 +158,7 @@ val tofuSslSocketFactory: SSLSocketFactory = SSLContext.getInstance("TLS").apply
     init(null, arrayOf<TrustManager>(tofuTrustManager), null)
 }.socketFactory
 
-private val Context.certificatePinDataStore by preferencesDataStore(name = "certificate_pins")
+private val Context.certificatePinDataStore by preferencesDataStore(name = "certificate_pins", corruptionHandler = resetWhenDamaged)
 private val PINNED_FINGERPRINTS = stringSetPreferencesKey("pinned_fingerprints")
 
 class CertificatePinRepository(private val context: Context) {

@@ -1,14 +1,16 @@
 package `in`.caffeinelabs.cassettecat.data.playback
 
 import android.content.Context
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 
-private val Context.playbackStateDataStore by preferencesDataStore(name = "playback_state")
+private val Context.playbackStateDataStore by preferencesDataStore(name = "playback_state", corruptionHandler = resetWhenDamaged)
 private val PLAYBACK_STATE_KEY = stringPreferencesKey("playback_state_json")
 private val RESUME_POSITIONS_KEY = stringPreferencesKey("resume_positions_json")
 
@@ -43,9 +45,19 @@ class PlaybackStateRepository(private val context: Context) {
         context.playbackStateDataStore.edit { prefs -> prefs[PLAYBACK_STATE_KEY] = sharedJson.encodeToString(state) }
     }
 
+    /** Saves the queue playing while the app is closed, which keeps no history of its own, and keeps the history saved. */
+    suspend fun saveQueue(songIds: List<String>, currentIndex: Int, positionMs: Long) {
+        context.playbackStateDataStore.edit { prefs ->
+            val history = prefs.playbackState()?.historySongIds.orEmpty()
+            prefs[PLAYBACK_STATE_KEY] = sharedJson.encodeToString(SavedPlaybackState(songIds, currentIndex, positionMs, history))
+        }
+    }
+
     suspend fun load(): SavedPlaybackState? =
-        runCatching { context.playbackStateDataStore.data.first() }.getOrNull()?.get(PLAYBACK_STATE_KEY)
-            ?.let { runCatching { sharedJson.decodeFromString<SavedPlaybackState>(it) }.getOrNull() }
+        runCatching { context.playbackStateDataStore.data.first() }.getOrNull()?.playbackState()
+
+    private fun Preferences.playbackState(): SavedPlaybackState? =
+        this[PLAYBACK_STATE_KEY]?.let { runCatching { sharedJson.decodeFromString<SavedPlaybackState>(it) }.getOrNull() }
 
     suspend fun saveResumePositions(positions: Map<String, Long>) {
         context.playbackStateDataStore.edit { prefs -> prefs[RESUME_POSITIONS_KEY] = sharedJson.encodeToString(positions) }

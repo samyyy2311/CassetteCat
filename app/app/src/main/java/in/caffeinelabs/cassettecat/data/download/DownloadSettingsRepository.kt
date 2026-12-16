@@ -7,13 +7,14 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamQuality
 import kotlin.math.abs
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
-private val Context.downloadSettingsDataStore by preferencesDataStore(name = "download_settings")
+private val Context.downloadSettingsDataStore by preferencesDataStore(name = "download_settings", corruptionHandler = resetWhenDamaged)
 private val MAX_CACHE_BYTES = longPreferencesKey("max_cache_bytes")
 private val AUTO_DOWNLOAD_FAVORITES = booleanPreferencesKey("auto_download_favorites")
 private val MOST_PLAYED = intPreferencesKey("download_most_played")

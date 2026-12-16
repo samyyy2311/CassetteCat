@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
@@ -31,7 +32,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
-private val Context.statsDataStore by preferencesDataStore(name = "listening_stats")
+private val Context.statsDataStore by preferencesDataStore(name = "listening_stats", corruptionHandler = resetWhenDamaged)
 private val STATS_KEY = stringPreferencesKey("stats_json")
 
 private const val PLAY_COUNT_SHARE = 0.9

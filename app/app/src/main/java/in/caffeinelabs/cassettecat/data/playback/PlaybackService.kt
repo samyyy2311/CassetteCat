@@ -90,6 +90,8 @@ import `in`.caffeinelabs.cassettecat.data.device.ShakeDetector
 import `in`.caffeinelabs.cassettecat.data.download.DownloadCache
 import `in`.caffeinelabs.cassettecat.data.download.StreamCacheKeyFactory
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
+import `in`.caffeinelabs.cassettecat.data.library.SongMetadataOverridesRepository
+import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.ui.widget.CassetteWidgetProvider
 import `in`.caffeinelabs.cassettecat.ui.widget.PlaybackTileService
@@ -142,6 +144,20 @@ class PlaybackService : MediaLibraryService() {
     private var isProximityWaveSkipEnabled: Boolean = false
     private var isPauseOnDisconnectEnabled: Boolean = true
     private var isPauseForOtherAppsEnabled: Boolean = true
+    private var isListeningStatsEnabled: Boolean = true
+    private val listenTracker = ListenTracker(
+        onStarted = { scrobbleManager.onTrackStarted(it) },
+        onScrobble = { song, startedAtMs -> scrobbleManager.onTrackPlayed(song, startedAtMs) },
+        onFinished = { listen ->
+            if (isListeningStatsEnabled) {
+                ListeningStatsRepository(this).record(listen)
+                DesktopRemoteRepository.getInstance(this).queueListen(listen)
+            }
+        }
+    )
+    private var listeningJob: Job? = null
+    // When the time heard was last counted up to, or null while nothing plays.
+    private var heardUntilMs: Long? = null
     private var pausedForCall = false
     private var inCall = false
     private var stopWatchingCalls: () -> Unit = {}
@@ -445,6 +461,23 @@ class PlaybackService : MediaLibraryService() {
             }
         })
 
+        navigationPlayer.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                followListening(navigationPlayer)
+                if (!isPlaying) saveQueueWhileAppClosed(navigationPlayer)
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                advanceListen(navigationPlayer)
+                saveQueueWhileAppClosed(navigationPlayer)
+            }
+
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                // Shuffling or changing what's next while paused changes neither the song nor whether it plays.
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) saveQueueWhileAppClosed(navigationPlayer)
+            }
+        })
+
         val appPreferencesRepository = AppPreferencesRepository(this)
 
         serviceScope.launch {
@@ -476,6 +509,7 @@ class PlaybackService : MediaLibraryService() {
         serviceScope.launch {
             appPreferencesRepository.preferences.collect { prefs ->
                 isPauseOnDisconnectEnabled = prefs.pauseOnHeadphoneDisconnect
+                isListeningStatsEnabled = prefs.listeningStatsEnabled
                 isPauseForOtherAppsEnabled = prefs.pauseForOtherApps
                 player.setAudioAttributes(MUSIC_ATTRIBUTES, prefs.pauseForOtherApps)
                 // Dropping audio focus mid-call lifts the player's own call pause, so the call takes it over.
@@ -624,7 +658,45 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    private fun followListening(player: Player) {
+        listeningJob?.cancel()
+        advanceListen(player)
+        if (!player.isPlaying) return
+        listeningJob = serviceScope.launch {
+            var seconds = 0
+            while (true) {
+                delay(1_000)
+                advanceListen(player)
+                if (++seconds % QUEUE_SAVE_SECONDS == 0) saveQueueWhileAppClosed(player)
+            }
+        }
+    }
+
+    private fun advanceListen(player: Player) {
+        val now = SystemClock.elapsedRealtime()
+        val heardMs = heardUntilMs?.let { now - it } ?: 0L
+        val playing = player.isPlaying
+        heardUntilMs = now.takeIf { playing }
+        // A song only loaded, such as a queue restored at launch, hasn't been listened to.
+        if (!playing && heardMs == 0L) return
+        val song = player.currentMediaItem?.takeUnless { it.mediaId.startsWith("radio:") }
+            ?.let { SongMetadataOverridesRepository.getInstance(this).applyTo(it.toSessionSong()) }
+        listenTracker.advance(song, player.currentPosition, player.duration, heardMs, System.currentTimeMillis(), playing)
+    }
+
+    // The app saves its own queue while it's open, with the history that only it keeps.
+    private fun saveQueueWhileAppClosed(player: Player) {
+        if (queueOwners.isNotEmpty() || player.mediaItemCount == 0) return
+        val ids = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+        val index = player.currentMediaItemIndex
+        // Radio keeps its own queue, so the saved music queue survives listening to a station.
+        if (ids[index].startsWith("radio:")) return
+        val positionMs = player.currentPosition
+        serviceScope.launch { PlaybackStateRepository(this@PlaybackService).saveQueue(ids, index, positionMs) }
+    }
+
     override fun onDestroy() {
+        listenTracker.finish(System.currentTimeMillis())
         CassetteWidgetProvider.onWidgetsAdded = null
         cancelFlipTimeout()
         shakeDetector?.stop()
@@ -663,7 +735,9 @@ class PlaybackService : MediaLibraryService() {
         val saved = PlaybackStateRepository(this).load() ?: return null
         val found = libraryTree.localSongItems(saved.queueSongIds)
         val (items, index) = resumableQueue(saved.queueSongIds, saved.currentIndex, found) ?: return null
-        return MediaSession.MediaItemsWithStartPosition(items, index, saved.positionMs)
+        // The place belongs to the song it was saved on, so a song standing in for it starts from the beginning.
+        val positionMs = if (saved.queueSongIds.getOrNull(saved.currentIndex) in found) saved.positionMs else 0L
+        return MediaSession.MediaItemsWithStartPosition(items, index, positionMs)
     }
 
     private fun toggleFavorite(player: Player) {
@@ -809,11 +883,10 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             val player = mediaSession.player
-            val currentItem = player.currentMediaItem
-            if (currentItem != null) {
+            if (player.currentMediaItem != null) {
                 return Futures.immediateFuture(
                     MediaSession.MediaItemsWithStartPosition(
-                        listOf(currentItem),
+                        (0 until player.mediaItemCount).map(player::getMediaItemAt),
                         player.currentMediaItemIndex,
                         player.currentPosition
                     )
@@ -1035,6 +1108,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
+        private const val QUEUE_SAVE_SECONDS = 10
         private const val FLIP_PAUSE_TIMEOUT_MS = 20 * 60 * 1000L
         private const val DESKTOP_IDLE_POLL_MS = 10 * 60 * 1000L
         private const val WAKE_LOCK_MARGIN_MS = 60 * 1000L
@@ -1455,7 +1529,10 @@ private suspend fun resolveArtworkBitmap(
         val settingsRepo = `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository(context.applicationContext)
         val settings = settingsRepo.settings.first()
         if (settings.isEnabled(`in`.caffeinelabs.cassettecat.data.settings.ExternalService.COVER_ART_ARCHIVE)) {
-            val archiveBitmap = `in`.caffeinelabs.cassettecat.data.library.CoverArtArchiveClient.getInstance().fetchCoverArt(album, artist, 360)
+            val archiveBitmap = `in`.caffeinelabs.cassettecat.data.library.CoverArtArchiveClient.getInstance().fetchCoverArt(
+                album, artist, 360,
+                deezerEnabled = settings.isEnabled(`in`.caffeinelabs.cassettecat.data.settings.ExternalService.DEEZER)
+            )
             if (archiveBitmap != null) return archiveBitmap
         }
     }

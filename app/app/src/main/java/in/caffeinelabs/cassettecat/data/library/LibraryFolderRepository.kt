@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.library
 
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -14,7 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
-private val Context.libraryFolderDataStore by preferencesDataStore(name = "library_folders")
+private val Context.libraryFolderDataStore by preferencesDataStore(name = "library_folders", corruptionHandler = resetWhenDamaged)
 private val FOLDER_MODE = stringPreferencesKey("folder_filter_mode")
 private val FOLDER_PATHS = stringSetPreferencesKey("folder_filter_paths")
 

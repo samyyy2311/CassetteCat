@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
@@ -55,6 +56,8 @@ object AppShortcutAction {
     val all = setOf(SHUFFLE_ALL, PLAY_FAVORITES, PLAY_RADIO_FAVORITES, PLAY_MEDIA, OPEN_REWIND, OPEN_UPDATE)
 }
 
+private const val REQUEST_WAITING = "request_waiting"
+
 class MainActivity : ComponentActivity() {
     private val shortcutAction = mutableStateOf<String?>(null)
     private val shortcutQuery = mutableStateOf<String?>(null)
@@ -82,7 +85,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         applySystemBars(lightTheme = false)
         super.onCreate(savedInstanceState)
-        handleShortcutIntent(intent)
+        // Android hands the same request over again when it rebuilds the screen, such as for a new theme or language, or
+        // when the app is reopened from Recents. One still waiting for the library then carries on.
+        val unhandled = savedInstanceState?.getBoolean(REQUEST_WAITING) ?: (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0)
+        if (unhandled) handleShortcutIntent(intent)
+        keepOpenOnBack()
         requestHighestRefreshRate()
         holdSplashUntilPreferencesLoad()
         lifecycleScope.launch {
@@ -143,6 +150,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Autoplay and the sleep timer run while the screen exists, so Back from the first page leaves it in the background.
+    // From Android 12 the system does that itself, with its own animation, when the app was opened from the launcher.
+    private fun keepOpenOnBack() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) return
+        // Added before the pages add theirs, so it only gets the presses they leave.
+        onBackPressedDispatcher.addCallback(this) {
+            if (isTaskRoot) moveTaskToBack(true) else finish()
+        }
+    }
+
     // Keeps the splash up until the saved theme is known, so it hands straight over to the page in its own colours.
     private fun holdSplashUntilPreferencesLoad() {
         val content = findViewById<View>(android.R.id.content)
@@ -153,6 +170,11 @@ class MainActivity : ComponentActivity() {
                 return true
             }
         })
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(REQUEST_WAITING, shortcutAction.value != null)
     }
 
     override fun onNewIntent(intent: Intent) {
