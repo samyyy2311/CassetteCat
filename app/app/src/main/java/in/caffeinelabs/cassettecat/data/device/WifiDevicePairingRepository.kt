@@ -73,6 +73,18 @@ class WifiDevicePairingRepository(private val context: Context) {
     }
 
     private fun startSoftApManualPoll(mode: DeviceConnectionType) {
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onLost(network: Network) {
+                // While still searching, the Wi-Fi left may be the one used before the player's.
+                if (boundNetwork != network || _pairingState.value is DevicePairingState.Searching) return
+                boundNetwork = null
+                _pairingState.value = DevicePairingState.Failed(mode, context.getString(R.string.pairing_hotspot_lost))
+            }
+        }
+        networkCallback = callback
+        connectivityManager.registerNetworkCallback(
+            NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), callback
+        )
         searchJob = scope.launch {
             var attempts = 0
             while (attempts < 10) {

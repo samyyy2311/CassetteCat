@@ -7,7 +7,6 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.Util
 import androidx.media3.session.MediaController
@@ -28,8 +27,7 @@ class PlaybackTileService : TileService() {
     private var connectJob: Job? = null
 
     private val playerListener = object : Player.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) = updateTile()
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = updateTile()
+        override fun onEvents(player: Player, events: Player.Events) = updateTile()
     }
 
     override fun onStartListening() {
@@ -66,7 +64,7 @@ class PlaybackTileService : TileService() {
 
     private fun updateTile() {
         val c = controller ?: return
-        val isPlaying = c.isPlaying
+        val isPlaying = !Util.shouldShowPlayButton(c)
         val title = c.mediaMetadata.title?.toString()
         qsTile?.apply {
             state = if (isPlaying) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
