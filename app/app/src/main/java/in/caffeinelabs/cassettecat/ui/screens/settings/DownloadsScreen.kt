@@ -283,7 +283,7 @@ fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modi
             )
         }
 
-        if (trackedDownloads.isEmpty()) {
+        if (activeDownloads.isEmpty() && completed.isEmpty()) {
             EmptyState(
                 catRes = AppR.drawable.cat_calico_player,
                 title = stringResource(AppR.string.downloads_empty_title),
