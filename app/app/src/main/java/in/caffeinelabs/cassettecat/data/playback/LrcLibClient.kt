@@ -362,7 +362,12 @@ fun parseLrc(lrc: String): List<LyricLine> =
                 val (min, sec, fraction) = time.destructured
                 stampMs(min, sec, fraction)
             }.toList()
-            val line = lyricLine(times.first(), text)
+            // The words are timed for one of the repeats, whichever order those are in: the last to start before them.
+            val firstWordMs = WORD_TIME_REGEX.find(text)?.let { word ->
+                val (min, sec, fraction) = word.destructured
+                stampMs(min, sec, fraction)
+            }
+            val line = lyricLine(times.filter { firstWordMs != null && it <= firstWordMs }.maxOrNull() ?: times.first(), text)
             times.mapNotNull { line?.copy(timestampMs = it) }
         }
         .sortedBy { it.timestampMs }
