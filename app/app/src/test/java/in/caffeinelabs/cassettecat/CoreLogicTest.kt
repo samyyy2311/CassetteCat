@@ -1693,6 +1693,8 @@ class CoreLogicTest {
         assertTrue(isAboutMusic("Prince Rogers Nelson was an American singer-songwriter."))
         assertTrue(isAboutMusic("Ben Webster was an American tenor saxophonist."))
         assertTrue(isAboutMusic("Seventeen is a South Korean boy group."))
+        assertTrue(isAboutMusic("Marie-Claire Alain was a French organist."))
+        assertFalse(isAboutMusic("State and Main is a 2000 comedy film with an ensemble cast."))
         assertFalse(isAboutMusic("Boston is the capital and most populous city of Massachusetts."))
         assertFalse(isAboutMusic("Journey is the act of travelling, and its husband word is travel."))
         assertTrue("AC/DC".isSameArtistAs("ac dc"))

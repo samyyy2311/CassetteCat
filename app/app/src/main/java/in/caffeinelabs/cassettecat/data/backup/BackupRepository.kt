@@ -53,7 +53,10 @@ class BackupRepository(private val context: Context) {
     private val downloadSettingsRepository = DownloadSettingsRepository(context)
     private val coverStorage = PlaylistCoverStorage(context)
 
-    suspend fun createBackup(): String = withContext(Dispatchers.IO) {
+    // Waits for a restore under way, so it never saves half of one.
+    suspend fun createBackup(): String = restoreLock.withLock { collectBackup() }
+
+    private suspend fun collectBackup(): String = withContext(Dispatchers.IO) {
         val playlists = playlistRepository.playlists.first().map { playlist ->
             val coverImageBase64 = if (playlist.coverType == PlaylistCoverType.IMAGE) {
                 playlist.coverValue?.let { path ->
