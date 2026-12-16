@@ -166,7 +166,14 @@ import `in`.caffeinelabs.cassettecat.data.backup.BackupBundle
 import `in`.caffeinelabs.cassettecat.data.backup.BackupPlaylist
 import `in`.caffeinelabs.cassettecat.data.backup.BackupSong
 import `in`.caffeinelabs.cassettecat.data.backup.withSongIdsOf
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import `in`.caffeinelabs.cassettecat.data.library.LIKES_STARTED_OVER
 import `in`.caffeinelabs.cassettecat.data.library.isSameAlbum
+import `in`.caffeinelabs.cassettecat.data.library.recoverLikesFromDesktop
+import `in`.caffeinelabs.cassettecat.data.library.savedLikes
+import `in`.caffeinelabs.cassettecat.data.scrobble.OutboxItem
+import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleAccount
+import `in`.caffeinelabs.cassettecat.data.scrobble.itemsStillWanted
 import `in`.caffeinelabs.cassettecat.data.playback.ListenTracker
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettings
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistCoverType
@@ -327,6 +334,24 @@ class CoreLogicTest {
     }
 
     @Test
+    fun likesTheComputerLacksStayLostForTheAccountsAfterItBringsBackItsOwn() {
+        val prefs = mutablePreferencesOf(*LIKES_STARTED_OVER)
+        assertTrue(prefs.savedLikes().lostForDesktop)
+        prefs.recoverLikesFromDesktop()
+        assertFalse(prefs.savedLikes().lostForDesktop)
+        assertTrue(prefs.savedLikes().lost)
+    }
+
+    @Test
+    fun oldLikesAreKeptUntilTheAccountSignedInToAgainHasThem() {
+        val old = OutboxItem(1L, OutboxItem.Kind.LOVE, "Artist", "Title", "Album")
+        val now = System.currentTimeMillis()
+        assertEquals(listOf(old), itemsStillWanted(listOf(old), now, setOf(ScrobbleAccount.LAST_FM)))
+        assertEquals(emptyList<OutboxItem>(), itemsStillWanted(listOf(old.copy(delivered = setOf("lastfm"))), now, setOf(ScrobbleAccount.LAST_FM)))
+        assertEquals(emptyList<OutboxItem>(), itemsStillWanted(listOf(old), now, emptySet()))
+    }
+
+    @Test
     fun likesSyncAddsOnFirstSyncAndThenCarriesLikesAndUnlikesBothWays() {
         val shared = setOf("a", "b", "c")
 
@@ -416,6 +441,9 @@ class CoreLogicTest {
         assertTrue(isSameAlbum("Homogenic (Deluxe Edition)", "Bjork", "Homogenic", "Bj\u00f6rk"))
         assertTrue(isSameAlbum("Royals", "Lorde", "Royals - Single", "Lorde"))
         assertTrue(isSameAlbum("What a Time", "Drake feat. Future", "What a Time", "Drake & Future"))
+        assertTrue(isSameAlbum("What a Time", "Drake (feat. Future)", "What a Time", "Drake"))
+        assertTrue(isSameAlbum("What a Time [ft. Future]", "Drake", "What a Time", "Drake"))
+        assertFalse(isSameAlbum("Blue (Featherweight)", "Queen", "Blue", "Queen"))
         assertFalse(isSameAlbum("Greatest Hits", "Queen", "Greatest Hits", "ABBA"))
         assertFalse(isSameAlbum("Greatest Hits", "Queen", "Greatest Hits II", "Queen"))
         assertFalse(isSameAlbum("Greatest Hits", "", "Greatest Hits", ""))
