@@ -269,7 +269,7 @@
     <string name="server_connected_as">Connected as %1$s</string>
     <string name="server_switch_title">Switch to this server?</string>
     <string name="server_switch_message">This isn’t the server or account you used last. Your likes, playlists and play counts from that one are matched to the songs here by title and artist, and your likes are added on this server.</string>
-    <string name="server_switch_found">%1$d of your %2$d liked and playlist songs are here. The rest are kept, but don’t show while you use this server.</string>
+    <string name="server_switch_found">%1$d of your %2$d liked and playlist songs are here. Any others are kept, but don’t show while you use this server.</string>
     <plurals name="server_switch_downloads">
         <item quantity="one">%1$d download from the last server is removed from this phone.</item>
         <item quantity="other">%1$d downloads from the last server are removed from this phone.</item>
