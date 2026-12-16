@@ -13,6 +13,7 @@ import `in`.caffeinelabs.cassettecat.data.library.resolveFolderPath
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,7 +45,8 @@ class LibraryScanViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             // Changes are saved in order, so this one waits for the folders picked just before.
             repository.updateFolderFilter { it }
-            onSaved()
+            val saved = repository.folderFilterConfig.first()
+            if (saved.mode != FolderFilterMode.WHITELIST || saved.folders.isNotEmpty()) onSaved()
         }
     }
 
