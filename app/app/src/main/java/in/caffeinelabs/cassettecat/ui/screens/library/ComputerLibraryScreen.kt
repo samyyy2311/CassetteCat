@@ -71,7 +71,7 @@ fun ComputerLibraryScreen(
         val result = desktop.computerLibrary(query, offset = 0)
         val page = (result as? ComputerLibraryResult.Loaded)?.page
         failure = result.takeIf { page == null }
-        tracks = page?.tracks.orEmpty()
+        tracks = page?.tracks.orEmpty().distinctBy { it.id }
         total = page?.total ?: 0
         loading = false
         listState.scrollToItem(0)
@@ -91,7 +91,9 @@ fun ComputerLibraryScreen(
             .collect {
                 loading = true
                 val more = (desktop.computerLibrary(query, offset = tracks.size) as? ComputerLibraryResult.Loaded)?.page?.tracks
-                if (more.isNullOrEmpty()) exhausted = true else tracks = tracks + more
+                // Songs added on the computer since the last page push ones already listed into this one.
+                val merged = (tracks + more.orEmpty()).distinctBy { it.id }
+                if (merged.size == tracks.size) exhausted = true else tracks = merged
                 loading = false
             }
     }
