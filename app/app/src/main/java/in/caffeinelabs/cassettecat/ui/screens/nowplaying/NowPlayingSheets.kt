@@ -161,13 +161,15 @@ internal fun NowPlayingActionsSheet(
     val btDevice = rememberConnectedBluetoothDevice()
     val isBtConnected = btDevice != null
     val outputLabel = if (isBtConnected) {
-        btDevice.productName.toString().ifEmpty { stringResource(AppR.string.now_playing_output_bluetooth) }
+        btDevice.productName?.toString().orEmpty().ifBlank { stringResource(AppR.string.now_playing_output_bluetooth) }
     } else {
         stringResource(AppR.string.now_playing_output_phone_speaker)
     }
     val outputIcon = if (isBtConnected) R.drawable.lucide_ic_bluetooth else R.drawable.lucide_ic_speaker
 
-    val sleepTimerSubtitle = if (sleepTimerEndMs != null) {
+    val sleepTimerSubtitle = if (sleepTimerEndMs == -1L) {
+        stringResource(AppR.string.sleep_timer_end_current)
+    } else if (sleepTimerEndMs != null) {
         val remainingMin = ((sleepTimerEndMs - SystemClock.elapsedRealtime()) / 60_000L).coerceAtLeast(0).toInt()
         if (remainingMin < 1) {
             stringResource(AppR.string.now_playing_timer_under_minute)

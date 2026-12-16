@@ -136,9 +136,7 @@ fun BluetoothOutputLabel(modifier: Modifier = Modifier) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
-        modifier = modifier.tapScale {
-            if (!hasPermission) launcher.launch(Manifest.permission.BLUETOOTH_CONNECT)
-        }
+        modifier = if (hasPermission) modifier else modifier.tapScale { launcher.launch(Manifest.permission.BLUETOOTH_CONNECT) }
     ) {
         Icon(
             painter = painterResource(R.drawable.lucide_ic_bluetooth),
@@ -147,7 +145,7 @@ fun BluetoothOutputLabel(modifier: Modifier = Modifier) {
             modifier = Modifier.size(13.dp)
         )
         Text(
-            if (hasPermission) device.productName.toString() else stringResource(AppR.string.bluetooth_device_fallback),
+            device.productName?.toString()?.takeIf { hasPermission && it.isNotBlank() } ?: stringResource(AppR.string.bluetooth_device_fallback),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
