@@ -170,11 +170,17 @@ internal fun toTenBands(levelsMb: List<Int>): List<Int> {
     }
 }
 
-private fun EqualizerLevels.normalized(): EqualizerLevels {
+// A NaN passes a range check as it is, so it's turned into no change.
+private fun normalizedPreamp(db: Float): Float = if (db.isFinite()) db.coerceIn(EQ_ADVANCED_PREAMP_DB) else 0f
+
+internal fun EqualizerLevels.normalized(): EqualizerLevels {
     // Saved presets are brought over on their own, as a restored backup can leave them on the old bands with none active.
     val checked = copy(
         filters = normalizedFilters(filters),
-        advancedPreampDb = advancedPreampDb.coerceIn(EQ_ADVANCED_PREAMP_DB),
+        advancedPreampDb = normalizedPreamp(advancedPreampDb),
+        outputProfiles = outputProfiles.mapValues { (_, profile) ->
+            profile.copy(filters = normalizedFilters(profile.filters), advancedPreampDb = normalizedPreamp(profile.advancedPreampDb))
+        },
         customPresets = customPresets.map { it.copy(bandLevelsMb = toTenBands(it.bandLevelsMb)) }
     )
     if (bandLevelsMb.isEmpty() || bandLevelsMb.size == EQ_BAND_HZ.size) return checked

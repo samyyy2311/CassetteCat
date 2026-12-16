@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat
 
+import `in`.caffeinelabs.cassettecat.data.playback.normalized
 import java.io.SequenceInputStream
 import java.io.InputStream
 import `in`.caffeinelabs.cassettecat.data.stats.HistoryTooLargeException
@@ -2028,6 +2029,33 @@ class CoreLogicTest {
                 override fun read() = ' '.code
                 override fun read(b: ByteArray, off: Int, len: Int) = len.also { b.fill(' '.code.toByte(), off, off + len) }
             }))
+        }
+    }
+
+    @Test
+    fun savedEqualizersAreBroughtIntoRangeForEveryOutput() {
+        val peak = EqFilter(EqFilterType.PEAK, 1000f, 3f, 1f)
+        val tooMuch = listOf(peak.copy(gainDb = 90f), peak.copy(hz = Float.NaN)) + List(12) { peak }
+        val buds = OutputEqualizer(true, List(10) { 0 }, 0, -1, null, true, Float.NaN, tooMuch)
+        val levels = EqualizerLevels(
+            bandLevelsMb = List(10) { 0 }, advanced = true, advancedPreampDb = Float.NaN, filters = tooMuch,
+            outputProfiles = mapOf("4:Buds" to buds, "8:Car" to buds.copy(advancedPreampDb = 99f))
+        ).normalized()
+        assertEquals(0f, levels.advancedPreampDb)
+        val fixed = levels.outputProfiles.getValue("4:Buds")
+        assertEquals(0f, fixed.advancedPreampDb)
+        assertEquals(levels.filters, fixed.filters)
+        assertEquals(10, fixed.filters.size)
+        assertEquals(20f, fixed.filters.first().gainDb)
+        assertEquals(12f, levels.outputProfiles.getValue("8:Car").advancedPreampDb)
+    }
+
+    @Test
+    fun aVeryLowSampleRateDoesNotStopTheEqualizer() {
+        listOf(1000, 2000, 2010, 2020, 2060).forEach { rate ->
+            listOf(5f, 20f, 1000f).forEach { hz ->
+                assertTrue(biquadFor(EqFilter(EqFilterType.PEAK, hz, 6f, 1f), rate).all(Double::isFinite))
+            }
         }
     }
 }
