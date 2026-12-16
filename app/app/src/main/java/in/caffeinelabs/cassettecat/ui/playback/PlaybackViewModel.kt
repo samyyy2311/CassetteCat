@@ -93,6 +93,8 @@ private data class LyricsRequest(val song: Song?, val embeddedLyrics: String?, v
 
 // Enough to carry on listening without sending a whole library.
 private const val HANDOFF_QUEUE_LIMIT = 100
+// Guests leave a room whose messages are too long for them, which a queue of several hundred songs would be.
+private const val ROOM_QUEUE_LIMIT = 100
 private const val DESKTOP_CHECK_IN_MS = 1_500L
 // Kept under the six seconds after which the computer stops showing the phone.
 private const val DESKTOP_BACKGROUND_CHECK_IN_MS = 4_000L
@@ -771,6 +773,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     fun joinListeningRoomManually(address: String) = listeningRoomRepository.joinRoomManually(address)
     fun leaveListeningRoom() {
         cachedGuestLibrary = null
+        guestQueue = null
         listeningRoomRepository.leaveRoom()
     }
 
@@ -870,7 +873,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun publishRoomSnapshot() {
         val current = localState.value.currentSong ?: return
-        val queue = listOf(current) + localState.value.upNext
+        val queue = listOf(current) + localState.value.upNext.take(ROOM_QUEUE_LIMIT)
         listeningRoomRepository.publish(
             RoomSnapshot(
                 tracks = queue.map { it.toRoomTrack() },
@@ -960,6 +963,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             ?.let { subsonicLibrary.soundsAlike(it.id) }.orEmpty()
 
     private var cachedGuestLibrary: List<Song>? = null
+    private var guestQueue: Pair<List<Any?>, List<Song>>? = null
 
     private suspend fun applyRoomSnapshot(snapshot: RoomSnapshot) {
         val receivedAtElapsedMs = SystemClock.elapsedRealtime()
@@ -967,12 +971,17 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { library.getSongs() }.getOrDefault(emptyList())
         }.also { cachedGuestLibrary = it }
         val hostIp = listeningRoomRepository.guestHostAddress
-        val resolved = snapshot.tracks.mapNotNull { track ->
-            available.firstOrNull { it.matchesRoomTrack(track) }
-                ?: snapshot.audioPort?.let { port ->
+        // Every snapshot holds the whole queue, so it's matched to the library only when it changes, off the main thread.
+        val sentQueue = listOf(snapshot.tracks, snapshot.audioPort, snapshot.roomToken, hostIp)
+        val resolved = guestQueue?.takeIf { it.first == sentQueue }?.second ?: withContext(Dispatchers.Default) {
+            val own = matchRoomTracks(snapshot.tracks, available)
+            snapshot.tracks.mapNotNull { track ->
+                own[track] ?: snapshot.audioPort?.let { port ->
                     snapshot.roomToken?.let { token -> hostIp?.let { ip -> track.toRelaySong(ip, port, token) } }
                 }
-        }
+            }
+        }.also { guestQueue = sentQueue to it }
+        if (!isFollowingRoomHost()) return
         val hostNowMs = listeningRoomRepository.hostElapsedRealtimeMs()
         // The host's position moves at its speed; older hosts don't send one, so 1× is assumed as before.
         val hostSpeed = snapshot.speed ?: 1f
@@ -1061,9 +1070,15 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
 private fun Song.toRoomTrack() = RoomTrack(title, artist, album, durationMs)
 
+internal fun matchRoomTracks(tracks: List<RoomTrack>, library: List<Song>): Map<RoomTrack, Song> {
+    val byTitle = library.groupBy { roomKey(it.title) }
+    return tracks.distinct().mapNotNull { track ->
+        byTitle[roomKey(track.title)]?.firstOrNull { it.matchesRoomTrack(track) }?.let { track to it }
+    }.toMap()
+}
+
 private fun Song.matchesRoomTrack(track: RoomTrack): Boolean =
-    roomKey(title) == roomKey(track.title) &&
-        roomKey(artist) == roomKey(track.artist) &&
+    roomKey(artist) == roomKey(track.artist) &&
         roomKey(album) == roomKey(track.album) &&
         abs(durationMs - track.durationMs) <= 2_000L
 
