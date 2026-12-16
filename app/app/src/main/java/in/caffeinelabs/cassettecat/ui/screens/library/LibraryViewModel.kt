@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.library
 
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerSwitch
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -407,7 +408,10 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                     scrobbleManager.love(songs.filter { it.id in liked && it.id !in before }, loved = true)
                     scrobbleManager.love(songs.filter { it.id !in liked && it.id in before }, loved = false)
                     if (toAdd.isNotEmpty()) addLikesOnServer(source, server, toAdd, onServer)
-                    if (songs.isNotEmpty()) ServerSongs.save(getApplication(), source.server, server, songs)
+                    if (songs.isNotEmpty()) {
+                        ServerSwitch.findSetAside(getApplication(), source.server, songs)
+                        ServerSongs.save(getApplication(), source.server, server, songs)
+                    }
                 }.onFailure {
                     if (it is CancellationException) throw it
                     Log.w("LibraryViewModel", "Couldn't save $label likes", it)

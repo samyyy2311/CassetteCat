@@ -755,6 +755,9 @@ class CoreLogicTest {
         assertTrue(match.isFrom(aside) && !match.isInLibrary(aside))
         assertEquals("subsonic:40", serverMatch(emptyList(), listOf(serverSong(40, "Taken over"))).newId(aside))
         assertEquals(aside, match.newId(aside))
+        // After a restore only what was set aside is looked for, as the backup's own ids are already the new server's.
+        val restored = serverMatch(emptyList(), listOf(serverSong(40, "Taken over"), serverSong(41, "From the backup")))
+        assertEquals(listOf("subsonic:40", "subsonic:41", "local:1"), listOf(aside, "subsonic:41", "local:1").map(restored::foundAgain))
         // Back on the server it came from, only its title and artist are left to find it by.
         val gone = match.newId("subsonic:900")
         assertEquals("subsonic:900", serverMatch(listOf(serverSong(7, "Found")), old).newId(gone))

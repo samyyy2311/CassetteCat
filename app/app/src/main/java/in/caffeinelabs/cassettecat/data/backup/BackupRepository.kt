@@ -187,12 +187,13 @@ class BackupRepository(private val context: Context) {
                 },
                 putBack = {
                     applySettings(previous, puttingBack = true)
-                    statsRepository.replaceAll(previous.listeningLog, previous.listeningStatsMonthly, previous.listeningMilestones)
                     playlistRepository.replaceAll(previousPlaylists)
                     edits.removeOverrides(edits.overrides.value.keys - previousEdits.keys)
                     edits.saveOverrides(previousEdits.values.toList())
                     previousServerSongs.forEach { (protocol, songs) -> if (songs != null) ServerSongs.save(context, protocol, songs) }
                     playlists.forEach { if (it.coverType == PlaylistCoverType.IMAGE) it.coverValue?.let(coverStorage::delete) }
+                    // The most there is to write, so last: if a full disk stops it, the rest is back already.
+                    statsRepository.replaceAll(previous.listeningLog, previous.listeningStatsMonthly, previous.listeningMilestones)
                 }
             )
         }
