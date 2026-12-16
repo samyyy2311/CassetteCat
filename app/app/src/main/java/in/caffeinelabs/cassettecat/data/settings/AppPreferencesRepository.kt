@@ -53,6 +53,8 @@ private val MONO_AUDIO = booleanPreferencesKey("mono_audio")
 private val AUTOPLAY_ENABLED = booleanPreferencesKey("autoplay_enabled")
 private val VOLUME_LIMIT_ENABLED = booleanPreferencesKey("volume_limit_enabled")
 private val MAX_VOLUME_PERCENT = intPreferencesKey("max_volume_percent")
+private val ROOM_SOUND_OFFSET_MS = intPreferencesKey("room_sound_offset_ms")
+const val MAX_ROOM_SOUND_OFFSET_MS = 300
 
 private val GRID_COLUMNS = intPreferencesKey("grid_columns")
 private val TRACK_ROW_DENSITY = stringPreferencesKey("track_row_density")
@@ -258,6 +260,8 @@ data class AppPreferences(
     val autoplayEnabled: Boolean = false,
     val volumeLimitEnabled: Boolean = false,
     val maxVolumePercent: Int = 80,
+    // Depends on this phone and its headphones, so it stays out of backups.
+    val roomSoundOffsetMs: Int = 0,
     val gridColumnCount: Int = 2,
     val trackRowDensity: TrackRowDensity = TrackRowDensity.DETAILED,
     val defaultSortMetric: DefaultSortMetric = DefaultSortMetric.TITLE,
@@ -376,6 +380,7 @@ class AppPreferencesRepository(private val context: Context) {
             autoplayEnabled = prefs[AUTOPLAY_ENABLED] ?: false,
             volumeLimitEnabled = prefs[VOLUME_LIMIT_ENABLED] ?: false,
             maxVolumePercent = (prefs[MAX_VOLUME_PERCENT] ?: 80).coerceIn(10, 100),
+            roomSoundOffsetMs = prefs[ROOM_SOUND_OFFSET_MS] ?: 0,
             gridColumnCount = (prefs[GRID_COLUMNS] ?: 2).coerceIn(2, 4),
             trackRowDensity = try {
                 TrackRowDensity.valueOf(prefs[TRACK_ROW_DENSITY] ?: TrackRowDensity.DETAILED.name)
@@ -564,6 +569,12 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun setVolumeLimitEnabled(enabled: Boolean) {
         context.appPreferencesDataStore.edit { it[VOLUME_LIMIT_ENABLED] = enabled }
+    }
+
+    suspend fun setRoomSoundOffsetMs(offsetMs: Int) {
+        context.appPreferencesDataStore.edit {
+            it[ROOM_SOUND_OFFSET_MS] = offsetMs.coerceIn(-MAX_ROOM_SOUND_OFFSET_MS, MAX_ROOM_SOUND_OFFSET_MS)
+        }
     }
 
     suspend fun setMaxVolumePercent(percent: Int) {

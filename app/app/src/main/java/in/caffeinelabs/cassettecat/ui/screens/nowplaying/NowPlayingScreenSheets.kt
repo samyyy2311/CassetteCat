@@ -206,8 +206,11 @@ internal fun NowPlayingScreenSheetsHost(
         )
     }
     if (sheetState.showListeningRoom) {
+        val soundOffsetMs by playbackViewModel.roomSoundOffsetMs.collectAsStateWithLifecycle()
         ListeningRoomSheet(
             state = listeningRoom,
+            soundOffsetMs = soundOffsetMs,
+            onSoundOffset = playbackViewModel::setRoomSoundOffset,
             onStart = playbackViewModel::startListeningRoom,
             onFindNearby = playbackViewModel::findNearbyListeningRooms,
             onJoin = playbackViewModel::joinListeningRoom,
