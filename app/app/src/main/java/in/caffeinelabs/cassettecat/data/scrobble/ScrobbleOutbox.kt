@@ -48,6 +48,10 @@ private const val KEEP_FOR_MS = 14 * 24 * 60 * 60_000L
 // every second. A crash then resends at most that many, which the services take as the same love again.
 private const val SAVE_EVERY_SENDS = 20
 
+/** Nothing an account still has to get is dropped while it's [waiting] to be signed in to again, or was just signed in to. */
+internal fun itemsStillWanted(items: List<OutboxItem>, now: Long, waiting: Set<ScrobbleAccount>): List<OutboxItem> =
+    items.filter { item -> now - item.addedAtMs <= KEEP_FOR_MS || waiting.any { it.id !in item.delivered } }
+
 @Serializable
 internal data class OutboxItem(
     val id: Long,
@@ -98,6 +102,8 @@ internal object ScrobbleOutbox {
     private var sendsSinceSave = 0
     private var lovedChanged = false
     private var signInsRenewed = 0
+    // Emptied only along with the renewal of what waited, so the sender can't find an item too old in between.
+    private var signInNeeded = emptySet<ScrobbleAccount>()
     private lateinit var file: AtomicFile
     private lateinit var lovedFile: AtomicFile
     // The songs each signed-in account has loved through the app, by service and username, so Sync Likes only
@@ -141,7 +147,6 @@ internal object ScrobbleOutbox {
         // the next sign-in may be someone else, and a love waiting for other services is sent to that one again.
         scope.launch {
             var previous: Map<String, String>? = null
-            var signInNeeded = emptySet<ScrobbleAccount>()
             ScrobbleSettingsRepository(app).settings.distinctUntilChanged().collect { settings ->
                 loaded.await()
                 val records = accountRecords(settings)
@@ -149,9 +154,9 @@ internal object ScrobbleOutbox {
                 val changed = previous?.keys.orEmpty().filter { records[it] != previous?.get(it) }.toSet()
                 previous = records
                 val stillNeeded = ScrobbleAccount.entries.filterTo(mutableSetOf()) { settings.account(it).needsSignIn }
-                val signedInAgain = !stillNeeded.containsAll(signInNeeded)
-                signInNeeded = stillNeeded
                 mutex.withLock {
+                    val signedInAgain = !stillNeeded.containsAll(signInNeeded)
+                    signInNeeded = stillNeeded
                     if (!signedIn.containsAll(lovedOn.keys)) {
                         lovedOn = lovedOn.filterKeys { it in signedIn }
                         saveLoved()
@@ -275,10 +280,9 @@ internal object ScrobbleOutbox {
         while (true) {
             val now = System.currentTimeMillis()
             val settings = settingsRepository.settings.first()
-            val waitingForSignIn = ScrobbleAccount.entries.filter { settings.account(it).needsSignIn }.map { it.id }
+            val needsSignIn = ScrobbleAccount.entries.filterTo(mutableSetOf()) { settings.account(it).needsSignIn }
             mutex.withLock {
-                // Nothing an account still has to get is dropped while it waits to be signed in to again.
-                val fresh = items.value.filter { now - it.addedAtMs <= KEEP_FOR_MS || !it.delivered.containsAll(waitingForSignIn) }
+                val fresh = itemsStillWanted(items.value, now, needsSignIn + signInNeeded)
                 if (fresh.size != items.value.size) {
                     items.value = fresh
                     save()

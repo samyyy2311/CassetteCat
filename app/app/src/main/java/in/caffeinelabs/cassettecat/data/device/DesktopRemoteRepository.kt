@@ -576,11 +576,10 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val desktop = connectedDesktop() ?: return
         val remote = apiClient.getLikes(desktop.host, desktop.port, desktop.code) ?: return
         val songsByKey = localLibrary.getSongs().groupBy { songMatchKey(it.title, it.artist) }
-        val favoriteIds = favoritesRepository.favoriteIds.first()
-        val phoneLiked = songsByKey.filterValues { songs -> songs.any { it.id in favoriteIds } }.keys
+        val saved = favoritesRepository.savedLikes()
+        val phoneLiked = songsByKey.filterValues { songs -> songs.any { it.id in saved.ids } }.keys
         val shared = songsByKey.keys intersect remote.library.toSet()
-        val likesLost = favoritesRepository.likesLost.first()
-        val lastAgreed = if (likesLost) null else dataStore.data.first()[DESKTOP_AGREED_LIKES]
+        val lastAgreed = if (saved.lostForDesktop) null else dataStore.data.first()[DESKTOP_AGREED_LIKES]
         val plan = planLikesSync(phoneLiked, remote.liked.toSet(), shared, lastAgreed)
         if ((plan.likeOnDesktop.isNotEmpty() || plan.unlikeOnDesktop.isNotEmpty()) &&
             !apiClient.changeLikes(desktop.host, desktop.port, desktop.code, plan.likeOnDesktop, plan.unlikeOnDesktop)
@@ -597,7 +596,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
             it[DESKTOP_AGREED_LIKES] = plan.agreed
             syncedLikesRevision = remote.revision
         }
-        if (likesLost) favoritesRepository.likesRecovered()
+        if (saved.lostForDesktop) favoritesRepository.likesRecoveredFromDesktop()
     }
 
     suspend fun handOff(songs: List<Song>, positionMs: Long, playing: Boolean): Boolean {
