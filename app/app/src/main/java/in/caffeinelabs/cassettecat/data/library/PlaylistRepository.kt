@@ -196,5 +196,5 @@ fun filterSongsForSmartCriteria(songs: List<Song>, favorites: Set<String>, crite
             SmartRuleType.DECADE_2020S -> filtered.filter { (it.releaseYear ?: 0) >= 2020 }
         }
     }
-    return filtered.take(criteria.maxSongs)
+    return filtered.take(criteria.maxSongs.coerceAtLeast(0))
 }
