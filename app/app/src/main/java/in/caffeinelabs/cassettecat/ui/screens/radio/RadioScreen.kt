@@ -257,7 +257,7 @@ fun RadioScreen(
                             width = if (isSelected) 1.5.dp else 1.dp,
                             color = if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                         ),
-                        modifier = Modifier.tapScale {
+                        modifier = Modifier.tapScaleChoice(isSelected, Role.RadioButton) {
                             viewModel.setTag(if (tag == "ALL" || isSelected) null else tag)
                         }
                     ) {
@@ -956,7 +956,7 @@ private fun NameFilterRow(label: String, selected: Boolean, onClick: () -> Unit)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .tapScale(onClick)
+            .tapScaleChoice(selected, Role.RadioButton, onClick = onClick)
             .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

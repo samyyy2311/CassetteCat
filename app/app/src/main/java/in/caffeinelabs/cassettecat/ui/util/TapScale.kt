@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.util
 
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -24,15 +26,20 @@ import `in`.caffeinelabs.cassettecat.ui.theme.AppShapes
 
 fun Modifier.tapScale(onClick: () -> Unit): Modifier = pressScale(onClick = onClick)
 
-fun Modifier.tapScaleSelectable(onClick: () -> Unit, onLongClick: () -> Unit): Modifier =
-    pressScale(onClick = onClick, onLongClick = onLongClick)
+/** Holding starts picking several; [selected] is null until then. */
+fun Modifier.tapScaleSelectable(onClick: () -> Unit, onLongClick: () -> Unit, selected: Boolean? = null): Modifier =
+    (if (selected == null) this else semantics { this.selected = selected }).pressScale(onClick = onClick, onLongClick = onLongClick)
 
 /** For one of several choices, so a screen reader says what it is and whether it's the one picked. */
 fun Modifier.tapScaleChoice(selected: Boolean, role: Role, onLongClick: (() -> Unit)? = null, onClick: () -> Unit): Modifier =
     semantics { this.selected = selected }.pressScale(onClick, onLongClick, role)
 
+/** For something on or off, so a screen reader says which. */
+fun Modifier.tapScaleToggle(checked: Boolean, role: Role, onClick: () -> Unit): Modifier =
+    semantics { toggleableState = ToggleableState(checked) }.pressScale(onClick, role = role)
+
 @OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.pressScale(onClick: () -> Unit, onLongClick: (() -> Unit)? = null, role: Role? = null): Modifier = composed {
+private fun Modifier.pressScale(onClick: () -> Unit, onLongClick: (() -> Unit)? = null, role: Role = Role.Button): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     // Only a keyboard, remote or switch moves the focus here; a touch doesn't.

@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.library
 
+import androidx.compose.ui.semantics.Role
+import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
 import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.ui.components.PillButton
 import `in`.caffeinelabs.cassettecat.ui.theme.AppShapes
@@ -537,7 +539,7 @@ internal fun SelectableSongRow(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (isSongUnavailable(song)) UNAVAILABLE_ALPHA else 1f)
-            .tapScaleSelectable(onClick = onClick, onLongClick = onLongClick)
+            .tapScaleSelectable(onClick = onClick, onLongClick = onLongClick, selected = selected.takeIf { selectionMode })
             .padding(start = 24.dp, end = 20.dp, top = 4.dp, bottom = 4.dp)
     ) {
         Row(
@@ -563,7 +565,7 @@ internal fun SongGridCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .tapScaleSelectable(onClick = onClick, onLongClick = onLongClick)
+            .tapScaleSelectable(onClick = onClick, onLongClick = onLongClick, selected = selected.takeIf { it })
     ) {
         Box(
             modifier = Modifier
@@ -594,7 +596,7 @@ internal fun AlbumCard(
     onLongClick: () -> Unit = {}
 ) {
     val year = group.songs.firstOrNull()?.releaseYear
-    Column(modifier = Modifier.fillMaxWidth().tapScaleSelectable(onClick, onLongClick)) {
+    Column(modifier = Modifier.fillMaxWidth().tapScaleSelectable(onClick, onLongClick, selected.takeIf { it })) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -650,7 +652,7 @@ internal fun ArtistCard(
     selected: Boolean = false,
     onLongClick: () -> Unit = {}
 ) {
-    Column(modifier = Modifier.fillMaxWidth().tapScaleSelectable(onClick, onLongClick)) {
+    Column(modifier = Modifier.fillMaxWidth().tapScaleSelectable(onClick, onLongClick, selected.takeIf { it })) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -705,7 +707,7 @@ internal fun GenreCard(
                     end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
                 )
             )
-            .tapScaleSelectable(onClick, onLongClick)
+            .tapScaleSelectable(onClick, onLongClick, selected.takeIf { it })
     ) {
         Column(
             modifier = Modifier
@@ -759,7 +761,7 @@ internal fun FolderCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .tapScaleSelectable(onClick, onLongClick)
+            .tapScaleSelectable(onClick, onLongClick, selected.takeIf { selectionMode })
     ) {
         Box(
             modifier = Modifier
@@ -880,7 +882,7 @@ internal fun CollectionListRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .let { if (onLongClick != null) it.tapScaleSelectable(onClick, onLongClick) else it.tapScale(onClick) }
+                .let { if (onLongClick != null) it.tapScaleSelectable(onClick, onLongClick, selected.takeIf { selectionMode }) else it.tapScale(onClick) }
                 .padding(horizontal = 24.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1093,7 +1095,7 @@ internal fun PlaylistCard(
     selected: Boolean = false,
     onLongClick: () -> Unit = {}
 ) {
-    Column(modifier = Modifier.fillMaxWidth().tapScaleSelectable(onClick, onLongClick)) {
+    Column(modifier = Modifier.fillMaxWidth().tapScaleSelectable(onClick, onLongClick, selected.takeIf { it })) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1383,7 +1385,7 @@ fun SourceFilterRow(
                 modifier = Modifier
                     .clip(RoundedCornerShape(7.dp))
                     .background(if (isSelected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
-                    .tapScale { onSelect(source) }
+                    .tapScaleChoice(isSelected, Role.RadioButton) { onSelect(source) }
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {

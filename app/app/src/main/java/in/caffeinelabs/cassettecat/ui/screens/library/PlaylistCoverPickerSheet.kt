@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.library
 
+import androidx.compose.ui.semantics.Role
+import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -199,7 +201,7 @@ private fun CoverPickerTabs(selected: CoverPickerTab, onSelect: (CoverPickerTab)
             val isSelected = entry == selected
             val tint = if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
             Column(
-                modifier = Modifier.tapScale { onSelect(entry) }.padding(vertical = 8.dp),
+                modifier = Modifier.tapScaleChoice(isSelected, Role.Tab) { onSelect(entry) }.padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 val label = stringResource(

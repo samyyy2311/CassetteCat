@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.library
 
+import androidx.compose.ui.semantics.Role
+import `in`.caffeinelabs.cassettecat.ui.util.tapScaleToggle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -733,7 +735,7 @@ private fun AddSongsSheet(
 @Composable
 private fun SongPickerRow(song: Song, selected: Boolean, onToggle: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().tapScale(onToggle).padding(horizontal = 24.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().tapScaleToggle(selected, Role.Checkbox, onToggle).padding(horizontal = 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp))) {

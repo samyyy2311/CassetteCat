@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.search
 
+import androidx.compose.ui.semantics.Role
+import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -87,7 +89,7 @@ internal fun SearchCategoryPills(
                     .clip(RoundedCornerShape(100.dp))
                     .background(bgColor)
                     .border(if (isSelected) 1.dp else 0.5.dp, borderColor, RoundedCornerShape(100.dp))
-                    .tapScale { onSelectCategory(category) }
+                    .tapScaleChoice(isSelected, Role.RadioButton) { onSelectCategory(category) }
                     .padding(horizontal = 16.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center
             ) {

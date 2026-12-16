@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import androidx.compose.ui.semantics.Role
+import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
 import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import `in`.caffeinelabs.cassettecat.data.playback.LibraryLyricsFetcher
 import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
@@ -417,7 +419,7 @@ internal fun AccentSwatchItem(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.tapScale(onClick)
+        modifier = Modifier.tapScaleChoice(isSelected, Role.RadioButton, onClick = onClick)
     ) {
         Box(
             modifier = Modifier

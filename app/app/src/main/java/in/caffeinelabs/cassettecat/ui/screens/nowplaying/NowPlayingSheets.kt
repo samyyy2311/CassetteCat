@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.nowplaying
 
+import androidx.compose.ui.semantics.Role
+import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
 import android.os.SystemClock
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -532,7 +534,7 @@ internal fun PlaybackSpeedSheet(
                             .clip(RoundedCornerShape(100.dp))
                             .background(bg)
                             .border(if (isSelected) 1.dp else 0.5.dp, borderColor, RoundedCornerShape(100.dp))
-                            .tapScale { onSelectSpeed(speed) }
+                            .tapScaleChoice(isSelected, Role.RadioButton) { onSelectSpeed(speed) }
                             .padding(horizontal = 16.dp, vertical = 9.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1385,7 +1387,7 @@ internal fun SleepTimerPickerSheet(
                         else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
                         RoundedCornerShape(16.dp)
                     )
-                    .tapScale { onSelect(-1L) }
+                    .tapScaleChoice(isEndOfTrack, Role.RadioButton) { onSelect(-1L) }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -1464,7 +1466,7 @@ internal fun SleepTimerPickerSheet(
                             .clip(RoundedCornerShape(100.dp))
                             .background(bg)
                             .border(1.dp, border, RoundedCornerShape(100.dp))
-                            .tapScale { onSelect(minutes * 60_000L) }
+                            .tapScaleChoice(isSelected, Role.RadioButton) { onSelect(minutes * 60_000L) }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
