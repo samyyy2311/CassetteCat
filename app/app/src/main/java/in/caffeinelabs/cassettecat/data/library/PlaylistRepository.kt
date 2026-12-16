@@ -15,6 +15,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 
 private val Context.playlistDataStore by preferencesDataStore(name = "playlists", corruptionHandler = resetWhenDamaged)
 private val PLAYLISTS_KEY = stringPreferencesKey("playlists_json")
+private val UNREADABLE_PLAYLISTS_KEY = stringPreferencesKey("playlists_json_unreadable")
 
 enum class PlaylistCoverType { NONE, IMAGE, ICON, EMOJI }
 
@@ -121,6 +122,11 @@ class PlaylistRepository(private val context: Context) {
         var unusedCovers = emptySet<String>()
         context.playlistDataStore.edit { prefs ->
             val before = prefs.decode()
+            // Playlists saved by a newer version can't always be read by an older one, so they're set aside, and come back
+            // when the app is updated again.
+            val unreadable = prefs[PLAYLISTS_KEY]?.takeIf { decoded(it) == null }
+            if (unreadable != null) prefs[UNREADABLE_PLAYLISTS_KEY] = unreadable
+            else if (prefs[UNREADABLE_PLAYLISTS_KEY]?.let(::decoded) != null) prefs.remove(UNREADABLE_PLAYLISTS_KEY)
             val after = transform(before)
             unusedCovers = before.coverFiles() - after.coverFiles()
             prefs[PLAYLISTS_KEY] = sharedJson.encodeToString(after)
@@ -132,7 +138,10 @@ class PlaylistRepository(private val context: Context) {
         mapNotNullTo(HashSet()) { playlist -> playlist.coverValue.takeIf { playlist.coverType == PlaylistCoverType.IMAGE } }
 
     private fun Preferences.decode(): List<Playlist> =
-        this[PLAYLISTS_KEY]?.let { runCatching { sharedJson.decodeFromString<List<Playlist>>(it) }.getOrNull() } ?: emptyList()
+        withRestored(this[PLAYLISTS_KEY]?.let(::decoded).orEmpty(), this[UNREADABLE_PLAYLISTS_KEY]?.let(::decoded).orEmpty())
+
+    private fun decoded(json: String): List<Playlist>? =
+        runCatching { sharedJson.decodeFromString<List<Playlist>>(json) }.getOrNull()
 }
 
 /** Playlists made since a backup are kept: the backup's replace those with the same id, and add the rest. */
