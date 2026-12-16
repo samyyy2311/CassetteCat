@@ -1524,6 +1524,9 @@
     <string name="listening_room_join_address">Join by address</string>
     <string name="listening_room_join_address_description">Can’t find the room automatically? Ask the host for the address and code shown on their screen.</string>
     <string name="listening_room_join">Join</string>
+    <string name="listening_room_join_title">Join %1$s?</string>
+    <string name="listening_room_join_code_message">Enter the room code shown on the host’s phone.</string>
+    <string name="listening_room_code_label">Room code</string>
 
     <string name="credits_source_local">On-device library</string>
     <string name="credits_source_subsonic">Subsonic server</string>
@@ -1586,6 +1589,7 @@
     <string name="listening_room_join_failed">Couldn’t join this room. Check that you’re on the same Wi-Fi as the host.</string>
     <string name="listening_room_following_notice">Following the host on this Wi-Fi network.</string>
     <string name="listening_room_reconnecting">Reconnecting…</string>
+    <string name="listening_room_code_refused">Couldn’t join this room. Check the room code with the host. The room may also be full.</string>
     <string name="listening_room_lost_host">Lost connection to the host.</string>
 
     <!-- Lyrics search -->

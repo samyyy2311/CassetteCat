@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.SystemClock
@@ -29,7 +31,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -54,6 +60,7 @@ private const val ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 private const val MAX_WIRE_LINE_LENGTH = 65536
 private const val NO_JOIN_TIMEOUT_MS = 120_000L
 private const val CONNECT_TIMEOUT_MS = 6_000
+private const val GUEST_WRITE_TIMEOUT_MS = 10_000L
 private const val MAX_RECONNECT_ATTEMPTS = 3
 private const val RECONNECT_DELAY_MS = 2_000L
 private const val CLOCK_PING_INTERVAL_MS = 2_000L
@@ -95,8 +102,7 @@ data class NearbyListeningRoom(
     val id: String,
     val name: String,
     val host: String,
-    val port: Int,
-    val roomCode: String
+    val port: Int
 )
 
 enum class ListeningRoomRole { NONE, HOST, GUEST }
@@ -171,8 +177,8 @@ class LocalListeningRoomRepository(context: Context) {
     private var hostRegistration: NsdManager.RegistrationListener? = null
     private var discoveryListener: NsdManager.DiscoveryListener? = null
     private var discoveryJob: Job? = null
+    private var joinJob: Job? = null
     private var guestSocket: Socket? = null
-    private var guestWriter: BufferedWriter? = null
     @Volatile private var hostClock = HostClock()
     private var audioServer: RoomAudioServer? = null
     private var audioPort: Int? = null
@@ -209,8 +215,9 @@ class LocalListeningRoomRepository(context: Context) {
                 val server = ServerSocket(0)
                 serverSocket = server
                 val code = buildRoomCode()
-                val name = appContext.getString(R.string.listening_room_default_name, code)
-                registerHost(name, code, server.localPort)
+                // The name is announced to the whole network, so it can't hold the code.
+                val name = appContext.getString(R.string.listening_room_default_name, (100 + rng.nextInt(900)).toString())
+                registerHost(name, server.localPort)
                 val ip = localIpAddress()
                 val relay = RoomAudioServer(appContext, code, queueProvider)
                 audioServer = relay
@@ -256,15 +263,13 @@ class LocalListeningRoomRepository(context: Context) {
                             id = "$hostAddress:${info.port}:${info.serviceName}",
                             name = info.serviceName,
                             host = hostAddress,
-                            port = info.port,
-                            roomCode = info.attributes["room"]?.toString(Charsets.UTF_8).orEmpty()
+                            port = info.port
                         )
-                        if (room.roomCode.isBlank()) return
                         val rooms = synchronized(discovered) {
                             discovered[room.id] = room
                             discovered.values.toList()
                         }
-                        _state.value = _state.value.copy(nearbyRooms = rooms, notice = null)
+                        _state.value = _state.value.copy(nearbyRooms = rooms)
                     }
                 })
             }
@@ -294,10 +299,10 @@ class LocalListeningRoomRepository(context: Context) {
 
     fun stopFindingNearbyRooms() = stopDiscovery()
 
-    fun joinRoom(room: NearbyListeningRoom) {
+    fun joinRoom(room: NearbyListeningRoom, code: String) {
         if (_state.value.role != ListeningRoomRole.NONE) return
         stopDiscovery()
-        connectToHost(room.host, room.port, room.name, room.roomCode)
+        connectToHost(room.host, room.port, room.name, code)
     }
 
     fun joinRoomManually(address: String) {
@@ -317,54 +322,62 @@ class LocalListeningRoomRepository(context: Context) {
         connectToHost(host, port, appContext.getString(R.string.listening_room_name), code)
     }
 
-    private fun connectToHost(host: String, port: Int, roomName: String, roomCode: String) {
-        scope.launch {
+    private fun connectToHost(host: String, port: Int, roomName: String, typedCode: String) {
+        val roomCode = typedCode.trim().uppercase()
+        joinJob?.cancel()
+        joinJob = scope.launch {
             if (ServiceSettingsRepository(appContext).settings.first().offlineBlackoutMode) {
                 stopRoom(appContext.getString(R.string.listening_room_blackout_disabled))
                 return@launch
             }
             val connected = runCatching { openGuestSocket(host, port, roomName, roomCode) }
-                .onFailure { error -> stopRoom(appContext.getString(R.string.listening_room_join_failed)) }
+                .onFailure { if (isActive) stopRoom(appContext.getString(R.string.listening_room_join_failed)) }
                 .isSuccess
             if (connected) maintainGuestConnection(host, port, roomName, roomCode)
         }
     }
 
-    private fun openGuestSocket(host: String, port: Int, roomName: String, roomCode: String) {
+    private suspend fun openGuestSocket(host: String, port: Int, roomName: String, roomCode: String) {
+        val job = currentCoroutineContext().job
         val socket = Socket()
-        var writer: BufferedWriter? = null
         var joined = false
         try {
             socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
-            writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream()))
+            val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream()))
             writer.write(roomCode)
             writer.newLine()
             writer.flush()
-            guestSocket = socket
-            guestWriter = writer
-            hostClock = HostClock()
-            pingHost(socket, writer)
-            _state.value = ListeningRoomState(
-                role = ListeningRoomRole.GUEST,
-                roomName = roomName,
-                roomCode = roomCode,
-                participantCount = 1,
-                notice = appContext.getString(R.string.listening_room_following_notice)
-            )
-            joined = true
-        } finally {
-            if (!joined) {
-                writer?.let(::closeQuietly)
-                runCatching { socket.close() }
+            synchronized(this) {
+                // Leaving can land while this was connecting, and mustn't put the guest back in the room.
+                job.ensureActive()
+                guestSocket = socket
+                hostClock = HostClock()
+                _state.value = ListeningRoomState(
+                    role = ListeningRoomRole.GUEST,
+                    roomName = roomName,
+                    roomCode = roomCode,
+                    participantCount = 1,
+                    notice = appContext.getString(R.string.listening_room_following_notice)
+                )
+                joined = true
             }
+            pingHost(socket, writer)
+        } finally {
+            if (!joined) runCatching { socket.close() }
         }
     }
 
     private suspend fun maintainGuestConnection(host: String, port: Int, roomName: String, roomCode: String) {
+        var accepted = false
         while (true) {
             val socket = guestSocket ?: return
-            runCatching { readGuestMessages(socket) }
-            if (_state.value.role != ListeningRoomRole.GUEST) return
+            runCatching { readGuestMessages(socket) { accepted = true } }
+            currentCoroutineContext().ensureActive()
+            // The host answers only once it takes the code, and hangs up without a word when it doesn't.
+            if (!accepted) {
+                stopRoom(appContext.getString(R.string.listening_room_code_refused))
+                return
+            }
 
             var reconnected = false
             for (attempt in 1..MAX_RECONNECT_ATTEMPTS) {
@@ -375,6 +388,7 @@ class LocalListeningRoomRepository(context: Context) {
                     break
                 }
             }
+            currentCoroutineContext().ensureActive()
             if (!reconnected) {
                 stopRoom(appContext.getString(R.string.listening_room_lost_host))
                 return
@@ -398,24 +412,22 @@ class LocalListeningRoomRepository(context: Context) {
         val line = json.encodeToString(
             WireMessage(type = "snapshot", snapshot = snapshot.copy(audioPort = audioPort, roomToken = _state.value.roomCode))
         ) + "\n"
-        scope.launch {
-            hostGuests.toList().forEach { guest ->
-                val writer = guest.writer ?: return@forEach
-                runCatching { synchronized(writer) { writer.write(line); writer.flush() } }
+        hostGuests.forEach { guest ->
+            val writer = guest.writer ?: return@forEach
+            scope.launch {
+                runCatching { scope.closingAfter(GUEST_WRITE_TIMEOUT_MS, guest.socket) { synchronized(writer) { writer.write(line); writer.flush() } } }
                     .onFailure { removeHostGuest(guest) }
             }
-            updateParticipantCount()
         }
     }
 
     fun leaveRoom() = stopRoom(null)
 
-    private fun registerHost(name: String, code: String, port: Int) {
+    private fun registerHost(name: String, port: Int) {
         val service = NsdServiceInfo().apply {
             serviceName = name
             serviceType = SERVICE_TYPE
             this.port = port
-            setAttribute("room", code)
             setAttribute("version", "1")
         }
         val listener = object : NsdManager.RegistrationListener {
@@ -441,7 +453,7 @@ class LocalListeningRoomRepository(context: Context) {
                     runCatching {
                         socket.soTimeout = CONNECT_TIMEOUT_MS
                         val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
-                        val suppliedCode = reader.readLineBounded(64)
+                        val suppliedCode = scope.closingAfter(CONNECT_TIMEOUT_MS.toLong(), socket) { reader.readLineBounded(64) }
                         if (suppliedCode != roomCode) throw IOException("Invalid room code")
                         socket.soTimeout = 0
                         val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream()))
@@ -459,7 +471,9 @@ class LocalListeningRoomRepository(context: Context) {
                                     hostAtMs = SystemClock.elapsedRealtime()
                                 )
                             )
-                            synchronized(writer) { writer.write(pong); writer.newLine(); writer.flush() }
+                            scope.closingAfter(GUEST_WRITE_TIMEOUT_MS, socket) {
+                                synchronized(writer) { writer.write(pong); writer.newLine(); writer.flush() }
+                            }
                         }
                     }
                     removeHostGuest(guest)
@@ -468,11 +482,12 @@ class LocalListeningRoomRepository(context: Context) {
         }
     }
 
-    private fun readGuestMessages(socket: Socket) {
+    private fun readGuestMessages(socket: Socket, onMessage: () -> Unit) {
         BufferedReader(InputStreamReader(socket.getInputStream())).use { reader ->
             while (true) {
                 val line = reader.readLineBounded(MAX_WIRE_LINE_LENGTH) ?: return
                 val message = runCatching { json.decodeFromString<WireMessage>(line) }.getOrNull() ?: continue
+                onMessage()
                 when (message.type) {
                     "snapshot" -> message.snapshot?.let(_snapshots::tryEmit)
                     "pong" -> {
@@ -485,10 +500,13 @@ class LocalListeningRoomRepository(context: Context) {
         }
     }
 
+    @Synchronized
     private fun stopRoom(notice: String?) {
         // A room still being set up would otherwise finish after this and block the next Start.
         hostJob?.cancel()
         hostJob = null
+        joinJob?.cancel()
+        joinJob = null
         stopDiscovery()
         hostRegistration?.let { listener -> runCatching { nsdManager.unregisterService(listener) } }
         hostRegistration = null
@@ -496,8 +514,6 @@ class LocalListeningRoomRepository(context: Context) {
         audioServer = null
         audioPort = null
         hostGuests.toList().forEach(::removeHostGuest)
-        guestWriter?.let(::closeQuietly)
-        guestWriter = null
         guestSocket?.let { runCatching { it.close() } }
         guestSocket = null
         serverSocket?.let { runCatching { it.close() } }
@@ -524,7 +540,7 @@ class LocalListeningRoomRepository(context: Context) {
         ROOM_CODE_ALPHABET[rng.nextInt(ROOM_CODE_ALPHABET.length)].toString()
     }
 
-    private fun localIpAddress(): String? = runCatching {
+    private fun localIpAddress(): String? = wifiAddress() ?: runCatching {
         NetworkInterface.getNetworkInterfaces().asSequence()
             .filter { it.isUp && !it.isLoopback }
             .flatMap { it.inetAddresses.asSequence() }
@@ -533,11 +549,22 @@ class LocalListeningRoomRepository(context: Context) {
             ?.hostAddress
     }.getOrNull()
 
-    private fun closeQuietly(writer: BufferedWriter) = runCatching { writer.close() }
+    // Mobile data and VPN addresses can come first in the list of interfaces, and guests can't reach those.
+    @Suppress("DEPRECATION")
+    private fun wifiAddress(): String? = runCatching {
+        val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
+        connectivity.allNetworks.firstNotNullOfOrNull { network ->
+            val capabilities = connectivity.getNetworkCapabilities(network) ?: return@firstNotNullOfOrNull null
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@firstNotNullOfOrNull null
+            if (!capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+                return@firstNotNullOfOrNull null
+            }
+            connectivity.getLinkProperties(network)?.linkAddresses?.firstNotNullOfOrNull { (it.address as? Inet4Address)?.hostAddress }
+        }
+    }.getOrNull()
 
     private fun removeHostGuest(guest: HostGuest) {
         if (!hostGuests.remove(guest)) return
-        guest.writer?.let(::closeQuietly)
         runCatching { guest.socket.close() }
         guestSlots.release()
         updateParticipantCount()
@@ -572,6 +599,22 @@ class LocalListeningRoomRepository(context: Context) {
             .setOnlyAlertOnce(true)
             .build()
         notifications.notify(GUESTS_NOTIFICATION, notification)
+    }
+}
+
+/**
+ * Closes [socket] if [block] isn't done in [timeoutMs]. A socket's own timeout starts again with every byte read and
+ * doesn't cover writing, so a slow guest could otherwise hold its place for good.
+ */
+internal inline fun <T> CoroutineScope.closingAfter(timeoutMs: Long, socket: Socket, block: () -> T): T {
+    val deadline = launch {
+        delay(timeoutMs)
+        runCatching { socket.close() }
+    }
+    try {
+        return block()
+    } finally {
+        deadline.cancel()
     }
 }
 

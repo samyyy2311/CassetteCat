@@ -767,7 +767,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun findNearbyListeningRooms() = listeningRoomRepository.findNearbyRooms()
     fun stopFindingNearbyListeningRooms() = listeningRoomRepository.stopFindingNearbyRooms()
-    fun joinListeningRoom(room: NearbyListeningRoom) = listeningRoomRepository.joinRoom(room)
+    fun joinListeningRoom(room: NearbyListeningRoom, code: String) = listeningRoomRepository.joinRoom(room, code)
     fun joinListeningRoomManually(address: String) = listeningRoomRepository.joinRoomManually(address)
     fun leaveListeningRoom() {
         cachedGuestLibrary = null

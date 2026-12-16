@@ -1,6 +1,9 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.nowplaying
 
 import android.os.SystemClock
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -603,15 +606,41 @@ internal fun ListeningRoomSheet(
     state: ListeningRoomState,
     onStart: () -> Unit,
     onFindNearby: () -> Unit,
-    onJoin: (NearbyListeningRoom) -> Unit,
+    onJoin: (NearbyListeningRoom, String) -> Unit,
     onJoinManual: (String) -> Unit,
     onLeave: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    LaunchedEffect(Unit) {
+    // Joining stops the search, so it starts again when that fails.
+    LaunchedEffect(state.role, state.notice) {
         if (state.role == ListeningRoomRole.NONE) onFindNearby()
     }
     val listeningRoomLabel = stringResource(AppR.string.now_playing_listening_room)
+    var joining by remember { mutableStateOf<NearbyListeningRoom?>(null) }
+    joining?.let { room ->
+        var code by remember { mutableStateOf("") }
+        AppDialog(
+            title = stringResource(AppR.string.listening_room_join_title, room.name),
+            message = stringResource(AppR.string.listening_room_join_code_message),
+            onDismiss = { joining = null },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.listening_room_join),
+            confirmEnabled = code.isNotBlank(),
+            onConfirm = {
+                onJoin(room, code)
+                joining = null
+            }
+        ) {
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it },
+                label = { Text(stringResource(AppR.string.listening_room_code_label)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
     FullOpenBottomSheet(onDismiss = onDismiss) {
         Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
             Text(
@@ -715,7 +744,7 @@ internal fun ListeningRoomSheet(
                                 label = room.name,
                                 subtitle = stringResource(AppR.string.listening_room_join_wifi),
                                 accented = false,
-                                onClick = { onJoin(room) }
+                                onClick = { joining = room }
                             )
                         }
                     } else if (state.notice == null) {

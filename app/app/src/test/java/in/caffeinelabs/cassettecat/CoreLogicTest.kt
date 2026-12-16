@@ -31,6 +31,7 @@ import `in`.caffeinelabs.cassettecat.data.library.applyTagEdits
 import `in`.caffeinelabs.cassettecat.data.library.musicBrainzTagsFrom
 import `in`.caffeinelabs.cassettecat.data.library.tagChanges
 import `in`.caffeinelabs.cassettecat.data.listeningroom.HostClock
+import `in`.caffeinelabs.cassettecat.data.listeningroom.closingAfter
 import `in`.caffeinelabs.cassettecat.data.listeningroom.readLineBounded
 import `in`.caffeinelabs.cassettecat.data.listeningroom.roomCatchUp
 import `in`.caffeinelabs.cassettecat.data.listeningroom.isInvalidLocalRange
@@ -101,6 +102,8 @@ import `in`.caffeinelabs.cassettecat.ui.theme.normalizeArtworkAccent
 import `in`.caffeinelabs.cassettecat.data.stats.countsAsPlay
 import `in`.caffeinelabs.cassettecat.data.playback.countsAsScrobble
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import `in`.caffeinelabs.cassettecat.data.playback.AutoplayPicker
 import `in`.caffeinelabs.cassettecat.data.playback.ROOM_SONG_PREFIX
@@ -700,6 +703,26 @@ class CoreLogicTest {
             listOf(TagChange(TagField.TITLE, "Love", "Lovely")),
             tagChanges("Love", "Billie Eilish", "", 2018, MusicBrainzTags("Lovely", "Billie Eilish"))
         )
+    }
+
+    @Test
+    fun aRoomGuestWhoTricklesInTheirCodeIsCutOff() = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+        java.net.ServerSocket(0).use { server ->
+            java.net.Socket("127.0.0.1", server.localPort).use { client ->
+                val accepted = server.accept()
+                val trickle = launch {
+                    runCatching {
+                        while (true) {
+                            client.getOutputStream().write('A'.code)
+                            delay(50)
+                        }
+                    }
+                }
+                val reader = accepted.getInputStream().bufferedReader()
+                assertTrue(runCatching { closingAfter(300, accepted) { reader.readLineBounded(64_000) } }.isFailure)
+                trickle.cancel()
+            }
+        }
     }
 
     @Test

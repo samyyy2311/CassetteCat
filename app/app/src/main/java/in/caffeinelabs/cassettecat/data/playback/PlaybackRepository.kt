@@ -286,11 +286,17 @@ class PlaybackRepository(private val context: Context) {
     }
 
     private fun correctPositionOnceReady(c: MediaController, basePositionMs: Long, startedAtMs: Long, speed: Float) {
+        val mediaId = c.currentMediaItem?.mediaId
         val listener = object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (mediaItem?.mediaId != mediaId) c.removeListener(this)
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
                     Player.STATE_READY -> {
                         c.removeListener(this)
+                        if (c.currentMediaItem?.mediaId != mediaId) return
                         val bufferedForMs = SystemClock.elapsedRealtime() - startedAtMs
                         if (bufferedForMs > 150L) c.seekTo(basePositionMs + (bufferedForMs * speed).toLong())
                     }

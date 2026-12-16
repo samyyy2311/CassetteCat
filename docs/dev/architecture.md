@@ -85,4 +85,4 @@ The desktop runs an HTTPS server and the phone is the client. The [Desktop Remot
 
 ## Listening Room
 
-The host registers a `_cassettecat-room._tcp.` service with Android's network service discovery, on a random port, and accepts up to eight guests. Host and guests exchange newline-delimited JSON over TCP, authenticated with a six-character room code. `RoomAudioServer` streams the host's audio, so guests can hear songs that exist only on the host's phone. A room with no guests closes after two minutes.
+The host registers a `_cassettecat-room._tcp.` service with Android's network service discovery, on a random port, and accepts up to eight guests. Host and guests exchange newline-delimited JSON over TCP, authenticated with a six-character room code. The announcement never holds the code, so a guest types it after picking a room. `RoomAudioServer` streams the host's audio, so guests can hear songs that exist only on the host's phone. A room with no guests closes after two minutes.
