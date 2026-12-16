@@ -489,11 +489,11 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             // A like is saved and queued before the sync reads the likes, or else the sync sees it as newer.
             likeEdits.withLock {
-                val liked = favoritesRepository.favoriteIds.first()
+                val saved = favoritesRepository.savedLikes()
                 // A song not liked is taken back from the accounts, unless the phone lost its likes.
-                val lost = favoritesRepository.likesLost.first()
                 scrobbleManager.syncLikes(
-                    songs.filter { it.source != MusicSource.Desktop && it.source != MusicSource.Radio && (!lost || it.id in liked) }, liked
+                    songs.filter { it.source != MusicSource.Desktop && it.source != MusicSource.Radio && (!saved.lost || it.id in saved.ids) },
+                    saved.ids
                 )
             }
         }
@@ -872,7 +872,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         _isCurrentSongFavorite.value = newValue
         viewModelScope.launch {
             runCatching { saveLike(song, newValue) }.onFailure {
-                _isCurrentSongFavorite.value = !newValue
+                if (playbackState.value.currentSong?.id == song.id) _isCurrentSongFavorite.value = !newValue
                 showLikeFailed()
             }
         }
