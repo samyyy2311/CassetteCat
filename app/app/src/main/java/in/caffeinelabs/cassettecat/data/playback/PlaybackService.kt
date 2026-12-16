@@ -830,6 +830,7 @@ class PlaybackService : MediaLibraryService() {
                 scrobbleManager.love(listOf(currentItem.toSessionSong()), favorite)
             }
             .onFailure { Log.w("PlaybackService", "Couldn't update the like on the server", it) }
+            .getOrThrow()
     }
 
     private fun updateNotificationLayout(player: Player) {
@@ -1367,8 +1368,9 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
 
     override fun pause() {
         // Silent already, as at the end of the sleep timer's fade, so a fade would only hold off a volume set just after.
+        if (baseVolume * sleepMultiplier == 0f) return super.pause()
         if (pausing) return
-        if (!isPlaying || baseVolume * sleepMultiplier == 0f) return super.pause()
+        if (!isPlaying) return super.pause()
         pausing = true
         fadeTo(0f) {
             pauseNow()

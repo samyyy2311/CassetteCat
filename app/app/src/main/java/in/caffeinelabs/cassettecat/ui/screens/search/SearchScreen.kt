@@ -478,7 +478,7 @@ fun SearchScreen(
                             SearchCategory.GENRES -> matchedGenres.isEmpty()
                             SearchCategory.FOLDERS -> matchedFolders.isEmpty()
                         }
-                        if (nothingHere) item {
+                        if (nothingHere && results.query == trimmed) item {
                             SearchPrompt(
                                 iconRes = R.drawable.lucide_ic_search_x,
                                 title = stringResource(AppR.string.search_no_matches_title),

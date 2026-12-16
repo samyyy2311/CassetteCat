@@ -35,9 +35,11 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
             runCatching { sharedJson.decodeFromString<ServerSongs>(file(context, protocol).readText()) }.getOrNull()
         }
 
-        suspend fun save(context: Context, protocol: StreamingProtocol, server: StreamingServerConfig, songs: List<Song>) =
+        suspend fun save(context: Context, protocol: StreamingProtocol, server: StreamingServerConfig, songs: List<Song>, partial: Boolean = false) =
             withContext(Dispatchers.IO) {
-                val named = ServerSongs(server, songs.map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) })
+                val loaded = songs.map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) }
+                val known = if (partial) load(context, protocol)?.takeIf { it.server.isSameAccountAs(server) }?.songs.orEmpty() else emptyList()
+                val named = ServerSongs(server, withMissingNames(loaded, known))
                 val file = file(context, protocol)
                 val next = File(file.path + ".new")
                 saving.withLock {
@@ -46,6 +48,12 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
                 }
             }
     }
+}
+
+/** The names just [loaded], and those [known] before for songs that were left out this time. */
+internal fun withMissingNames(loaded: List<BackupSong>, known: List<BackupSong>): List<BackupSong> {
+    val ids = loaded.mapTo(HashSet()) { it.id }
+    return loaded + known.filterNot { it.id in ids }
 }
 
 internal fun StreamingServerConfig.isSameAccountAs(other: StreamingServerConfig): Boolean {

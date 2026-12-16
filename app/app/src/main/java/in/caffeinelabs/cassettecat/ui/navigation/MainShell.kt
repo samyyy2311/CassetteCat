@@ -1143,7 +1143,8 @@ fun MainShell(
                     }
                     composable(MainRoute.STATS) {
                         // Opened from Settings, Settings is behind it; as a tab, nothing is or the start tab is.
-                        val openedAsTab = currentTab == MainRoute.STATS && navController.previousBackStackEntry?.destination?.route != MainRoute.SETTINGS
+                        val openedAsTab = currentTab == MainRoute.STATS &&
+                            (startTab == MainRoute.SETTINGS || navController.previousBackStackEntry?.destination?.route != MainRoute.SETTINGS)
                         StatsScreen(
                             libraryViewModel = libraryViewModel,
                             playlistViewModel = playlistViewModel,

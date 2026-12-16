@@ -735,7 +735,7 @@ private fun AddSongsSheet(
 @Composable
 private fun SongPickerRow(song: Song, selected: Boolean, onToggle: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().tapScaleToggle(selected, Role.Checkbox, onToggle).padding(horizontal = 24.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().tapScaleToggle(selected, Role.Checkbox, onClick = onToggle).padding(horizontal = 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp))) {

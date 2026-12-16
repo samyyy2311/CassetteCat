@@ -150,7 +150,7 @@ fun ToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.38f)
-            .then(if (enabled) Modifier.tapScaleToggle(checked, Role.Switch) { onCheckedChange(!checked) } else Modifier)
+            .tapScaleToggle(checked, Role.Switch, enabled) { onCheckedChange(!checked) }
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

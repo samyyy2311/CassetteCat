@@ -157,7 +157,7 @@ internal fun SongsTabContent(
                     items(filteredSongs, key = { it.id }) { song ->
                         SongGridCard(
                             song = song,
-                            selected = song.id in selectedIds,
+                            selected = (song.id in selectedIds).takeIf { selectionMode },
                             onClick = {
                                 if (selectionMode) {
                                     onToggleSelect(song.id)
@@ -263,7 +263,7 @@ internal fun ArtistsTabContent(
             card = { group ->
                 ArtistCard(
                     group = group,
-                    selected = group.artist in selectedIds,
+                    selected = (group.artist in selectedIds).takeIf { selectionMode },
                     onClick = { if (selectionMode) onToggleSelect(group.artist) else onNavigateToArtist(group.artist) },
                     onLongClick = { onToggleSelect(group.artist) }
                 )
@@ -329,7 +329,7 @@ internal fun AlbumsTabContent(
             card = { group ->
                 AlbumCard(
                     group = group,
-                    selected = group.albumId in selectedIds,
+                    selected = (group.albumId in selectedIds).takeIf { selectionMode },
                     onClick = { if (selectionMode) onToggleSelect(group.albumId) else onNavigateToAlbum(group.albumId) },
                     onLongClick = { onToggleSelect(group.albumId) }
                 )
@@ -396,7 +396,7 @@ internal fun GenresTabContent(
             card = { group ->
                 GenreCard(
                     group = group,
-                    selected = group.genre in selectedIds,
+                    selected = (group.genre in selectedIds).takeIf { selectionMode },
                     onClick = { if (selectionMode) onToggleSelect(group.genre) else onNavigateToGenre(group.genre) },
                     onLongClick = { onToggleSelect(group.genre) },
                     onPlay = { onPlayGroup(group.songs) }

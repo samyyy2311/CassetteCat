@@ -29,22 +29,22 @@ class WidgetActionReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
         val token = SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java))
         val future = MediaController.Builder(appContext, token).buildAsync()
+        var finished = false
+        val finish = Runnable {
+            if (!finished) {
+                finished = true
+                MediaController.releaseFuture(future)
+                pending.finish()
+            }
+        }
+        // Android stops waiting ten seconds after the tap, connecting included.
+        Handler(Looper.getMainLooper()).postDelayed(finish, TIMEOUT_MS)
         future.addListener({
             val controller = runCatching { future.get() }.getOrNull()
-            var finished = false
-            val finish = Runnable {
-                if (!finished) {
-                    finished = true
-                    controller?.release()
-                    pending.finish()
-                }
-            }
             if (action == ACTION_LIKE && controller != null) {
-                // Letting go sooner closes the player's service before the like is saved, when the app is closed. Android
-                // stops waiting after ten seconds, so a server that doesn't answer isn't waited for that long.
+                // Letting go sooner closes the player's service before the like is saved, when the app is closed.
                 controller.sendCustomCommand(SessionCommand(PlaybackService.ACTION_CUSTOM_FAVORITE, Bundle.EMPTY), Bundle.EMPTY)
                     .addListener(finish, ContextCompat.getMainExecutor(appContext))
-                Handler(Looper.getMainLooper()).postDelayed(finish, LIKE_TIMEOUT_MS)
             } else {
                 try {
                     controller?.let { perform(it, action) }
@@ -65,7 +65,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        private const val LIKE_TIMEOUT_MS = 7_000L
+        private const val TIMEOUT_MS = 7_000L
         const val ACTION_NEXT = "in.caffeinelabs.cassettecat.widget.NEXT"
         const val ACTION_PREVIOUS = "in.caffeinelabs.cassettecat.widget.PREVIOUS"
         const val ACTION_SHUFFLE = "in.caffeinelabs.cassettecat.widget.SHUFFLE"

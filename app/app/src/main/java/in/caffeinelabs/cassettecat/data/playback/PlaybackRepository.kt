@@ -101,6 +101,12 @@ class PlaybackRepository(private val context: Context) {
                 if (currentIndex != C.INDEX_UNSET && currentIndex >= currentQueue.size - 2) {
                     onQueueLowWatermark?.invoke()
                 }
+                // The rest is shuffled once the queue starts over, so without this each round would start with the same song.
+                if (c != null && shuffleEnabled && c.repeatMode == Player.REPEAT_MODE_ALL && currentIndex > 1 && currentIndex == currentQueue.lastIndex) {
+                    val next = (0 until currentIndex).random()
+                    currentQueue = currentQueue.toMutableList().apply { add(0, removeAt(next)) }
+                    c.moveMediaItem(next, 0)
+                }
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {

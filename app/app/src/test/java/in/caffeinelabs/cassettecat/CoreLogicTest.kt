@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat
 
+import `in`.caffeinelabs.cassettecat.data.streaming.withMissingNames
 import `in`.caffeinelabs.cassettecat.data.playback.normalized
 import java.io.SequenceInputStream
 import java.io.InputStream
@@ -2017,6 +2018,8 @@ class CoreLogicTest {
         assertEquals(listOf("A", "B"), import("\uFEFF [${play("A")},\n${play("B")}]".byteInputStream()).map { it.title })
         assertEquals(listOf("A"), import("""{"payload":{"listens":[${play("A")}]}}""".byteInputStream()).map { it.title })
         assertThrows(Exception::class.java) { import((play("A") + "\n{\"listened_at\":17").byteInputStream()) }
+        assertThrows(Exception::class.java) { import((play("A") + "\n17\n" + play("B")).byteInputStream()) }
+        assertThrows(HistoryTooLargeException::class.java) { csvRows(java.io.StringReader("\"" + "\"\"".repeat(70_000))).toList() }
 
         // As from a zip that unpacks without end.
         fun endless(start: String) = SequenceInputStream(start.byteInputStream(), object : InputStream() {
@@ -2057,5 +2060,12 @@ class CoreLogicTest {
                 assertTrue(biquadFor(EqFilter(EqFilterType.PEAK, hz, 6f, 1f), rate).all(Double::isFinite))
             }
         }
+    }
+
+    @Test
+    fun songsLeftOutOfAPartialLoadKeepTheirNames() {
+        val known = listOf(BackupSong("subsonic:1", "Old title", "A"), BackupSong("subsonic:2", "Left out", "A"))
+        val loaded = listOf(BackupSong("subsonic:1", "One", "A"), BackupSong("subsonic:3", "New", "A"))
+        assertEquals(listOf("One", "New", "Left out"), withMissingNames(loaded, known).map { it.title })
     }
 }

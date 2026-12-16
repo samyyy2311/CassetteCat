@@ -416,7 +416,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                     scrobbleManager.love(songs.filter { it.id !in liked && it.id in before }, loved = false)
                     if (toAdd.isNotEmpty()) addLikesOnServer(source, server, toAdd, onServer)
                     // Songs missing from the list couldn't be found again after a change of server.
-                    if (songs.isNotEmpty() && load.missingAlbums == 0) ServerSongs.save(getApplication(), source.server, server, songs)
+                    if (songs.isNotEmpty()) ServerSongs.save(getApplication(), source.server, server, songs, partial = load.missingAlbums > 0)
                 }.onFailure {
                     if (it is CancellationException) throw it
                     Log.w("LibraryViewModel", "Couldn't save $label likes", it)

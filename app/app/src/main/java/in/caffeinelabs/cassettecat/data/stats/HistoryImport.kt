@@ -181,7 +181,8 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         // A list, or one record or several a line each, as in some exports. Anything that isn't a record stops the
         // import rather than leave a gap.
         val format = if (first == '[') DecodeSequenceMode.ARRAY_WRAPPED else DecodeSequenceMode.WHITESPACE_SEPARATED
-        sharedJson.decodeToSequence(text, JsonElement.serializer(), format).flatMap(::recordsOf).forEach { record ->
+        sharedJson.decodeToSequence(text, JsonElement.serializer(), format)
+            .flatMap { recordsOf(if (first == '[') it else it.jsonObject) }.forEach { record ->
             when {
                 "playlists" in record -> spotifyPlaylists(record, found)
                 "Track Identifier" in record -> record.long("Track Identifier")?.let { id ->
@@ -519,6 +520,8 @@ internal fun csvRows(reader: Reader): Sequence<List<String>> = sequence {
     var quoted = false
     var c = reader.read()
     while (c >= 0) {
+        // A quote that never closes would read the rest of the file as one value.
+        if (field.length > MAX_CSV_FIELD) throw HistoryTooLargeException()
         val ch = c.toChar()
         val next = reader.read()
         when {
@@ -534,8 +537,6 @@ internal fun csvRows(reader: Reader): Sequence<List<String>> = sequence {
             }
             else -> field.append(ch)
         }
-        // A quote that never closes would read the rest of the file as one value.
-        if (field.length > MAX_CSV_FIELD) throw HistoryTooLargeException()
         c = next
     }
     row += field.toString()

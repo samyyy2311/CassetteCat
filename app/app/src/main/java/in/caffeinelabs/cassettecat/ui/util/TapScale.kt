@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.util
 
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.animation.core.animateFloatAsState
@@ -35,8 +37,16 @@ fun Modifier.tapScaleChoice(selected: Boolean, role: Role, onLongClick: (() -> U
     semantics { this.selected = selected }.pressScale(onClick, onLongClick, role)
 
 /** For something on or off, so a screen reader says which. */
-fun Modifier.tapScaleToggle(checked: Boolean, role: Role, onClick: () -> Unit): Modifier =
-    semantics { toggleableState = ToggleableState(checked) }.pressScale(onClick, role = role)
+fun Modifier.tapScaleToggle(checked: Boolean, role: Role, enabled: Boolean = true, onClick: () -> Unit): Modifier =
+    if (enabled) {
+        semantics { toggleableState = ToggleableState(checked) }.pressScale(onClick, role = role)
+    } else {
+        semantics(mergeDescendants = true) {
+            toggleableState = ToggleableState(checked)
+            this.role = role
+            disabled()
+        }
+    }
 
 @OptIn(ExperimentalFoundationApi::class)
 private fun Modifier.pressScale(onClick: () -> Unit, onLongClick: (() -> Unit)? = null, role: Role = Role.Button): Modifier = composed {
