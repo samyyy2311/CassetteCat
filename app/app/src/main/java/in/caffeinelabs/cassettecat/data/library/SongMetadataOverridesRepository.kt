@@ -66,6 +66,16 @@ class SongMetadataOverridesRepository private constructor(context: Context) {
         }
     }
 
+    suspend fun changeSongIds(newId: (String) -> String) = withContext(Dispatchers.IO) {
+        writeMutex.withLock {
+            val updated = _overrides.value.values.map { it.copy(songId = newId(it.songId)) }.associateBy { it.songId }
+            if (updated.keys != _overrides.value.keys) {
+                _overrides.value = updated
+                persist(updated)
+            }
+        }
+    }
+
     private fun persist(overrides: Map<String, SongMetadataOverride>) {
         runCatching {
             val tempFile = File(file.parentFile, "${file.name}.tmp")

@@ -30,6 +30,10 @@ import `in`.caffeinelabs.cassettecat.data.library.TagField
 import `in`.caffeinelabs.cassettecat.data.library.applyTagEdits
 import `in`.caffeinelabs.cassettecat.data.library.musicBrainzTagsFrom
 import `in`.caffeinelabs.cassettecat.data.library.tagChanges
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongMatch
+import `in`.caffeinelabs.cassettecat.data.streaming.isSameAccountAs
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
+import `in`.caffeinelabs.cassettecat.data.stats.withSongIds
 import `in`.caffeinelabs.cassettecat.data.listeningroom.HostClock
 import `in`.caffeinelabs.cassettecat.data.listeningroom.closingAfter
 import `in`.caffeinelabs.cassettecat.data.listeningroom.readLineBounded
@@ -703,6 +707,70 @@ class CoreLogicTest {
             listOf(TagChange(TagField.TITLE, "Love", "Lovely")),
             tagChanges("Love", "Billie Eilish", "", 2018, MusicBrainzTags("Lovely", "Billie Eilish"))
         )
+    }
+
+    private fun serverSong(id: Int, title: String, album: String = "", durationMs: Long = 200_000L) =
+        testSong("subsonic:$id").copy(title = title, artist = "Artist", album = album, durationMs = durationMs)
+
+    private fun serverMatch(old: List<Song>, new: List<Song>) =
+        ServerSongMatch("subsonic:", old.map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) }, new)
+
+    @Test
+    fun songsOnAnotherServerAreFoundAndTheRestAreKept() {
+        val old = listOf(serverSong(1, "Found"), serverSong(2, "Taken over"), serverSong(900, "Not there"))
+        val match = serverMatch(old, listOf(serverSong(1, "Other"), serverSong(2, "Another"), serverSong(7, "found ")))
+        assertFalse(match.sameSongs)
+        assertEquals("subsonic:7", match.newId("subsonic:1"))
+        // Its id is another song's now, so it's set aside, and found again on a server that has it.
+        val aside = match.newId("subsonic:2")
+        assertTrue(match.isFrom(aside) && !match.isInLibrary(aside))
+        assertEquals("subsonic:40", serverMatch(emptyList(), listOf(serverSong(40, "Taken over"))).newId(aside))
+        assertEquals(aside, match.newId(aside))
+        assertEquals("subsonic:900", match.newId("subsonic:900"))
+        assertEquals("local:1", match.newId("local:1"))
+        assertEquals("jellyfin:1", match.newId("jellyfin:1"))
+        // One nobody knows the name of still isn't lost or given to the song that has its id.
+        assertFalse(match.isInLibrary(serverMatch(emptyList(), listOf(serverSong(5, "Other"))).newId("subsonic:5")))
+    }
+
+    @Test
+    fun aSharedTitleGoesByAlbumAndThenLength() {
+        val old = listOf(serverSong(1, "Intro", "Second", 90_000L), serverSong(2, "Live", "Gone", 300_000L))
+        val new = listOf(
+            serverSong(11, "Intro", "First", 90_000L), serverSong(12, "Intro", "Second", 95_000L),
+            serverSong(13, "Live", "A", 180_000L), serverSong(14, "Live", "B", 300_500L)
+        )
+        assertEquals("subsonic:12", serverMatch(old, new).newId("subsonic:1"))
+        assertEquals("subsonic:14", serverMatch(old, new).newId("subsonic:2"))
+    }
+
+    @Test
+    fun theSameServerAtANewAddressChangesNothing() {
+        val old = (1..20).map { serverSong(it, "Song $it") }
+        // One was renamed, one deleted and one added since.
+        val match = serverMatch(old, old.drop(2) + serverSong(2, "Renamed") + serverSong(30, "New"))
+        assertTrue(match.sameSongs)
+        (old.map { it.id }).forEach { assertEquals(it, match.newId(it)) }
+        val home = StreamingServerConfig(serverUrl = "http://192.168.1.5:4533", username = "Sam", awayUrl = "https://music.example.com/")
+        assertTrue(home.isSameAccountAs(StreamingServerConfig(serverUrl = "https://music.example.com", username = "sam")))
+        assertFalse(home.isSameAccountAs(home.copy(username = "Alex")))
+        assertFalse(home.isSameAccountAs(StreamingServerConfig(serverUrl = "http://192.168.1.6:4533", username = "Sam")))
+    }
+
+    @Test
+    fun playCountsSurviveASwitchOfServer() {
+        val match = serverMatch(
+            listOf(serverSong(1, "Same"), serverSong(2, "Same"), serverSong(3, "Gone")),
+            listOf(serverSong(3, "Other"), serverSong(9, "Same"))
+        )
+        val month = MonthlyStats(
+            songPlayCounts = mapOf("subsonic:1" to 2, "subsonic:2" to 3, "subsonic:3" to 4, "local:1" to 5), listeningMs = 10
+        ).withSongIds(match::newId)
+        assertEquals(14, month.songPlayCounts.values.sum())
+        assertEquals(5, month.songPlayCounts["subsonic:9"])
+        assertNull(month.songPlayCounts["subsonic:3"])
+        // A play goes by its own title, as its id can be from a server before the last one.
+        assertEquals("subsonic:9", match.newId("subsonic:3", "Same", "Artist", ""))
     }
 
     @Test

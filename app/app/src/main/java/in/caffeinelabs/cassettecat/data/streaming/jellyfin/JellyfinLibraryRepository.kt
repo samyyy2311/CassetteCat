@@ -18,8 +18,7 @@ class JellyfinLibraryRepository(
 
     override suspend fun getSongs(): List<Song> {
         val session = session() ?: return emptyList()
-        return session.client.getAllAudioItems(session.userId, session.accessToken)
-            .map { it.toSong(session.client, session.accessToken) }
+        return session.client.allSongs(session.userId, session.accessToken)
     }
 
     override suspend fun setFavorite(songId: String, favorite: Boolean) {
@@ -47,6 +46,9 @@ class JellyfinLibraryRepository(
         return JellyfinSession(client, userId, accessToken)
     }
 }
+
+internal suspend fun JellyfinApiClient.allSongs(userId: String, accessToken: String): List<Song> =
+    getAllAudioItems(userId, accessToken).map { it.toSong(this, accessToken) }
 
 private fun JellyfinItem.toSong(client: JellyfinApiClient, accessToken: String): Song {
     val artItemId = if (ImageTags?.Primary != null) Id else AlbumId

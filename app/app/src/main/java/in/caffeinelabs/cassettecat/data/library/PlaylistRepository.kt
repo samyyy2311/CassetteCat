@@ -102,6 +102,10 @@ class PlaylistRepository(private val context: Context) {
         list.map { if (it.id == playlistId) it.copy(songIds = songIds.distinct()) else it }
     }
 
+    suspend fun changeSongIds(newId: (String) -> String) = update { list ->
+        list.map { it.copy(songIds = it.songIds.map(newId)) }
+    }
+
     suspend fun addSong(playlistId: String, songId: String) = update { list ->
         list.map { if (it.id == playlistId && songId !in it.songIds) it.copy(songIds = it.songIds + songId) else it }
     }

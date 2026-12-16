@@ -267,6 +267,15 @@
     <string name="server_subsonic_subtitle">Works with Navidrome, gonic, and other Subsonic-API servers.</string>
     <string name="server_jellyfin_subtitle">Connect to a Jellyfin media server.</string>
     <string name="server_connected_as">Connected as %1$s</string>
+    <string name="server_switch_title">Switch to this server?</string>
+    <string name="server_switch_message">This isn’t the server or account you used last. Your likes, playlists and play counts from that one are matched to the songs here by title and artist, and your likes are added on this server.</string>
+    <string name="server_switch_found">%1$d of your %2$d liked and playlist songs are here. The rest are kept, but don’t show while you use this server.</string>
+    <plurals name="server_switch_downloads">
+        <item quantity="one">%1$d download from the last server is removed from this phone.</item>
+        <item quantity="other">%1$d downloads from the last server are removed from this phone.</item>
+    </plurals>
+    <string name="server_switch_cancel">Cancel to leave everything as it is.</string>
+    <string name="server_switch_confirm">Switch</string>
     <string name="server_disconnect_title">Disconnect %1$s?</string>
     <string name="server_disconnect_message">Its songs leave your library and your sign-in is removed from this phone. Likes, playlists and downloads are kept, but downloads can’t be played until you connect again.</string>
     <string name="server_connected_description">Your library is synchronized and ready for streaming.</string>

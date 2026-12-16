@@ -263,6 +263,14 @@ class SongDownloadRepository private constructor(private val context: Context) {
         DownloadService.sendRemoveDownload(context, SongDownloadService::class.java, songId, false)
     }.isSuccess
 
+    /** Its songs' ids can belong to other songs on the new server, which would then play these files. */
+    suspend fun removeFromOldServer(songIds: Set<String>) {
+        // The rules plan again once the new library loads.
+        useLibrary(emptyList())
+        songIds.forEach(::remove)
+        downloadSettings.ruleDownloads.first()?.let { downloadSettings.setRuleDownloads(it - songIds) }
+    }
+
     /** Removes every download and turns off the rules, so they don't download the songs again. */
     suspend fun removeAll() {
         // The rules go first: if leaving the screen stops this partway, the songs stay rather than coming back.

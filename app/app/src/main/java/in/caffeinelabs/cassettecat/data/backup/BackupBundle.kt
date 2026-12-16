@@ -12,6 +12,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.Milestone
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
+import `in`.caffeinelabs.cassettecat.data.stats.withSongIds
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -45,6 +46,16 @@ data class BackupSong(val id: String, val title: String, val artist: String, val
 
 private const val SAME_LENGTH_MS = 1_000L
 
+/** The song here most like [song], which they all share a title and artist with: the same album, then the same length. */
+internal fun List<Song>.closestTo(song: BackupSong): Song? = minWithOrNull(
+    compareBy(
+        { it.album != song.album },
+        { song.durationMs > 0 && abs(it.durationMs - song.durationMs) > SAME_LENGTH_MS },
+        { it.id != song.id },
+        { abs(it.durationMs - song.durationMs) }
+    )
+)
+
 /** Every local song id the backup uses. */
 internal fun BackupBundle.localSongIds(): Set<String> = buildSet {
     addAll(favoriteIds)
@@ -67,14 +78,7 @@ internal fun BackupBundle.withSongIdsOf(library: List<Song>): BackupBundle {
         val found = byKey[key].orEmpty()
         val there = byId[id]
         val newId = when {
-            found.isNotEmpty() -> found.minWith(
-                compareBy(
-                    { it.album != song.album },
-                    { song.durationMs > 0 && abs(it.durationMs - song.durationMs) > SAME_LENGTH_MS },
-                    { it.id != id },
-                    { abs(it.durationMs - song.durationMs) }
-                )
-            ).id
+            found.isNotEmpty() -> found.closestTo(song)!!.id
             // The same file on the same phone, with its tags changed since; two songs are hardly ever as long to the millisecond.
             there != null && there.durationMs == song.durationMs -> id
             there != null -> "song:$key"
@@ -84,15 +88,11 @@ internal fun BackupBundle.withSongIdsOf(library: List<Song>): BackupBundle {
     }.toMap()
     if (newIds.isEmpty()) return this
     fun new(id: String) = newIds[id] ?: id
-    fun <T> Map<String, T>.renamed(sum: (T, T) -> T): Map<String, T> =
-        entries.groupBy({ new(it.key) }, { it.value }).mapValues { (_, values) -> values.reduce(sum) }
     return copy(
         favoriteIds = favoriteIds.mapTo(mutableSetOf(), ::new),
         playlists = playlists.map { it.copy(songIds = it.songIds.map(::new)) },
         listeningLog = listeningLog.map { listen -> listen.copy(songId = listen.songId?.let(::new)) },
-        listeningStatsMonthly = listeningStatsMonthly.mapValues { (_, month) ->
-            month.copy(songPlayCounts = month.songPlayCounts.renamed(Int::plus), songListeningMs = month.songListeningMs.renamed(Long::plus))
-        }
+        listeningStatsMonthly = listeningStatsMonthly.mapValues { (_, month) -> month.withSongIds(::new) }
     )
 }
 

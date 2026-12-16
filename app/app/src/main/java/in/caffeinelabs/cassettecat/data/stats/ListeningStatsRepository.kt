@@ -87,6 +87,13 @@ data class MonthlyStats(
     val songListeningMs: Map<String, Long> = emptyMap()
 )
 
+/** The month with each song under the id [newId] gives it, songs that end up under one added together. */
+internal fun MonthlyStats.withSongIds(newId: (String) -> String): MonthlyStats {
+    fun <T> Map<String, T>.renamed(sum: (T, T) -> T): Map<String, T> =
+        entries.groupBy({ newId(it.key) }, { it.value }).mapValues { (_, values) -> values.reduce(sum) }
+    return copy(songPlayCounts = songPlayCounts.renamed(Int::plus), songListeningMs = songListeningMs.renamed(Long::plus))
+}
+
 enum class MilestoneType { MINUTES_PLAYED, SONGS_PLAYED }
 
 @Serializable
@@ -248,6 +255,21 @@ class ListeningStatsRepository(private val context: Context) {
                     prefs[STATS_KEY] = sharedJson.encodeToString(
                         StatsData(earlierMonthly + current.monthly, withMilestones(current.milestones, milestones))
                     )
+                }
+            }
+        }
+        BackupManager(context).dataChanged()
+    }
+
+    suspend fun changeSongIds(ofListen: (Listen) -> String?, ofTotal: (String) -> String) {
+        ListeningLog.lock.withLock {
+            val changed = loaded().map { it.copy(songId = ofListen(it)) }
+            withContext(Dispatchers.IO + NonCancellable) {
+                writeLog(changed)
+                ListeningLog.listens.value = changed
+                context.statsDataStore.edit { prefs ->
+                    val current = prefs.decode()
+                    prefs[STATS_KEY] = sharedJson.encodeToString(current.copy(monthly = current.monthly.mapValues { (_, month) -> month.withSongIds(ofTotal) }))
                 }
             }
         }
