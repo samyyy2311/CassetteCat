@@ -96,8 +96,7 @@ import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.DownloadStatusIcon
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
-import `in`.caffeinelabs.cassettecat.ui.util.deleteSongFile
-import `in`.caffeinelabs.cassettecat.ui.util.retryDeleteAfterConsent
+import `in`.caffeinelabs.cassettecat.ui.util.rememberSongDeleter
 import `in`.caffeinelabs.cassettecat.ui.util.shareSongs
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import `in`.caffeinelabs.cassettecat.ui.components.chooseArtistPhoto
@@ -794,16 +793,7 @@ fun FolderDetailScreen(
             }
         }
     }
-    var songPendingConsentRetry by remember { mutableStateOf<Song?>(null) }
-    val deleteRecoveryLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            songPendingConsentRetry?.let { retryDeleteAfterConsent(context, it) }
-        }
-        songPendingConsentRetry = null
-        libraryViewModel.refresh()
-    }
+    val deleteSong = rememberSongDeleter { libraryViewModel.refresh() }
 
     LibraryGroupDetailScreen(
         title = folderName,
@@ -831,10 +821,7 @@ fun FolderDetailScreen(
         isRefreshing = isRefreshing,
         modifier = modifier,
         listBottomPadding = listBottomPadding,
-        onDeleteSong = { song ->
-            deleteSongFile(context, song, deleteRecoveryLauncher) { pending -> songPendingConsentRetry = pending }
-            libraryViewModel.refresh()
-        }
+        onDeleteSong = deleteSong
     )
 }
 

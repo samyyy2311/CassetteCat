@@ -236,11 +236,13 @@ fun QueueList(
                         delay(280)
                         // Already hidden, and the swipe is saved with the row, so an undo would bring it back swiped away.
                         dismissState.snapTo(SwipeToDismissBoxValue.Settled)
-                        val rowsBefore = currentRows
-                        onRemoveUpNext(currentSong)
-                        // Still here once the queue has changed means another copy of the song has taken this row's
+                        val removed = currentSong
+                        fun copies() = currentRows.count { it.second.id == removed.id }
+                        val copiesBefore = copies()
+                        onRemoveUpNext(removed)
+                        // Still here once the song has gone means another copy of the song has taken this row's
                         // place, and still here a moment later means it wasn't removed, so it's shown again.
-                        withTimeoutOrNull(1_000) { snapshotFlow { currentRows }.first { it !== rowsBefore } }
+                        withTimeoutOrNull(1_000) { snapshotFlow { copies() }.first { it < copiesBefore } }
                         dismissed = false
                     }
                 }
