@@ -105,6 +105,7 @@ fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modi
     val activeDownloads = trackedDownloads.filter { (_, download) ->
         download.state == Download.STATE_QUEUED ||
             download.state == Download.STATE_DOWNLOADING ||
+            download.state == Download.STATE_STOPPED ||
             download.state == Download.STATE_RESTARTING
     }
     val favoritesRepository = remember { FavoritesRepository(context) }
