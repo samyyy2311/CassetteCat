@@ -125,7 +125,9 @@ import `in`.caffeinelabs.cassettecat.data.playback.playedNear
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.ui.screens.library.isExtendedCut
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.isSeekablePlayback
+import `in`.caffeinelabs.cassettecat.data.streaming.pictureBytes
 import `in`.caffeinelabs.cassettecat.data.streaming.pinsWithout
+import okhttp3.ResponseBody.Companion.asResponseBody
 import `in`.caffeinelabs.cassettecat.data.device.DesktopAddress
 import `in`.caffeinelabs.cassettecat.data.device.FirmwareUpdateInfo
 import `in`.caffeinelabs.cassettecat.data.device.newestFirmware
@@ -1850,9 +1852,19 @@ class CoreLogicTest {
         assertEquals("La la", lyricsFromId3(byteArrayOf(0, 0, 0, 6) + ByteArray(6) + frame(body), version = 3, flags = 0x40))
         assertEquals("La la", lyricsFromId3(byteArrayOf(0, 0, 0, 6) + ByteArray(2) + frame(body), version = 4, flags = 0x40))
         assertEquals("La la", lyricsFromId3(frame(byteArrayOf(0, 0, 0, 10) + body, flags = 0x01), version = 4, flags = 0))
+        assertEquals("La la", lyricsFromId3(frame(byteArrayOf(0x80.toByte()) + body, flags = 0x20), version = 3, flags = 0))
+        assertEquals("La la", lyricsFromId3(frame(byteArrayOf(0x80.toByte(), 0, 0, 0, 10) + body, flags = 0x41), version = 4, flags = 0))
         val marked = byteArrayOf(0) + "eng".toByteArray() + byteArrayOf(0, 0xFF.toByte(), 0, 'a'.code.toByte())
         assertEquals("\u00ffa", lyricsFromId3(frame(marked, flags = 0x02), version = 4, flags = 0))
         assertEquals(null, lyricsFromId3(frame(body, flags = 0x08), version = 4, flags = 0))
+    }
+
+    @Test
+    fun picturesCutShortAreNotKept() {
+        fun picture(length: Long) = okio.Buffer().writeUtf8("abc").asResponseBody(null, length).pictureBytes()?.size
+        assertEquals(3, picture(3))
+        assertEquals(3, picture(-1))
+        assertEquals(null, picture(5))
     }
 
     @Test

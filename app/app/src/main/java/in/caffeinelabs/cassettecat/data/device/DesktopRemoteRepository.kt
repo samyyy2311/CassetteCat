@@ -454,11 +454,17 @@ class DesktopRemoteRepository private constructor(context: Context) {
     }
 
     // A certificate trusted while pairing is forgotten when pairing ends; a successful pairing has saved it by then.
-    private inline fun <T> pairing(block: () -> T): T = try {
-        block()
-    } finally {
-        trustPairingCertificate(null)
+    // One given up for another computer leaves that one's alone.
+    private inline fun <T> pairing(block: () -> T): T {
+        val attempt = ++pairingAttempt
+        return try {
+            block()
+        } finally {
+            if (attempt == pairingAttempt) trustPairingCertificate(null)
+        }
     }
+
+    private var pairingAttempt = 0
 
     // The code is checked first, so a mistyped one is caught here instead of failing quietly afterwards.
     private suspend fun pairAddress(text: String, name: String?, isRightComputer: (String) -> Boolean): PairingResult {
@@ -634,10 +640,15 @@ class DesktopRemoteRepository private constructor(context: Context) {
         return apiClient.handOff(desktop.host, desktop.port, desktop.code, tracks, positionMs, playing)
     }
 
-    suspend fun backUp(backupJson: String): Boolean {
+    // The computer is settled first, as another one could be paired while the backup is made.
+    suspend fun backUp(createBackup: suspend () -> String): Boolean {
         val desktop = connectedDesktop() ?: return false
-        if (!apiClient.uploadBackup(desktop.host, desktop.port, desktop.code, backupJson)) return false
-        runCatching { dataStore.edit { it[DESKTOP_LAST_BACKUP] = System.currentTimeMillis() } }
+        if (!apiClient.uploadBackup(desktop.host, desktop.port, desktop.code, createBackup())) return false
+        runCatching {
+            dataStore.edit {
+                if (it[DESKTOP_ADDRESS]?.let(::parseDesktopAddress)?.code == desktop.code) it[DESKTOP_LAST_BACKUP] = System.currentTimeMillis()
+            }
+        }
             .onFailure {
                 if (it is CancellationException) throw it
                 Log.w("DesktopRemote", "Backed up, but couldn't record when", it)
@@ -648,7 +659,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
     suspend fun backUpIfDue(createBackup: suspend () -> String) {
         val lastBackupAtMs = state.first { it.loaded }.lastBackupAtMs ?: 0L
         if (connectedDesktop() == null || System.currentTimeMillis() - lastBackupAtMs < BACKUP_INTERVAL_MS) return
-        backUp(createBackup())
+        backUp(createBackup)
     }
 
     fun playNext(song: Song, onResult: (Boolean) -> Unit) {
