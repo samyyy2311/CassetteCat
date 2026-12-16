@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat
 
+import `in`.caffeinelabs.cassettecat.data.ResetSettings
 import android.app.Application
 import `in`.caffeinelabs.cassettecat.data.device.listDesktopInOutputSwitcher
 import `in`.caffeinelabs.cassettecat.data.diagnostics.CrashLogRepository
@@ -26,6 +27,8 @@ import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicApiClient
 class CassetteCatApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Before any settings are read, as that is when a damaged file is found.
+        ResetSettings.file = java.io.File(noBackupFilesDir, "reset_settings")
         SubsonicApiClient.nameThisInstall(this)
         CrashLogRepository(this).install()
         HttpsURLConnection.setDefaultSSLSocketFactory(tofuSslSocketFactory)

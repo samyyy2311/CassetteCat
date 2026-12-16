@@ -1,5 +1,12 @@
 package `in`.caffeinelabs.cassettecat
 
+import androidx.datastore.core.CorruptionException
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
+import kotlinx.coroutines.flow.first
+import java.io.File
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamagedTo
+import `in`.caffeinelabs.cassettecat.data.ResetSettings
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.library.withImported
@@ -1896,5 +1903,25 @@ class CoreLogicTest {
         assertEquals(-7.5f, parseGainDb("-7.5 dB"))
         assertFalse(isNewer("2.1.0", "2.1.0-debug"))
         assertTrue(isNewer("2.1.1", "2.1.0-debug"))
+    }
+
+    @Test
+    fun aDamagedSettingsFileStartsOverAndIsReported(): Unit = runBlocking {
+        val noted = File.createTempFile("reset", null)
+        try {
+            ResetSettings.file = noted
+            val blackout = booleanPreferencesKey("offline_blackout_mode")
+            val damaged = CorruptionException("damaged")
+            resetWhenDamaged.handleCorruption(damaged)
+            assertEquals(emptySet<String>(), ResetSettings.read())
+            val startedOver = resetWhenDamagedTo(ResetSettings.SERVICES, blackout to true).handleCorruption(damaged)
+            assertEquals(true, startedOver[blackout])
+            assertEquals(setOf(ResetSettings.SERVICES), ResetSettings.read())
+            ResetSettings.clear()
+            assertEquals(emptySet<String>(), ResetSettings.read())
+        } finally {
+            ResetSettings.file = null
+            noted.delete()
+        }
     }
 }

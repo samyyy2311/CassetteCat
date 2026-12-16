@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.library
 
+import `in`.caffeinelabs.cassettecat.data.ResetSettings
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamagedTo
 import android.content.Context
 import androidx.datastore.preferences.core.MutablePreferences
@@ -16,7 +17,7 @@ private val LIKES_LOST = booleanPreferencesKey("likes_lost")
 private val LIKES_LOST_FOR_DESKTOP = booleanPreferencesKey("likes_lost_for_desktop")
 internal val LIKES_STARTED_OVER = arrayOf(LIKES_LOST to true, LIKES_LOST_FOR_DESKTOP to true)
 private val Context.favoritesDataStore by preferencesDataStore(
-    name = "favorites", corruptionHandler = resetWhenDamagedTo(*LIKES_STARTED_OVER)
+    name = ResetSettings.LIKES, corruptionHandler = resetWhenDamagedTo(ResetSettings.LIKES, *LIKES_STARTED_OVER)
 )
 private val FAVORITE_IDS = stringSetPreferencesKey("favorite_song_ids")
 private val LIKED_ARTISTS = stringSetPreferencesKey("liked_artists")
