@@ -390,6 +390,31 @@ class PlaybackService : MediaLibraryService() {
             }
         )
 
+        // Android 10's AAC decoder gives up partway through some files, and the player then flickers between playing
+        // and buffering for ever. Preparing again gives it a fresh decoder, and it pauses if that doesn't get it past there.
+        player.addListener(object : Player.Listener {
+            private var stuckAtMs = C.TIME_UNSET
+            private var times = 0
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                val songIsLoaded = player.duration != C.TIME_UNSET && player.totalBufferedDuration > 2_000
+                if (playbackState != Player.STATE_BUFFERING || !songIsLoaded) return
+                if (player.currentPosition != stuckAtMs) times = 0
+                stuckAtMs = player.currentPosition
+                when (++times) {
+                    3 -> {
+                        player.stop()
+                        player.prepare()
+                    }
+                    8 -> player.pause()
+                }
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                times = 0
+            }
+        })
+
         // A song from a server that's offline, and not downloaded, can't load, so the next song plays instead. It stops
         // once every song in the queue has been tried, rather than going round for ever.
         player.addListener(object : Player.Listener {
