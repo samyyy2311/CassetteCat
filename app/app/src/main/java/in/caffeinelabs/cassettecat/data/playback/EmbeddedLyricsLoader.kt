@@ -27,6 +27,9 @@ class EmbeddedLyricsLoader(private val context: Context) {
 
 private const val UNSYNCHRONISED = 0x80
 private const val EXTENDED_HEADER = 0x40
+private const val OLD_FRAME_PACKED = 0xC0
+private const val OLD_FRAME_GROUPED = 0x20
+private const val FRAME_GROUPED = 0x40
 private const val FRAME_PACKED = 0x0C
 private const val FRAME_UNSYNCHRONISED = 0x02
 private const val FRAME_HAS_LENGTH = 0x01
@@ -49,10 +52,12 @@ internal fun lyricsFromId3(bytes: ByteArray, version: Int, flags: Int): String? 
         if (size < 0 || payloadEnd > tag.size) return null
         if (id == "USLT") {
             val payload = tag.copyOfRange(payloadStart, payloadEnd)
-            if (version == 3) return parseUsltFrame(payload)
             val frameFlags = tag[offset + 9].toInt()
-            if (frameFlags and FRAME_PACKED != 0) return null
-            val text = if (frameFlags and FRAME_HAS_LENGTH != 0) payload.drop(4).toByteArray() else payload
+            if (frameFlags and (if (version == 3) OLD_FRAME_PACKED else FRAME_PACKED) != 0) return null
+            val grouped = frameFlags and (if (version == 3) OLD_FRAME_GROUPED else FRAME_GROUPED) != 0
+            val lyrics = if (grouped) payload.drop(1).toByteArray() else payload
+            if (version == 3) return parseUsltFrame(lyrics)
+            val text = if (frameFlags and FRAME_HAS_LENGTH != 0) lyrics.drop(4).toByteArray() else lyrics
             return parseUsltFrame(if (frameFlags and FRAME_UNSYNCHRONISED != 0) text.synchronised() else text)
         }
         offset = payloadEnd

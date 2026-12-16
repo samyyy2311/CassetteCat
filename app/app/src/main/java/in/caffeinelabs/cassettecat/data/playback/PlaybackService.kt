@@ -45,6 +45,7 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
@@ -178,6 +179,7 @@ class PlaybackService : MediaLibraryService() {
     private var sequentialNavigationPlayer: SequentialNavigationPlayer? = null
     private val queueOwners = mutableSetOf<MediaSession.ControllerInfo>()
     private var autoplayJob: Job? = null
+    private var songVolume: (Tracks) -> Float = { 1f }
     private var desktopSession: MediaSession? = null
 
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
@@ -414,6 +416,11 @@ class PlaybackService : MediaLibraryService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 times = 0
             }
+
+            // Going back to the same place again and again isn't the decoder giving up.
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) times = 0
+            }
         })
 
         // A song from a server that's offline, and not downloaded, can't load, so the next song plays instead. It stops
@@ -508,6 +515,12 @@ class PlaybackService : MediaLibraryService() {
 
         SleepTimer.attach(navigationPlayer, navigationPlayer::fadeForSleep)
 
+        player.addListener(object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) {
+                navigationPlayer.volume = songVolume(tracks)
+            }
+        })
+
         val appPreferencesRepository = AppPreferencesRepository(this)
 
         serviceScope.launch {
@@ -548,6 +561,10 @@ class PlaybackService : MediaLibraryService() {
                 updateDucking(getSystemService(AudioManager::class.java).activePlaybackConfigurations)
                 player.skipSilenceEnabled = prefs.skipSilence
                 sequentialNavigationPlayer?.autoplayEnabled = prefs.autoplayEnabled
+                songVolume = { tracks ->
+                    extractReplayGain(tracks).volumeMultiplier(prefs.replayGainEnabled, prefs.replayGainPreAmpDb) * prefs.volumeLimit
+                }
+                sequentialNavigationPlayer?.volume = songVolume(player.currentTracks)
                 sequentialNavigationPlayer?.crossfadeMs = prefs.crossfadeSeconds * 1000L
                 val maxChannels = if (prefs.monoAudio) 1 else Int.MAX_VALUE
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -881,6 +898,7 @@ class PlaybackService : MediaLibraryService() {
             }
             if (controller.connectionHints.getBoolean(QUEUE_OWNER_HINT)) {
                 queueOwners += controller
+                autoplayJob?.cancel()
                 sequentialNavigationPlayer?.appOwnsQueue = true
             }
             return result
