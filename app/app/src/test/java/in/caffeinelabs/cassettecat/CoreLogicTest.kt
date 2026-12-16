@@ -45,6 +45,7 @@ import `in`.caffeinelabs.cassettecat.data.listeningroom.HostClock
 import `in`.caffeinelabs.cassettecat.data.listeningroom.RoomTrack
 import `in`.caffeinelabs.cassettecat.data.listeningroom.closingAfter
 import `in`.caffeinelabs.cassettecat.data.listeningroom.readLineBounded
+import `in`.caffeinelabs.cassettecat.data.listeningroom.roomAddress
 import `in`.caffeinelabs.cassettecat.data.listeningroom.roomCatchUp
 import `in`.caffeinelabs.cassettecat.data.listeningroom.isInvalidLocalRange
 import `in`.caffeinelabs.cassettecat.data.listeningroom.skipFully
@@ -104,6 +105,8 @@ import `in`.caffeinelabs.cassettecat.data.playback.onOutput
 import `in`.caffeinelabs.cassettecat.data.playback.reset
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import `in`.caffeinelabs.cassettecat.data.settings.DefaultLibraryTab
@@ -1951,5 +1954,14 @@ class CoreLogicTest {
         assertFalse(copied(ByteArray(0)).first)
         assertTrue(copied(program.copyOf(MAX_FIRMWARE_BYTES)).first)
         assertFalse(copied(program.copyOf(MAX_FIRMWARE_BYTES + 1)).first)
+    }
+
+    @Test
+    fun aRoomOnThePhonesOwnHotspotShowsTheHotspotsAddress() {
+        fun address(network: String, ip: String) = network to InetAddress.getByName(ip) as Inet4Address
+        val mobile = listOf(address("rmnet_data0", "10.20.30.40"), address("v4-rmnet_data1", "192.0.0.4"), address("tun0", "10.8.0.2"))
+        assertEquals("192.168.43.1", roomAddress(mobile + address("rndis0", "192.168.42.1") + address("ap0", "192.168.43.1"))?.hostAddress)
+        assertEquals("192.168.42.1", roomAddress(mobile + address("rndis0", "192.168.42.1"))?.hostAddress)
+        assertNull(roomAddress(mobile))
     }
 }

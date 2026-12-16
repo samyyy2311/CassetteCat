@@ -76,6 +76,8 @@ private const val IN_SYNC_MS = 20L
 private const val SEEK_DRIFT_MS = 400L
 private const val MAX_CATCH_UP = 0.04f
 private const val CATCH_UP_WINDOW_MS = 5_000f
+private val UNREACHABLE_NETWORKS = listOf("rmnet", "ccmni", "tun", "ppp")
+private val HOTSPOT_NETWORKS = listOf("ap", "swlan", "wlan")
 internal const val MAX_LISTENING_ROOM_GUESTS = 8
 
 private class HostGuest(val socket: Socket) {
@@ -547,12 +549,12 @@ class LocalListeningRoomRepository(context: Context) {
     }
 
     private fun localIpAddress(): String? = wifiAddress() ?: runCatching {
-        NetworkInterface.getNetworkInterfaces().asSequence()
-            .filter { it.isUp && !it.isLoopback }
-            .flatMap { it.inetAddresses.asSequence() }
-            .filterIsInstance<Inet4Address>()
-            .firstOrNull { !it.isLoopbackAddress }
-            ?.hostAddress
+        roomAddress(
+            NetworkInterface.getNetworkInterfaces().asSequence()
+                .filter { it.isUp && !it.isLoopback }
+                .flatMap { network -> network.inetAddresses.asSequence().filterIsInstance<Inet4Address>().map { network.name to it } }
+                .toList()
+        )?.hostAddress
     }.getOrNull()
 
     // Mobile data and VPN addresses can come first in the list of interfaces, and guests can't reach those.
@@ -638,3 +640,9 @@ internal fun BufferedReader.readLineBounded(maxLength: Int): String? {
         }
     }
 }
+
+/** The address guests can reach without Wi-Fi: this phone's own hotspot, else another network that isn't mobile data or a VPN. */
+internal fun roomAddress(addresses: List<Pair<String, Inet4Address>>): Inet4Address? = addresses
+    .filter { (network, address) -> address.isSiteLocalAddress && UNREACHABLE_NETWORKS.none { it in network } }
+    .sortedByDescending { (network, _) -> HOTSPOT_NETWORKS.any(network::startsWith) }
+    .firstOrNull()?.second
