@@ -31,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -167,7 +168,8 @@ class LocalListeningRoomRepository(context: Context) {
 
     private val _state = MutableStateFlow(ListeningRoomState())
     val state: StateFlow<ListeningRoomState> = _state.asStateFlow()
-    private val _snapshots = MutableSharedFlow<RoomSnapshot>(extraBufferCapacity = 1)
+    // A guest that falls behind skips to the newest one, so a pause or a skip is never the one dropped.
+    private val _snapshots = MutableSharedFlow<RoomSnapshot>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val snapshots: SharedFlow<RoomSnapshot> = _snapshots.asSharedFlow()
 
     private var serverSocket: ServerSocket? = null

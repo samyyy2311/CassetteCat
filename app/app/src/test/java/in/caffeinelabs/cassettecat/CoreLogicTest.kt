@@ -40,7 +40,9 @@ import `in`.caffeinelabs.cassettecat.data.device.nonceBytes
 import `in`.caffeinelabs.cassettecat.data.device.pairingNumber
 import `in`.caffeinelabs.cassettecat.data.device.sha256
 import `in`.caffeinelabs.cassettecat.data.device.toHex
+import `in`.caffeinelabs.cassettecat.ui.playback.matchRoomTracks
 import `in`.caffeinelabs.cassettecat.data.listeningroom.HostClock
+import `in`.caffeinelabs.cassettecat.data.listeningroom.RoomTrack
 import `in`.caffeinelabs.cassettecat.data.listeningroom.closingAfter
 import `in`.caffeinelabs.cassettecat.data.listeningroom.readLineBounded
 import `in`.caffeinelabs.cassettecat.data.listeningroom.roomCatchUp
@@ -913,6 +915,14 @@ class CoreLogicTest {
         val body = """{"subsonic-response":{"status":"ok","sonicMatch":[{"entry":{"id":"7","title":"Smoke","artist":"Ann","bitDepth":16},"similarity":0.95}]}}"""
         val matches = sharedJson.decodeFromString(SubsonicEnvelope.serializer(), body).response.sonicMatch
         assertEquals(listOf("7" to 0.95), matches.map { it.entry.id to it.similarity })
+    }
+
+    @Test
+    fun findsTheHostsSongsInTheGuestsLibrary() {
+        val library = List(500) { testSong("$it", artist = "Artist", title = "Song $it") }
+        val tracks = library.takeLast(100).map { RoomTrack(" ${it.title.uppercase()}", it.artist, it.album, it.durationMs + 1_000) }
+        val matched = matchRoomTracks(tracks + RoomTrack("Song 1", "Somebody else", "", 0), library)
+        assertEquals(library.takeLast(100).map { it.id }, matched.values.map { it.id })
     }
 
     @Test
