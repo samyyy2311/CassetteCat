@@ -307,6 +307,8 @@ class PlaybackService : MediaLibraryService() {
             .setHandleAudioBecomingNoisy(false)
             // Keeps Wi-Fi awake while the screen is off, for streams and for check-ins with a paired computer.
             .setWakeMode(C.WAKE_MODE_NETWORK)
+            // Otherwise its position can be 300 ms old, which puts phones in a Listening Room and lyrics out of step.
+            .experimentalSetDynamicSchedulingEnabled(false)
             .build()
         val navigationPlayer = SequentialNavigationPlayer(player, serviceScope)
         sequentialNavigationPlayer = navigationPlayer
