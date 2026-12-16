@@ -8,6 +8,8 @@ import android.net.Uri
 import androidx.core.net.toUri
 import android.os.SystemClock
 import android.util.Log
+import androidx.datastore.core.DataMigration
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -30,6 +32,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.DesktopCertificate
 import `in`.caffeinelabs.cassettecat.data.streaming.pairingCertificateAt
 import `in`.caffeinelabs.cassettecat.data.streaming.trustDesktopCertificate
@@ -53,17 +56,25 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.security.SecureRandom
 import java.time.YearMonth
 import java.time.ZoneId
 
-private val Context.desktopRemoteDataStore by preferencesDataStore(name = "desktop_remote", corruptionHandler = resetWhenDamaged)
-private val DESKTOP_ADDRESS = stringPreferencesKey("address")
+private val Context.desktopRemoteDataStore by preferencesDataStore(
+    name = "desktop_remote",
+    corruptionHandler = resetWhenDamaged,
+    produceMigrations = { context -> listOf(EncryptPairingCode(CredentialStore(context)::encryptOrKeep)) }
+)
+internal val DESKTOP_ADDRESS = stringPreferencesKey("address")
+// Encrypted, and different for every pairing, so it also says which pairing something was sent to.
+internal val DESKTOP_CODE = stringPreferencesKey("code")
 private val DESKTOP_NAME = stringPreferencesKey("name")
 private val DESKTOP_ACTIVE = booleanPreferencesKey("active")
 private val DESKTOP_DISCONNECTED = booleanPreferencesKey("disconnected")
@@ -72,13 +83,13 @@ private val DESKTOP_LAST_BACKUP = longPreferencesKey("last_backup_at")
 private val DESKTOP_AGREED_LIKES = stringSetPreferencesKey("agreed_likes")
 private val DESKTOP_PENDING_LISTENS = stringPreferencesKey("pending_listens")
 private val DESKTOP_LISTENS_SINCE = longPreferencesKey("listens_since")
-private val DESKTOP_IMPORTS_FETCHED = stringPreferencesKey("listen_imports_fetched")
-// The pairing code of the computer that has this phone's whole listening history.
-private val DESKTOP_HISTORY_SENT_TO = stringPreferencesKey("listen_history_sent_to")
-// The pairing code of the computer that has the monthly totals from before single listens were kept: the played songs'
+internal val DESKTOP_IMPORTS_FETCHED = stringPreferencesKey("listen_imports_fetched")
+// The pairing with the computer that has this phone's whole listening history.
+internal val DESKTOP_HISTORY_SENT_TO = stringPreferencesKey("listen_history_sent_to")
+// The pairing with the computer that has the monthly totals from before single listens were kept: the played songs'
 // under the first key, and since 1.11.0 the time of songs never played through under the second.
-private val DESKTOP_PLAYED_TOTALS_SENT_TO = stringPreferencesKey("listen_totals_sent_to")
-private val DESKTOP_TOTALS_SENT_TO = stringPreferencesKey("listen_totals_all_time_sent_to")
+internal val DESKTOP_PLAYED_TOTALS_SENT_TO = stringPreferencesKey("listen_totals_sent_to")
+internal val DESKTOP_TOTALS_SENT_TO = stringPreferencesKey("listen_totals_all_time_sent_to")
 private const val MAX_PENDING_LISTENS = 2_000
 private const val LISTENS_PER_REQUEST = 5_000
 private const val QUEUE_SONG_PREFIX = "desktop:queue:"
@@ -118,6 +129,31 @@ internal fun parseDesktopAddress(text: String): DesktopAddress? {
     val code = parts[1].trim().uppercase()
     if (host.isBlank() || port == null || port !in 1..65535 || code.isEmpty()) return null
     return DesktopAddress(host, port, code)
+}
+
+// A phone that can't encrypt right now stays paired, and the next start tries again.
+private fun CredentialStore.encryptOrKeep(code: String): String = runCatching { encrypt(code) }.getOrDefault(code)
+
+/** Up to 1.12.0 the pairing code was saved as it is, at the end of the address and as the mark of what was sent to it. */
+internal class EncryptPairingCode(private val encrypt: (String) -> String) : DataMigration<Preferences> {
+    override suspend fun shouldMigrate(currentData: Preferences): Boolean =
+        currentData[DESKTOP_ADDRESS]?.contains('#') == true || currentData[DESKTOP_CODE]?.contains(':') == false
+
+    override suspend fun migrate(currentData: Preferences): Preferences {
+        val address = currentData[DESKTOP_ADDRESS] ?: return currentData
+        val code = currentData[DESKTOP_CODE] ?: parseDesktopAddress(address)?.code ?: return currentData
+        val encrypted = encrypt(code)
+        return currentData.toMutablePreferences().also { prefs ->
+            prefs[DESKTOP_ADDRESS] = address.substringBefore('#')
+            prefs[DESKTOP_CODE] = encrypted
+            for (mark in listOf(DESKTOP_HISTORY_SENT_TO, DESKTOP_PLAYED_TOTALS_SENT_TO, DESKTOP_TOTALS_SENT_TO, DESKTOP_IMPORTS_FETCHED)) {
+                val sentTo = prefs[mark] ?: continue
+                if (sentTo.substringBefore(':') == code) prefs[mark] = encrypted + sentTo.removePrefix(code) else prefs.remove(mark)
+            }
+        }
+    }
+
+    override suspend fun cleanUp() = Unit
 }
 
 /** Finds [wanted] in [library] by title and artist, in order; empty when the first song is not there. */
@@ -203,6 +239,8 @@ data class DesktopRemoteState(
 class DesktopRemoteRepository private constructor(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val dataStore = context.desktopRemoteDataStore
+    private val credentials = CredentialStore(context)
+    @Volatile private var decrypted: Pair<String, String>? = null
     private val apiClient = DeviceControlApiClient(
         onCodeRejected = ::codeRejected,
         onCertificateUntrusted = ::certificateUntrusted,
@@ -225,14 +263,14 @@ class DesktopRemoteRepository private constructor(context: Context) {
     ) { prefs, services ->
         DesktopRemoteState(
             loaded = true,
-            address = prefs[DESKTOP_ADDRESS]?.let(::parseDesktopAddress),
+            address = prefs.desktopAddress(),
             name = prefs[DESKTOP_NAME],
             active = prefs[DESKTOP_ACTIVE] ?: false,
             disconnected = prefs[DESKTOP_DISCONNECTED] ?: false,
             offlineBlackout = services.offlineBlackoutMode,
             lastBackupAtMs = prefs[DESKTOP_LAST_BACKUP]
         )
-    }.stateIn(scope, SharingStarted.Eagerly, DesktopRemoteState())
+    }.flowOn(Dispatchers.IO).stateIn(scope, SharingStarted.Eagerly, DesktopRemoteState())
 
     val status: StateFlow<DevicePlaybackStatus?> = playbackRepository.status
 
@@ -287,7 +325,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
     init {
         scope.launch {
             dataStore.data.map { prefs ->
-                val host = prefs[DESKTOP_ADDRESS]?.let(::parseDesktopAddress)?.host
+                val host = prefs[DESKTOP_ADDRESS]?.substringBeforeLast(':')
                 val fingerprint = prefs[DESKTOP_CERTIFICATE]
                 if (host != null && fingerprint != null) DesktopCertificate(host, fingerprint) else null
             }.distinctUntilChanged().collect(::trustDesktopCertificate)
@@ -347,6 +385,13 @@ class DesktopRemoteRepository private constructor(context: Context) {
                 } while (current.isPlaying)
             }
         }
+    }
+
+    private fun Preferences.desktopAddress(): DesktopAddress? {
+        val saved = this[DESKTOP_CODE] ?: return null
+        val code = decrypted?.takeIf { it.first == saved }?.second
+            ?: (if (':' in saved) credentials.decrypt(saved) else saved)?.also { decrypted = saved to it }
+        return parseDesktopAddress("${this[DESKTOP_ADDRESS]}#${code ?: return null}")
     }
 
     // The cover URL carries the pairing code because image loaders cannot send headers; the key changes with the cover.
@@ -484,8 +529,9 @@ class DesktopRemoteRepository private constructor(context: Context) {
     private fun codeRejected(code: String) {
         scope.launch {
             dataStore.edit {
-                if (it[DESKTOP_ADDRESS]?.let(::parseDesktopAddress)?.code == code) {
+                if (it.desktopAddress()?.code == code) {
                     it.remove(DESKTOP_ADDRESS)
+                    it.remove(DESKTOP_CODE)
                     it.remove(DESKTOP_CERTIFICATE)
                     it[DESKTOP_ACTIVE] = false
                 }
@@ -503,14 +549,17 @@ class DesktopRemoteRepository private constructor(context: Context) {
 
     // Waited for, so the certificate met while pairing isn't forgotten before the saved one takes over.
     private suspend fun save(address: String, name: String?, controlling: Boolean? = null, certificate: DesktopCertificate? = null) {
+        val (host, port, code) = parseDesktopAddress(address) ?: return
+        val encrypted = withContext(Dispatchers.IO) { credentials.encryptOrKeep(code) }
         scope.launch {
             dataStore.edit {
-                if (it[DESKTOP_ADDRESS]?.let(::parseDesktopAddress)?.code != parseDesktopAddress(address)?.code) {
+                if (it.desktopAddress()?.code != code) {
+                    it[DESKTOP_CODE] = encrypted
                     it.remove(DESKTOP_LAST_BACKUP)
                     it.remove(DESKTOP_AGREED_LIKES)
                     syncedLikesRevision = null
                 }
-                it[DESKTOP_ADDRESS] = address
+                it[DESKTOP_ADDRESS] = "$host:$port"
                 if (name != null) it[DESKTOP_NAME] = name else it.remove(DESKTOP_NAME)
                 // Pairing again, which passes controlling, connects a computer that was disconnected, as setControlling does.
                 if (controlling != null) {
@@ -627,7 +676,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
             )
         }
         dataStore.edit {
-            if (it[DESKTOP_ADDRESS]?.let(::parseDesktopAddress)?.code != desktop.code) return@edit
+            if (it.desktopAddress()?.code != desktop.code) return@edit
             it[DESKTOP_AGREED_LIKES] = plan.agreed
             syncedLikesRevision = remote.revision
         }
@@ -646,7 +695,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         if (!apiClient.uploadBackup(desktop.host, desktop.port, desktop.code, createBackup())) return false
         runCatching {
             dataStore.edit {
-                if (it[DESKTOP_ADDRESS]?.let(::parseDesktopAddress)?.code == desktop.code) it[DESKTOP_LAST_BACKUP] = System.currentTimeMillis()
+                if (it.desktopAddress()?.code == desktop.code) it[DESKTOP_LAST_BACKUP] = System.currentTimeMillis()
             }
         }
             .onFailure {
@@ -700,23 +749,24 @@ class DesktopRemoteRepository private constructor(context: Context) {
 
     private suspend fun syncListensNow(): Boolean {
         val desktop = connectedDesktop() ?: return false
+        val pairing = dataStore.data.first().takeIf { it.desktopAddress()?.code == desktop.code }?.get(DESKTOP_CODE) ?: return false
         var uploaded = true
         // Listens from before pairing were never queued, so a newly paired computer gets the whole history once. The
         // computer skips listens it already has, including its own that this phone was sent.
-        if (dataStore.data.first()[DESKTOP_HISTORY_SENT_TO] != desktop.code) {
+        if (dataStore.data.first()[DESKTOP_HISTORY_SENT_TO] != pairing) {
             if (sendListens(desktop, statsRepository.listens.first())) {
-                dataStore.edit { it[DESKTOP_HISTORY_SENT_TO] = desktop.code }
+                dataStore.edit { it[DESKTOP_HISTORY_SENT_TO] = pairing }
             } else {
                 uploaded = false
             }
         }
-        if (dataStore.data.first()[DESKTOP_TOTALS_SENT_TO] != desktop.code) {
+        if (dataStore.data.first()[DESKTOP_TOTALS_SENT_TO] != pairing) {
             // The computer keeps the first copy of a total, so the played ones aren't sent again: a song removed since
             // would come back untitled and count twice.
-            val playedSent = dataStore.data.first()[DESKTOP_PLAYED_TOTALS_SENT_TO] == desktop.code
+            val playedSent = dataStore.data.first()[DESKTOP_PLAYED_TOTALS_SENT_TO] == pairing
             val totals = earlierTotals().filter { !playedSent || !it.counted }
             if (totals.isEmpty() || sendListens(desktop, totals)) {
-                dataStore.edit { it[DESKTOP_TOTALS_SENT_TO] = desktop.code }
+                dataStore.edit { it[DESKTOP_TOTALS_SENT_TO] = pairing }
             } else {
                 uploaded = false
             }
@@ -734,7 +784,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val since = dataStore.data.first()[DESKTOP_LISTENS_SINCE] ?: 0L
         val reply = apiClient.getListens(desktop.host, desktop.port, desktop.code, since) ?: return false
         // History the computer imported is older than any sync, so after an import the whole record is fetched once.
-        val imports = reply.imports?.let { "${desktop.code}:$it" }
+        val imports = reply.imports?.let { "$pairing:$it" }
         val fetched = if (imports != null && imports != dataStore.data.first()[DESKTOP_IMPORTS_FETCHED]) {
             apiClient.getListens(desktop.host, desktop.port, desktop.code, since = 0L)?.listens ?: return false
         } else {

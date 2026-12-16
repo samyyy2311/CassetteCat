@@ -41,26 +41,30 @@ class CredentialStore(context: Context) {
     }
 
     private fun save(key: String, value: String, replacing: String? = null) {
-        val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, secretKey()) }
-        val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        val encoded = "${cipher.iv.toBase64()}:${ciphertext.toBase64()}"
+        val encoded = encrypt(value)
         prefs.edit {
             putString(key, encoded)
             if (replacing != null) remove(replacing)
         }
     }
 
-    private fun load(key: String): String? {
-        val encoded = prefs.getString(key, null) ?: return null
-        return runCatching {
-            val parts = encoded.split(":", limit = 2)
-            require(parts.size == 2)
-            val cipher = Cipher.getInstance(TRANSFORMATION).apply {
-                init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(GCM_TAG_BITS, parts[0].fromBase64()))
-            }
-            cipher.doFinal(parts[1].fromBase64()).toString(Charsets.UTF_8)
-        }.getOrNull()
+    private fun load(key: String): String? = prefs.getString(key, null)?.let(::decrypt)
+
+    /** For a secret that has to be saved together with other settings, in their own file. The result always has a ":" in it. */
+    fun encrypt(value: String): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, secretKey()) }
+        val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        return "${cipher.iv.toBase64()}:${ciphertext.toBase64()}"
     }
+
+    fun decrypt(encoded: String): String? = runCatching {
+        val parts = encoded.split(":", limit = 2)
+        require(parts.size == 2)
+        val cipher = Cipher.getInstance(TRANSFORMATION).apply {
+            init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(GCM_TAG_BITS, parts[0].fromBase64()))
+        }
+        cipher.doFinal(parts[1].fromBase64()).toString(Charsets.UTF_8)
+    }.getOrNull()
 
     // Two accounts saved at once on a new phone would otherwise each make a key, and the first one saved can't be read.
     private fun secretKey(): SecretKey = synchronized(CredentialStore::class.java) {

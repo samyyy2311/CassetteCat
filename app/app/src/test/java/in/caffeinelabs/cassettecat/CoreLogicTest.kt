@@ -48,6 +48,11 @@ import `in`.caffeinelabs.cassettecat.data.listeningroom.readLineBounded
 import `in`.caffeinelabs.cassettecat.data.listeningroom.roomCatchUp
 import `in`.caffeinelabs.cassettecat.data.listeningroom.isInvalidLocalRange
 import `in`.caffeinelabs.cassettecat.data.listeningroom.skipFully
+import `in`.caffeinelabs.cassettecat.data.device.DESKTOP_ADDRESS
+import `in`.caffeinelabs.cassettecat.data.device.DESKTOP_CODE
+import `in`.caffeinelabs.cassettecat.data.device.DESKTOP_HISTORY_SENT_TO
+import `in`.caffeinelabs.cassettecat.data.device.DESKTOP_IMPORTS_FETCHED
+import `in`.caffeinelabs.cassettecat.data.device.DESKTOP_TOTALS_SENT_TO
 import `in`.caffeinelabs.cassettecat.data.device.DiscoveredDesktop
 import `in`.caffeinelabs.cassettecat.data.settings.ComputerLook
 import `in`.caffeinelabs.cassettecat.data.device.newerThan
@@ -129,6 +134,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.pictureBytes
 import `in`.caffeinelabs.cassettecat.data.streaming.pinsWithout
 import okhttp3.ResponseBody.Companion.asResponseBody
 import `in`.caffeinelabs.cassettecat.data.device.DesktopAddress
+import `in`.caffeinelabs.cassettecat.data.device.EncryptPairingCode
 import `in`.caffeinelabs.cassettecat.data.device.FirmwareUpdateInfo
 import `in`.caffeinelabs.cassettecat.data.device.newestFirmware
 import `in`.caffeinelabs.cassettecat.data.device.HandoffTrack
@@ -199,6 +205,7 @@ import `in`.caffeinelabs.cassettecat.data.playback.lyricsFromId3
 import `in`.caffeinelabs.cassettecat.data.playback.parseGainDb
 import `in`.caffeinelabs.cassettecat.data.library.isSameArtistAs
 import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.preferencesOf
 import `in`.caffeinelabs.cassettecat.data.library.LIKES_STARTED_OVER
 import `in`.caffeinelabs.cassettecat.data.library.recoverLikesFromDesktop
 import `in`.caffeinelabs.cassettecat.data.library.savedLikes
@@ -1896,5 +1903,26 @@ class CoreLogicTest {
         assertEquals(-7.5f, parseGainDb("-7.5 dB"))
         assertFalse(isNewer("2.1.0", "2.1.0-debug"))
         assertTrue(isNewer("2.1.1", "2.1.0-debug"))
+    }
+
+    @Test
+    fun aPairingSavedByAnOlderVersionKeepsItsComputerWithTheCodeEncrypted() = runBlocking {
+        val old = preferencesOf(
+            DESKTOP_ADDRESS to "192.168.1.20:47800#ABC234", DESKTOP_HISTORY_SENT_TO to "ABC234",
+            DESKTOP_IMPORTS_FETCHED to "ABC234:7", DESKTOP_TOTALS_SENT_TO to "OLDER2"
+        )
+        // Nothing is lost while the phone can't encrypt, and it's tried again.
+        val kept = EncryptPairingCode { it }.migrate(old)
+        assertTrue(EncryptPairingCode { it }.shouldMigrate(kept))
+        val migration = EncryptPairingCode { "iv:" + it.reversed() }
+        for (saved in listOf(old, kept)) {
+            assertTrue(migration.shouldMigrate(saved))
+            val new = migration.migrate(saved)
+            assertEquals("192.168.1.20:47800", new[DESKTOP_ADDRESS])
+            assertEquals(listOf("iv:432CBA", "iv:432CBA", "iv:432CBA:7"), listOf(DESKTOP_CODE, DESKTOP_HISTORY_SENT_TO, DESKTOP_IMPORTS_FETCHED).map { new[it] })
+            assertNull(new[DESKTOP_TOTALS_SENT_TO])
+            assertFalse(migration.shouldMigrate(new))
+        }
+        assertFalse(migration.shouldMigrate(preferencesOf()))
     }
 }
