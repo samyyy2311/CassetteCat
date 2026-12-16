@@ -535,6 +535,8 @@ private fun serverStatus(
 
     if (warning != null) {
         val message = warning.substringAfter(':').trim()
+        // The server answered, with only some of its albums.
+        if (loaded.songs.any { it.source == source }) return message
         return if (checkedAt != null) {
             stringResource(AppR.string.settings_server_unavailable_checked, message, checkedAt)
         } else {

@@ -214,6 +214,7 @@
     <string name="settings_reset_preferences">Your look and playback choices are back to their defaults, and listening stats are off until you turn them on again.</string>
     <string name="settings_reset_likes">Likes saved only on this phone are gone. Likes from your music server or paired computer come back when they next connect.</string>
     <string name="settings_reset_open_services">Open External Services</string>
+    <string name="open_settings_failed">Settings couldn’t be opened on this phone.</string>
     <string name="open_link_no_app">No app on this phone can open the link.</string>
     <string name="privacy_delete_listening_record_paired">This can’t be undone. %1$s keeps its own copy, so clear it there too to start afresh.</string>
     <string name="privacy_delete_listening_record_failed">Couldn\'t delete all of your listening record. Try again.</string>
@@ -1235,6 +1236,10 @@
     <string name="library_imported_playlist_name">Imported Playlist</string>
     <string name="library_no_music_title">No music found</string>
     <string name="library_no_music_message">Pull down to rescan, or check your library scan folders.</string>
+    <plurals name="library_albums_missing">
+        <item quantity="one">%1$d album couldn’t be loaded</item>
+        <item quantity="other">%1$d albums couldn’t be loaded</item>
+    </plurals>
     <string name="library_no_access_title">CassetteCat can’t see your music</string>
     <string name="library_no_access_message">Allow access to music and audio to find the songs stored on your phone.</string>
     <string name="library_allow_access">Allow access</string>

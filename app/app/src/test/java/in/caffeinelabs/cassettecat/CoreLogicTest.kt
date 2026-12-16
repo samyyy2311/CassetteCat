@@ -1,5 +1,9 @@
 package `in`.caffeinelabs.cassettecat
 
+import kotlinx.coroutines.CancellationException
+import `in`.caffeinelabs.cassettecat.ui.screens.library.showsPhoneSongs
+import `in`.caffeinelabs.cassettecat.ui.screens.library.LibrarySourceFilter
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.loadEach
 import androidx.datastore.core.CorruptionException
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import kotlinx.coroutines.flow.first
@@ -1923,5 +1927,29 @@ class CoreLogicTest {
             ResetSettings.file = null
             noted.delete()
         }
+    }
+
+    @Test
+    fun oneAlbumThatFailsDoesNotCostTheRest(): Unit = runBlocking {
+        val ids = (1..10).map { "album$it" }
+        val (albums, missing) = loadEach(ids) { if (it == "album4") throw IOException("gone") else it }
+        assertEquals(ids - "album4", albums)
+        assertEquals(1, missing)
+        assertThrows(IOException::class.java) { runBlocking { loadEach(ids) { throw IOException("gone") } } }
+        assertThrows(CancellationException::class.java) { runBlocking { loadEach(ids) { throw CancellationException() } } }
+        var asked = 0
+        val (first, rest) = loadEach((1..500).map { "$it" }) { if (++asked > 100) throw IOException("gone") else it }
+        assertEquals(100, first.size)
+        assertEquals(400, rest)
+        assertTrue(asked < 130)
+        assertEquals(emptyList<String>() to 0, loadEach(emptyList()) { it })
+    }
+
+    @Test
+    fun musicAccessIsAskedForWhereverPhoneSongsShow() {
+        assertTrue(LibrarySourceFilter.ALL.showsPhoneSongs())
+        assertTrue(LibrarySourceFilter.LOCAL.showsPhoneSongs())
+        assertFalse(LibrarySourceFilter.SUBSONIC.showsPhoneSongs())
+        assertFalse(LibrarySourceFilter.JELLYFIN.showsPhoneSongs())
     }
 }

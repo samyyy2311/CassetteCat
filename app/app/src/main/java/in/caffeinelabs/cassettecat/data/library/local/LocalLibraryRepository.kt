@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.library.local
 
+import android.util.Log
 import android.content.ContentUris
 import android.content.Context
 import android.database.ContentObserver
@@ -44,7 +45,13 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
         val favoriteIds = favoritesRepository.favoriteIds.first()
         val rawSongs = cachedRawSongs ?: run {
             val generation = cacheGeneration
-            publishScan(generation, scanMediaStore())
+            try {
+                publishScan(generation, scanMediaStore())
+            } catch (e: SecurityException) {
+                // Before Android 10 reading without access is an error, where later versions find nothing.
+                Log.w("LocalLibraryRepository", "The phone's songs can't be read", e)
+                emptyList()
+            }
         }
 
         overridesRepository.applyTo(rawSongs.map { it.copy(isFavorite = it.id in favoriteIds) })

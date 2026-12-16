@@ -675,7 +675,12 @@ fun LibraryScreen(
                                         }
                                     }
                                 }
+                                val askForAccess = rememberMusicAccessRequest(onGranted = viewModel::refresh)
+                                var accessPromptClosed by rememberSaveable { mutableStateOf(false) }
                                 Column(modifier = Modifier.fillMaxSize()) {
+                                    if (askForAccess != null && !accessPromptClosed && sourceFilter.showsPhoneSongs()) {
+                                        MusicAccessBanner(onAllow = askForAccess, onDismiss = { accessPromptClosed = true })
+                                    }
                                     if (visibleWarnings.isNotEmpty()) {
                                         SourceWarningBanner(
                                             warnings = visibleWarnings,

@@ -44,6 +44,8 @@ enum class LibrarySourceFilter(val storageKey: String) {
     }
 }
 
+internal fun LibrarySourceFilter.showsPhoneSongs() = this == LibrarySourceFilter.ALL || this == LibrarySourceFilter.LOCAL
+
 fun List<Song>.filterBySource(filter: LibrarySourceFilter): List<Song> = when (filter) {
     LibrarySourceFilter.ALL -> this
     LibrarySourceFilter.LOCAL -> filter { it.source == MusicSource.Local }

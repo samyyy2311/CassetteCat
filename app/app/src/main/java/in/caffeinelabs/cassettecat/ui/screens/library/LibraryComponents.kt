@@ -1,5 +1,8 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.library
 
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
+import `in`.caffeinelabs.cassettecat.ui.components.PillButton
+import `in`.caffeinelabs.cassettecat.ui.theme.AppShapes
 import `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository
 import `in`.caffeinelabs.cassettecat.data.library.AlbumCoverRepository
 import `in`.caffeinelabs.cassettecat.data.library.AlbumCoverStorage
@@ -1331,6 +1334,30 @@ internal fun SourceWarningBanner(
                         .clickable(onClick = hapticClick { onDismiss(warning) })
                 )
             }
+        }
+    }
+}
+
+@Composable
+internal fun MusicAccessBanner(onAllow: () -> Unit, onDismiss: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 24.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .clip(AppShapes.dialog)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(stringResource(AppR.string.library_no_access_title), style = MaterialTheme.typography.titleSmall)
+        Text(
+            stringResource(AppR.string.library_no_access_message),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(modifier = Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton(stringResource(AppR.string.action_dismiss), onDismiss, style = PillStyle.PLAIN)
+            PillButton(stringResource(AppR.string.library_allow_access), onAllow)
         }
     }
 }

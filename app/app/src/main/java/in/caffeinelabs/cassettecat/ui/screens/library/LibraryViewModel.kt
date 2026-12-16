@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.library
 
+import `in`.caffeinelabs.cassettecat.R
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -375,23 +376,30 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         // per-source, so one dead server doesn't blank out the others
         val results = coroutineScope {
             activeSources.map { source -> async {
-                source.label to runCatching { source.repository.getSongs() }
+                source.label to runCatching { source.repository.load() }
                     .onFailure { if (it is CancellationException) throw it }
             } }
                 .map { it.await() }
         }
 
-        val allRaw = results.flatMap { (_, result) -> result.getOrDefault(emptyList()) }
+        val allRaw = results.flatMap { (_, result) -> result.getOrNull()?.songs.orEmpty() }
         rawSongs = allRaw
         loadedSongs = metadataOverridesRepo.applyTo(allRaw)
         loadedWarnings = results.mapNotNull { (label, result) ->
+            val missing = result.getOrNull()?.missingAlbums ?: 0
             result.exceptionOrNull()?.let { "$label: ${it.message ?: it::class.simpleName ?: "couldn't connect"}" }
+                ?: if (missing > 0) {
+                    "$label: ${getApplication<Application>().resources.getQuantityString(R.plurals.library_albums_missing, missing, missing)}"
+                } else {
+                    null
+                }
         }
         publishLoadedSongs()
         updateAvailableSources()
         _lastRefreshAtMs.value = System.currentTimeMillis()
         activeSources.zip(results) { source, (label, result) ->
-            val songs = result.getOrNull()
+            val load = result.getOrNull()
+            val songs = load?.songs
             // A library loaded from a server that has been changed since would put its likes on the new one's songs.
             val server = source.server?.let(servers::get)
             if (server != null && songs != null && serverRepository.config(source.server).first() == server) {
@@ -407,7 +415,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                     scrobbleManager.love(songs.filter { it.id in liked && it.id !in before }, loved = true)
                     scrobbleManager.love(songs.filter { it.id !in liked && it.id in before }, loved = false)
                     if (toAdd.isNotEmpty()) addLikesOnServer(source, server, toAdd, onServer)
-                    if (songs.isNotEmpty()) ServerSongs.save(getApplication(), source.server, server, songs)
+                    // Songs missing from the list couldn't be found again after a change of server.
+                    if (songs.isNotEmpty() && load.missingAlbums == 0) ServerSongs.save(getApplication(), source.server, server, songs)
                 }.onFailure {
                     if (it is CancellationException) throw it
                     Log.w("LibraryViewModel", "Couldn't save $label likes", it)
