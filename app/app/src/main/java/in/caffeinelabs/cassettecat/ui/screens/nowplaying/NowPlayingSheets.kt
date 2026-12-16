@@ -613,7 +613,7 @@ internal fun ListeningRoomSheet(
     }
     val listeningRoomLabel = stringResource(AppR.string.now_playing_listening_room)
     FullOpenBottomSheet(onDismiss = onDismiss) {
-        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
             Text(
                 listeningRoomLabel,
                 style = MaterialTheme.typography.titleLarge,
@@ -1017,7 +1017,7 @@ internal fun NowPlayingPlaylistPicker(
     onDismiss: () -> Unit
 ) {
     FullOpenBottomSheet(onDismiss = onDismiss) {
-        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Text(
                 stringResource(AppR.string.go_to_playlist),
                 style = MaterialTheme.typography.titleLarge,

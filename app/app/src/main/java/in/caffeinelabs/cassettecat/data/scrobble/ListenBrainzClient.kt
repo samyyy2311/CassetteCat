@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
@@ -68,22 +69,26 @@ private data class SubmitListenRequest(
 
 class ListenBrainzClient {
 
+    /** The name of the account [token] signs in to, or null when it's refused. Throws when ListenBrainz gives no answer. */
     suspend fun validateToken(token: String): String? = withContext(Dispatchers.IO) {
-        if (token.isBlank()) return@withContext null
-        runCatching {
-            val request = Request.Builder()
-                .url("$API_BASE/validate-token")
-                .header("Authorization", "Token ${token.trim()}")
-                .get()
-                .build()
+        // A token with characters no token has can't be put in a header.
+        if (token.isBlank() || token.any { it !in '!'..'~' }) return@withContext null
+        val request = Request.Builder()
+            .url("$API_BASE/validate-token")
+            .header("Authorization", "Token $token")
+            .get()
+            .build()
 
-            sharedHttpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext null
-                val body = response.body.string()
-                val parsed = sharedJson.decodeFromString<ValidateTokenResponse>(body)
-                if (parsed.valid) parsed.userName else null
+        sharedHttpClient.newCall(request).execute().use { response ->
+            if (isRefusal(response.code) || response.code == 401) return@withContext null
+            if (!response.isSuccessful) throw IOException("${response.code} from ListenBrainz")
+            val parsed = try {
+                sharedJson.decodeFromString<ValidateTokenResponse>(response.body.string())
+            } catch (e: SerializationException) {
+                throw IOException(e)
             }
-        }.getOrNull()
+            if (parsed.valid) parsed.userName else null
+        }
     }
 
     suspend fun submitNowPlaying(token: String, song: Song): String? = withContext(Dispatchers.IO) {

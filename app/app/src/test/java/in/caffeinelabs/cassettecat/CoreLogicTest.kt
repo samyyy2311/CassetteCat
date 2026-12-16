@@ -167,9 +167,11 @@ import `in`.caffeinelabs.cassettecat.data.backup.BackupBundle
 import `in`.caffeinelabs.cassettecat.data.backup.BackupPlaylist
 import `in`.caffeinelabs.cassettecat.data.backup.BackupSong
 import `in`.caffeinelabs.cassettecat.data.backup.withSongIdsOf
+import `in`.caffeinelabs.cassettecat.data.library.isAboutMusic
+import `in`.caffeinelabs.cassettecat.data.library.isSameAlbum
+import `in`.caffeinelabs.cassettecat.data.library.isSameArtistAs
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import `in`.caffeinelabs.cassettecat.data.library.LIKES_STARTED_OVER
-import `in`.caffeinelabs.cassettecat.data.library.isSameAlbum
 import `in`.caffeinelabs.cassettecat.data.library.recoverLikesFromDesktop
 import `in`.caffeinelabs.cassettecat.data.library.savedLikes
 import `in`.caffeinelabs.cassettecat.data.scrobble.OutboxItem
@@ -1668,4 +1670,17 @@ class CoreLogicTest {
         ).forEach { assertEquals(it, null, friendYearFromJson(it)) }
     }
 
+    @Test
+    fun artistTextIsOnlyTakenForMusicians() {
+        assertTrue(isAboutMusic("Boston is an American rock band formed in 1975."))
+        assertTrue(isAboutMusic("Prince Rogers Nelson was an American singer-songwriter."))
+        assertTrue(isAboutMusic("Ben Webster was an American tenor saxophonist."))
+        assertTrue(isAboutMusic("Seventeen is a South Korean boy group."))
+        assertTrue(isAboutMusic("Marie-Claire Alain was a French organist."))
+        assertFalse(isAboutMusic("State and Main is a 2000 comedy film with an ensemble cast."))
+        assertFalse(isAboutMusic("Boston is the capital and most populous city of Massachusetts."))
+        assertFalse(isAboutMusic("Journey is the act of travelling, and its husband word is travel."))
+        assertTrue("AC/DC".isSameArtistAs("ac dc"))
+        assertFalse("Nirvana UK".isSameArtistAs("Nirvana"))
+    }
 }

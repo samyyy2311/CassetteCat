@@ -15,6 +15,11 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 @UnstableApi
 object DownloadCache {
     @Volatile private var cache: SimpleCache? = null
+    private var database: StandaloneDatabaseProvider? = null
+
+    fun database(context: Context): StandaloneDatabaseProvider = synchronized(this) {
+        database ?: StandaloneDatabaseProvider(context).also { database = it }
+    }
 
     fun get(context: Context): SimpleCache = cache ?: synchronized(this) {
         cache ?: run {
@@ -22,7 +27,7 @@ object DownloadCache {
             SimpleCache(
                 File(context.filesDir, "song_downloads"),
                 NoOpCacheEvictor(),
-                StandaloneDatabaseProvider(context)
+                database(context)
             ).also { cache = it }
         }
     }

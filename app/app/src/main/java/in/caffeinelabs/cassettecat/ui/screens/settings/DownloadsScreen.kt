@@ -37,6 +37,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.exoplayer.offline.Download
@@ -68,7 +69,7 @@ private val downloadLimitOptions = DOWNLOAD_CACHE_LIMIT_OPTIONS_MB.map { it * 10
 @OptIn(ExperimentalMaterial3Api::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modifier: Modifier = Modifier, listBottomPadding: Dp = 0.dp) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val downloadRepository = remember { SongDownloadRepository.getInstance(context) }
@@ -80,15 +81,31 @@ fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modi
     val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
     val librarySongs = (libraryState as? LibraryUiState.Loaded)?.songs.orEmpty()
 
-    val trackedDownloads = remember(downloads, librarySongs) {
-        downloads.values.mapNotNull { download ->
-            librarySongs.find { it.id == download.request.id }?.let { it to download }
+    val notInLibrary = stringResource(AppR.string.downloads_not_in_library)
+    val trackedDownloads = remember(downloads, libraryState) {
+        val songsById = librarySongs.associateBy { it.id }
+        if (libraryState is LibraryUiState.Loading) emptyList()
+        else downloads.values.map { download ->
+            val id = download.request.id
+            // One whose song left the library still takes up space, so it's listed by the title it was saved with.
+            val song = songsById[id] ?: Song(
+                id = id,
+                title = String(download.request.data).ifEmpty { id },
+                artist = notInLibrary,
+                album = "",
+                albumId = "",
+                durationMs = 0L,
+                contentUri = download.request.uri,
+                source = if (id.startsWith("jellyfin:")) MusicSource.Jellyfin else MusicSource.Subsonic
+            )
+            song to download
         }
     }
     val completed = trackedDownloads.filter { (_, download) -> download.state == Download.STATE_COMPLETED }
     val activeDownloads = trackedDownloads.filter { (_, download) ->
         download.state == Download.STATE_QUEUED ||
             download.state == Download.STATE_DOWNLOADING ||
+            download.state == Download.STATE_STOPPED ||
             download.state == Download.STATE_RESTARTING
     }
     val favoritesRepository = remember { FavoritesRepository(context) }
@@ -267,7 +284,7 @@ fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modi
             )
         }
 
-        if (trackedDownloads.isEmpty()) {
+        if (activeDownloads.isEmpty() && completed.isEmpty()) {
             EmptyState(
                 catRes = AppR.drawable.cat_calico_player,
                 title = stringResource(AppR.string.downloads_empty_title),
@@ -275,7 +292,7 @@ fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modi
                 modifier = Modifier.weight(1f)
             )
         } else {
-            LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = listBottomPadding + 24.dp)) {
                 if (activeDownloads.isNotEmpty()) {
                     item { DownloadSectionHeader(stringResource(AppR.string.downloads_in_progress)) }
                     items(activeDownloads, key = { (song, _) -> song.id }) { (song, download) ->

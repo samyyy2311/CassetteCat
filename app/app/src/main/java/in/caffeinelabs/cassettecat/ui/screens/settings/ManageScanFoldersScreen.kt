@@ -37,9 +37,9 @@ fun ManageScanFoldersScreen(
 
         FolderScanConfigBody(
             config = config,
-            onSetMode = { mode -> viewModel.setMode(mode); viewModel.save {} },
-            onAddFolder = { uri -> viewModel.addFolder(uri); viewModel.save {} },
-            onRemoveFolder = { path -> viewModel.removeFolder(path); viewModel.save {} },
+            onSetMode = viewModel::setMode,
+            onAddFolder = viewModel::addFolder,
+            onRemoveFolder = viewModel::removeFolder,
             modifier = Modifier.padding(horizontal = 24.dp)
         )
         Spacer(Modifier.height(16.dp))

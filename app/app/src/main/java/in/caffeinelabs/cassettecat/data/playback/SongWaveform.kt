@@ -13,12 +13,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 const val WAVEFORM_BARS = 64
 
 // Samples decoded at each point: about a tenth of a second at 44.1 kHz, enough to tell loud from quiet.
 private const val SAMPLES_PER_BAR = 4096
 private const val DEQUEUE_TIMEOUT_US = 10_000L
+private const val READ_TIMEOUT_MS = 30_000L
 
 // How loud a song is at evenly spaced points, from 0 to 1, for the waveform seek bar. Only files on
 // the phone are read: a streamed song would have to be downloaded to read it.
@@ -29,7 +31,7 @@ object SongWaveforms {
         if (song.source != MusicSource.Local) return null
         cache.get(song.id)?.let { return it }
         return withContext(Dispatchers.IO) {
-            runCatching { read(context, song) }.getOrNull()?.also { cache.put(song.id, it) }
+            runCatching { withTimeoutOrNull(READ_TIMEOUT_MS) { read(context, song) } }.getOrNull()?.also { cache.put(song.id, it) }
         }
     }
 
@@ -53,13 +55,14 @@ object SongWaveforms {
             val peaks = FloatArray(WAVEFORM_BARS)
             val info = MediaCodec.BufferInfo()
             for (bar in 0 until WAVEFORM_BARS) {
-                currentCoroutineContext().ensureActive()
                 extractor.seekTo(durationUs * bar / WAVEFORM_BARS, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
                 decoder.flush()
                 var samples = 0
                 var peak = 0
                 var inputDone = false
                 while (samples < SAMPLES_PER_BAR) {
+                    // A stuck decoder gives nothing back, so leaving the song or running out of time has to stop it here.
+                    currentCoroutineContext().ensureActive()
                     if (!inputDone) {
                         val inIndex = decoder.dequeueInputBuffer(DEQUEUE_TIMEOUT_US)
                         if (inIndex >= 0) {

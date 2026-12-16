@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.R
@@ -54,7 +55,7 @@ import androidx.lifecycle.AndroidViewModel
 import android.app.Application
 
 @Composable
-fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listBottomPadding: Dp = 0.dp) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val backupRepository = remember { BackupRepository(context) }
@@ -77,11 +78,10 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val json = backupRepository.createBackup()
-                val wrote = withContext(Dispatchers.IO) {
-                    runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } != null }
-                        .getOrDefault(false)
-                }
+                val wrote = runCatching {
+                    val json = backupRepository.createBackup()
+                    withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } != null }
+                }.getOrDefault(false)
                 resultMessage = if (wrote) backupCreatedMessage else backupFailedMessage
             }
         }
@@ -169,7 +169,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     iconRes = R.drawable.lucide_ic_monitor,
                     onClick = {
                         scope.launch {
-                            val saved = desktopRemote.backUp(backupRepository.createBackup())
+                            val saved = runCatching { desktopRemote.backUp(backupRepository.createBackup()) }.getOrDefault(false)
                             resultMessage = if (saved) computerBackupDoneMessage else computerBackupFailedMessage
                         }
                     }
@@ -187,6 +187,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 )
             }
         }
+        Spacer(Modifier.height(listBottomPadding + 16.dp))
     }
 
     if (backupToRestore != null) {

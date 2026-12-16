@@ -3,6 +3,8 @@ package `in`.caffeinelabs.cassettecat.ui.screens.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -130,7 +132,7 @@ fun DeviceFirmwareScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageHeader(stringResource(AppR.string.device_firmware_title), onBack)
 
         SettingsSection(title = stringResource(AppR.string.device_firmware_current_version_section)) {

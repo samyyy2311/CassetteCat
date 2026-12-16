@@ -104,6 +104,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.FullOpenBottomSheet
 import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
+import `in`.caffeinelabs.cassettecat.ui.util.openSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1026,7 +1027,8 @@ fun CustomizationStorageScreen(
     val albumCoverRepo = remember { AlbumCoverRepository.getInstance(context) }
     val albumCovers by albumCoverRepo.albumCovers.collectAsStateWithLifecycle()
     val storage = remember { AlbumCoverStorage(context) }
-    var storageSizeBytes by remember(albumCovers) { mutableStateOf(storage.getStorageSizeBytes()) }
+    var storageSizeBytes by remember { mutableStateOf(0L) }
+    LaunchedEffect(albumCovers) { storageSizeBytes = withContext(Dispatchers.IO) { storage.getStorageSizeBytes() } }
     var showResetDialog by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
@@ -1387,9 +1389,7 @@ private fun AppLanguageRow() {
         },
         iconRes = R.drawable.lucide_ic_languages,
         onClick = {
-            context.startActivity(
-                Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null))
-            )
+            openSettings(context, Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         }
     )
 }

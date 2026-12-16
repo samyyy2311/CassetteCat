@@ -7,7 +7,6 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
-import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
@@ -15,6 +14,7 @@ import androidx.core.net.toUri
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerAddresses
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.blackoutActive
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicLibraryRepository
 import androidx.media3.exoplayer.offline.Download
@@ -30,6 +30,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamQuality
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 import kotlinx.coroutines.CoroutineScope
@@ -65,12 +66,13 @@ class SongDownloadRepository private constructor(private val context: Context) {
 
     val downloadManager = DownloadManager(
         context,
-        StandaloneDatabaseProvider(context),
+        DownloadCache.database(context),
         DownloadCache.get(context),
         ResolvingDataSource.Factory(DefaultHttpDataSource.Factory(), object : ResolvingDataSource.Resolver {
             // Saved downloads keep no sign-in, so it's added here from the account as it is now, and only for the
             // server the download was queued from.
             override fun resolveDataSpec(spec: DataSpec): DataSpec {
+                if (blackoutActive) throw IOException("Blackout mode is on")
                 val songId = spec.key.orEmpty()
                 val requested = spec.uri.buildUpon().fragment(null).build()
                 val signed = serverLibraries.entries.firstOrNull { songId.startsWith(it.key) }

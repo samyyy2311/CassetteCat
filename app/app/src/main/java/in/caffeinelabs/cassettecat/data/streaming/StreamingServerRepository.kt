@@ -47,7 +47,7 @@ class StreamingServerRepository(private val context: Context) {
         context.streamingDataStore.edit { prefs ->
             prefs[urlKey(protocol)] = config.serverUrl
             prefs[usernameKey(protocol)] = config.username
-            if (config.userId != null) prefs[userIdKey(protocol)] = config.userId
+            if (config.userId != null) prefs[userIdKey(protocol)] = config.userId else prefs.remove(userIdKey(protocol))
             prefs[connectedKey(protocol)] = config.connected
             if (config.awayUrl.isBlank()) prefs.remove(awayUrlKey(protocol)) else prefs[awayUrlKey(protocol)] = config.awayUrl
         }

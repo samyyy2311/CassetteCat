@@ -547,7 +547,6 @@ private fun RemoteCoverPreview(url: String, modifier: Modifier = Modifier) {
             runCatching {
                 val request = Request.Builder()
                     .url(url)
-                    .header("User-Agent", "CassetteCat/1.0")
                     .build()
                 sharedHttpClient.newCall(request).execute().use { response ->
                     if (response.isSuccessful) {

@@ -224,11 +224,11 @@ class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) 
         }
 
     private fun String.urlEncode(): String = URLEncoder.encode(this, "UTF-8")
-
-    // Names are compared by their letters and digits only, so a search's near misses don't count as the artist.
-    private fun String.isSameArtistAs(other: String): Boolean =
-        canonicalArtistName() == other.canonicalArtistName()
-
-    private fun String.canonicalArtistName(): String =
-        lowercase().filter(Char::isLetterOrDigit)
 }
+
+// Names are compared by their letters and digits only, so a search's near misses don't count as the artist.
+internal fun String.isSameArtistAs(other: String): Boolean =
+    canonicalArtistName() == other.canonicalArtistName()
+
+private fun String.canonicalArtistName(): String =
+    lowercase().filter(Char::isLetterOrDigit)

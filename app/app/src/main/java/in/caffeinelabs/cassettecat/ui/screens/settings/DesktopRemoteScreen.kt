@@ -121,7 +121,7 @@ fun DesktopRemoteScreen(
             }
             Spacer(Modifier.height(listBottomPadding))
         }
-        else -> DesktopPairingForm(title, onBack, desktop, state.name, modifier)
+        else -> DesktopPairingForm(title, onBack, desktop, state.name, modifier, listBottomPadding)
     }
 }
 
@@ -137,7 +137,8 @@ private fun DesktopPairingForm(
     desktop: DesktopRemoteRepository,
     // Kept when the computer changed its code, so it is picked again straight away.
     previousName: String?,
-    modifier: Modifier
+    modifier: Modifier,
+    listBottomPadding: Dp
 ) {
     val found by desktop.found.collectAsStateWithLifecycle()
     var selected by remember { mutableStateOf<DiscoveredDesktop?>(null) }
@@ -256,6 +257,7 @@ private fun DesktopPairingForm(
                 }
             }
         }
+        Spacer(Modifier.height(listBottomPadding))
     }
 }
 

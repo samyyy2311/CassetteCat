@@ -66,15 +66,22 @@ internal suspend fun writeRecordVideo(
 
     // Surface frames are stamped with when they were drawn, so each is timed by its place in the video instead.
     fun drain(ending: Boolean) {
+        var waits = 0
         while (true) {
+            ensureActive()
             val index = codec.dequeueOutputBuffer(info, if (ending) 10_000 else 0)
             when {
-                index == MediaCodec.INFO_TRY_AGAIN_LATER -> if (!ending) return
+                index == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                    if (!ending) return
+                    // Ten seconds with nothing back: the encoder is stuck.
+                    check(++waits < 1_000) { "The encoder never finished" }
+                }
                 index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                     track = muxer.addTrack(codec.outputFormat)
                     muxer.start()
                 }
                 index >= 0 -> {
+                    waits = 0
                     val data = codec.getOutputBuffer(index)
                     val config = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
                     if (!config && info.size > 0 && track >= 0 && data != null) {

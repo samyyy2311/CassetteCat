@@ -6,6 +6,7 @@ import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedHttpClient
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import android.util.Log
+import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -65,6 +66,7 @@ class AudioscrobblerClient private constructor(
         }
     }
 
+    /** The account's session key, or null when the sign-in is refused. Throws when the service gives no answer. */
     suspend fun authenticate(username: String, password: String): String? {
         if (username.isBlank() || password.isBlank()) return null
         val user = username.trim()
@@ -74,8 +76,10 @@ class AudioscrobblerClient private constructor(
         } else {
             "password" to password
         }
-        val body = post(mapOf("method" to "auth.getMobileSession", "username" to user, credential))
-            ?.takeIf { it.error == null }?.body ?: return null
+        val reply = post(mapOf("method" to "auth.getMobileSession", "username" to user, credential))
+        if (reply == null || (reply.error != null && isTemporaryError(reply.error))) throw IOException("No answer from $apiUrl")
+        if (reply.error != null) return null
+        val body = reply.body
         return when {
             body.contains("\"key\":\"") -> body.substringAfter("\"key\":\"").substringBefore("\"")
             body.contains("<key>") -> body.substringAfter("<key>").substringBefore("</key>")

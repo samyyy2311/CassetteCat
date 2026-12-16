@@ -15,15 +15,23 @@ private data class WikipediaExtractResponse(val query: WikipediaQuery? = null)
 private data class WikipediaQuery(val pages: Map<String, WikipediaPage>? = null)
 
 @Serializable
-private data class WikipediaPage(val extract: String? = null)
+private data class WikipediaPage(val extract: String? = null, val pageprops: Map<String, String>? = null)
 
 @Serializable
 private data class AudioDbBiographyResponse(val artists: List<AudioDbBiography>? = null)
 
 @Serializable
-private data class AudioDbBiography(val strBiographyEN: String? = null)
+private data class AudioDbBiography(val strArtist: String? = null, val strBiographyEN: String? = null)
 
 data class ArtistBiography(val text: String, val source: String)
+
+private val MUSIC_WORDS = Regex(
+    """\b(bands?|singers?|vocalists?|musicians?|music|musical|songwriters?|rappers?|hip[- ]hop|composers?|djs?|duo|orchestra|choir|guitarists?|drummers?|bassists?|pianists?|violinists?|saxophonists?|trumpeters?|cellists?|organists?|(boy|girl|pop|rock|jazz|vocal|chamber) (group|ensemble)|record producers?|albums?)\b""",
+    RegexOption.IGNORE_CASE
+)
+
+// An article under the bare name can be about anything, such as a river or a saint; a musician's says so at its start.
+internal fun isAboutMusic(text: String): Boolean = MUSIC_WORDS.containsMatchIn(text.take(400))
 
 class WikipediaInfoLoader {
     companion object {
@@ -45,7 +53,7 @@ class WikipediaInfoLoader {
             val bio = fetchSummary("$artist (band)")
                 ?: fetchSummary("$artist (musician)")
                 ?: fetchSummary("$artist (singer)")
-                ?: fetchSummary(artist)
+                ?: fetchSummary(artist)?.takeIf(::isAboutMusic)
             bio?.let { return ArtistBiography(it, "Wikipedia · CC BY-SA") }
         }
         if (audioDbEnabled) {
@@ -59,7 +67,7 @@ class WikipediaInfoLoader {
         return withContext(Dispatchers.IO) {
             runCatching {
                 val encodedTitle = URLEncoder.encode(title.replace(' ', '_'), "UTF-8")
-                val url = "https://en.wikipedia.org/w/api.php?action=query&format=json&prop=extracts&exintro=true&explaintext=true&redirects=true&titles=$encodedTitle"
+                val url = "https://en.wikipedia.org/w/api.php?action=query&format=json&prop=extracts%7Cpageprops&ppprop=disambiguation&exintro=true&explaintext=true&redirects=true&titles=$encodedTitle"
                 val request = Request.Builder()
                     .url(url)
                     .header("Accept", "application/json")
@@ -69,7 +77,10 @@ class WikipediaInfoLoader {
                     it.body.string()
                 }
                 sharedJson.decodeFromString<WikipediaExtractResponse>(body)
-                    .query?.pages?.values?.firstOrNull()?.extract?.trim()?.ifEmpty { null }
+                    .query?.pages?.values?.firstOrNull()
+                    // A list of everything with that name.
+                    ?.takeUnless { it.pageprops.orEmpty().containsKey("disambiguation") }
+                    ?.extract?.trim()?.ifEmpty { null }
             }.getOrNull()
         }?.also { summaryCache[title] = it }
     }
@@ -86,7 +97,7 @@ class WikipediaInfoLoader {
             }
             sharedJson.decodeFromString<AudioDbBiographyResponse>(body)
                 .artists
-                ?.firstOrNull()
+                ?.firstOrNull { it.strArtist?.isSameArtistAs(artist) == true }
                 ?.strBiographyEN
                 ?.trim()
                 ?.ifEmpty { null }

@@ -282,7 +282,6 @@ class LrcLibClient(context: Context) {
 
             val request = Request.Builder()
                 .url(publishUrl)
-                .header("User-Agent", "CassetteCat/1.5.0 (https://github.com/caffeinelabs/CassetteCat)")
                 .header("X-Publish-Token", "${challenge.prefix}:$token")
                 .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
