@@ -72,7 +72,8 @@ fun ListeningHistoryScreen(onContinue: () -> Unit, modifier: Modifier = Modifier
             ToggleRow(
                 title = stringResource(AppR.string.onboarding_lookups_title),
                 subtitle = stringResource(AppR.string.onboarding_lookups_body),
-                checked = ONLINE_LOOKUPS.all(services::isEnabled),
+                // On while any lookup is, so one tap turns off a mix a restored backup left.
+                checked = ONLINE_LOOKUPS.any(services::isEnabled),
                 onCheckedChange = { enabled -> save { ONLINE_LOOKUPS.forEach { serviceSettingsRepository.setEnabled(it, enabled) } } },
                 iconRes = R.drawable.lucide_ic_globe
             )
