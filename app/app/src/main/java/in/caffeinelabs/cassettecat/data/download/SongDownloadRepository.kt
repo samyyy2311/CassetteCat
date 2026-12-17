@@ -270,6 +270,8 @@ class SongDownloadRepository private constructor(private val context: Context) {
     }.isSuccess
 
     /** Its songs' ids can belong to other songs on the new server, which would then play these files. */
+    fun savedTitle(songId: String): String? = _downloads.value[songId]?.request?.data?.takeIf { it.isNotEmpty() }?.decodeToString()
+
     suspend fun removeFromOldServer(isFrom: (String) -> Boolean) {
         // The rules plan again once the new library loads.
         useLibrary(emptyList())

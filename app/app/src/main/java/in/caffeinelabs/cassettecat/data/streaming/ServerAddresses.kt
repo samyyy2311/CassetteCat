@@ -21,6 +21,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -33,7 +34,7 @@ import java.util.concurrent.TimeUnit
  * come back as soon as it does.
  */
 object ServerAddresses {
-    private class Server(val protocol: StreamingProtocol, val home: String, val away: String, val active: String)
+    private class Server(val protocol: StreamingProtocol, val home: String, val away: String, val active: String?)
 
     @Volatile
     private var servers: List<Server> = emptyList()
@@ -50,14 +51,18 @@ object ServerAddresses {
     /** Servers whose away address has a certificate this phone doesn't trust yet, so it can't be used. */
     val untrustedAway: StateFlow<Map<StreamingProtocol, UntrustedCertificateException>> = _untrustedAway.asStateFlow()
 
-    fun rewrite(url: String): String {
+    fun rewrite(url: String): String = target(url) ?: url
+
+    /** Null when every address of the server answers as a different one, so nothing may be sent to it. */
+    private fun target(url: String): String? {
         // The away address is outside the home network, so blackout keeps each server on its home one.
         if (blackoutActive) return url
         // The longest address it starts with, as two servers can share a host with one under a path of the other.
         val (server, base) = servers.flatMap { server -> listOf(server.home, server.away).filter { it.isNotEmpty() }.map { server to it } }
             .filter { (_, base) -> startsWithBase(url, base) }
             .maxByOrNull { (_, base) -> base.length } ?: return url
-        return if (base == server.active) url else server.active + url.substring(base.length)
+        val active = server.active ?: return null
+        return if (base == active) url else active + url.substring(base.length)
     }
 
     fun checkAgain() {
@@ -126,7 +131,7 @@ object ServerAddresses {
             answered[protocol] = found.takeIf { picked?.answers == true }
             // Nothing answering, as on a train between networks, keeps the address already in use.
             val previous = servers.firstOrNull { it.protocol == protocol && it.home == home && it.away == away }
-            Server(protocol, home, away, found ?: previous?.active ?: home)
+            Server(protocol, home, away, if (picked != null && found == null) null else found ?: previous?.active ?: home)
         }
         misses.keys.retainAll(answered.keys)
         answered.forEach { (protocol, found) -> misses[protocol] = if (found != null) 0 else (misses[protocol] ?: 0) + 1 }
@@ -151,21 +156,28 @@ object ServerAddresses {
     internal fun byHomeNetworkFirst(addresses: List<String>): List<String> =
         addresses.sortedByDescending { isHomeNetworkHost(hostOf(it)) }
 
-    internal data class Picked(val address: String, val answers: Boolean)
+    /** A null [address] means every address answered as some other server. */
+    internal data class Picked(val address: String?, val answers: Boolean)
 
     /**
-     * The first of [addresses] that answers as this server. One without HTTPS has to give the same [identity] as the
-     * server signed in to ([known]), or as the other address when there's none.
+     * The first of [addresses] that answers as this server. When the server signed in to is [known], every address has
+     * to answer as it, and one answering as another is never used. Otherwise one without HTTPS has to match the other.
      */
     internal fun pickAddress(addresses: List<String>, known: String?, identity: (String) -> String?): Picked? {
+        if (known != null) {
+            val quiet = mutableListOf<String>()
+            for (address in addresses) when (identity(address)) {
+                known -> return Picked(address, answers = true)
+                null -> quiet += address
+            }
+            return if (quiet.size == addresses.size) null else Picked(quiet.firstOrNull(), answers = false)
+        }
         val first = addresses.first()
         val other = addresses.getOrNull(1)
-        val found = identity(first) ?: return other?.takeIf { identity(it)?.let { id -> known == null || it.startsWith("https:") || id == known } == true }
-            ?.let { Picked(it, answers = true) }
+        val found = identity(first) ?: return other?.takeIf { identity(it) != null }?.let { Picked(it, answers = true) }
         if (other == null || first.startsWith("https:")) return Picked(first, answers = true)
-        val expected = identity(other)
-        val wanted = known ?: expected ?: return Picked(first, answers = true)
-        return if (found == wanted) Picked(first, answers = true) else Picked(other, answers = expected == wanted)
+        val expected = identity(other) ?: return Picked(first, answers = true)
+        return Picked(if (found == expected) first else other, answers = true)
     }
 
     // Neither needs a sign-in. The body is read because a home address on someone else's network can be a router.
@@ -216,7 +228,7 @@ object ServerAddresses {
             val request = chain.request()
             if (request.tag(Probe::class.java) != null) return chain.proceed(request)
             val url = request.url.toString()
-            val rewritten = rewrite(url)
+            val rewritten = target(url) ?: throw IOException("No address answers as the server signed in to")
             return chain.proceed(if (rewritten == url) request else request.newBuilder().url(rewritten).build())
         }
     }

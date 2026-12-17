@@ -827,6 +827,12 @@ class CoreLogicTest {
         (old.map { it.id }).forEach { assertEquals(it, match.newId(it)) }
         // Only a download that's still the same song is kept.
         assertEquals(listOf(true, false, false), listOf("subsonic:3", "subsonic:2", "subsonic:1").map(match::isSameSong))
+        // A song the saved names never had is checked by the title its download kept.
+        val titles = mapOf("subsonic:30" to "New")
+        assertFalse(match.leavingDownloads(titles::get)("subsonic:30"))
+        assertTrue(match.leavingDownloads(mapOf("subsonic:30" to "Other")::get)("subsonic:30"))
+        assertTrue(match.leavingDownloads { null }("subsonic:30"))
+        assertTrue(serverMatch(old, (21..40).map { serverSong(it, "Other $it") }).leavingDownloads(titles::get)("subsonic:3"))
         val aside = serverMatch(listOf(serverSong(50, "New")), listOf(serverSong(50, "Other"))).newId("subsonic:50")
         assertEquals("subsonic:30", match.newId(aside))
         val home = StreamingServerConfig(serverUrl = "http://192.168.1.5:4533", username = "Sam", awayUrl = "https://music.example.com/")
@@ -1980,12 +1986,14 @@ class CoreLogicTest {
         assertNull(pick("a"))
         // The server signed in to wins over whatever the other address calls itself.
         assertEquals(ServerAddresses.Picked(home, true), pick("a", home to "a", away to "b"))
-        assertEquals(ServerAddresses.Picked(away, false), pick("a", home to "c", away to "b"))
+        assertEquals(ServerAddresses.Picked(null, false), pick("a", home to "c", away to "b"))
         assertEquals(ServerAddresses.Picked(away, true), pick("a", home to "c", away to "a"))
-        assertNull(ServerAddresses.pickAddress(listOf("http://10.0.0.2:4533", home), "a", mapOf(home to "b")::get))
-        // HTTPS already says whose address it is, and one address has nothing to be compared with.
+        assertEquals(ServerAddresses.Picked("http://10.0.0.2:4533", false), ServerAddresses.pickAddress(listOf("http://10.0.0.2:4533", home), "a", mapOf(home to "b")::get))
+        assertEquals(ServerAddresses.Picked(null, false), ServerAddresses.pickAddress(listOf(away), "a", mapOf(away to "b")::get))
+        // With no server known yet, HTTPS already says whose address it is, and one address has nothing to compare.
         assertEquals(ServerAddresses.Picked(away, true), ServerAddresses.pickAddress(listOf(away, home), null, mapOf(away to "a", home to "b")::get))
-        assertEquals(ServerAddresses.Picked(home, true), ServerAddresses.pickAddress(listOf(home), "a", mapOf(home to "b")::get))
+        assertEquals(ServerAddresses.Picked(null, false), ServerAddresses.pickAddress(listOf(home), "a", mapOf(home to "b")::get))
+        assertEquals(ServerAddresses.Picked(home, true), ServerAddresses.pickAddress(listOf(home), null, mapOf(home to "b")::get))
     }
 
     @Test

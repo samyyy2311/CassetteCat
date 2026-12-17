@@ -91,7 +91,17 @@ internal class ServerSongMatch(private val prefix: String, oldSongs: List<Backup
 
     fun isInLibrary(id: String) = id in byId
 
-    fun isSameSong(id: String) = old[id]?.let { song -> byId[id]?.let { songMatchKey(it.title, it.artist) == songMatchKey(song.title, song.artist) } } == true
+    /** Whether [id] still names the same song. One missing from the saved names is checked by the title its download kept. */
+    fun isSameSong(id: String, downloadedTitle: String? = null): Boolean {
+        val now = byId[id] ?: return false
+        val was = old[id] ?: return downloadedTitle != null && downloadedTitle.trim().equals(now.title.trim(), ignoreCase = true)
+        return songMatchKey(now.title, now.artist) == songMatchKey(was.title, was.artist)
+    }
+
+    /** Downloads that have to go: all of the old server's, or at the same server only those whose id now names another song. */
+    fun leavingDownloads(downloadedTitle: (String) -> String?): (String) -> Boolean = { id ->
+        isFrom(id) && !(sameSongs && isSameSong(id, downloadedTitle(id)))
+    }
 
     /** A song set aside earlier that this server has goes to its id here; every other id stays as it is. */
     fun foundAgain(id: String) = if (id.startsWith(setAside)) newId(id) else id
@@ -127,7 +137,9 @@ internal class ServerSwitch private constructor(
 ) {
     suspend fun apply() {
         // First, as it can be refused, and nothing else has changed yet.
-        if (!match.sameSongs) SongDownloadRepository.getInstance(context).removeFromOldServer(match::isFrom)
+        val downloads = SongDownloadRepository.getInstance(context)
+        val leaving = match.leavingDownloads(downloads::savedTitle)
+        if (downloads.downloads.value.keys.any(leaving)) downloads.removeFromOldServer(leaving)
         SongMetadataOverridesRepository.getInstance(context).changeSongIds(match::newId)
         PlaylistRepository(context).changeSongIds(match::newId)
         ListeningStatsRepository(context).changeSongIds(
@@ -176,8 +188,8 @@ internal class ServerSwitch private constructor(
             if (match.sameSongs && last.username.equals(server.username, ignoreCase = true)) {
                 // An id that names another song on this server would otherwise download it under the old song.
                 val downloads = SongDownloadRepository.getInstance(context)
-                val unsure: (String) -> Boolean = { match.isFrom(it) && !match.isSameSong(it) }
-                if (downloads.downloads.value.keys.any(unsure)) downloads.removeFromOldServer(unsure)
+                val leaving = match.leavingDownloads(downloads::savedTitle)
+                if (downloads.downloads.value.keys.any(leaving)) downloads.removeFromOldServer(leaving)
                 return@withContext null
             }
 
@@ -188,7 +200,7 @@ internal class ServerSwitch private constructor(
                 stats.earlierMonthlyStats.first().values.any { month -> month.songPlayCounts.keys.any(match::isFrom) }
             val named = (likes + inPlaylists).filter(match::isFrom)
             val edited = SongMetadataOverridesRepository.getInstance(context).overrides.value.keys.any(match::isFrom)
-            val downloads = if (match.sameSongs) 0 else SongDownloadRepository.getInstance(context).downloads.value.keys.count(match::isFrom)
+            val downloads = SongDownloadRepository.getInstance(context).let { it.downloads.value.keys.count(match.leavingDownloads(it::savedTitle)) }
             if (named.isEmpty() && downloads == 0 && !played && !edited) return@withContext null
             ServerSwitch(context, protocol, server, songs, match, named.size, named.count { match.isInLibrary(match.newId(it)) }, downloads)
         }

@@ -399,7 +399,8 @@ class DesktopRemoteRepository private constructor(context: Context) {
     }
 
     private fun Preferences.desktopAddress(): DesktopAddress? {
-        val saved = this[DESKTOP_CODE] ?: return null
+        // An older pairing keeps its code in the address until the phone can encrypt it.
+        val saved = this[DESKTOP_CODE] ?: return this[DESKTOP_ADDRESS]?.let(::parseDesktopAddress)
         val code = decrypted?.takeIf { it.first == saved }?.second
             ?: (if (':' in saved) credentials.decrypt(saved) else saved)?.also { decrypted = saved to it }
         return parseDesktopAddress("${this[DESKTOP_ADDRESS]}#${code ?: return null}")
