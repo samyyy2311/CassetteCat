@@ -9,6 +9,7 @@ import androidx.core.net.toUri
 import android.os.SystemClock
 import android.util.Log
 import androidx.datastore.core.DataMigration
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -157,14 +158,18 @@ internal class EncryptPairingCode(private val encrypt: (String) -> String?) : Da
         return currentData.toMutablePreferences().also { prefs ->
             prefs[DESKTOP_ADDRESS] = address.substringBefore('#')
             prefs[DESKTOP_CODE] = encrypted
-            for (mark in listOf(DESKTOP_HISTORY_SENT_TO, DESKTOP_PLAYED_TOTALS_SENT_TO, DESKTOP_TOTALS_SENT_TO, DESKTOP_IMPORTS_FETCHED)) {
-                val sentTo = prefs[mark] ?: continue
-                if (sentTo.substringBefore(':') == code) prefs[mark] = encrypted + sentTo.removePrefix(code) else prefs.remove(mark)
-            }
+            prefs.moveSentMarks(code, encrypted)
         }
     }
 
     override suspend fun cleanUp() = Unit
+}
+
+private fun MutablePreferences.moveSentMarks(code: String, encrypted: String) {
+    for (mark in listOf(DESKTOP_HISTORY_SENT_TO, DESKTOP_PLAYED_TOTALS_SENT_TO, DESKTOP_TOTALS_SENT_TO, DESKTOP_IMPORTS_FETCHED)) {
+        val sentTo = this[mark] ?: continue
+        if (sentTo.substringBefore(':') == code) this[mark] = encrypted + sentTo.removePrefix(code) else remove(mark)
+    }
 }
 
 /** Finds [wanted] in [library] by title and artist, in order; empty when the first song is not there. */
@@ -463,7 +468,8 @@ class DesktopRemoteRepository private constructor(context: Context) {
         scope.launch {
             dataStore.edit {
                 if (it.desktopAddress() == address && it[DESKTOP_CERTIFICATE] == fingerprint) {
-                    it[DESKTOP_ADDRESS] = "${moved.host}:${moved.port}"
+                    // An older pairing still keeps its code in the address.
+                    it[DESKTOP_ADDRESS] = "${moved.host}:${moved.port}" + if (it[DESKTOP_CODE] == null) "#${address.code}" else ""
                     it[DESKTOP_NAME] = moved.name
                 }
             }
@@ -579,6 +585,9 @@ class DesktopRemoteRepository private constructor(context: Context) {
                     it.remove(DESKTOP_LAST_BACKUP)
                     it.remove(DESKTOP_AGREED_LIKES)
                     syncedLikesRevision = null
+                } else if (it[DESKTOP_CODE] == null) {
+                    it[DESKTOP_CODE] = encrypted
+                    it.moveSentMarks(code, encrypted)
                 }
                 it[DESKTOP_ADDRESS] = "$host:$port"
                 if (name != null) it[DESKTOP_NAME] = name else it.remove(DESKTOP_NAME)

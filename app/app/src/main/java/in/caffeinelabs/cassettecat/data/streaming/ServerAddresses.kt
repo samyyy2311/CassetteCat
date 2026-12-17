@@ -131,7 +131,8 @@ object ServerAddresses {
             answered[protocol] = found.takeIf { picked?.answers == true }
             // Nothing answering, as on a train between networks, keeps the address already in use.
             val previous = servers.firstOrNull { it.protocol == protocol && it.home == home && it.away == away }
-            Server(protocol, home, away, if (picked != null && found == null) null else found ?: previous?.active ?: home)
+            // A server turned away stays so until an address answers as it again, not just when the next check fails.
+            Server(protocol, home, away, if (picked != null) found else if (previous != null) previous.active else home)
         }
         misses.keys.retainAll(answered.keys)
         answered.forEach { (protocol, found) -> misses[protocol] = if (found != null) 0 else (misses[protocol] ?: 0) + 1 }

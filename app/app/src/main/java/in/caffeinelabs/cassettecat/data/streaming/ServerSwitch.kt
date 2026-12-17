@@ -70,7 +70,8 @@ internal fun withMissingNames(loaded: List<BackupSong>, known: List<BackupSong>)
 internal fun StreamingServerConfig.isSameAccountAs(other: StreamingServerConfig): Boolean {
     fun StreamingServerConfig.places() = listOf(serverUrl, awayUrl).filter { it.isNotBlank() }
         .map { address -> address.trimEnd('/').let { it.toHttpUrlOrNull()?.toString() ?: it } }
-    return username.equals(other.username, ignoreCase = true) && places().any { it in other.places() }
+    return username.equals(other.username, ignoreCase = true) && places().any { it in other.places() } &&
+        (serverId == null || other.serverId == null || serverId == other.serverId)
 }
 
 /** Finds the songs of a server in the [library] of the one taking its place. Ids start with [prefix] on both. */

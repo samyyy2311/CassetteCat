@@ -838,6 +838,8 @@ class CoreLogicTest {
         val home = StreamingServerConfig(serverUrl = "http://192.168.1.5:4533", username = "Sam", awayUrl = "https://music.example.com/")
         assertTrue(home.isSameAccountAs(StreamingServerConfig(serverUrl = "https://music.example.com", username = "sam")))
         assertFalse(home.isSameAccountAs(home.copy(username = "Alex")))
+        assertFalse(home.copy(serverId = "a").isSameAccountAs(home.copy(serverId = "b")))
+        assertTrue(home.copy(serverId = "a").isSameAccountAs(home))
         assertTrue(home.isSameAccountAs(StreamingServerConfig(serverUrl = "HTTPS://Music.example.com/", username = "Sam")))
         assertFalse(home.copy(serverUrl = "https://example.com/Music").isSameAccountAs(StreamingServerConfig(serverUrl = "https://example.com/music", username = "Sam")))
         assertFalse(home.isSameAccountAs(StreamingServerConfig(serverUrl = "http://192.168.1.6:4533", username = "Sam")))
