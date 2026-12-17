@@ -112,7 +112,8 @@ data class FolderGroup(
 )
 
 // Known limitation: splits band names containing delimiters (e.g. "Simon & Garfunkel").
-private val ARTIST_SPLIT_REGEX = Regex("""\s*(?:,|&|;|/|(?:\b(?:feat|ft)\b\.?)|\bfeaturing\b)\s*""", RegexOption.IGNORE_CASE)
+// A slash splits only with a space beside it, so "AC/DC" stays one artist.
+private val ARTIST_SPLIT_REGEX = Regex("""\s*(?:,|&|;|(?:\b(?:feat|ft)\b\.?)|\bfeaturing\b)\s*|\s+/\s*|\s*/\s+""", RegexOption.IGNORE_CASE)
 
 fun String.splitArtists(): List<String> =
     ARTIST_SPLIT_REGEX.split(this).map { it.trim() }.filter { it.isNotEmpty() }
