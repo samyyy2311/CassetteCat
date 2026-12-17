@@ -131,8 +131,7 @@ object ServerAddresses {
             answered[protocol] = found.takeIf { picked?.answers == true }
             // Nothing answering, as on a train between networks, keeps the address already in use.
             val previous = servers.firstOrNull { it.protocol == protocol && it.home == home && it.away == away }
-            // A server turned away stays so until an address answers as it again, not just when the next check fails.
-            Server(protocol, home, away, if (picked != null) found else if (previous != null) previous.active else home)
+            Server(protocol, home, away, nextActive(picked, previous != null, previous?.active, home))
         }
         misses.keys.retainAll(answered.keys)
         answered.forEach { (protocol, found) -> misses[protocol] = if (found != null) 0 else (misses[protocol] ?: 0) + 1 }
@@ -156,6 +155,16 @@ object ServerAddresses {
     // A home network address is tried first, as it's faster at home and doesn't answer anywhere else.
     internal fun byHomeNetworkFirst(addresses: List<String>): List<String> =
         addresses.sortedByDescending { isHomeNetworkHost(hostOf(it)) }
+
+    /**
+     * The address to use after a check. A server turned away stays so until an address answers as it again, not when
+     * the next check only fails to reach one.
+     */
+    internal fun nextActive(picked: Picked?, checkedBefore: Boolean, before: String?, home: String): String? = when {
+        picked == null -> if (checkedBefore) before else home
+        !picked.answers && checkedBefore && before == null -> null
+        else -> picked.address
+    }
 
     /** A null [address] means every address answered as some other server. */
     internal data class Picked(val address: String?, val answers: Boolean)

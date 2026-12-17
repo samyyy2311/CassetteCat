@@ -1996,6 +1996,12 @@ class CoreLogicTest {
         assertEquals(ServerAddresses.Picked(away, true), ServerAddresses.pickAddress(listOf(away, home), null, mapOf(away to "a", home to "b")::get))
         assertEquals(ServerAddresses.Picked(null, false), ServerAddresses.pickAddress(listOf(home), "a", mapOf(home to "b")::get))
         assertEquals(ServerAddresses.Picked(home, true), ServerAddresses.pickAddress(listOf(home), null, mapOf(home to "b")::get))
+        // Once turned away, only an address answering as the right server is used again.
+        assertNull(ServerAddresses.nextActive(ServerAddresses.Picked(away, false), true, null, home))
+        assertNull(ServerAddresses.nextActive(null, true, null, home))
+        assertEquals(away, ServerAddresses.nextActive(ServerAddresses.Picked(away, true), true, null, home))
+        assertEquals(away, ServerAddresses.nextActive(ServerAddresses.Picked(away, false), true, home, home))
+        assertEquals(home, ServerAddresses.nextActive(null, false, null, home))
     }
 
     @Test
