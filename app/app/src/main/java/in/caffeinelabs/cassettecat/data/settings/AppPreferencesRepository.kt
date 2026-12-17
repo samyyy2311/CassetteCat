@@ -74,6 +74,7 @@ private val LAST_LIBRARY_TAB = stringPreferencesKey("last_library_tab")
 
 private val LIBRARY_SORT_DIRECTION = stringPreferencesKey("library_sort_direction")
 private val LIBRARY_COLLECTION_LAYOUT = stringPreferencesKey("library_collection_layout")
+private val RADIO_LAYOUT = stringPreferencesKey("radio_layout")
 private val LIBRARY_SONG_FILTER = stringPreferencesKey("library_song_filter")
 private val LIBRARY_SOURCE_FILTER = stringPreferencesKey("library_source_filter")
 private val LIBRARY_ARTIST_SORT_ORDER = stringPreferencesKey("library_artist_sort_order")
@@ -278,6 +279,7 @@ data class AppPreferences(
     val lastLibraryTab: DefaultLibraryTab? = null,
     val librarySortDirection: String = "ASCENDING",
     val libraryCollectionLayout: String = "GRID",
+    val radioLayout: String = "GRID",
     val librarySongFilter: String = "ALL",
     val librarySourceFilter: String = "ALL",
     val libraryArtistSortOrder: String = "NAME",
@@ -405,6 +407,7 @@ class AppPreferencesRepository(private val context: Context) {
             lastLibraryTab = prefs[LAST_LIBRARY_TAB]?.let { runCatching { DefaultLibraryTab.valueOf(it) }.getOrNull() },
             librarySortDirection = prefs[LIBRARY_SORT_DIRECTION] ?: "ASCENDING",
             libraryCollectionLayout = prefs[LIBRARY_COLLECTION_LAYOUT] ?: "GRID",
+            radioLayout = prefs[RADIO_LAYOUT] ?: "GRID",
             librarySongFilter = prefs[LIBRARY_SONG_FILTER] ?: "ALL",
             librarySourceFilter = prefs[LIBRARY_SOURCE_FILTER] ?: "ALL",
             libraryArtistSortOrder = prefs[LIBRARY_ARTIST_SORT_ORDER] ?: "NAME",
@@ -668,6 +671,10 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun setLibraryCollectionLayout(layout: String) {
         context.appPreferencesDataStore.edit { it[LIBRARY_COLLECTION_LAYOUT] = layout }
+    }
+
+    suspend fun setRadioLayout(layout: String) {
+        context.appPreferencesDataStore.edit { it[RADIO_LAYOUT] = layout }
     }
 
     suspend fun setLibrarySongFilter(filter: String) {
@@ -971,6 +978,7 @@ class AppPreferencesRepository(private val context: Context) {
             shownOptionalNavTabs = NavTab.entries.filter { it.optional && it !in current.hiddenNavTabs }.map { it.name }.toSet(),
             librarySortDirection = current.librarySortDirection,
             libraryCollectionLayout = current.libraryCollectionLayout,
+            radioLayout = current.radioLayout,
             librarySongFilter = current.librarySongFilter,
             librarySourceFilter = current.librarySourceFilter,
             libraryArtistSortOrder = current.libraryArtistSortOrder,
@@ -1070,6 +1078,7 @@ class AppPreferencesRepository(private val context: Context) {
             backup.shownOptionalNavTabs?.let { prefs[SHOWN_OPTIONAL_NAV_TABS] = it.joinToString(",") }
             prefs[LIBRARY_SORT_DIRECTION] = backup.librarySortDirection
             prefs[LIBRARY_COLLECTION_LAYOUT] = backup.libraryCollectionLayout
+            prefs[RADIO_LAYOUT] = backup.radioLayout
             prefs[LIBRARY_SONG_FILTER] = backup.librarySongFilter
             prefs[LIBRARY_SOURCE_FILTER] = backup.librarySourceFilter
             prefs[LIBRARY_ARTIST_SORT_ORDER] = backup.libraryArtistSortOrder

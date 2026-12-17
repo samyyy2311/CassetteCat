@@ -148,6 +148,7 @@ data class BackupAppPreferences(
     val shownOptionalNavTabs: Set<String>? = null,
     val librarySortDirection: String = "ASCENDING",
     val libraryCollectionLayout: String = "GRID",
+    val radioLayout: String = "GRID",
     val librarySongFilter: String = "ALL",
     val librarySourceFilter: String = "ALL",
     val libraryArtistSortOrder: String = "NAME",
