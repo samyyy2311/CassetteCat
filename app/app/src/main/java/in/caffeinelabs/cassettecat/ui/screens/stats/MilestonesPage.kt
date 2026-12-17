@@ -50,7 +50,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-/** The milestones of a record, all time or a period, as the page that lists them shows them. */
 internal data class MilestonesPageData(
     val title: String,
     val period: String,
@@ -58,11 +57,6 @@ internal data class MilestonesPageData(
     val totals: Map<MilestoneType, Long>?
 )
 
-/**
- * Every milestone of a record, set out like the record itself: how many there are on the counter, how many of each
- * tier, each kind's ladder as tiles, the next one with its meter, and the artists on a shelf, highest first.
- * Reached ones open their card.
- */
 @Composable
 internal fun MilestonesPage(page: MilestonesPageData, onShare: (Milestone) -> Unit, onBack: () -> Unit, listBottomPadding: Dp) {
     val locale = LocalLocale.current.platformLocale
@@ -87,11 +81,11 @@ internal fun MilestonesPage(page: MilestonesPageData, onShare: (Milestone) -> Un
             Text(page.title, style = MaterialTheme.typography.titleMedium)
         }
         LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
-            // Each artist shows once, at their best, so the count and tiers are of what's listed here.
+            // Each artist once, at their best.
             item(key = "readout") { MilestonesReadout(page.copy(reached = overall + artists), numbers) }
             for (type in listOf(MilestoneType.MINUTES_PLAYED, MilestoneType.SONGS_PLAYED)) {
                 val reachedOfType = overall.filter { it.type == type }.associateBy { it.thresholdValue }
-                // With the totals known the whole ladder shows; for a month, only what it reached.
+                // With totals known the whole ladder shows; for a month, only what it reached.
                 val rungs = if (page.totals != null) MILESTONE_THRESHOLDS else reachedOfType.keys.sorted()
                 if (rungs.isEmpty()) continue
                 val total = page.totals?.get(type)
@@ -139,7 +133,6 @@ internal fun MilestonesPage(page: MilestonesPageData, onShare: (Milestone) -> Un
     }
 }
 
-// The top of the page, as the record's own: its period, how many milestones on the counter, and a tier strip.
 @Composable
 private fun MilestonesReadout(page: MilestonesPageData, numbers: NumberFormat) {
     val best = page.reached.maxByOrNull { it.thresholdValue * (if (it.artist == null) 10 else 1) }
@@ -193,8 +186,6 @@ private fun MilestonesReadout(page: MilestonesPageData, numbers: NumberFormat) {
     }
 }
 
-// A step of a ladder as one of the record's tiles: its tier, its number on the counter, and when it was reached, or
-// how far along it is when it's next. Steps further off are dimmed.
 @Composable
 private fun RungTile(threshold: Long, unit: String, reachedOn: String?, progress: Float?, onClick: (() -> Unit)?) {
     val tier = milestoneTier(threshold)
@@ -244,8 +235,6 @@ private fun RungTile(threshold: Long, unit: String, reachedOn: String?, progress
     }
 }
 
-// A small record like the milestone's card: grooves catching the light, a rim in the tier's colour and a label in it.
-// Faint until it's reached.
 @Composable
 private fun MiniRecord(tier: MilestoneTier, reached: Boolean, diameter: Dp = 52.dp) {
     val vinyl = MaterialTheme.colorScheme.surfaceContainerLowest

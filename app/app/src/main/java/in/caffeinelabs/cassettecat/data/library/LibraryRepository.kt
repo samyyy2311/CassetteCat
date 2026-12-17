@@ -12,7 +12,7 @@ interface LibraryRepository {
 
     suspend fun lyrics(songId: String): String? = null
 
-    /** The song's address signed in with the account as it is now, for a server song. */
+    /** Signed in with the current account. */
     suspend fun streamUrl(songId: String): String? = null
 
     /** Songs saved at the last load, with links signed in with the account as it is now. */

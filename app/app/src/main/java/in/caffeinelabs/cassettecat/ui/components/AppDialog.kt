@@ -26,10 +26,7 @@ import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
 import `in`.caffeinelabs.cassettecat.ui.theme.AppShapes
 import androidx.compose.foundation.layout.FlowRow
 
-/**
- * The app's dialog. Cancelling and tapping outside both call [onDismiss]; without a [dismissLabel] the dialog has its
- * one button, and without a [confirmLabel] only the cancel one, for a dialog waiting on something else.
- */
+/** Without [dismissLabel] there's one button; without [confirmLabel] only cancel. */
 @Composable
 fun AppDialog(
     title: String,
@@ -68,7 +65,7 @@ fun AppDialog(
             Spacer(Modifier.height(12.dp))
             content()
             Spacer(Modifier.height(12.dp))
-            // Buttons too wide for one row, with large text on a narrow screen, wrap onto the next.
+            // Wraps when large text makes the buttons too wide.
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),

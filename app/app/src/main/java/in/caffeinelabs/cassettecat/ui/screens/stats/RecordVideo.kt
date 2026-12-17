@@ -30,14 +30,14 @@ private class VideoCard(val base: Bitmap, val scene: LiveScene?, val seconds: Fl
     }
 }
 
-// Returns null when this phone's encoder can't make the video.
+// Null when this phone's encoder can't make it.
 internal suspend fun writeRecordVideo(
     context: Context,
     cards: List<RecordCard>,
     pictures: Map<String, Bitmap?>,
     onProgress: (Float) -> Unit
 ): File? = withContext(Dispatchers.Default) {
-    // Keeps the previous one, which an app it was just shared to may still be reading.
+    // Keeps the previous one, which an app may still be reading.
     val folder = File(context.cacheDir, "shared_video").apply { mkdirs() }
     folder.listFiles()?.sortedByDescending { it.lastModified() }?.drop(1)?.forEach { it.delete() }
     val file = File(folder, "rewind_${System.currentTimeMillis()}.mp4")
@@ -64,7 +64,7 @@ internal suspend fun writeRecordVideo(
     var framesOut = 0L
     val info = MediaCodec.BufferInfo()
 
-    // Surface frames are stamped with when they were drawn, so each is timed by its place in the video instead.
+    // Surface frames are stamped with draw time, so each is retimed by its place.
     fun drain(ending: Boolean) {
         var waits = 0
         while (true) {
@@ -73,7 +73,7 @@ internal suspend fun writeRecordVideo(
             when {
                 index == MediaCodec.INFO_TRY_AGAIN_LATER -> {
                     if (!ending) return
-                    // Ten seconds with nothing back: the encoder is stuck.
+                    // Ten seconds with nothing back means the encoder is stuck.
                     check(++waits < 1_000) { "The encoder never finished" }
                 }
                 index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
@@ -139,7 +139,7 @@ internal suspend fun writeRecordVideo(
     } catch (e: IOException) {
         written = false
     } catch (e: IllegalStateException) {
-        // Includes MediaCodec.CodecException, when this phone's encoder won't take the size.
+        // Includes CodecException when the encoder won't take the size.
         written = false
     } catch (e: IllegalArgumentException) {
         // Some encoders reject the format this way instead.

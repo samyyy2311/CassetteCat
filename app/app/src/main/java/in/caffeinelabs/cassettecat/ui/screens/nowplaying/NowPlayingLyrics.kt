@@ -180,23 +180,20 @@ internal fun LyricsView(
         if (syncedLyrics == null || syncOffsetMs == 0L) syncedLyrics else adjustLyricsSync(syncedLyrics, syncOffsetMs)
     }
 
-    // On a song change the old lyrics fade out while the new ones load, then the new ones fade in, so nothing
-    // pops or blanks. Only one set is drawn at a time, which keeps the change light. A new sync offset only
-    // moves the timings, so it shows straight away.
+    // Old lyrics fade out while new ones load; only one set is drawn at a time.
     val target = ShownLyrics(effectiveSyncedLyrics, syncedLyrics, lyrics, isLoading)
     var held by remember { mutableStateOf(target) }
     val shown = if (target.sameContentAs(held)) target else held
     val lyricsAlpha = remember { Animatable(1f) }
     LaunchedEffect(target.isLoading, target.source, target.plain) {
         if (target.sameContentAs(held)) {
-            // A lookup that ends with the lyrics already held brings them back from the loading fade.
+            // Lookups returning the lyrics already held fade back in.
             lyricsAlpha.animateTo(1f, tween(LYRICS_FADE_MS))
             return@LaunchedEffect
         }
-        // The loading view starts blank, so fading it out would only hold the lyrics back.
+        // The loading view starts blank.
         if (held.isLoading) lyricsAlpha.snapTo(0f) else lyricsAlpha.animateTo(0f, tween(LYRICS_FADE_MS))
-        // Once the old lyrics have gone, the loading view takes their place, so they can't be tapped and the
-        // loading hint can appear.
+        // So old lyrics can't be tapped and the loading hint can appear.
         held = target
         lyricsAlpha.animateTo(1f, tween(LYRICS_FADE_MS))
     }
@@ -213,9 +210,7 @@ internal fun LyricsView(
                         shown.synced.forEachIndexed { i, line ->
                             val nextMs = shown.synced.getOrNull(i + 1)?.timestampMs
                             val words = line.text.split(" ").filter { it.isNotBlank() }
-                            // How long a line is sung is only a guess, so it's generous: slow singers hold words, and a
-                            // break shown while they're still singing is worse than one shown a little late.
-                            // Lyrics that time each word may say when the last one ends; when not, it may be held.
+                            // A generous guess: a break shown during singing is worse than one shown late.
                             val guessMs = (words.size * 500L + 1_000L).coerceIn(2_500L, 8_000L)
                             val knownSungMs = line.words?.let { line.wordsEndOffsetMs ?: maxOf(it.last().offsetMs + 1_000L, guessMs) }
                             val sungMs = knownSungMs ?: guessMs
@@ -273,14 +268,13 @@ internal fun LyricsView(
 
                 val activeLineIndex by remember(shown.synced, effectivePositionMs) {
                     derivedStateOf {
-                        // -1 during the intro, so the first line reads as the next one rather than a past one.
+                        // -1 during the intro, so the first line reads as next.
                         shown.synced.indexOfLast { it.timestampMs <= effectivePositionMs }
                     }
                 }
 
                 val activeLineTop = 124.dp
-                // Room below the lyrics for the last lines to reach that height too, so the credits only come into view
-                // once the song's lines are done.
+                // So the credits come into view only after the last line.
                 val density = LocalDensity.current
                 var listHeightPx by remember { mutableIntStateOf(0) }
                 val endRoom = with(density) { (listHeightPx * 0.7f).toDp() }
@@ -302,8 +296,7 @@ internal fun LyricsView(
                     if (target == null) {
                         listState.animateScrollToItem(activeDisplayIndex)
                     } else {
-                        // An eased glide to the next line; the default spring snaps there. Each frame covers its share of
-                        // what's left, measured again, so a break collapsing on the way doesn't leave the line short.
+                        // The default spring snaps; remeasured each frame in case a break collapses.
                         listState.scroll {
                             var covered = 0f
                             animate(0f, 1f, animationSpec = tween(700, easing = FastOutSlowInEasing)) { eased, _ ->
@@ -416,7 +409,7 @@ internal fun LyricsView(
                         when (item) {
                             is LyricDisplayItem.Gap -> {
                                 val isInGap = effectivePositionMs in item.fromMs..item.toMs
-                                // A break only takes space while it's on, so lines keep even spacing around it.
+                                // Takes space only while on.
                                 AnimatedVisibility(
                                     visible = isInGap,
                                     enter = expandVertically(tween(220, easing = SmoothEasing)),
@@ -445,7 +438,7 @@ internal fun LyricsView(
                                 val index = item.originalIndex
                                 val isSelected = selectedIndices.contains(index)
                                 val ahead = index - activeLineIndex
-                                // A short intro has no break before it, so the first line is in place but not lit until it starts.
+                                // A short intro has no break, so the first line isn't lit until it starts.
                                 val isActive = !selectionMode &&
                                     currentActiveItem is LyricDisplayItem.Line &&
                                     currentActiveItem.originalIndex == index &&
@@ -462,8 +455,7 @@ internal fun LyricsView(
                                         selectionMode -> if (isSelected) 1.00f else 0.35f
                                         isActive -> 1.00f
                                         userIsDragging -> 0.45f
-                                        // The ones to come fade the further away they are. Lines just sung stay dim as they move
-                                        // up and out under the top edge, rather than vanishing at once.
+                                        // Lines just sung stay dim as they scroll out.
                                         ahead > 0 -> maxOf(0.12f, 0.45f - (ahead - 1) * 0.1f)
                                         else -> maxOf(0f, 0.3f + (ahead + 1) * 0.15f)
                                     },
@@ -471,7 +463,7 @@ internal fun LyricsView(
                                     label = "lyricLineOpacity"
                                 )
 
-                                // Lines further ahead soften. Android draws the blur from version 12; earlier ones skip it.
+                                // Blur draws from Android 12; earlier versions skip it.
                                 val lineBlur by animateDpAsState(
                                     targetValue = if (isActive || selectionMode || userIsDragging || ahead < 3 || !fullEffects) 0.dp
                                         else minOf(6, (ahead - 2) * 2).dp,
@@ -577,7 +569,7 @@ internal fun LyricsView(
             }
 
             shown.isLoading -> {
-                // Most lyrics are known within a moment, so the hint only appears for a slow lookup.
+                // Only shown for a slow lookup.
                 var showHint by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) {
                     delay(LOADING_HINT_DELAY_MS)
@@ -607,8 +599,7 @@ internal fun LyricsView(
     }
 }
 
-// A break between lines: the dots light up one by one as it passes, and gently pulse while playing.
-// [source] is the lyrics as loaded; [synced] has the sync offset applied.
+// [source] is as loaded; [synced] has the offset applied.
 private data class ShownLyrics(
     val synced: List<LyricLine>?,
     val source: List<LyricLine>?,
@@ -694,13 +685,13 @@ private fun ActiveLyricLine(
     val text = fill.text
     val wordRanges = fill.wordRanges
     val wordWeights = fill.slots
-    // Read only while drawing, so following the song redraws the lit copy without recomposing the line.
+    // Read only while drawing, so following the song doesn't recompose.
     val lineEndMs = (line.timestampMs + safeDuration).toFloat()
     val shownPositionMs = rememberFramePosition(positionMs.toFloat(), isPlaying && LocalNowPlayingShown.current, lineEndMs)
 
     val onSurface = MaterialTheme.colorScheme.onSurface
     val preferences = LocalAppPreferences.current
-    // With animations off, or in a pixel font whose soft edges would look wrong, each word lights all at once.
+    // Pixel fonts' soft edges would look wrong, so each word lights at once.
     val wholeWords = preferences.lyricsFontFamily in PIXEL_LYRICS_FONTS || rememberSystemAnimationsOff()
     val activeWordColor = if (preferences.lyricsActiveStyle == `in`.caffeinelabs.cassettecat.data.settings.LyricsActiveStyle.ACCENT_GLOW) {
         MaterialTheme.colorScheme.tertiary
@@ -708,12 +699,9 @@ private fun ActiveLyricLine(
         onSurface
     }
 
-    // The line is laid out once and drawn twice, dim and lit. Each frame only the lit copy's mask changes, which
-    // is a cheap redraw; rebuilding the styled text every frame meant a new text layout each time.
+    // Laid out once and drawn twice; only the lit mask changes per frame.
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
-    // Each word dims its own tile of the line: out to halfway to its neighbours and across its whole row. The tiles
-    // cover the line with no gaps, so ink outside a word's box, like a vowel mark below the line or the tail of a J,
-    // dims with its word instead of staying lit.
+    // Tiles cover the line, so ink outside a word's box dims with it.
     val wordBounds = remember(layout, wordRanges) {
         layout?.let { result -> wordTiles(result, wordRanges) }
     }
@@ -741,9 +729,7 @@ private fun ActiveLyricLine(
                     val progress = ((shownPositionMs.floatValue - line.timestampMs) / safeDuration).coerceIn(0f, 1f)
                     bounds.forEachIndexed { wordIdx, rects ->
                         val (slotStart, slotEnd) = wordWeights.getOrElse(wordIdx) { 0f to 1f }
-                        // Each word lights over its own share of the line, as it's sung; a short word still takes a
-                        // quarter of a second, so it fades rather than blinks.
-                        // The last words start earlier when that quarter-second would outlast the line.
+                        // At least a quarter second per word, so it fades rather than blinks.
                         val span = maxOf(slotEnd - slotStart, 250f / safeDuration).coerceAtMost(1f)
                         val start = minOf(slotStart, 1f - span)
                         val linear = ((progress - start) / span).coerceIn(0f, 1f)
@@ -771,8 +757,7 @@ private val PIXEL_LYRICS_FONTS = setOf(LyricsFontFamily.SILKSCREEN, LyricsFontFa
 
 private class LineFill(val text: String, val wordRanges: List<IntRange>, val slots: List<Pair<Float, Float>>)
 
-// Each word's share of the line, as fractions of its length: from the word times when the lyrics have them, otherwise
-// spread over the line by how long each word is.
+// From word times when present, otherwise by word length.
 private fun lineFill(line: LyricLine, durationMs: Long): LineFill {
     val timed = line.words
     if (timed != null) {
@@ -797,7 +782,7 @@ private fun lineFill(line: LyricLine, durationMs: Long): LineFill {
     return LineFill(words.joinToString(" "), ranges, slots)
 }
 
-// One tile per row a word covers, so a long word without spaces, as in Japanese, dims on every row it wraps onto.
+// Per row, so words without spaces dim on every row they wrap onto.
 private fun wordTiles(layout: TextLayoutResult, wordRanges: List<IntRange>): List<List<Rect>> {
     class Part(val word: Int, val row: Int, val box: Rect)
     val parts = wordRanges.flatMapIndexed { word, range ->

@@ -55,7 +55,7 @@ object AppShortcutAction {
     const val PLAY_MEDIA = "in.caffeinelabs.cassettecat.action.PLAY_MEDIA"
     const val OPEN_REWIND = "in.caffeinelabs.cassettecat.action.OPEN_REWIND"
     const val OPEN_UPDATE = "in.caffeinelabs.cassettecat.action.OPEN_UPDATE"
-    // Set only from an Open with request, never accepted from an incoming intent's action.
+    // Never trusted from an incoming intent's action.
     const val PLAY_FILE = "in.caffeinelabs.cassettecat.action.PLAY_FILE"
     val all = setOf(SHUFFLE_ALL, PLAY_FAVORITES, PLAY_RADIO_FAVORITES, PLAY_MEDIA, OPEN_REWIND, OPEN_UPDATE)
 }
@@ -78,8 +78,6 @@ class MainActivity : ComponentActivity() {
 
     private var lightTheme = false
     private var preferencesLoaded = false
-    // Detail screens draw under the status bar, so keep it transparent, with icons that read on the theme's page. The
-    // style is asked again on configuration changes, so it reads the theme rather than fixing one.
     private val systemBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { !lightTheme }
 
     private fun applySystemBars(lightTheme: Boolean) {
@@ -90,8 +88,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         applySystemBars(lightTheme = false)
         super.onCreate(savedInstanceState)
-        // Android hands the same request over again when it rebuilds the screen, such as for a new theme or language, or
-        // when the app is reopened from Recents. One still waiting for the library then carries on.
+        // Android redelivers the request when it recreates the activity.
         val unhandled = savedInstanceState?.getBoolean(REQUEST_WAITING) ?: (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0)
         if (unhandled) handleShortcutIntent(intent)
         keepOpenOnBack()
@@ -106,9 +103,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val context = LocalContext.current
             val appPreferencesRepository = remember { AppPreferencesRepository(context) }
-            // Read once, as finishing setup moves on to the app by itself.
             val onboardingCompleted by produceState<Boolean?>(null) { value = OnboardingRepository(context).onboardingCompleted.first() }
-            // Waits for the saved preferences, so a Light theme doesn't open on a frame of the default Dark one.
+            // Avoids a frame of the default theme before the saved one loads.
             val preferences = appPreferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = null).value
                 ?: return@setContent
             val completed = onboardingCompleted ?: return@setContent
@@ -159,17 +155,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Autoplay and the sleep timer run while the screen exists, so Back from the first page leaves it in the background.
-    // From Android 12 the system does that itself, with its own animation, when the app was opened from the launcher.
+    // Back from the first page only backgrounds the app, so autoplay and the sleep timer keep running.
     private fun keepOpenOnBack() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) return
-        // Added before the pages add theirs, so it only gets the presses they leave.
+        // Added before the pages' callbacks, so it only gets the presses they leave.
         onBackPressedDispatcher.addCallback(this) {
             if (isTaskRoot) moveTaskToBack(true) else finish()
         }
     }
 
-    // Keeps the splash up until the saved theme is known, so it hands straight over to the page in its own colours.
     private fun holdSplashUntilPreferencesLoad() {
         val giveUpAt = SystemClock.elapsedRealtime() + SPLASH_TIMEOUT_MS
         val content = findViewById<View>(android.R.id.content)
@@ -194,7 +188,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleShortcutIntent(intent: Intent?) {
-        // "Play ... on CassetteCat" from voice assistants arrives as a media search with the words in SearchManager.QUERY.
+        // Voice assistants send "Play ... on CassetteCat" as a media search in SearchManager.QUERY.
         val openedFile = intent?.data?.takeIf { intent.action == Intent.ACTION_VIEW }
         if (openedFile != null) {
             shortcutAction.value = AppShortcutAction.PLAY_FILE

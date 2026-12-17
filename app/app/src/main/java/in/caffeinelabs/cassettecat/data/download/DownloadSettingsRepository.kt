@@ -26,7 +26,6 @@ internal val DOWNLOAD_CACHE_LIMIT_OPTIONS_MB = listOf(1024, 2048, 5120, 10240, 2
 val MOST_PLAYED_OPTIONS = listOf(0, 25, 50, 100, 250)
 val RECENTLY_PLAYED_OPTIONS = listOf(0, 25, 50, 100)
 
-/** Which server songs are kept on the phone without being downloaded one by one. */
 @Serializable
 data class DownloadRules(
     val liked: Boolean = false,
@@ -35,7 +34,6 @@ data class DownloadRules(
     val kbps: Int = 0,
     val limitBytes: Long = DEFAULT_MAX_CACHE_BYTES
 ) {
-    // A saved value that isn't one of the choices, such as a limit from before the choices changed, moves to the nearest.
     fun validated() = copy(
         mostPlayed = MOST_PLAYED_OPTIONS.minBy { abs(it - mostPlayed) },
         recentlyPlayed = RECENTLY_PLAYED_OPTIONS.minBy { abs(it - recentlyPlayed) },
@@ -59,10 +57,7 @@ class DownloadSettingsRepository(private val context: Context) {
 
     val autoDownloadFavorites: Flow<Boolean> = rules.map { it.liked }
 
-    /**
-     * Songs the rules downloaded, which they may also remove; songs downloaded by hand are left alone. Null until the
-     * rules first plan, on a phone updated from before they kept this list.
-     */
+    /** Null until the rules first plan on a phone updated from before this list existed. */
     val ruleDownloads: Flow<Set<String>?> = context.downloadSettingsDataStore.data.map { it[RULE_DOWNLOADS] }
 
     suspend fun setMaxCacheBytes(bytes: Long) {

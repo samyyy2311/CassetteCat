@@ -28,18 +28,18 @@ import kotlinx.serialization.json.JsonPrimitive
 
 private val LISTENING_STATS_ENABLED = booleanPreferencesKey("listening_stats_enabled")
 
-// Whether listening was recorded is lost with a damaged file, so it stays off until the person turns it on again.
+// A damaged file loses whether listening was recorded, so it stays off until turned on.
 private val Context.appPreferencesDataStore by preferencesDataStore(
     name = ResetSettings.PREFERENCES, corruptionHandler = resetWhenDamagedTo(ResetSettings.PREFERENCES, LISTENING_STATS_ENABLED to false)
 )
 
 private val THEME_ACCENT = stringPreferencesKey("theme_accent")
 private val THEME_ACCENT_CUSTOM_COLOR = longPreferencesKey("theme_accent_custom_color")
-// Read only to carry over the Pure Black switch that came before the theme choice.
+// Only to carry over the old Pure Black switch.
 private val AMOLED_DARK_THEME = booleanPreferencesKey("amoled_dark_theme")
 private val APP_THEME = stringPreferencesKey("app_theme")
 private val MATCH_COMPUTER_LOOK = booleanPreferencesKey("match_computer_look")
-// When theme or accent last changed, on this phone or by the paired computer, so the newer change wins.
+// So the newer change wins between phone and computer.
 private val LOOK_CHANGED_AT = longPreferencesKey("look_changed_at")
 private val SYSTEM_DARK_THEME = stringPreferencesKey("system_dark_theme")
 private val DEFAULT_LIBRARY_TAB = stringPreferencesKey("default_library_tab")
@@ -104,7 +104,7 @@ private val REWIND_OFFERED_YEAR = intPreferencesKey("rewind_offered_year")
 private val DISCORD_INVITE_OFFERED = booleanPreferencesKey("discord_invite_offered")
 private val DISCORD_INVITE_SHOWN = intPreferencesKey("discord_invite_shown")
 private val DISCORD_INVITE_NEXT_AT = longPreferencesKey("discord_invite_next_at")
-// Later brings the invite back a week on, twice; Join ends it.
+// Later brings it back a week on, twice; Join ends it.
 private const val DISCORD_INVITE_TIMES = 3
 private const val DISCORD_INVITE_AGAIN_MS = 7 * 24 * 60 * 60 * 1000L
 private val HOME_REWIND_DISMISSED = stringPreferencesKey("home_rewind_dismissed")
@@ -129,7 +129,7 @@ private val SHOW_HOME_FORGOTTEN_FAVORITES = booleanPreferencesKey("show_home_for
 private val SHOW_HOME_ON_THIS_DAY = booleanPreferencesKey("show_home_on_this_day")
 private val HOME_SECTION_ORDER = stringPreferencesKey("home_section_order")
 private val SHOW_MINI_PLAYER_PROGRESS = booleanPreferencesKey("show_mini_player_progress")
-// Only read when no button list is saved, so the single button picked before the list existed stays.
+// Read only when no button list is saved.
 private val MINI_PLAYER_ACTION = stringPreferencesKey("mini_player_action")
 private val MINI_PLAYER_BUTTONS = stringPreferencesKey("mini_player_buttons")
 private val PLAYER_CONTROLS_STYLE = stringPreferencesKey("player_controls_style")
@@ -158,10 +158,9 @@ enum class ThemeAccent(val colorValue: Long, val containerValue: Long) {
 
 enum class AppTheme { SYSTEM, PURE_BLACK, DARK, LIGHT }
 
-// A look from the paired computer; a value it sent that this phone doesn't know is left null and not changed.
+// Unknown values stay null and unchanged.
 data class ComputerLook(val theme: AppTheme?, val accent: ThemeAccent?, val customColor: Long?, val changedAt: Long)
 
-/** The theme to show: System resolved to Light by day and its dark theme at night. */
 fun AppPreferences.shownTheme(systemDark: Boolean): AppTheme = when {
     appTheme != AppTheme.SYSTEM -> appTheme
     systemDark -> systemDarkTheme
@@ -173,10 +172,10 @@ enum class DefaultLibraryTab { SONGS, ARTISTS, ALBUMS, GENRES, PLAYLISTS, FOLDER
 enum class NavTab {
     HOME, LIBRARY, RADIO, SEARCH, STATS, SETTINGS;
 
-    // Back always returns to Library, and Settings is needed to undo this, so neither can be hidden.
+    // Back returns to Library and Settings undoes this, so neither can be hidden.
     val canHide: Boolean get() = this != LIBRARY && this != SETTINGS
 
-    // Off until it's switched on, as a phone's bar has little room; the page is also in Settings.
+    // Off by default, as a phone's bar has little room.
     val optional: Boolean get() = this == STATS
 }
 
@@ -187,7 +186,6 @@ enum class MiniPlayerAction { NEXT, PREVIOUS, FAVORITE, QUEUE, REPEAT }
 @Serializable
 data class MiniPlayerButton(val id: MiniPlayerAction, val shown: Boolean)
 
-/** The saved buttons in their saved order, without unknown ids, and any button missing from the save added hidden. */
 internal fun miniPlayerButtons(saved: JsonArray?, legacyAction: MiniPlayerAction): List<MiniPlayerButton> {
     val known = saved?.mapNotNull { item ->
         val button = item as? JsonObject ?: return@mapNotNull null
@@ -247,7 +245,6 @@ data class AppPreferences(
     val themeAccent: ThemeAccent = ThemeAccent.RECORD_RED,
     val customAccentColor: Long = ThemeAccent.RECORD_RED.colorValue,
     val appTheme: AppTheme = AppTheme.DARK,
-    // The dark theme System follows at night: the last of Midnight or Dark picked.
     val systemDarkTheme: AppTheme = AppTheme.DARK,
     val matchComputerLook: Boolean = false,
     val lookChangedAt: Long = 0L,
@@ -262,7 +259,7 @@ data class AppPreferences(
     val autoplayEnabled: Boolean = false,
     val volumeLimitEnabled: Boolean = false,
     val maxVolumePercent: Int = 80,
-    // Depends on this phone and its headphones, so it stays out of backups.
+    // Depends on this phone and headphones, so it stays out of backups.
     val roomSoundOffsetMs: Int = 0,
     val gridColumnCount: Int = 2,
     val trackRowDensity: TrackRowDensity = TrackRowDensity.DETAILED,
@@ -336,11 +333,11 @@ data class AppPreferences(
     val radioSelectedTag: String = "",
     val radioDefaultCountryApplied: Boolean = false
 ) {
-    /** How far playback's volume is scaled down by the Volume Limit: the limit squared, as loudness rises with it. */
+    /** Squared, as loudness rises with it. */
     val volumeLimit: Float get() = if (volumeLimitEnabled) (maxVolumePercent / 100f).let { it * it } else 1f
 }
 
-// Android 12 and later derive accent colours from the wallpaper; earlier versions don't offer this accent.
+// Wallpaper accents exist from Android 12.
 fun wallpaperAccentColor(context: Context): Long? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         context.getColor(android.R.color.system_accent1_200).toLong() and 0xFFFFFFFFL
@@ -501,11 +498,10 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[MATCH_COMPUTER_LOOK] = enabled }
     }
 
-    // Takes the computer's look unless this phone's was changed since; it keeps the computer's time, so it isn't
-    // sent back as a new change.
+    // Keeps the computer's time, so it isn't sent back as a new change.
     suspend fun applyComputerLook(look: ComputerLook) {
         context.appPreferencesDataStore.edit {
-            // Matching may have been turned off while the computer was being asked.
+            // Matching may have been turned off while asking.
             if (it[MATCH_COMPUTER_LOOK] != true || (it[LOOK_CHANGED_AT] ?: 0L) >= look.changedAt) return@edit
             look.theme?.let { theme -> it.putAppTheme(theme) }
             look.accent?.let { accent -> it[THEME_ACCENT] = accent.name }
@@ -514,7 +510,6 @@ class AppPreferencesRepository(private val context: Context) {
         }
     }
 
-    // Before System existed, the dark theme in use is the one to keep for night.
     private fun systemDarkTheme(prefs: Preferences): AppTheme {
         val saved = prefs[SYSTEM_DARK_THEME]
             ?: prefs[APP_THEME]?.takeIf { it != AppTheme.SYSTEM.name }
@@ -609,7 +604,7 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[NOW_PLAYING_VISUALIZER] = style.name }
     }
 
-    /** A level, or null for Automatic. */
+    /** Null for Automatic. */
     suspend fun setEffects(level: EffectsLevel?) {
         context.appPreferencesDataStore.edit {
             it[EFFECTS_AUTOMATIC] = level == null
@@ -761,14 +756,13 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[LAST_OPENED_ROUTE] = route }
     }
 
-    /** The last year whose Rewind was offered when the app opened on New Year's Eve. */
     suspend fun rewindOfferedYear(): Int? = context.appPreferencesDataStore.data.first()[REWIND_OFFERED_YEAR]
 
     suspend fun setRewindOfferedYear(year: Int) {
         context.appPreferencesDataStore.edit { it[REWIND_OFFERED_YEAR] = year }
     }
 
-    // Earlier versions showed it once and kept only that it had been, so those listeners get just one more ask.
+    // Older versions only kept that it was shown, so those listeners get one more ask.
     private fun Preferences.discordInviteShown() = this[DISCORD_INVITE_SHOWN] ?: if (this[DISCORD_INVITE_OFFERED] == true) DISCORD_INVITE_TIMES - 1 else 0
 
     suspend fun discordInviteDue(firstDueAt: Long, now: Long): Boolean {
@@ -776,7 +770,7 @@ class AppPreferencesRepository(private val context: Context) {
         return prefs.discordInviteShown() < DISCORD_INVITE_TIMES && now >= (prefs[DISCORD_INVITE_NEXT_AT] ?: firstDueAt)
     }
 
-    /** Saved as it's shown, so closing the app over it doesn't bring it straight back. */
+    /** Saved as shown, so closing over it doesn't bring it straight back. */
     suspend fun setDiscordInviteShown(now: Long) {
         context.appPreferencesDataStore.edit {
             it[DISCORD_INVITE_SHOWN] = it.discordInviteShown() + 1
@@ -880,7 +874,7 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[HOME_SECTION_ORDER] = sections.joinToString(",") { section -> section.name } }
     }
 
-    // Changes the saved list rather than the one on screen, so quick changes in a row don't undo each other.
+    // Edits the saved list, so quick changes don't undo each other.
     suspend fun updateMiniPlayerButtons(change: (List<MiniPlayerButton>) -> List<MiniPlayerButton>) {
         context.appPreferencesDataStore.edit {
             it[MINI_PLAYER_BUTTONS] = sharedJson.encodeToString(MINI_PLAYER_BUTTONS_SERIALIZER, change(it.miniPlayerButtons()))
@@ -1041,12 +1035,11 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun restoreFromBackup(backup: BackupAppPreferences) {
         context.appPreferencesDataStore.edit { prefs ->
-            // A restore is a change of look too, so a computer's older reply under way can't undo it.
+            // So a computer's older reply can't undo the restore.
             prefs[LOOK_CHANGED_AT] = System.currentTimeMillis()
             prefs[THEME_ACCENT] = backup.themeAccent
             prefs[THEME_ACCENT_CUSTOM_COLOR] = backup.customAccentColor
             prefs[APP_THEME] = backup.appTheme ?: if (backup.amoledDarkTheme) AppTheme.PURE_BLACK.name else AppTheme.DARK.name
-            // Older backups have none, so it's worked out again from the restored theme.
             backup.systemDarkTheme?.let { prefs[SYSTEM_DARK_THEME] = it } ?: prefs.remove(SYSTEM_DARK_THEME)
             prefs[DEFAULT_LIBRARY_TAB] = backup.defaultLibraryTab
             prefs[ALBUM_ART_CORNER_RADIUS] = backup.albumArtCornerRadiusDp.coerceIn(0, AlbumArtCornerStyle.entries.maxOf { it.radiusDp })
@@ -1145,7 +1138,7 @@ class AppPreferencesRepository(private val context: Context) {
 internal fun <T : Enum<T>> orderedEnumValues(raw: String?, entries: List<T>): List<T> {
     val byName = entries.associateBy { it.name }
     val order = raw.orEmpty().split(',').mapNotNull(byName::get).distinct().toMutableList()
-    // One missing from the save, such as a section added since, goes after the one it follows in the app's own order.
+    // A section missing from the save goes after the one it follows in the default order.
     entries.forEachIndexed { i, entry ->
         if (entry !in order) order.add(if (i == 0) 0 else order.indexOf(entries[i - 1]) + 1, entry)
     }

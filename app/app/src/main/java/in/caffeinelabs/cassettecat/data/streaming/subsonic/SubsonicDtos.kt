@@ -19,7 +19,7 @@ data class SubsonicResponse(
     val tokenInfo: SubsonicTokenInfo? = null
 )
 
-// OpenSubsonic's getSonicSimilarTracks: songs that sound alike, scored from 0 (unlike) to 1 (the same song).
+// Scored from 0 (unlike) to 1 (the same song).
 @Serializable
 data class SubsonicSonicMatch(val entry: SubsonicSong, val similarity: Double = 0.0)
 
@@ -40,7 +40,6 @@ data class SubsonicPlayQueue(
 @Serializable
 data class SubsonicPlayQueueEntry(val id: String)
 
-// OpenSubsonic's getLyricsBySongId: a song can carry lyrics in several languages, timed or not.
 @Serializable
 data class SubsonicLyricsList(val structuredLyrics: List<SubsonicStructuredLyrics> = emptyList())
 

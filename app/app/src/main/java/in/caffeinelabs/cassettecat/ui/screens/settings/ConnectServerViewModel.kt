@@ -41,7 +41,7 @@ sealed interface ConnectionState {
     data object Connecting : ConnectionState
     data class Connected(val displayName: String) : ConnectionState
     data class Failed(val message: String) : ConnectionState
-    /** Signed in to another server than last time, and waiting for a yes before anything is saved or changed. */
+    /** Waits for a yes before anything changes. */
     data class DifferentServer(val found: Int, val total: Int, val downloads: Int) : ConnectionState
     data class UntrustedCertificate(val fingerprint: String, val host: String) : ConnectionState
 }
@@ -120,7 +120,7 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         val attempt = pendingAttempt ?: return
         viewModelScope.launch {
             certificatePinRepository.pin(untrusted.host, untrusted.fingerprint)
-            // Not if the dialog was dismissed or another server was tried while the pin was saved.
+            // Not if dismissed or another server was tried meanwhile.
             if (pendingAttempt === attempt) runAttempt(attempt)
         }
     }
@@ -158,7 +158,7 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         _connectionState.value = ConnectionState.Idle
     }
 
-    // Only the home address is used to connect, so the away one's certificate is asked about here or it'd fail unseen later.
+    // Only home is used to connect, so the away certificate is asked about here.
     private fun startAttempt(awayUrl: String, connect: suspend () -> ConnectionState) {
         val attempt: suspend () -> ConnectionState = {
             val awayAnswered = awayUrl.isBlank() || ServerAddresses.checkCertificate(awayUrl)
@@ -172,7 +172,7 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         runAttempt(attempt)
     }
 
-    // One attempt at a time, so a Quick Connect retried after trusting a certificate can still be cancelled.
+    // One at a time, so a retried Quick Connect can still be cancelled.
     private fun runAttempt(attempt: suspend () -> ConnectionState) {
         attemptJob?.cancel()
         attemptJob = viewModelScope.launch {
@@ -184,7 +184,7 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
             _quickConnectState.value = QuickConnectState.Idle
         }
     }
-    // Only the servers' API errors carry messages meant for people; anything else gets a plain explanation.
+    // Only API errors carry messages meant for people.
     private fun Throwable.toConnectionState(): ConnectionState {
         val untrusted = findUntrustedCertificateCause()
         if (untrusted?.host != null) return ConnectionState.UntrustedCertificate(untrusted.fingerprint, untrusted.host)
@@ -195,7 +195,7 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         is UnknownHostException -> getApplication<Application>().getString(AppR.string.connect_error_unknown_host)
         is ConnectException -> getApplication<Application>().getString(AppR.string.connect_error_unreachable)
         is SocketTimeoutException -> getApplication<Application>().getString(AppR.string.connect_error_timeout)
-        // OpenSubsonic's code for a key the server doesn't take.
+        // OpenSubsonic: key not accepted.
         is SubsonicApiException if code == 44 -> getApplication<Application>().getString(AppR.string.connect_error_app_key_invalid)
         is JellyfinApiException, is SubsonicApiException ->
             message ?: getApplication<Application>().getString(AppR.string.connect_error_generic)
@@ -215,7 +215,7 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun connectSubsonicWithAppKey(serverUrl: String, awayUrl: String, appKey: String): ConnectionState {
         val client = SubsonicApiClient(serverUrl, SubsonicSignIn.AppKey(appKey))
         val noAppKeys = SubsonicApiException(getApplication<Application>().getString(AppR.string.connect_error_no_app_keys))
-        // A server that doesn't know app keys turns down the sign-in (42) or misses the username (10).
+        // Servers without app keys refuse the sign-in (42) or miss the username (10).
         val extensions = try {
             client.extensionNames()
         } catch (e: SubsonicApiException) {

@@ -190,7 +190,7 @@ fun PlaylistCoverPickerSheet(
     }
 }
 
-// Plain text tabs match LibraryViewModeTabs and avoid a filled indicator.
+// Plain text tabs, matching LibraryViewModeTabs.
 @Composable
 private fun CoverPickerTabs(selected: CoverPickerTab, onSelect: (CoverPickerTab) -> Unit) {
     Row(

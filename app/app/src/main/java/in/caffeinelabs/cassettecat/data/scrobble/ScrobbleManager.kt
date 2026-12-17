@@ -21,8 +21,7 @@ class ScrobbleManager(
         ScrobbleOutbox.start(context)
     }
 
-    // Playing-now is only kept for a moment, so it can report a problem but only a saved listen clears one.
-    // An answer about a token that has since been replaced says nothing about the current one.
+    // Playing-now can report a problem, but only a saved listen clears one.
     private suspend fun recordNowPlayingProblem(token: String, problem: String?) {
         val current = repository.settings.first().listenBrainz
         if (problem.isNullOrEmpty() || current.userToken != token) return
@@ -48,8 +47,7 @@ class ScrobbleManager(
         }
     }
 
-    // Marks songs as loved, or not, on every connected account. They wait in the outbox until sent, so
-    // loves made offline or in blackout mode go out once the connection is back.
+    // Loves wait in the outbox, so ones made offline go out later.
     fun love(songs: List<Song>, loved: Boolean) {
         ScrobbleOutbox.add(context, OutboxItem.Kind.LOVE, songs, loved = loved)
     }

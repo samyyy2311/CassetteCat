@@ -34,7 +34,6 @@ private const val FRAME_PACKED = 0x0C
 private const val FRAME_UNSYNCHRONISED = 0x02
 private const val FRAME_HAS_LENGTH = 0x01
 
-/** The lyrics in an ID3 2.3 or 2.4 tag, whose [flags] come from the tag's header. */
 internal fun lyricsFromId3(bytes: ByteArray, version: Int, flags: Int): String? {
     // 2.3 marks the whole tag at once, 2.4 each frame.
     val tag = if (version == 3 && flags and UNSYNCHRONISED != 0) bytes.synchronised() else bytes
@@ -65,7 +64,7 @@ internal fun lyricsFromId3(bytes: ByteArray, version: Int, flags: Int): String? 
     return null
 }
 
-// Takes out the zero written after every 0xFF so that players don't mistake it for the start of the music.
+// Removes the zero written after every 0xFF.
 private fun ByteArray.synchronised(): ByteArray =
     filterIndexed { i, byte -> !(byte == 0.toByte() && i > 0 && this[i - 1] == 0xFF.toByte()) }.toByteArray()
 

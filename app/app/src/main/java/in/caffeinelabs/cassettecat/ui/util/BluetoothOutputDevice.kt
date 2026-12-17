@@ -38,7 +38,7 @@ private fun hasBluetoothConnectPermission(context: Context): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
-// Audio routing still works without this permission; it only controls the device name shown here.
+// Routing works without it; it only names the device.
 @Composable
 internal fun rememberConnectedBluetoothDevice(): AudioDeviceInfo? {
     val context = LocalContext.current

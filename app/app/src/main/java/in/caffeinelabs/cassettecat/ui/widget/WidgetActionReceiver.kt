@@ -16,16 +16,13 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import `in`.caffeinelabs.cassettecat.data.playback.PlaybackService
 
-/**
- * Carries out the widget's buttons other than play. It talks to the player through its media session, which Android
- * allows while the app is in the background, unlike starting the player's service directly.
- */
+/** Uses the media session, which Android allows from the background, unlike starting the service. */
 class WidgetActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         val pending = goAsync()
-        // A receiver's own context may not bind to services; the application's may.
+        // A receiver's own context may not bind to services.
         val appContext = context.applicationContext
         val token = SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java))
         val future = MediaController.Builder(appContext, token).buildAsync()
@@ -37,12 +34,12 @@ class WidgetActionReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }
-        // Android stops waiting ten seconds after the tap, connecting included.
+        // Android stops waiting ten seconds after the tap.
         Handler(Looper.getMainLooper()).postDelayed(finish, TIMEOUT_MS)
         future.addListener({
             val controller = runCatching { future.get() }.getOrNull()
             if (action == ACTION_LIKE && controller != null) {
-                // Letting go sooner closes the player's service before the like is saved, when the app is closed.
+                // Letting go sooner closes the service before the like is saved.
                 controller.sendCustomCommand(SessionCommand(PlaybackService.ACTION_CUSTOM_FAVORITE, Bundle.EMPTY), Bundle.EMPTY)
                     .addListener(finish, ContextCompat.getMainExecutor(appContext))
             } else {

@@ -22,29 +22,26 @@ private val LRC_LINE_REGEX = Regex("""((?:\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?]\s*)+)
 private val WORD_TIME_REGEX = Regex("""<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>""")
 private val CLEAN_TITLE_REGEX = Regex("""\s*[\(\[\{](?:feat\.?|ft\.?|remaster(?:ed)?|bonus|explicit|version|deluxe|edit|live|mono|stereo|single).*?[\)\]\}]""", RegexOption.IGNORE_CASE)
 
-// Where a word sits in its line's text, and when it's sung, counted from the line's own time.
 data class TimedWord(val range: IntRange, val offsetMs: Long)
 
-// Words and the end of the last one are known only for lyrics that time each word.
 data class LyricLine(val timestampMs: Long, val text: String, val words: List<TimedWord>? = null, val wordsEndOffsetMs: Long? = null)
 
 @Serializable
 data class CachedLyrics(
     val syncedLyrics: String? = null,
     val plainLyrics: String? = null,
-    // Set on a miss; the library fetch skips the song until MISSING_RETRY_MS has passed.
+    // The library fetch skips the song until MISSING_RETRY_MS has passed.
     val missingAt: Long? = null,
-    // Where lyrics picked or written by hand came from. They're shown before the song's own lyrics and never
-    // replaced by a lookup.
+    // Hand-picked lyrics win over the song's own and are never replaced by a lookup.
     val chosenFrom: String? = null
 )
 
 enum class LibraryLookup { FOUND, MISSING, FAILED }
 
-// Shared by every client, since the playback and library-fetch clients write the same files.
+// Shared by every client, as they write the same files.
 private val cacheLock = Any()
 
-// Misses are retried after this, since LRCLIB keeps growing.
+// LRCLIB keeps growing, so misses are retried.
 private const val MISSING_RETRY_MS = 30L * 24 * 60 * 60 * 1000
 
 data class LyricsLookupResult(val syncedLyrics: List<LyricLine>? = null, val plainLyrics: String? = null)
@@ -68,8 +65,7 @@ private data class LrcLibResponse(
     val albumName: String? = null
 )
 
-// Free, no-auth synced-lyrics lookup with fallback query cleaning. Lyrics live in filesDir, not cacheDir: the system
-// may clear the cache, and some were picked by hand.
+// Lyrics live in filesDir: the cache can be cleared and some were picked by hand.
 class LrcLibClient(context: Context) {
     private val lyricsDir by lazy {
         File(context.filesDir, "lyrics").apply {
@@ -119,7 +115,6 @@ class LrcLibClient(context: Context) {
 
     fun chosenLyrics(artist: String, title: String, album: String): Pair<LyricsLookupResult, String>? {
         val cacheKey = keyFor(artist, title, album)
-        // Read under the lock, so the lyrics and where they came from are from the same save.
         return synchronized(cacheLock) {
             val provider = readCached(cacheKey)?.chosenFrom ?: return null
             readFromCache(cacheKey)?.let { it to provider }
@@ -141,7 +136,6 @@ class LrcLibClient(context: Context) {
         return System.currentTimeMillis() - missingAt < MISSING_RETRY_MS
     }
 
-    /** Like fetchLyrics, but tells a miss apart from a failed request. */
     suspend fun lookUpForLibrary(artist: String, title: String, album: String): LibraryLookup =
         withContext(Dispatchers.IO) {
             val cacheKey = keyFor(artist, title, album)
@@ -151,7 +145,7 @@ class LrcLibClient(context: Context) {
                         LibraryLookup.FOUND
                     } else {
                         synchronized(cacheLock) {
-                            // Lyrics saved by hand during the lookup take precedence.
+                            // Lyrics saved by hand during the lookup win.
                             if (readFromCache(cacheKey) == null) {
                                 writeToCache(cacheKey, CachedLyrics(missingAt = System.currentTimeMillis()))
                             }
@@ -163,7 +157,6 @@ class LrcLibClient(context: Context) {
             )
         }
 
-    // Throws when LRCLIB can't be reached; null when it has no lyrics for the song.
     private fun lookUp(artist: String, title: String, album: String, cacheKey: String): LyricsLookupResult? {
         val exactUrl = "https://lrclib.net/api/get?artist_name=${artist.urlEncode()}" +
             "&track_name=${title.urlEncode()}&album_name=${album.urlEncode()}"
@@ -171,7 +164,7 @@ class LrcLibClient(context: Context) {
             "&track_name=${title.urlEncode()}"
 
         val exact = request(exactUrl) ?: emptyList()
-        // Synced lyrics for this album already win the ranking below, so the search can be skipped.
+        // Synced lyrics for this album already win the ranking, so skip the search.
         val exactIsBest = exact.any { it.toResult()?.syncedLyrics != null && it.albumName.equals(album, ignoreCase = true) }
         var candidates = if (exactIsBest) exact else exact + (request(searchUrl, isSearch = true) ?: emptyList())
 
@@ -200,7 +193,6 @@ class LrcLibClient(context: Context) {
 
         return best?.let { (result, raw) ->
             synchronized(cacheLock) {
-                // Lyrics picked by hand while the lookup ran are kept.
                 if (readCached(cacheKey)?.chosenFrom == null) writeToCache(cacheKey, CachedLyrics(raw.syncedLyrics, raw.plainLyrics))
             }
             result
@@ -244,7 +236,7 @@ class LrcLibClient(context: Context) {
                 .build()
         ).execute()
         response.use {
-            // The exact lookup answers 404 with no match and 503 for some album queries; a failed search is a real failure.
+            // The exact lookup answers 404 for no match and 503 for some album queries.
             if (!it.isSuccessful) {
                 if (isSearch) throw IOException("LRCLIB search failed: ${it.code}") else return null
             }
@@ -292,7 +284,7 @@ class LrcLibClient(context: Context) {
         }.getOrDefault(false)
     }
 
-    // Takes millions of tries, as the service means it to, so it only stops early when the sheet is closed.
+    // Takes millions of tries by design.
     private suspend fun solveChallenge(prefix: String, target: String): String {
         var nonce = 0L
         val targetBytes = target.hexToByteArray()
@@ -359,12 +351,12 @@ fun parseLrc(lrc: String): List<LyricLine> =
         .mapNotNull { LRC_LINE_REGEX.find(it) }
         .flatMap { match ->
             val (stamps, text) = match.destructured
-            // A repeated line, such as a chorus, has one time for each repeat.
+            // A repeated line has one time per repeat.
             val times = LRC_TIME_REGEX.findAll(stamps).map { time ->
                 val (min, sec, fraction) = time.destructured
                 stampMs(min, sec, fraction)
             }.toList()
-            // The words are timed for one of the repeats, whichever order those are in: the last to start before them.
+            // Word times belong to the last repeat starting before them.
             val firstWordMs = WORD_TIME_REGEX.find(text)?.let { word ->
                 val (min, sec, fraction) = word.destructured
                 stampMs(min, sec, fraction)
@@ -378,8 +370,7 @@ fun parseLrc(lrc: String): List<LyricLine> =
 private fun stampMs(minutes: String, seconds: String, fraction: String): Long =
     minutes.toLong() * 60_000 + seconds.toLong() * 1000 + fraction.ifBlank { "0" }.padEnd(3, '0').take(3).toLong()
 
-// Enhanced LRC times each word, as in "<00:12.30>Hello <00:12.80>world<00:13.50>"; a closing time with no word after
-// it says when the last word ends.
+// Enhanced LRC: "<00:12.30>Hello <00:12.80>world<00:13.50>"; a trailing time ends the last word.
 private fun lyricLine(timestampMs: Long, raw: String): LyricLine? {
     val tags = WORD_TIME_REGEX.findAll(raw).toList()
     if (tags.isEmpty()) return raw.trim().takeIf { it.isNotEmpty() }?.let { LyricLine(timestampMs, it) }
@@ -415,7 +406,6 @@ private fun lyricLine(timestampMs: Long, raw: String): LyricLine? {
     )
 }
 
-/** Writes lines back as LRC with each word's time, so lyrics timed by the word read back the same. */
 fun lrcText(lines: List<LyricLine>): String = lines.joinToString("\n") { line ->
     val text = line.words?.let { words ->
         buildString {
@@ -437,13 +427,13 @@ private fun lrcStamp(ms: Long, open: Char, close: Char) =
 
 fun lyricsText(lines: List<Pair<Long?, String>>, timed: Boolean): String? {
     val shown = lines.filter { it.second.isNotBlank() }
-    // A line without a time would be dropped from LRC, so then they're all kept as plain lines.
+    // A line without a time would be dropped from LRC, so all go plain.
     val allTimed = timed && shown.all { it.first != null }
     val text = shown.joinToString("\n") { (startMs, line) ->
         if (!allTimed || startMs == null) {
             line
         } else {
-            // A server's offset can put the first line before the start, which LRC can't write.
+            // An offset can put the first line before 0, which LRC can't write.
             val ms = startMs.coerceAtLeast(0)
             "[%02d:%02d.%02d]%s".format(java.util.Locale.US, ms / 60_000, (ms / 1000) % 60, (ms % 1000) / 10, line)
         }

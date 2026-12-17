@@ -64,7 +64,7 @@ fun CassetteCatNavHost(
     val navController = rememberNavController()
     val onOnboardingFinished: () -> Unit = {
         scope.launch {
-            // Someone who just set the app up has nothing to catch up on; failing to remember that can't block setup.
+            // Failing to remember this can't block setup.
             runCatching { markReleaseNotesSeen(context, BuildConfig.VERSION_NAME) }
             repository.setOnboardingCompleted(true)
             navController.navigate(Graph.MAIN) {

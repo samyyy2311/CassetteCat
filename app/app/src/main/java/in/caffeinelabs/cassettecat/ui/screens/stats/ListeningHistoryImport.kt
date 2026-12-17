@@ -65,10 +65,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * The library song a play from elsewhere was of: the same title and artist, or the same title by the song's main
- * artist, as other services often credit only the first. With no artist, a title only one song has.
- */
+/** Other services often credit only the main artist. */
 internal fun librarySongFinder(songs: Collection<Song>): (String, String) -> Song? {
     val byKey = songs.associateBy { songMatchKey(it.title, it.artist) }
     val byMainArtist = songs.groupBy { songMatchKey(it.title, it.artist.splitArtists().firstOrNull().orEmpty()) }
@@ -79,21 +76,16 @@ internal fun librarySongFinder(songs: Collection<Song>): (String, String) -> Son
     }
 }
 
-/**
- * Reads the chosen files and adds what they hold to the record, outside the screen, so leaving it doesn't stop an
- * import halfway. A file that can't be read stops the import, so the record never takes part of one.
- */
+/** Outside the screen, so leaving can't stop it halfway; an unreadable file stops the whole import. */
 class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = ListeningStatsRepository(app)
 
     private val _importing = MutableStateFlow(false)
     val importing: StateFlow<Boolean> = _importing.asStateFlow()
 
-    /** What the last import came to, to tell the person once. */
     private val _outcome = MutableStateFlow<ImportOutcome?>(null)
     val outcome: StateFlow<ImportOutcome?> = _outcome.asStateFlow()
 
-    /** Playlists the last import found, matched to the library, until the person takes them or not. */
     private val _playlistOffer = MutableStateFlow<PlaylistOffer?>(null)
     val playlistOffer: StateFlow<PlaylistOffer?> = _playlistOffer.asStateFlow()
 
@@ -108,7 +100,7 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
                     if (_playlistOffer.value == null) ImportOutcome.NothingFound else null
                 } else {
                     val added = repository.addImported(listens)
-                    // The computer skips the listens it has, so it takes only the imported ones.
+                    // The computer skips listens it already has.
                     if (added > 0) DesktopRemoteRepository.getInstance(getApplication()).resendHistory()
                     ImportOutcome.Added(added)
                 }
@@ -117,7 +109,7 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: HistoryTooLargeException) {
                 ImportOutcome.TooLarge
             } catch (e: Exception) {
-                // A file the app was refused, or one that ended halfway: nothing from this import is kept.
+                // Nothing from this import is kept.
                 ImportOutcome.Failed
             } catch (e: OutOfMemoryError) {
                 ImportOutcome.TooLarge
@@ -137,7 +129,7 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Storage was full or couldn't be written: nothing was saved, so the same offer can be taken again.
+                // Nothing was saved, so the offer can be taken again.
                 if (_playlistOffer.value == null) _playlistOffer.value = offer
             }
         }
@@ -170,7 +162,6 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-/** Playlists from an import, holding only the songs in the library, of [songsTotal] the service listed. */
 class PlaylistOffer(val playlists: List<Playlist>, val songsTotal: Int) {
     val count = playlists.count { it.songIds.isNotEmpty() }
     val songsFound = playlists.sumOf { it.songIds.size }
@@ -184,7 +175,6 @@ sealed interface ImportOutcome {
     data class PlaylistsAdded(val count: Int) : ImportOutcome
 }
 
-/** Importing listening history: [start] explains what to choose, then opens the picker; [importing] while it reads. */
 internal class HistoryImporter(val importing: Boolean, val start: () -> Unit)
 
 @Composable
@@ -219,7 +209,7 @@ internal fun rememberHistoryImporter(songs: Collection<Song>, viewModel: History
             onDismiss = viewModel::declinePlaylists,
             dismissLabel = stringResource(AppR.string.action_skip),
             confirmLabel = stringResource(AppR.string.stats_import_playlists_confirm),
-            // None of their songs are in the library, so there's nothing to add.
+            // None of the songs are in the library.
             confirmEnabled = offer.count > 0,
             onConfirm = viewModel::importPlaylists
         )

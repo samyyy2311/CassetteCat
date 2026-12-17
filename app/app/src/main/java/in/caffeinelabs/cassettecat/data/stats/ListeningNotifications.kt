@@ -49,7 +49,7 @@ fun scheduleListeningNotifications(context: Context) {
         listOf(
             NotificationChannel(REWIND_CHANNEL, context.getString(AppR.string.notification_channel_rewind), NotificationManager.IMPORTANCE_DEFAULT)
                 .apply { description = context.getString(AppR.string.notification_channel_rewind_description) },
-            // Created off, so it only arrives once turned on in the system settings.
+            // Created off, so it only arrives once turned on.
             NotificationChannel(WEEKLY_CHANNEL, context.getString(AppR.string.notification_channel_weekly), NotificationManager.IMPORTANCE_NONE)
                 .apply { description = context.getString(AppR.string.notification_channel_weekly_description) }
         )
@@ -63,7 +63,7 @@ fun scheduleListeningNotifications(context: Context) {
     enqueueNextRun(context, ExistingWorkPolicy.KEEP)
 }
 
-// Each run books the next for the coming evening, as a daily period would keep a run Android delayed into the night.
+// Booked one run at a time, as a daily period would let a delayed run drift into the night.
 private fun enqueueNextRun(context: Context, policy: ExistingWorkPolicy) {
     val now = LocalDateTime.now()
     val next = now.toLocalDate().atTime(SEND_AT_HOUR, 0).let { if (it.isAfter(now)) it else it.plusDays(1) }
@@ -73,7 +73,7 @@ private fun enqueueNextRun(context: Context, policy: ExistingWorkPolicy) {
 
 class ListeningNotificationWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        // Queued after this run, which it would cancel if it replaced it.
+        // APPEND, as replacing would cancel this run.
         enqueueNextRun(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
         val now = LocalDateTime.now()
         if (isQuietHours()) return Result.success()
@@ -84,7 +84,7 @@ class ListeningNotificationWorker(context: Context, params: WorkerParameters) : 
 
         if (BuildConfig.UPDATE_CHECKS && ServiceSettingsRepository(applicationContext).settings.first().isEnabled(ExternalService.GITHUB_UPDATES)) {
             val update = updateToNotify(applicationContext, BuildConfig.VERSION_NAME)
-            // The check can take long enough to reach the quiet hours.
+            // The check can run into quiet hours.
             if (update != null && !isQuietHours()) {
                 notifications.notify(UPDATE_NOTIFICATION, updateNotification(update))
                 markUpdateNotified(applicationContext, update.version)

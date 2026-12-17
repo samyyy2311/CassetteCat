@@ -22,10 +22,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-/**
- * The server last loaded and what its songs are called, kept after it's disconnected. Likes, playlists and plays only
- * hold a song's id on its server, which says nothing once another server takes its place.
- */
+/** Likes, playlists and plays hold only a song's id, which means nothing on another server. */
 @Serializable
 internal data class ServerSongs(val server: StreamingServerConfig, val songs: List<BackupSong>, val library: List<SavedSong> = emptyList()) {
     companion object {
@@ -57,7 +54,7 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
     }
 }
 
-/** The saved songs, if they are still from the account signed in now. They have no address to play from yet. */
+/** They have no address to play from yet. */
 internal fun ServerSongs?.ofAccount(current: StreamingServerConfig, source: MusicSource, noAddress: Uri): List<Song> =
     if (this == null || !current.connected || !server.isSameAccountAs(current)) emptyList()
     else songs.map { Song(it.id, it.title, it.artist, it.album, it.album, it.durationMs, noAddress, source) }
@@ -103,14 +100,14 @@ internal fun StreamingServerConfig.isSameAccountAs(other: StreamingServerConfig)
         (serverId == null || other.serverId == null || serverId == other.serverId)
 }
 
-/** Finds the songs of a server in the [library] of the one taking its place. Ids start with [prefix] on both. */
+/** Ids start with [prefix] on both. */
 internal class ServerSongMatch(private val prefix: String, oldSongs: List<BackupSong>, library: List<Song>) {
     private val old = oldSongs.associateBy { it.id }
     private val byId = library.associateBy { it.id }
     private val byKey = library.groupBy { songMatchKey(it.title, it.artist) }
     private val setAside = "song:$prefix"
 
-    /** The same server at a new address, where the ids still mean the same songs. */
+    /** The same server at a new address, where ids still match. */
     val sameSongs: Boolean = run {
         val shared = old.values.filter { it.id in byId }
         val same = shared.count { song -> byId.getValue(song.id).let { songMatchKey(it.title, it.artist) } == songMatchKey(song.title, song.artist) }
@@ -138,10 +135,7 @@ internal class ServerSongMatch(private val prefix: String, oldSongs: List<Backup
     /** A song set aside earlier that this server has goes to its id here; every other id stays as it is. */
     fun foundAgain(id: String) = if (id.startsWith(setAside)) newId(id) else id
 
-    /**
-     * The song's id on the new server. One that isn't there is set aside under its title and artist, which match
-     * nothing here but find it again on a later server, even the old one, whose names are gone by then.
-     */
+    /** Missing songs are set aside under title and artist, so a later server can find them again. */
     fun newId(id: String, named: BackupSong? = old[id]): String {
         if (id.startsWith(setAside)) return byKey[id.removePrefix(setAside)]?.first()?.id ?: id
         if (sameSongs || !id.startsWith(prefix)) return id
@@ -150,19 +144,18 @@ internal class ServerSongMatch(private val prefix: String, oldSongs: List<Backup
             ?: if (key != null || id in byId) setAside + (key ?: id) else id
     }
 
-    /** As [newId], going by what the play says was played, as it can be from a server before the last one. */
+    /** Uses what the play names, as it can be from an older server. */
     fun newId(id: String, title: String, artist: String, album: String): String =
         newId(id, old[id]?.takeIf { songMatchKey(it.title, it.artist) == songMatchKey(title, artist) } ?: BackupSong(id, title, artist, album))
 }
 
-/** What moving to another server changes on the phone, worked out before anything is, so it can be asked about first. */
+/** Worked out before changing anything, so it can be asked about first. */
 internal class ServerSwitch private constructor(
     private val context: Context,
     private val protocol: StreamingProtocol,
     private val server: StreamingServerConfig,
     private val library: List<Song>,
     private val match: ServerSongMatch,
-    /** Likes and playlist songs from the old server, and how many of them are on the new one. */
     val total: Int,
     val found: Int,
     val downloads: Int
@@ -187,7 +180,7 @@ internal class ServerSwitch private constructor(
             StreamingServerRepository(context).config(protocol).first().takeIf { it.serverUrl.isNotBlank() }
                 ?: ServerSongs.load(context, protocol)?.server
 
-        /** Moves to [server] before it's signed in to, so every song of the last one is set aside. */
+        /** Before signing in, so every song of the last one is set aside. */
         suspend fun leaveLastServer(context: Context, protocol: StreamingProtocol, server: StreamingServerConfig) {
             val match = ServerSongMatch("${protocol.name.lowercase()}:", ServerSongs.load(context, protocol)?.songs.orEmpty(), emptyList())
             ServerSwitch(context, protocol, server, emptyList(), match, total = 0, found = 0, downloads = 0).apply()
@@ -209,7 +202,7 @@ internal class ServerSwitch private constructor(
             return liked
         }
 
-        /** Null when there's nothing to ask: the same server, or nothing here belongs to the last one. */
+        /** Null for the same server, or when nothing belongs to the last one. */
         suspend fun prepare(
             context: Context,
             protocol: StreamingProtocol,

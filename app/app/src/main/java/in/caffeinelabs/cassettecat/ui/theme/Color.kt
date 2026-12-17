@@ -5,7 +5,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
 
 val RecordRed = Color(ThemeAccent.RECORD_RED.colorValue)
 
-// Neutral charcoal, so Dark reads apart from Midnight without a warm tint.
+// Neutral, so Dark reads apart from Midnight.
 val Background = Color(0xFF101010)
 val Surface = Color(0xFF1A1A1A)
 val SurfaceVariant = Color(0xFF242424)
@@ -20,7 +20,6 @@ val OnRecordRed = Color(0xFF000000)
 val SubsonicOrange = Color(0xFFFF8500)
 val JellyfinBlue = Color(0xFF00A4DC)
 
-// Milestone tiers, as records are awarded by size.
 val MilestoneBronze = Color(0xFFB27A4E)
 val MilestoneSilver = Color(0xFFBFC5CC)
 val MilestoneGold = Color(0xFFD9AE45)

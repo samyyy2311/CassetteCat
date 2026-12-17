@@ -39,7 +39,7 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
         }
     }
 
-    /** Every song on the phone, including those the folder and short clip settings hide. */
+    /** Including songs the folder and short-clip settings hide. */
     suspend fun allSongs(): List<Song> = withContext(Dispatchers.IO) {
         ensureContentObserverRegistered(context)
         val favoriteIds = favoritesRepository.favoriteIds.first()
@@ -48,7 +48,7 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
             try {
                 publishScan(generation, scanMediaStore())
             } catch (e: SecurityException) {
-                // Before Android 10 reading without access is an error, where later versions find nothing.
+                // Before Android 10 reading without access throws; later versions return nothing.
                 Log.w("LocalLibraryRepository", "The phone's songs can't be read", e)
                 emptyList()
             }
@@ -181,7 +181,6 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
         @Volatile private var observerRegistered = false
 
         private val _changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-        /** Sends whenever music on the phone is added, changed or removed. */
         val changes: SharedFlow<Unit> = _changes.asSharedFlow()
 
         fun invalidateCache() {
@@ -191,7 +190,7 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
             }
         }
 
-        // Ignore results from scans started before the latest invalidation.
+        // Drops results from scans started before the latest invalidation.
         private fun publishScan(generation: Int, songs: List<Song>): List<Song> {
             synchronized(this) {
                 if (generation == cacheGeneration) cachedRawSongs = songs
