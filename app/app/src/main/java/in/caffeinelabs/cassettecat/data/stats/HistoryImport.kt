@@ -38,7 +38,7 @@ private const val SAME_PLAY_MS = 75_000L
 private const val HEARD_MS = 1_000L
 
 private val BYTE_ORDER_MARK = intArrayOf(0xEF, 0xBB, 0xBF)
-private const val MAX_JSON_BYTES = 64L * 1024 * 1024
+private const val MAX_JSON_BYTES = 512L * 1024 * 1024
 // Read a row at a time, and years of Apple Music plays come to far more than any other file.
 private const val MAX_CSV_BYTES = 512L * 1024 * 1024
 private const val MAX_CSV_FIELD = 64 * 1024
