@@ -4,6 +4,7 @@ import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
+import `in`.caffeinelabs.cassettecat.data.streaming.SavedSong
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import androidx.core.net.toUri
@@ -34,6 +35,13 @@ class JellyfinLibraryRepository(
 
     override suspend fun streamUrl(songId: String): String? =
         session()?.let { it.client.streamUrl(songId.removePrefix("jellyfin:"), it.accessToken) }
+
+    override suspend fun fromSaved(saved: List<SavedSong>): List<Song> {
+        val (client, _, token) = session() ?: return emptyList()
+        return saved.map { song ->
+            song.toSong(MusicSource.Jellyfin, client.streamUrl(song.id.removePrefix("jellyfin:"), token).toUri(), song.artId?.let { client.imageUrl(it, token).toUri() })
+        }
+    }
 
     private suspend fun session(): JellyfinSession? {
         val config = serverRepository.config(StreamingProtocol.JELLYFIN).first()

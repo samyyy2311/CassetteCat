@@ -22,6 +22,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.DefaultSortMetric
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
+import `in`.caffeinelabs.cassettecat.data.streaming.isSameAccountAs
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
@@ -185,6 +186,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     private var rawSongs: List<Song> = emptyList()
+    // The account each server's songs in rawSongs came from.
+    private val songsFrom = mutableMapOf<StreamingProtocol, StreamingServerConfig>()
     private var loadedSongs: List<Song> = emptyList()
     private var loadedWarnings: List<String> = emptyList()
 
@@ -366,13 +369,28 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun loadSongs() {
-        if (loadedSongs.isEmpty()) {
-            _uiState.value = LibraryUiState.Loading
-        }
         val offline = isOfflineMode.value
         val activeSources = if (offline) sources.filter { it.label == "Local" } else sources
 
         val servers = StreamingProtocol.entries.associateWith { serverRepository.config(it).first() }
+        if (loadedSongs.isEmpty()) {
+            // The songs saved at the last load show while the server is asked again.
+            val saved = activeSources.flatMap { source ->
+                val protocol = source.server ?: return@flatMap emptyList()
+                val server = servers.getValue(protocol)
+                val songs = ServerSongs.load(getApplication(), protocol)?.takeIf { server.connected && it.server.isSameAccountAs(server) }
+                    ?.library?.let { runCatching { source.repository.fromSaved(it) }.getOrNull() }.orEmpty()
+                if (songs.isNotEmpty()) songsFrom[protocol] = server
+                songs
+            }
+            if (saved.isEmpty()) {
+                _uiState.value = LibraryUiState.Loading
+            } else {
+                rawSongs = saved
+                loadedSongs = metadataOverridesRepo.applyTo(saved)
+                publishLoadedSongs()
+            }
+        }
         // Read first, as one added on the server while its library loads is missing from that load.
         val likesToAdd = favoritesRepository.likesToAddOnServer()
         // per-source, so one dead server doesn't blank out the others
@@ -384,14 +402,30 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 .map { it.await() }
         }
 
-        val allRaw = results.flatMap { (_, result) -> result.getOrNull()?.songs.orEmpty() }
+        val resources = getApplication<Application>().resources
+        // A server that can't be reached keeps the songs it had, if they're still from the same account.
+        val kept = activeSources.zip(results).associate { (source, labeled) ->
+            val protocol = source.server
+            val keep = protocol != null && labeled.second.isFailure && songsFrom[protocol]?.isSameAccountAs(servers.getValue(protocol)) == true
+            val type = if (protocol == StreamingProtocol.SUBSONIC) MusicSource.Subsonic else MusicSource.Jellyfin
+            source.label to if (keep) rawSongs.filter { it.source == type } else emptyList()
+        }
+        activeSources.zip(results).forEach { (source, labeled) ->
+            val protocol = source.server ?: return@forEach
+            if (labeled.second.isSuccess) songsFrom[protocol] = servers.getValue(protocol) else if (kept[source.label].isNullOrEmpty()) songsFrom.remove(protocol)
+        }
+        val allRaw = results.flatMap { (label, result) -> result.getOrNull()?.songs ?: kept[label].orEmpty() }
         rawSongs = allRaw
         loadedSongs = metadataOverridesRepo.applyTo(allRaw)
         loadedWarnings = results.mapNotNull { (label, result) ->
             val missing = result.getOrNull()?.missingAlbums ?: 0
-            result.exceptionOrNull()?.let { "$label: ${it.message ?: it::class.simpleName ?: "couldn't connect"}" }
+            result.exceptionOrNull()?.let {
+                val reason = if (label == "Local") it.message ?: it::class.simpleName ?: "couldn't connect"
+                    else resources.getString(if (kept[label].isNullOrEmpty()) R.string.library_server_unreachable else R.string.library_server_unreachable_kept)
+                "$label: $reason"
+            }
                 ?: if (missing > 0) {
-                    "$label: ${getApplication<Application>().resources.getQuantityString(R.plurals.library_albums_missing, missing, missing)}"
+                    "$label: ${resources.getQuantityString(R.plurals.library_albums_missing, missing, missing)}"
                 } else {
                     null
                 }

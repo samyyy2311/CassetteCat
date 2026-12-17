@@ -1247,6 +1247,8 @@
     <string name="library_imported_playlist_name">Imported Playlist</string>
     <string name="library_no_music_title">No music found</string>
     <string name="library_no_music_message">Pull down to rescan, or check your library scan folders.</string>
+    <string name="library_server_unreachable">Couldn’t reach the server. Check your connection and refresh.</string>
+    <string name="library_server_unreachable_kept">Couldn’t reach the server, so these are its songs from the last time it answered.</string>
     <plurals name="library_albums_missing">
         <item quantity="one">%1$d album couldn’t be loaded</item>
         <item quantity="other">%1$d albums couldn’t be loaded</item>
