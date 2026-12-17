@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.device
 
+import android.content.Context
 import android.net.Network
 import android.os.Build
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
@@ -19,6 +20,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
+import java.util.UUID
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.cert.X509Certificate
@@ -258,6 +260,7 @@ class DeviceControlApiClient(
                 val body = sharedJson.encodeToString(PairingRequest.serializer(), PairingRequest(deviceName, guest, commit))
                 val request = Request.Builder()
                     .url("https://$host:$port/api/pair-request")
+                    .withInstallId()
                     .post(body.toRequestBody("application/json".toMediaType()))
                     .build()
                 client.newCall(request).execute().use {
@@ -279,6 +282,7 @@ class DeviceControlApiClient(
                 val body = sharedJson.encodeToString(PairingReveal.serializer(), PairingReveal(id, reveal))
                 val request = Request.Builder()
                     .url("https://$host:$port/api/pair-request")
+                    .withInstallId()
                     .post(body.toRequestBody("application/json".toMediaType()))
                     .build()
                 onlyTo { it == fingerprint }.newCall(request).execute().use { it.isSuccessful }
@@ -678,8 +682,20 @@ class DeviceControlApiClient(
 // Headers must be ASCII, so the model name shown on the desktop is reduced to it.
 internal val deviceName = Build.MODEL.filter { it in ' '..'~' }.ifBlank { "Android phone" }
 
+/** Made once per install and kept out of Android's own backups, so a phone set up from another one isn't taken for it. */
+internal var installId = ""
+    private set
+
+internal fun giveThisInstallItsId(context: Context) {
+    val file = File(context.noBackupFilesDir, "install_id")
+    installId = runCatching { file.readText() }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        ?: UUID.randomUUID().toString().also { file.writeText(it) }
+}
+
+private fun Request.Builder.withInstallId(): Request.Builder = if (installId.isEmpty()) this else header("X-Install-Id", installId)
+
 private fun Request.Builder.withPairingCode(token: String?): Request.Builder =
-    if (token == null) this else header("Authorization", "Bearer $token").header("X-Device-Name", deviceName)
+    if (token == null) this else header("Authorization", "Bearer $token").header("X-Device-Name", deviceName).withInstallId()
 
 private fun sha256Hex(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")

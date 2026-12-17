@@ -1,11 +1,11 @@
 package `in`.caffeinelabs.cassettecat.data.backup
 
+import `in`.caffeinelabs.cassettecat.data.device.installId
 import `in`.caffeinelabs.cassettecat.data.library.SongMetadataOverridesRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
 import `in`.caffeinelabs.cassettecat.data.streaming.isSameAccountAs
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerSwitch
-import java.util.UUID
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -67,14 +67,7 @@ class BackupRepository(private val context: Context) {
         val named = bundle.localSongIds()
         val localSongs = localSongs().filter { it.id in named }
             .map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) }
-        sharedJson.encodeToString(bundle.copy(installId = installId(), localSongs = localSongs))
-    }
-
-    // Kept out of Android's own backups, so a phone set up from another one isn't taken for it.
-    private fun installId(): String {
-        val file = File(context.noBackupFilesDir, "install_id")
-        return runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
-            ?: UUID.randomUUID().toString().also { file.writeText(it) }
+        sharedJson.encodeToString(bundle.copy(installId = installId, localSongs = localSongs))
     }
 
     private suspend fun currentData(): BackupBundle {
@@ -165,7 +158,7 @@ class BackupRepository(private val context: Context) {
             val saved = sharedJson.decodeFromString<BackupBundle>(content)
             // Without the phone's songs to match, the likes and playlists would end up on whichever songs have those ids.
             if (saved.localSongIds().isNotEmpty() && !canReadMusic()) throw SecurityException("No access to the phone's music")
-            val bundle = saved.withSongIdsOf(localSongs(), anotherInstall = saved.installId != installId())
+            val bundle = saved.withSongIdsOf(localSongs(), anotherInstall = saved.installId != installId)
             // The covers are the most there is to write, so a full disk stops this before anything has changed.
             val playlists = bundle.playlists.map { it.withSavedCover() }
             val startedAt = System.currentTimeMillis()

@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import `in`.caffeinelabs.cassettecat.data.stats.scheduleListeningNotifications
 import `in`.caffeinelabs.cassettecat.data.streaming.RemoteAlbumArtLoader
+import `in`.caffeinelabs.cassettecat.data.device.giveThisInstallItsId
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicApiClient
 
 class CassetteCatApplication : Application() {
@@ -31,6 +32,7 @@ class CassetteCatApplication : Application() {
         // Before any settings are read, as that is when a damaged file is found.
         ResetSettings.file = java.io.File(noBackupFilesDir, "reset_settings")
         SubsonicApiClient.nameThisInstall(this)
+        giveThisInstallItsId(this)
         CrashLogRepository(this).install()
         HttpsURLConnection.setDefaultSSLSocketFactory(tofuSslSocketFactory)
         HttpsURLConnection.setDefaultHostnameVerifier(pinnedHostnameVerifier)
