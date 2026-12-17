@@ -19,7 +19,7 @@ import okhttp3.Request
 
 private const val MAX_CACHE_BYTES = 36 * 1024 * 1024
 
-// Shared by every MusicBrainz lookup, since MusicBrainz allows about one request a second.
+// MusicBrainz allows about one request a second.
 internal object MusicBrainzRateLimiter {
     private const val MIN_INTERVAL_MS = 1100L
     private val mutex = Mutex()
@@ -87,11 +87,9 @@ private val ARTIST_SEPARATOR = Regex("(?i)\\s*[,;/&+]\\s*|\\s+(?:feat\\.?|ft\\.?
 
 private fun withoutEdition(name: String): String = EDITION_PATTERNS.fold(name) { left, pattern -> left.replace(pattern, "") }.trim()
 
-// Compared by letters and digits with accents left out, except for a name made of signs alone.
 private fun comparable(name: String): String =
     Normalizer.normalize(name, Normalizer.Form.NFD).lowercase().filter(Char::isLetterOrDigit).ifEmpty { name.trim().lowercase() }
 
-/** Whether a search's result is the album looked for: the same title, whatever the edition, by at least one of the same artists. */
 internal fun isSameAlbum(album: String, artist: String, foundAlbum: String, foundArtist: String): Boolean {
     fun title(name: String) = comparable(withoutEdition(name).replace(RELEASE_KIND, ""))
     fun artists(names: String) = withoutEdition(names).split(ARTIST_SEPARATOR).map(::comparable).filterTo(mutableSetOf()) { it.isNotEmpty() }
@@ -104,7 +102,7 @@ class CoverArtArchiveClient private constructor() {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
 
-    // Kept while hidden, as it may be all there is offline; dropped only when the system is short of memory.
+    // Kept while hidden, as it may be all there is offline.
     fun trim(level: Int) {
         if (`in`.caffeinelabs.cassettecat.data.streaming.shouldClearArtworkThumbnails(level)) cache.evictAll()
     }

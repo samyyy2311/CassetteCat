@@ -133,9 +133,9 @@ fun AlbumArt(
             }
         )
     }
-    // Until the lookup finishes the cover is a plain tile, so the vinyl only shows for songs without art.
+    // A plain tile while loading, so the vinyl only shows for songs without art.
     var loading by remember(song.id, thumbnail, customCoverPath) { mutableStateOf(bitmap == null) }
-    // The last cover shown here stays up while the next one loads, so a song change never blanks it.
+    // Kept up while the next loads, so a song change never blanks it.
     var lastShown by remember { mutableStateOf<Bitmap?>(null) }
     bitmap?.let { shownNow -> SideEffect { lastShown = shownNow } }
     LaunchedEffect(song.id, thumbnail, customCoverPath) {

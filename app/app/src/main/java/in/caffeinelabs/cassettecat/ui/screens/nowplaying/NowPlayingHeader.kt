@@ -266,7 +266,7 @@ internal fun TitleRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // The same switch as the badges on song rows, so one setting gives a clean look everywhere.
+                // Same switch as the row badges.
                 val showDetails = LocalAppPreferences.current.showAudioQualityBadge
                 if (showDetails) {
                     audioFormat?.let { AudioQualityBadge(audioFormat = it) }

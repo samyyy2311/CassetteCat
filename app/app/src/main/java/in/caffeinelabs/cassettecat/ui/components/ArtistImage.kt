@@ -38,7 +38,7 @@ private object ArtistImageLoaderHolder {
         loaded ?: synchronized(this) {
             loaded ?: ArtistImageLoader(
                 File(context.applicationContext.cacheDir, "artist_images"),
-                // Chosen photos are the user's own, so they live where the system doesn't clear them.
+                // Chosen photos live where the system doesn't clear them.
                 File(context.applicationContext.filesDir, "artist_photos")
             ).also { loaded = it }
         }
@@ -50,7 +50,6 @@ private object ArtistImageLoaderHolder {
         }
 }
 
-/** An artist's picture, kept on the phone or found by the picture services that are switched on. */
 internal suspend fun loadArtistPicture(
     context: Context,
     artist: String,
@@ -67,7 +66,6 @@ internal suspend fun loadArtistPicture(
     )
 }
 
-/** Uses a photo picked on the phone for [artist], everywhere their picture shows. */
 internal suspend fun chooseArtistPhoto(context: Context, artist: String, photo: Uri) = withContext(Dispatchers.IO) {
     context.contentResolver.openInputStream(photo)?.use { ArtistImageLoaderHolder.loader(context).choose(artist, it.readBytes()) }
 }
@@ -88,7 +86,7 @@ fun ArtistImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     thumbnail: Boolean = true,
-    // Songs by the artist, which tell apart artists sharing the name.
+    // Tells apart artists sharing a name.
     songTitles: List<String> = emptyList()
 ) {
     val context = LocalContext.current
@@ -96,7 +94,7 @@ fun ArtistImage(
     val changes by loader.changes.collectAsState()
     var bitmap by remember(artist, thumbnail, changes) { mutableStateOf(loader.peek(artist, thumbnail)) }
     LaunchedEffect(artist, thumbnail, songTitles, changes) {
-        // With the artist's songs at hand, a picture already shown may be a guess still to check against them.
+        // With songs at hand, a picture already shown may be a guess to check.
         if (bitmap == null || songTitles.isNotEmpty()) bitmap = loadArtistPicture(context, artist, thumbnail, songTitles)
     }
 

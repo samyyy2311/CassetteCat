@@ -21,7 +21,7 @@ import kotlin.math.abs
 @Serializable
 data class BackupBundle(
     val version: Int = 2,
-    // The install it was made on. Null in backups from before this was kept, which count as another install's.
+    // Null in backups made before this was kept; those count as another install's.
     val installId: String? = null,
     val createdAt: Long,
     val serviceSettings: ServiceSettings,
@@ -31,15 +31,15 @@ data class BackupBundle(
     val likedArtists: Set<String>? = null,
     val folderFilter: FolderFilterConfig,
     val playlists: List<BackupPlaylist>,
-    // keyed by YearMonth.toString(), e.g. "2026-06"
+    // Keyed by YearMonth, e.g. "2026-06".
     val listeningStatsMonthly: Map<String, MonthlyStats>,
     val listeningMilestones: List<Milestone>,
     val listeningLog: List<Listen> = emptyList(),
-    // keyed by StreamingProtocol.name
+    // Keyed by StreamingProtocol.name.
     val streamingServers: Map<String, StreamingServerConfig>,
     val appPreferences: BackupAppPreferences? = null,
     val downloadRules: DownloadRules? = null,
-    // The phone's songs the backup names by id, as another phone gives the same songs other ids.
+    // Another phone gives the same songs other ids.
     val localSongs: List<BackupSong> = emptyList()
 )
 
@@ -48,7 +48,6 @@ data class BackupSong(val id: String, val title: String, val artist: String, val
 
 private const val SAME_LENGTH_MS = 1_000L
 
-/** The song here most like [song], which they all share a title and artist with: the same album, then the same length. */
 internal fun List<Song>.closestTo(song: BackupSong): Song? = minWithOrNull(
     compareBy(
         { it.album != song.album },
@@ -58,7 +57,6 @@ internal fun List<Song>.closestTo(song: BackupSong): Song? = minWithOrNull(
     )
 )
 
-/** Every local song id the backup uses. */
 internal fun BackupBundle.localSongIds(): Set<String> = buildSet {
     addAll(favoriteIds)
     playlists.forEach { addAll(it.songIds) }
@@ -66,12 +64,7 @@ internal fun BackupBundle.localSongIds(): Set<String> = buildSet {
     listeningStatsMonthly.values.forEach { addAll(it.songPlayCounts.keys + it.songListeningMs.keys) }
 }.filterTo(mutableSetOf()) { it.startsWith("local:") }
 
-/**
- * The backup with its local songs under the ids [library] gives them, matched by title and artist, then album and
- * length. A song that isn't there and whose id now belongs to another song gets one that matches nothing, so the other
- * song isn't liked or added in its place. Backups from before songs were described go by the titles in their listens.
- * From [anotherInstall], an id that finds no song means nothing here and could later be given to any song.
- */
+/** A song that isn't found gets an id that matches nothing, so another song isn't liked in its place. */
 internal fun BackupBundle.withSongIdsOf(library: List<Song>, anotherInstall: Boolean = false): BackupBundle {
     val byId = library.associateBy { it.id }
     val byKey = library.groupBy { songMatchKey(it.title, it.artist) }
@@ -84,7 +77,7 @@ internal fun BackupBundle.withSongIdsOf(library: List<Song>, anotherInstall: Boo
         val there = byId[id]
         val newId = when {
             found.isNotEmpty() -> found.closestTo(song)!!.id
-            // The same file on the same phone, with its tags changed since; two songs are hardly ever as long to the millisecond.
+            // The same file retagged; two songs are rarely the same length to the millisecond.
             there != null && there.durationMs == song.durationMs -> id
             there != null || anotherInstall -> "song:$key"
             else -> id
@@ -101,7 +94,6 @@ internal fun BackupBundle.withSongIdsOf(library: List<Song>, anotherInstall: Boo
     )
 }
 
-/** A restore that stopped partway, with the data from before it back in place, or only some of it when not [complete]. */
 internal class RestorePutBackException(cause: Throwable, val complete: Boolean = true) : Exception(cause)
 
 internal suspend fun applyOrPutBack(apply: suspend () -> Unit, putBack: suspend () -> Unit) {
@@ -143,7 +135,7 @@ data class BackupAppPreferences(
     val libraryTabOrder: List<String> = emptyList(),
     val hiddenLibraryTabs: Set<String> = emptySet(),
     val navTabOrder: List<String> = emptyList(),
-    // Null in backups made before the bottom bar could be changed; empty means every tab shows.
+    // Null in backups from before tabs could be hidden; empty means all show.
     val hiddenNavTabs: Set<String>? = null,
     val shownOptionalNavTabs: Set<String>? = null,
     val librarySortDirection: String = "ASCENDING",
@@ -192,7 +184,7 @@ data class BackupAppPreferences(
     val homeSectionOrder: List<String> = emptyList(),
     val showMiniPlayerProgress: Boolean = true,
     val miniPlayerAction: String = "NEXT",
-    // Kept as plain JSON so a button this version doesn't know can't stop the backup from loading.
+    // Plain JSON, so a button this version doesn't know can't break loading.
     val miniPlayerButtons: JsonArray? = null,
     val playerControlsStyle: String = "CLASSIC",
     val seekBarStyle: String = "FADER",
@@ -215,7 +207,7 @@ data class BackupPlaylist(
     val songIds: List<String>,
     val coverType: PlaylistCoverType,
     val coverValue: String?,
-    // only set when coverType == IMAGE; base64 of the downscaled JPEG
+    // Base64 JPEG, only when coverType == IMAGE.
     val coverImageBase64: String? = null,
     val isSmart: Boolean = false,
     val smartCriteria: SmartPlaylistCriteria? = null

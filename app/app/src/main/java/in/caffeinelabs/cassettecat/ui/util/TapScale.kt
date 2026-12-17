@@ -28,15 +28,13 @@ import `in`.caffeinelabs.cassettecat.ui.theme.AppShapes
 
 fun Modifier.tapScale(onClick: () -> Unit): Modifier = pressScale(onClick = onClick)
 
-/** Holding starts picking several; [selected] is null until then. */
+/** [selected] is null until selection starts. */
 fun Modifier.tapScaleSelectable(onClick: () -> Unit, onLongClick: () -> Unit, selected: Boolean? = null): Modifier =
     (if (selected == null) this else semantics { this.selected = selected }).pressScale(onClick = onClick, onLongClick = onLongClick)
 
-/** For one of several choices, so a screen reader says what it is and whether it's the one picked. */
 fun Modifier.tapScaleChoice(selected: Boolean, role: Role, onLongClick: (() -> Unit)? = null, onClick: () -> Unit): Modifier =
     semantics { this.selected = selected }.pressScale(onClick, onLongClick, role)
 
-/** For something on or off, so a screen reader says which. */
 fun Modifier.tapScaleToggle(checked: Boolean, role: Role, enabled: Boolean = true, onClick: () -> Unit): Modifier =
     if (enabled) {
         semantics { toggleableState = ToggleableState(checked) }.pressScale(onClick, role = role)
@@ -52,7 +50,7 @@ fun Modifier.tapScaleToggle(checked: Boolean, role: Role, enabled: Boolean = tru
 private fun Modifier.pressScale(onClick: () -> Unit, onLongClick: (() -> Unit)? = null, role: Role = Role.Button): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    // Only a keyboard, remote or switch moves the focus here; a touch doesn't.
+    // Only keyboard, remote or switch focus; not touch.
     val focused by interactionSource.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, tween(100), label = "tapScale")
     val haptics = LocalHapticFeedback.current

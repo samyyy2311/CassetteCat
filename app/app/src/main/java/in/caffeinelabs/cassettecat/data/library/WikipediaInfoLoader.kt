@@ -30,7 +30,7 @@ private val MUSIC_WORDS = Regex(
     RegexOption.IGNORE_CASE
 )
 
-// An article under the bare name can be about anything, such as a river or a saint; a musician's says so at its start.
+// An article under the bare name can be about anything; a musician's says so at its start.
 internal fun isAboutMusic(text: String): Boolean = MUSIC_WORDS.containsMatchIn(text.take(400))
 
 class WikipediaInfoLoader {
@@ -78,7 +78,7 @@ class WikipediaInfoLoader {
                 }
                 sharedJson.decodeFromString<WikipediaExtractResponse>(body)
                     .query?.pages?.values?.firstOrNull()
-                    // A list of everything with that name.
+                    // A disambiguation page.
                     ?.takeUnless { it.pageprops.orEmpty().containsKey("disambiguation") }
                     ?.extract?.trim()?.ifEmpty { null }
             }.getOrNull()

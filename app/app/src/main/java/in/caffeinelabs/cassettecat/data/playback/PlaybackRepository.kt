@@ -51,8 +51,7 @@ class PlaybackRepository(private val context: Context) {
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var controller: MediaController? = null
     private var currentQueue: List<Song> = emptyList()
-    // Snapshot of the order playQueue() was called with, untouched by shuffle
-    // or manual drag-reorder: what toggling shuffle off restores.
+    // The order before shuffle or drags; shuffle off restores it.
     private var originalQueue: List<Song> = emptyList()
     private var shuffleEnabled = false
     private val history = ArrayDeque<Song>()
@@ -65,7 +64,7 @@ class PlaybackRepository(private val context: Context) {
     var onQueueLowWatermark: (() -> Unit)? = null
 
     private val _state = MutableStateFlow(PlaybackUiState())
-    // Counts queues replaced wholesale, so an undo can tell it's still the queue a song came from.
+    // Lets an undo tell it's still the queue a song came from.
     var queueGeneration = 0
         private set
     private var tracksSongId: String? = null
@@ -76,7 +75,7 @@ class PlaybackRepository(private val context: Context) {
         controller = MediaController.Builder(context, token)
             .setConnectionHints(Bundle().apply { putBoolean(PlaybackService.QUEUE_OWNER_HINT, true) })
             .buildAsync().awaitController(context)
-        // Tracks already reported before the app connected belong to the song playing now.
+        // Tracks reported before connecting belong to the current song.
         tracksSongId = controller?.currentMediaItem?.mediaId
         controller?.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -101,7 +100,7 @@ class PlaybackRepository(private val context: Context) {
                 if (currentIndex != C.INDEX_UNSET && currentIndex >= currentQueue.size - 2) {
                     onQueueLowWatermark?.invoke()
                 }
-                // The rest is shuffled once the queue starts over, so without this each round would start with the same song.
+                // Without this each round of a reshuffled repeat starts with the same song.
                 if (c != null && shuffleEnabled && c.repeatMode == Player.REPEAT_MODE_ALL && currentIndex > 1 && currentIndex == currentQueue.lastIndex) {
                     val next = (0 until currentIndex).random()
                     currentQueue = currentQueue.toMutableList().apply { add(0, removeAt(next)) }
@@ -128,7 +127,7 @@ class PlaybackRepository(private val context: Context) {
                 }
                 updateState()
             }
-            // The player goes from the last song back to the first on its own, so a repeated queue is shuffled afresh here.
+            // The player wraps to the first song itself, so reshuffle here.
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
                 val c = controller ?: return
                 if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION || !shuffleEnabled || c.repeatMode != Player.REPEAT_MODE_ALL) return
@@ -144,22 +143,21 @@ class PlaybackRepository(private val context: Context) {
                 applyShuffleMode(shuffleModeEnabled)
             }
             override fun onAudioSessionIdChanged(audioSessionId: Int) = updateState()
-            // Lyrics become known only once container tags parse during load, not at transition time.
+            // Lyrics are known only once tags parse during load.
             override fun onTracksChanged(tracks: Tracks) {
                 tracksSongId = controller?.currentMediaItem?.mediaId
                 updateState()
             }
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
                 updateState()
-                // Posted, because the app's own edits reach this before they update the queue kept here.
+                // Posted, as the app's own edits arrive before the queue here updates.
                 repositoryScope.launch { followPlayerQueue() }
             }
         })
         updateState()
     }
 
-    // Offloads MediaItem mapping off the caller's thread (was a visible stall for large
-    // libraries); controller calls stay on Main, which MediaController requires.
+    // MediaController calls must stay on Main.
     suspend fun playQueue(
         songs: List<Song>,
         startIndex: Int = 0,
@@ -182,14 +180,12 @@ class PlaybackRepository(private val context: Context) {
 
         val generation = ++queueGeneration
         val mediaItems = withContext(Dispatchers.Default) { finalQueue.map { it.toMediaItem(context) } }
-        // A queue started while these were mapped replaces this one.
         if (generation != queueGeneration) return
-        // Not before, as the queue it replaces is still in use while these are mapped.
+        // Not before, as the old queue is still in use while these are mapped.
         originalQueue = songs
         shuffleEnabled = shuffle
         resetHistoryTracking(finalQueue.getOrNull(targetIndex))
         currentQueue = finalQueue
-        // Again once in place, so nothing read from the queue it replaces while these were mapped counts as this one.
         queueGeneration++
         controller?.apply {
             shuffleModeEnabled = shuffle
@@ -202,9 +198,7 @@ class PlaybackRepository(private val context: Context) {
 
     suspend fun shuffleAll(songs: List<Song>) = playQueue(songs, startIndex = songs.size, shuffle = true)
 
-    // Play pressed on the notification or headphones after the app was closed starts the service with the saved queue on
-    // its own. The app then has to take that queue on, or it shows no song and its controls act on a queue it doesn't have.
-    // Stations, and songs the library no longer has, are taken on as the session describes them.
+    // Play from the notification after the app closed starts the saved queue in the service, so the app must adopt it.
     fun adoptSessionQueue(songsById: Map<String, Song>): Boolean {
         val c = controller ?: return false
         if (currentQueue.isNotEmpty() || c.mediaItemCount == 0) return false
@@ -213,7 +207,7 @@ class PlaybackRepository(private val context: Context) {
             songsById[item.mediaId] ?: item.toSessionSong()
         }
         currentQueue = songs
-        // Shuffled by the service while the app was closed, the queue's earlier order is what shuffle off goes back to.
+        // Shuffled by the service while the app was closed; shuffle off goes back to this order.
         val unshuffled = c.sessionExtras.getStringArrayList(PlaybackService.UNSHUFFLED_ORDER)
             ?.takeIf { c.shuffleModeEnabled && it.sorted() == songs.map { song -> song.id }.sorted() }
         originalQueue = unshuffled?.let { ids -> songs.associateBy { it.id }.let { byId -> ids.map(byId::getValue) } } ?: songs
@@ -242,9 +236,9 @@ class PlaybackRepository(private val context: Context) {
     suspend fun applyRoomQueue(songs: List<Song>, positionMs: Long, isPlaying: Boolean, hostSpeed: Float?) {
         if (songs.isEmpty()) return
         val c = controller ?: return
-        // The address too, as the same song comes from a new one in another room.
+        // Addresses too, as another room serves the same song from a new one.
         val sameQueue = currentQueue.map { it.id to it.contentUri } == songs.map { it.id to it.contentUri }
-        // The host sets the pace, so the guest's own speed setting can't pull it out of step.
+        // The host sets the pace, so the guest's speed setting can't pull it out of step.
         val baseSpeed = hostSpeed ?: currentSpeed
         var catchUp = 0f
         if (!sameQueue) {
@@ -260,13 +254,13 @@ class PlaybackRepository(private val context: Context) {
             c.prepare()
             if (isPlaying) correctPositionOnceReady(c, positionMs, prepareStartedAtMs, baseSpeed)
         } else if (c.currentMediaItemIndex != 0) {
-            // A guest slightly ahead reaches the next song first, and the host is about to follow it there.
+            // A guest slightly ahead reaches the next song first; the host follows.
             if (positionMs < songs.first().durationMs - ROOM_SONG_END_MS) c.seekTo(0, positionMs.coerceAtLeast(0L))
         } else {
-            // Small gaps close with a slight speed change, since a seek is audible and puts the guest behind again.
+            // A seek is audible and puts the guest behind again, so small gaps close by speed.
             val adjustment = roomCatchUp(c.currentPosition - positionMs, isPlaying)
             if (adjustment == null) c.seekTo(positionMs.coerceAtLeast(0L)) else catchUp = adjustment
-            // A song that failed, such as when the Wi-Fi dropped, only plays again once it's prepared again.
+            // A failed song only plays again once prepared again.
             if (c.playerError != null) c.prepare()
         }
         c.playbackParameters = androidx.media3.common.PlaybackParameters(baseSpeed + catchUp, currentPitch)
@@ -296,7 +290,7 @@ class PlaybackRepository(private val context: Context) {
                 }
             }
         }
-        // Only the newest song waits, as one skipped before it was ready would otherwise keep its listener.
+        // Only the newest song waits, or a skipped one would keep its listener.
         readyListener?.let(c::removeListener)
         readyListener = listener
         c.addListener(listener)
@@ -320,12 +314,12 @@ class PlaybackRepository(private val context: Context) {
         c.pause()
     }
 
-    // Unlike pausing, stopping closes the open stream, so playing again has to reconnect and pass the blackout check.
+    // Stopping closes the stream, so playing again reconnects and passes the blackout check.
     fun stop() {
         controller?.stop()
     }
 
-    // Checks the controller itself, which knows of a play just asked for, so a second play never pauses.
+    // Asks the controller, which knows of a play just requested, so a second play never pauses.
     fun play() {
         if (controller?.isPlaying == false) togglePlayPause()
     }
@@ -408,15 +402,12 @@ class PlaybackRepository(private val context: Context) {
         controller?.playbackParameters = androidx.media3.common.PlaybackParameters(currentSpeed, currentPitch)
     }
 
-    // Prevents an in-flight replay-gain recalculation (from a track change racing
-    // a sleep-timer fade) from clobbering the fade with a jump in volume.
     fun toggleShuffle() {
         val next = !shuffleEnabled
         controller?.shuffleModeEnabled = next
         applyShuffleMode(next)
     }
 
-    // Every controller changes this session state; applying it here keeps the actual queue shared.
     private fun applyShuffleMode(enabled: Boolean) {
         if (enabled == shuffleEnabled) return
         shuffleEnabled = enabled
@@ -489,8 +480,6 @@ class PlaybackRepository(private val context: Context) {
         c.replaceMediaItems(fromIndex, toIndex, restoredUpcoming.map { it.toMediaItem(context) })
     }
 
-    // Translates upNext-list positions (what QueueList displays/drags) to absolute queue
-    // indices, so the UI never needs to know where "current" sits in the full queue.
     fun moveInUpNext(fromIndexInUpNext: Int, toIndexInUpNext: Int) {
         val c = controller ?: return
         val currentIndex = c.currentMediaItemIndex
@@ -503,7 +492,7 @@ class PlaybackRepository(private val context: Context) {
         updateState()
     }
 
-    /** Returns whether [songs] went into the queue; there's none to add to while nothing is loaded. */
+    /** False while nothing is loaded. */
     fun addToUpNext(songs: List<Song>): Boolean {
         if (songs.isEmpty()) return false
         val c = controller ?: return false
@@ -524,7 +513,7 @@ class PlaybackRepository(private val context: Context) {
         return true
     }
 
-    /** Returns whether [songs] went into the queue; there's none to add to while nothing is loaded. */
+    /** False while nothing is loaded. */
     fun addToEndOfQueue(songs: List<Song>): Boolean {
         if (songs.isEmpty()) return false
         val c = controller ?: return false
@@ -564,14 +553,14 @@ class PlaybackRepository(private val context: Context) {
         val removal = QueueRemoval(currentQueue[absoluteIndex], absoluteIndex, originalIndex, queueGeneration)
         c.removeMediaItem(absoluteIndex)
         currentQueue = currentQueue.toMutableList().apply { removeAt(absoluteIndex) }
-        // Only this copy goes, so a song queued twice keeps its other copy in the unshuffled order.
+        // Only this copy, so a song queued twice keeps its other one.
         if (originalIndex >= 0) originalQueue = originalQueue.toMutableList().apply { removeAt(originalIndex) }
         updateState()
         return removal
     }
 
     fun restoreToUpNext(removal: QueueRemoval) {
-        // A queue started since then is a different queue, and the song doesn't belong in it.
+        // A newer queue doesn't take the song back.
         if (removal.queueGeneration != queueGeneration) return
         val c = controller ?: return
         val currentIndex = c.currentMediaItemIndex
@@ -597,8 +586,7 @@ class PlaybackRepository(private val context: Context) {
 
     fun currentPositionMs(): Long = controller?.currentPosition ?: 0L
 
-    // Seeks straight to the song's timeline index by id (source-prefixed, unique);
-    // shuffle only changes traversal order, not each item's index.
+    // By id; shuffle changes traversal order, not indices.
     fun playFromQueue(song: Song) {
         val index = currentQueue.indexOfFirst { it.id == song.id }
         if (index != -1) controller?.seekTo(index, 0L)
@@ -665,18 +653,17 @@ class PlaybackRepository(private val context: Context) {
         controller = null
     }
 
-    // The song shown is looked up by its place in the queue kept here, so a queue changed from outside the app (the
-    // system's media controls, a car, a watch) would show the wrong song at every place until the app restarted.
+    // Follows queue changes made outside the app, such as from a car or watch.
     private fun followPlayerQueue() {
         val c = controller ?: return
-        // An empty queue here is one the app hasn't taken on yet, which adoptSessionQueue does with the library's songs.
+        // Empty until the app adopts the session queue.
         if (currentQueue.isEmpty()) return
         val items = (0 until c.mediaItemCount).map(c::getMediaItemAt)
         if (items.map { it.mediaId } == currentQueue.map { it.id }) return
         val known = (currentQueue + originalQueue + history).associateBy { it.id }
         val songs = items.map { known[it.mediaId] ?: it.toSessionSong() }
         if (songs.map { it.id }.sorted() != originalQueue.map { it.id }.sorted()) {
-            // Songs only added, such as by the computer, leave the order that shuffle off goes back to as it was.
+            // Songs only added leave the unshuffled order as it was.
             val added = songs.filterNot { song -> originalQueue.any { it.id == song.id } }
             originalQueue = if (shuffleEnabled && originalQueue.size + added.size == songs.size) originalQueue + added else songs
         }
@@ -684,13 +671,11 @@ class PlaybackRepository(private val context: Context) {
         updateState()
     }
 
-    // currentQueue stays in lockstep with the real timeline via every reorder function
-    // (playQueue, toggleShuffle, moveInUpNext) and followPlayerQueue, so a plain slice is correct here.
     private fun updateState() {
         val c = controller ?: return
         val index = c.currentMediaItemIndex
         val song = currentQueue.getOrNull(index)
-        // Just after a song change the player still reports the previous file's tracks, tags included.
+        // Just after a song change the player still reports the previous file's tracks.
         val tracksCurrent = song != null && tracksSongId == song.id && !c.currentTracks.isEmpty
         _state.value = PlaybackUiState(
             currentSong = song,
@@ -705,9 +690,7 @@ class PlaybackRepository(private val context: Context) {
             previousInQueue = currentQueue.getOrNull(index - 1),
             history = history.toList(),
             currentLyrics = if (tracksCurrent) extractLyrics(c.currentTracks) else null,
-            // A file the player can't open never reports tracks, so its error counts as having looked.
-            // An idle player isn't opening the file, after an error or with a restored queue not yet played, so
-            // no tags are coming.
+            // A file that can't open never reports tracks, and an idle player isn't opening one.
             tracksLoaded = tracksCurrent || c.playbackState == Player.STATE_IDLE,
             audioFormat = extractAudioFormat(c.currentTracks, song)
         )
@@ -807,7 +790,7 @@ private fun extractLyrics(tracks: Tracks): String? {
             for (j in 0 until metadata.length()) {
                 when (val entry = metadata.get(j)) {
                     is BinaryFrame -> if (entry.id == "USLT") parseUsltFrame(entry.data)?.let { return it }
-                    // MP4 files keep lyrics in a ©lyr atom that Media3 reads as text.
+                    // MP4 keeps lyrics in a ©lyr atom that Media3 reads as text.
                     is TextInformationFrame -> if (entry.id == "USLT") {
                         entry.values.joinToString("\n").trim().ifEmpty { null }?.let { return it }
                     }
@@ -821,8 +804,7 @@ private fun extractLyrics(tracks: Tracks): String? {
     return null
 }
 
-// ID3v2 USLT payload: 1-byte encoding, 3-byte language code, null-terminated
-// descriptor (ignored), then lyrics text to the end of the frame.
+// 1-byte encoding, 3-byte language, null-terminated descriptor, then the lyrics.
 internal fun parseUsltFrame(data: ByteArray): String? {
     if (data.size < 4) return null
     val charset = when (data[0].toInt()) {
@@ -852,7 +834,7 @@ internal fun Song.toMediaItem(context: Context? = null): MediaItem {
     val customCoverPath = context?.let {
         AlbumCoverRepository.getInstance(it).getCoverPath(album, artist, albumId)
     }
-    // Every app that can see what's playing is sent this address, so a server's or computer's sign-in stays out of it.
+    // Every app that sees what's playing gets this address, so it carries no sign-in.
     val resolvedArtUri = when {
         customCoverPath != null -> Uri.fromFile(java.io.File(customCoverPath))
         artUri != null && source in SIGNED_IN_SOURCES -> RemoteAlbumArtLoader.withoutSignIn(artUri)
@@ -905,8 +887,7 @@ internal fun MediaItem.toSessionSong(): Song {
     )
 }
 
-// Bridges Guava's ListenableFuture to a suspend call without a Guava/coroutines-guava
-// dependency; ContextCompat.getMainExecutor is already available via androidx-core-ktx.
+// Avoids a Guava coroutines dependency.
 internal suspend fun ListenableFuture<MediaController>.awaitController(context: Context): MediaController =
     suspendCancellableCoroutine { cont ->
         addListener({
@@ -914,6 +895,6 @@ internal suspend fun ListenableFuture<MediaController>.awaitController(context: 
                 .onSuccess { controller -> if (cont.isActive) cont.resume(controller) }
                 .onFailure { ex -> if (cont.isActive) cont.resumeWithException(ex) }
         }, ContextCompat.getMainExecutor(context))
-        // Also closes a connection that was just made, which cancelling alone leaves open.
+        // Also closes a connection just made, which cancelling alone leaves open.
         cont.invokeOnCancellation { MediaController.releaseFuture(this) }
     }

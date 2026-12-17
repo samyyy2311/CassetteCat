@@ -18,7 +18,7 @@ val Song.isFromAnotherDevice: Boolean
     get() = source == MusicSource.ListeningRoomHost || source == MusicSource.Desktop || source == MusicSource.Computer
 
 data class Song(
-    // Source-prefixed to stay globally unique across local and remote libraries.
+    // Source-prefixed, so ids are unique across libraries.
     val id: String,
     val title: String,
     val artist: String,

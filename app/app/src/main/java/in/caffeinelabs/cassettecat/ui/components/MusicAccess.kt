@@ -24,7 +24,7 @@ private val MUSIC_PERMISSION = OnboardingPermissions.required().first()
 private fun canReadMusic(context: Context) =
     ContextCompat.checkSelfPermission(context, MUSIC_PERMISSION) == PackageManager.PERMISSION_GRANTED
 
-/** Asks for access to the phone's music, or null once there is access, calling [onGranted] when it's given. */
+/** Null once access is granted. */
 @Composable
 fun rememberMusicAccessRequest(onGranted: () -> Unit): (() -> Unit)? {
     val context = LocalContext.current
@@ -39,7 +39,7 @@ fun rememberMusicAccessRequest(onGranted: () -> Unit): (() -> Unit)? {
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         noticeAccess()
-        // Android stops asking after the second no, and only the app's settings page can change it then.
+        // Android stops asking after the second no; only the settings page can change it then.
         val blocked = !allowed && !couldExplain && activity?.shouldShowRequestPermissionRationale(MUSIC_PERMISSION) == false
         if (blocked) {
             openSettings(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))

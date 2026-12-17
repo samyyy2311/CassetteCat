@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 private const val MAX_COVER_DIMENSION = 512
 private const val JPEG_QUALITY = 85
 
-// Copies selected covers into app-private storage since picker URIs do not survive process death.
+// Picker URIs don't survive process death.
 class PlaylistCoverStorage(private val context: Context) {
     private val dir get() = File(context.filesDir, "playlist_covers")
 
@@ -39,8 +39,7 @@ class PlaylistCoverStorage(private val context: Context) {
         File(path).delete()
     }
 
-    // Hashed because a restored backup's id could hold a path or characters no file name can. A new name each time, as
-    // a cover already shown is remembered by its path.
+    // Hashed, as a restored id can hold characters no file name can. A new name each time, as covers are cached by path.
     private fun coverFile(playlistId: String): File {
         dir.mkdirs()
         val digest = MessageDigest.getInstance("SHA-256").digest(playlistId.toByteArray())

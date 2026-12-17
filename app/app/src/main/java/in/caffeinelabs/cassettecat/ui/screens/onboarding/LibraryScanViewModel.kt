@@ -43,7 +43,7 @@ class LibraryScanViewModel(app: Application) : AndroidViewModel(app) {
 
     fun finish(onSaved: () -> Unit) {
         viewModelScope.launch {
-            // Changes are saved in order, so this one waits for the folders picked just before.
+            // Waits for the folders picked just before.
             repository.updateFolderFilter { it }
             val saved = repository.folderFilterConfig.first()
             if (saved.mode != FolderFilterMode.WHITELIST || saved.folders.isNotEmpty()) onSaved()

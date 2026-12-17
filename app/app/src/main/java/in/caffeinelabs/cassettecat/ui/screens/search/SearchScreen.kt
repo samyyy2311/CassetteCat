@@ -98,10 +98,7 @@ import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import kotlinx.coroutines.launch
 
-/**
- * How well [name] matches [query], best first: the whole name, its start, the start of one of its words, then
- * anywhere in it. Null when it doesn't match.
- */
+/** Whole name, start, word start, then anywhere. Null when no match. */
 internal fun nameMatchRank(name: String, query: String): Int? {
     val n = name.trim().lowercase()
     val q = query.trim().lowercase()
@@ -115,12 +112,12 @@ internal fun nameMatchRank(name: String, query: String): Int? {
     }
 }
 
-// An album only matched through its artist comes after every album matched by its own name.
+// Albums matched by artist sort after ones matched by name.
 private const val ALBUM_BY_ARTIST = 10
 
 private const val SEARCH_DEBOUNCE_MS = 150L
 
-/** The library sorted into what a search looks through. Albums and folders are only grouped once there's a query. */
+/** Albums and folders group only once there's a query. */
 internal class LibraryGroups(val songs: List<Song>) {
     val artists = songs.groupedByArtist()
     val albums by lazy { songs.groupedByAlbum() }
@@ -147,7 +144,7 @@ internal fun searchLibrary(library: LibraryGroups, query: String): SearchResults
         query,
         songs = library.songs.map { it to scoreSongMatch(it, query, tokens) }.filter { it.second > 0 }
             .sortedByDescending { it.second }.map { it.first },
-        // An artist matches by their own name, so a collaborator credited beside them isn't listed in their place.
+        // By their own name, so a collaborator isn't listed instead.
         artists = library.artists.mapNotNull { group -> nameMatchRank(group.artist, query)?.let { group to it } }
             .sortedWith(compareBy<Pair<ArtistGroup, Int>> { it.second }.thenByDescending { it.first.songs.size })
             .map { it.first },
@@ -257,7 +254,7 @@ fun SearchScreen(
     val matchedGenres = results.genres
     val matchedFolders = results.folders
 
-    // Loaded on the first lyric search, released when the query is cleared.
+    // Released when the query is cleared.
     val lrcLibClient = remember { LrcLibClient(context) }
     var lyricsIndex by remember(allSongs) { mutableStateOf<List<SongLyrics>?>(null) }
     val searchingLyrics = trimmed.length >= 3
@@ -449,7 +446,7 @@ fun SearchScreen(
 
             matchedSongs.isEmpty() && matchedArtists.isEmpty() && matchedAlbums.isEmpty() && matchedGenres.isEmpty() &&
                 matchedFolders.isEmpty() && lyricHits.isEmpty() -> {
-                // Still looking, so it's too early to say there's nothing.
+                // Still looking.
                 if (results.query != trimmed) Spacer(Modifier.weight(1f)) else SearchPrompt(
                     iconRes = R.drawable.lucide_ic_search_x,
                     title = stringResource(AppR.string.search_no_matches_title),
@@ -563,7 +560,7 @@ fun SearchScreen(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
-                                                // Align with SongRow's title.
+                                                // Aligns with SongRow's title.
                                                 modifier = Modifier.padding(start = lyricLineIndent, end = 24.dp, bottom = 8.dp)
                                             )
                                         }

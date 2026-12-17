@@ -28,21 +28,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val CHECK_IN_MS = 1_500L
-// Kept under the six seconds after which the computer stops showing the phone.
+// Under the six seconds after which the computer stops showing the phone.
 private const val BACKGROUND_CHECK_IN_MS = 4_000L
 private const val IDLE_CHECK_IN_MS = 30_000L
 private const val IDLE_AFTER_MS = 10 * 60 * 1000L
 // The computer accepts check-ins up to 64 KB.
 private const val ARTWORK_MAX_CHARS = 48_000
 
-/** After a long pause the check-ins slow down to save battery; the computer keeps showing the phone. */
 internal fun checkInDelayMs(pausedForMs: Long, inFront: Boolean): Long = when {
     pausedForMs >= IDLE_AFTER_MS -> IDLE_CHECK_IN_MS
     inFront -> CHECK_IN_MS
     else -> BACKGROUND_CHECK_IN_MS
 }
 
-/** While this phone has a song and a computer is paired, the computer sees it and can send it commands, app open or not. */
 @OptIn(UnstableApi::class)
 internal class PhoneCheckIns(
     private val context: Context,
@@ -53,7 +51,6 @@ internal class PhoneCheckIns(
     private val desktop = DesktopRemoteRepository.getInstance(context)
     private val playing = MutableStateFlow(nowPlaying())
     private val audioManager = context.getSystemService(AudioManager::class.java)
-    // Kept for the current song, so pausing and resuming doesn't load and encode the cover again.
     private var artworkFor: Pair<String, String?>? = null
 
     override fun onEvents(player: Player, events: Player.Events) {
@@ -78,7 +75,6 @@ internal class PhoneCheckIns(
 
     private suspend fun checkIn(song: Song, isPlaying: Boolean) = coroutineScope {
         val since = SystemClock.elapsedRealtime()
-        // The first check-in goes out at once; the cover follows only when the computer asks for it.
         var sendArtwork = false
         while (true) {
             val cover = if (sendArtwork) artwork(song) else null
@@ -102,7 +98,7 @@ internal class PhoneCheckIns(
         when (command) {
             "play" -> Util.handlePlayButtonAction(player)
             "pause" -> player.pause()
-            // Skipping to another song while paused plays it, as the app's own buttons do.
+            // Next while paused also plays, as the app's own buttons do.
             "next" -> { player.seekToNext(); player.play() }
             "previous" -> {
                 val restarts = player.currentPosition > 3_000
@@ -129,8 +125,6 @@ internal class PhoneCheckIns(
         audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (percent.coerceIn(0, 100) * max + 50) / 100, 0)
     }
 
-    // A cover that can't be loaded, or is too large for the computer to accept, is left out rather than failing
-    // the check-in.
     private suspend fun artwork(song: Song): String? {
         artworkFor?.takeIf { it.first == song.id }?.let { return it.second }
         val encoded = runCatching {

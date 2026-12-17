@@ -7,5 +7,5 @@ fun String.matchesFolderFilter(config: FolderFilterConfig): Boolean = when (conf
     FolderFilterMode.OFF -> false
 }
 
-// Up to a separator, so /Music doesn't take in /Music_Podcasts.
+// Up to a separator, so /Music doesn't include /Music_Podcasts.
 private fun String.isInFolder(folder: String): Boolean = startsWith(folder.trimEnd('/') + "/")

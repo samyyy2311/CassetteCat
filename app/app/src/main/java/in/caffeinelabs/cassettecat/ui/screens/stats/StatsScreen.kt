@@ -122,18 +122,14 @@ internal class KeptRecords : ViewModel() {
     var thisWeek: Pair<LocalDate, List<SongStat>>? = null
 }
 
-// Kept while the app is open, so the comparison is still there after leaving Stats and coming back.
+// Kept while the app is open, so the comparison survives leaving Stats.
 private object OpenedFriendYear {
     var year by mutableStateOf<FriendYear?>(null)
 }
 
-/** A list to share, the Rewind period it was picked in or null for the whole record, and whether it's ranked by time. */
 private data class ListToShare(val list: StatsList, val rewind: RecordPeriod? = null, val byMinutes: Boolean = false)
 
-/**
- * The record for [period]. Days picked count only single listens, as a month's kept total from before they were kept
- * has no days of its own.
- */
+/** Days picked count only single listens; monthly totals have no days. */
 internal fun recordFor(
     period: RecordPeriod,
     monthlyStats: Map<String, MonthlyStats>,
@@ -169,7 +165,7 @@ fun StatsScreen(
     libraryViewModel: LibraryViewModel,
     playlistViewModel: PlaylistViewModel,
     playbackViewModel: PlaybackViewModel,
-    // Null when it's open as a tab of its own, which has nothing to go back to.
+    // Null when open as its own tab.
     onBack: (() -> Unit)?,
     onNavigateToNowPlaying: () -> Unit,
     onNavigateToArtist: (String) -> Unit,
@@ -177,7 +173,7 @@ fun StatsScreen(
     onNavigateToPlaylist: (String) -> Unit,
     modifier: Modifier = Modifier,
     listBottomPadding: Dp = 0.dp,
-    // A year or a month, by its key, whose Rewind story opens as soon as the record is read, once.
+    // Opened once, as soon as the record is read.
     openRewindOf: String? = null,
     onRewindOpened: () -> Unit = {}
 ) {
@@ -188,8 +184,7 @@ fun StatsScreen(
     val desktop = remember { DesktopRemoteRepository.getInstance(context) }
     val desktopState by desktop.state.collectAsStateWithLifecycle()
     var syncing by remember { mutableStateOf(false) }
-    // Null until read, so the page isn't shown as empty while it loads. What was read last is kept while the page is
-    // in the back stack, so coming back to it shows it at once, where it was left.
+    // Null until read, so the page isn't shown empty; kept in the back stack.
     val kept: KeptRecords = viewModel()
     val loadedMonthlyStats by repository.monthlyStats.collectAsStateWithLifecycle(initialValue = kept.monthlyStats)
     val loadedMilestones by repository.milestones.collectAsStateWithLifecycle(initialValue = kept.milestones)
@@ -210,9 +205,8 @@ fun StatsScreen(
     val historyImporter = rememberHistoryImporter(allSongsById.values)
 
     var showShareSheet by remember { mutableStateOf(false) }
-    // Rewind played through as a show, rather than opened straight to sharing.
     var playingShow by remember { mutableStateOf(false) }
-    // Whether it came from Rewind is kept with it, as the tab can change during a swipe before the tap is handled.
+    // Kept with it, as the tab can change mid-swipe before the tap is handled.
     var recordFromRewind by remember { mutableStateOf(false) }
     var milestoneToShare by remember { mutableStateOf<Milestone?>(null) }
     var listToShare by remember { mutableStateOf<ListToShare?>(null) }
@@ -227,10 +221,10 @@ fun StatsScreen(
     }
     val availableYears = remember(availableMonths) { availableMonths.map { it.year }.distinct() }
 
-    // Rewind looks at a year, a month of one, or days picked; the other tabs cover the whole record, as on the computer.
+    // Rewind looks at a period; other tabs cover the whole record, as on the computer.
     var rewindKey by rememberSaveable { mutableStateOf("") }
     var rankByMinutes by rememberSaveable { mutableStateOf(false) }
-    // Opens on the latest year, and goes back to it when the one picked is no longer in the record.
+    // Falls back to the latest year when the picked one is gone.
     val rewindPeriod: RecordPeriod? = availableYears.firstOrNull()?.let { latest ->
         RecordPeriod.of(rewindKey).takeIf { it != RecordPeriod.AllTime && (it.year == null || it.year in availableYears) }
             ?: RecordPeriod.Year(latest)
@@ -240,7 +234,7 @@ fun StatsScreen(
     }
     var friendYear by OpenedFriendYear::year
 
-    // Ranking every listen takes a while on a long record, so it's worked out off the main thread.
+    // Ranking takes a while on a long record.
     val allTimeRecord by produceState(kept.allTime, loadedMonthlyStats, loadedListens, allSongsById) {
         if (loadedMonthlyStats == null || loadedListens == null) return@produceState
         value = withContext(Dispatchers.Default) { periodRecord(monthlyStats.values, listens, allSongsById) }
@@ -252,8 +246,7 @@ fun StatsScreen(
         value = withContext(Dispatchers.Default) { rewindPeriod to recordFor(rewindPeriod, monthlyStats, listens, allSongsById) }
             .also { kept.rewind = it }
     }
-    // While the next period is worked out, Rewind keeps showing the last one whole, labels and figures together, rather
-    // than blanking; only sharing waits for the period picked.
+    // Keeps showing the last period whole while the next is worked out; only sharing waits.
     val ready = loadedRewind?.takeIf { it.first == rewindPeriod }
     var lastShown by remember { mutableStateOf(ready) }
     SideEffect { if (ready != null) lastShown = ready }
@@ -267,7 +260,7 @@ fun StatsScreen(
         else -> null
     }
 
-    // Each year counts again from zero, so Rewind has milestones of its own.
+    // Each year counts from zero.
     val loadedYearMilestones by produceState(kept.yearMilestones, loadedListens, earlierMonthly, year) {
         if (year == null) return@produceState
         value = withContext(Dispatchers.Default) {
@@ -281,7 +274,7 @@ fun StatsScreen(
         shownMonth?.let { month -> allTimeMilestones.filter { isSameMonth(it.reachedAtMs, month) } }.orEmpty()
     }
     val firstListenAt = remember(loadedListens) { listens.minOfOrNull { it.at } }
-    // The week is kept with its songs, so its card is dated by the same week even across midnight.
+    // Kept with its songs, so the card's week holds across midnight.
     val loadedThisWeek by produceState(kept.thisWeek, loadedListens, allSongsById) {
         val weekOf = weekStart(locale)
         val start = weekOf.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -317,8 +310,7 @@ fun StatsScreen(
         scope.launch { pagerState.animateScrollToPage(tab.ordinal) }
     }
     val tabLabels = StatsTab.entries.associateWith { stringResource(it.labelRes) }
-    // Back steps out of a month picked in Rewind, then back to the Overview, before leaving the page. A month left picked
-    // while the Overview shows isn't in view, so it doesn't hold Back there.
+    // Steps out of a picked month, then to Overview, before leaving.
     AppBackHandler(enabled = currentTab != StatsTab.OVERVIEW) {
         if (currentTab == StatsTab.REWIND && rewindPeriod is RecordPeriod.InMonth) {
             showRewind(RecordPeriod.Year(rewindPeriod.month.year))
@@ -334,7 +326,7 @@ fun StatsScreen(
         playingShow = true
         onRewindOpened()
     }
-    // Added after the page's own, so they close the pages over it first.
+    // Added after the page's own, so they close first.
     AppBackHandler(enabled = milestonesPage != null) { milestonesPage = null }
     AppBackHandler(enabled = historyOpen) { historyOpen = false }
 
@@ -342,7 +334,7 @@ fun StatsScreen(
         playbackViewModel.play(songs, index, onFirstPlay = onNavigateToNowPlaying)
     }
     fun playStat(songs: List<SongStat>, stat: SongStat) = playSongs(songs.map { it.song }, songs.indexOf(stat))
-    // Only a listen of a song in the library can be played, so one of another isn't offered as a tap.
+    // Only library songs can be played.
     fun playListen(listen: Listen): (() -> Unit)? = allSongsById[listen.songId]?.let { song -> { playSongs(listOf(song), 0) } }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -386,8 +378,7 @@ fun StatsScreen(
                     onClick = historyImporter.start
                 )
             }
-            // Rewind shares its period, once it's worked out; the top lists' tabs their list; the Overview, the record.
-            // Shows the period on screen while the next loads; the sheet itself waits for it.
+            // Shows the period on screen while the next loads; the sheet waits for it.
             val shared = if (currentTab == StatsTab.REWIND) shown?.second else allTime
             if (shared != null && shared.stats.listeningMs > 0) {
                 PressDepthIconButton(
@@ -410,7 +401,7 @@ fun StatsScreen(
 
         if (historyImporter.importing) LoadingBar()
         if (libraryState is LibraryUiState.Loading || allTime == null || loadedMilestones == null || loadedThisWeek == null) {
-            // While the library loads, the app's own bar is already showing.
+            // While the library loads, the app's own bar shows.
             if (libraryState !is LibraryUiState.Loading && !historyImporter.importing) LoadingBar()
             RecordLoading(Modifier.weight(1f))
         } else if (rewindPeriod == null) {
@@ -436,13 +427,10 @@ fun StatsScreen(
             val milestonesTitle = stringResource(AppR.string.stats_milestones_title)
             val allTimePeriod = stringResource(AppR.string.stats_all_time).uppercase(locale)
             val shownTitle = shownPeriod?.let { periodTitle(it) }.orEmpty()
-            // The record fades in where the loading counter was, rather than replacing it at once.
+            // Fades in where the loading counter was.
             val appear = remember { Animatable(0f) }
             LaunchedEffect(Unit) { appear.animateTo(1f, tween(260)) }
-            // Each time the record comes back into view, from another screen, the background or another of its tabs,
-            // its counters and charts play again.
-            // Each visit gets its number as the page is composed, so arriving doesn't change it a frame later; returning
-            // from the background or settling on another tab moves it on.
+            // Numbered as composed, so arriving doesn't change it a frame later.
             var lastEntry by rememberSaveable { mutableIntStateOf(0) }
             var entry by remember { mutableIntStateOf(lastEntry + 1) }
             SideEffect { lastEntry = entry }
@@ -534,7 +522,7 @@ fun StatsScreen(
                                 onSavePlaylist = null,
                                 hourlyMs = allTime.insights.hourlyMs
                             )
-                            // Last and folded away, as it's the record's raw log rather than a summary of it.
+                            // Last and folded, as it's the raw log.
                             val recent = allTime.computed.recentListens.take(5)
                             if (recent.isNotEmpty()) {
                                 item(key = "recent") {
@@ -574,7 +562,7 @@ fun StatsScreen(
                         }
                         StatsTab.REWIND -> LazyColumn(contentPadding = PaddingValues(bottom = listBottomPadding + 24.dp)) {
                             item {
-                                // The choices follow the tap at once; the record under them follows once it's worked out.
+                                // The choices follow the tap at once; the record follows once worked out.
                                 RewindYears(
                                     years = availableYears,
                                     period = rewindPeriod,
@@ -628,7 +616,7 @@ fun StatsScreen(
                                         daysLabel = (shownPeriod as? RecordPeriod.Days)?.let { daysLabel(it) }
                                     )
                                     Spacer(Modifier.height(16.dp))
-                                    // Days picked can cross years, so they have no year's chart of their own.
+                                    // Days can cross years, so they have no year chart.
                                     if (year != null) {
                                         MonthlyListeningChart(
                                             year = year,
@@ -637,7 +625,7 @@ fun StatsScreen(
                                             onSelect = { month ->
                                                 showRewind(if (month == shownMonth) RecordPeriod.Year(month.year) else RecordPeriod.InMonth(month))
                                             },
-                                            // Only once the year picked is the one on screen, so another year never goes out under its name.
+                                            // Only once the picked year is on screen, so another year never goes out under its name.
                                             onShare = { ready?.first?.takeIf { it == shownPeriod }?.let { listToShare = ListToShare(StatsList.MONTHS, rewind = it) } }
                                         )
                                         Spacer(Modifier.height(32.dp))
@@ -695,7 +683,7 @@ fun StatsScreen(
                                     onShareList = { list -> ready?.first?.takeIf { it == shownPeriod }?.let { listToShare = ListToShare(list, rewind = it) } },
                                     onSavePlaylist = playlistName?.let { name ->
                                         {
-                                            // Like sharing, saving waits for the period picked, so the last one's songs aren't saved under its name.
+                                            // Waits for the period picked, so the last one's songs aren't saved under its name.
                                             if (ready?.first == shownPeriod) {
                                                 val songIds = record.rewindPlaylistSongIds()
                                                 playlistViewModel.create(name) { playlist: Playlist ->
@@ -720,7 +708,6 @@ fun StatsScreen(
         PickDaysDialog(
             first = firstListenAt?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() } ?: LocalDate.now(),
             current = rewindPeriod as? RecordPeriod.Days,
-            // The year being looked at, ending where it does, or today for this year.
             around = rewindPeriod?.year?.let { minOf(LocalDate.of(it, 12, 1), LocalDate.now()) } ?: LocalDate.now(),
             onPick = { days ->
                 pickingDays = false
@@ -731,23 +718,23 @@ fun StatsScreen(
     }
 
     val cards = remember(resources, locale) { RecordCards(resources, locale) }
-    // Rewind shares the period picked once it's worked out, so the last one's figures never go out under its name.
+    // So the last period's figures never go out under this one's name.
     val sharedRewind = ready
     val sharedWhole = if (recordFromRewind) sharedRewind else allTime?.let { RecordPeriod.AllTime to it }
-    // A tap while the next period loads plays it only if that period qualifies.
+    // Plays only if the loading period qualifies.
     val unplayable = playingShow && recordFromRewind && sharedWhole != null &&
         (sharedWhole.first !is RecordPeriod.Year && sharedWhole.first !is RecordPeriod.InMonth || sharedWhole.second.stats.listeningMs < MIN_REWIND_MS)
     LaunchedEffect(unplayable) { if (unplayable) playingShow = false }
     if ((showShareSheet || playingShow && !unplayable) && sharedWhole != null) {
         val (sharedPeriod, sharedRecord) = sharedWhole
         val header = cards.label(sharedPeriod, (sharedPeriod as? RecordPeriod.Days)?.let { daysLabel(it) })
-        // A month or days have no year's months to show, so their rhythm is by hour.
+        // A month or days have no months to show.
         val chartYear = when (sharedPeriod) {
             RecordPeriod.AllTime -> availableYears.firstOrNull()
             is RecordPeriod.Year -> sharedPeriod.year
             else -> null
         }
-        // Worked out apart from the record, so they can arrive after the sheet opens.
+        // Can arrive after the sheet opens.
         val newArtists = rewindExtras?.takeIf { it.period == sharedPeriod }?.newArtists
         RecordCardSheet(
             title = rewindTitle(sharedPeriod) ?: stringResource(if (recordFromRewind) AppR.string.stats_share_rewind else AppR.string.stats_share_record),
@@ -771,7 +758,7 @@ fun StatsScreen(
         exit = slideOutHorizontally { it / 3 } + fadeOut(),
         modifier = modifier.fillMaxSize()
     ) {
-        // Kept while it slides away, after the page has been closed.
+        // Kept while it slides away.
         val page = remember { milestonesPage }
         (milestonesPage ?: page)?.let { MilestonesPage(it, onShare = { milestone -> milestoneToShare = milestone }, onBack = { milestonesPage = null }, listBottomPadding = listBottomPadding) }
     }
@@ -797,7 +784,6 @@ fun StatsScreen(
             if (currentTab == StatsTab.REWIND && shownPeriod is RecordPeriod.Year) shownPeriod else RecordPeriod.AllTime,
             null
         )
-        // An artist's milestone plays their song played most.
         val song = milestone.artist?.let { artist -> allTime?.computed?.topSongs?.firstOrNull { it.song.isBy(artist) }?.song }
         RecordCardSheet(
             title = stringResource(if (milestone.artist != null) AppR.string.stats_share_artist_milestone else AppR.string.stats_share_milestone),
@@ -808,7 +794,7 @@ fun StatsScreen(
             onDismiss = { milestoneToShare = null }
         )
     }
-    // A Rewind list stays the period it was picked in; picking another closes it.
+    // Picking another period closes it.
     LaunchedEffect(rewindPeriod) { if (listToShare?.rewind.let { it != null && it != rewindPeriod }) listToShare = null }
     val sharing = listToShare
     val listSource = if (sharing?.rewind != null) sharedRewind?.takeIf { it.first == sharing.rewind } else allTime?.let { RecordPeriod.AllTime to it }
@@ -816,7 +802,6 @@ fun StatsScreen(
         val (list, _, byMinutes) = sharing
         val (sharedPeriod, listRecord) = listSource
         val header = cards.label(sharedPeriod, (sharedPeriod as? RecordPeriod.Days)?.let { daysLabel(it) })
-        // The chart shows the year picked in Rewind, or the latest year on the Overview.
         val chartYear = sharedPeriod.year ?: availableYears.first()
         val weekOf = stringResource(
             AppR.string.stats_week_of,
@@ -836,8 +821,7 @@ fun StatsScreen(
                 listOf(
                     when (list) {
                         StatsList.WEEK -> cards.week(weekOf, thisWeek)
-                        // Ranked from the month's full counts, kept totals and dated plays together, as the chart is;
-                        // a song not in the library is named from a listen of it.
+                        // A song not in the library is named from a listen of it.
                         StatsList.MONTHS -> cards.months(
                             cards.label(RecordPeriod.Year(chartYear), null),
                             chartYear,

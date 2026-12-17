@@ -37,20 +37,19 @@ private object RadioBrowserServers {
         return mutex.withLock {
             cached.takeIf { it.isNotEmpty() }?.let { return@withLock it }
             val discovered = runCatching {
-                // Looked up outside the shared client, so blackout has to be checked here.
+                // Looked up outside the shared client, so check blackout here.
                 checkBlackout(DISCOVERY_HOST)
                 radioBrowserMirrors(InetAddress.getAllByName(DISCOVERY_HOST).map { it.canonicalHostName })
             }.getOrDefault(emptyList())
             val servers = discovered + DISCOVERY_HOST
-            // A failed lookup is retried next time instead of pinning every request to the fallback.
+            // A failed lookup is retried rather than pinning to the fallback.
             if (discovered.isNotEmpty()) cached = servers
             servers
         }
     }
 }
 
-// Reverse DNS often fails on mobile networks and returns the bare IP, which then fails the TLS
-// hostname check, so only real mirror names are kept.
+// Reverse DNS often returns the bare IP on mobile, which fails TLS, so keep real names only.
 internal fun radioBrowserMirrors(hostNames: List<String>): List<String> =
     hostNames.filter { it.endsWith(".api.radio-browser.info") && it != DISCOVERY_HOST }.distinct().shuffled()
 
@@ -88,7 +87,6 @@ class RadioBrowserApiClient {
     ): List<RadioStation>? =
         search(country = country, state = state, language = language, tag = tag, sort = sort, reverse = reverse, limit = limit)
 
-    /** Each country's two-letter code by the name stations are found under. */
     suspend fun countries(): Map<String, String> = getNamed("/countries").associate { it.name to it.iso_3166_1 }
 
     suspend fun languages(): List<String> = getNames("/languages")
@@ -96,10 +94,10 @@ class RadioBrowserApiClient {
     suspend fun tags(): List<String> = getNames("/tags")
 
     suspend fun states(country: String? = null): List<String> =
-        // Without the last slash the name is taken as a state to look for, not a country.
+        // Without the last slash the name is taken as a state.
         getNames(if (country.isNullOrBlank()) "/states" else "/states/${country.pathEncode()}/")
 
-    // Best-effort click telemetry requested by Radio Browser to maintain station popularity ranking.
+    // Click counts Radio Browser asks for to rank stations.
     suspend fun trackClick(uuid: String) {
         withContext(Dispatchers.IO) {
             tryServers(path = "/json/url/${uuid.pathEncode()}", parse = { it })
@@ -123,7 +121,7 @@ class RadioBrowserApiClient {
             path = "/json/stations$path",
             parse = { body ->
                 sharedJson.decodeFromString<List<RadioBrowserStationResponse>>(body)
-                    // One unplayable scheme (rtsp, mms) in the queue makes the player reject the whole list.
+                    // One rtsp or mms URL makes the player reject the whole list.
                     .filter { it.url_resolved.startsWith("http://") || it.url_resolved.startsWith("https://") }
                     .map {
                         RadioStation(
@@ -159,6 +157,6 @@ class RadioBrowserApiClient {
 
     private fun String.urlEncode(): String = URLEncoder.encode(this, "UTF-8")
 
-    // A + is a space only in a query, so a path writes spaces as %20; a real + is already %2B.
+    // + is a space only in queries, so paths use %20.
     private fun String.pathEncode(): String = urlEncode().replace("+", "%20")
 }

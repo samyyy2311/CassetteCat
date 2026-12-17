@@ -59,7 +59,7 @@ import kotlinx.serialization.json.Json
 private const val SERVICE_TYPE = "_cassettecat-room._tcp."
 private const val GUESTS_CHANNEL = "listening_room"
 private const val GUESTS_NOTIFICATION = 12
-// No look-alike characters (I, O, 0, 1), so codes are easy to read aloud and type.
+// No look-alike characters (I, O, 0, 1).
 private const val ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 private const val MAX_WIRE_LINE_LENGTH = 65536
 private const val NO_JOIN_TIMEOUT_MS = 120_000L
@@ -68,13 +68,12 @@ private const val GUEST_WRITE_TIMEOUT_MS = 10_000L
 private const val MAX_RECONNECT_ATTEMPTS = 3
 private const val RECONNECT_DELAY_MS = 2_000L
 private const val CLOCK_PING_INTERVAL_MS = 2_000L
-// The host answers every ping, so a longer silence means its Wi-Fi or app is gone.
+// The host answers every ping, so longer silence means it's gone.
 private const val HOST_SILENCE_TIMEOUT_MS = 10_000
-// Clocks drift a little, so only recent pings count.
 private const val CLOCK_SAMPLES = 8
-// Within this the guest plays at normal speed; beyond it a gentle speed change closes the gap.
+// Within this, play at normal speed; beyond it, nudge the speed.
 private const val IN_SYNC_MS = 20L
-// The fastest catch-up closes this within ten seconds; anything further out seeks.
+// Further out than this, seek instead.
 private const val SEEK_DRIFT_MS = 400L
 private const val MAX_CATCH_UP = 0.04f
 private const val CATCH_UP_WINDOW_MS = 5_000f
@@ -83,7 +82,6 @@ private val HOTSPOT_NETWORKS = listOf("ap", "swlan", "wlan")
 internal const val MAX_LISTENING_ROOM_GUESTS = 8
 internal const val MAX_WRONG_ROOM_CODES = 20
 
-/** Who keeps guessing a room's code. After [MAX_WRONG_ROOM_CODES] an address is turned away for as long as the room is open. */
 internal class WrongRoomCodes {
     private val from = ConcurrentHashMap<InetAddress, Int>()
 
@@ -113,7 +111,7 @@ data class RoomSnapshot(
     val isPlaying: Boolean,
     val audioPort: Int? = null,
     val roomToken: String? = null,
-    // The host's elapsedRealtime when positionMs was read, and its playback speed; absent from older hosts.
+    // Absent from older hosts.
     val capturedAtMs: Long? = null,
     val speed: Float? = null
 )
@@ -145,11 +143,11 @@ private data class WireMessage(
     val hostAtMs: Long? = null
 )
 
-/** Estimates how far the host's elapsedRealtime is ahead of this phone's, from timed pings, the way NTP does. */
+/** Estimated from timed pings, the way NTP does. */
 internal class HostClock {
     private val samples = ArrayDeque<Pair<Long, Long>>()
 
-    /** The offset from the quickest recent ping, since a quick round trip leaves the least room for error. */
+    /** The quickest round trip leaves the least room for error. */
     @Synchronized
     fun offsetMs(): Long? = samples.minByOrNull { it.first }?.second
 
@@ -162,11 +160,7 @@ internal class HostClock {
     }
 }
 
-/**
- * What a guest [driftMs] ahead of the host (behind when negative) adds to the host's speed to get back in step
- * within ten seconds, or null when it should seek instead. It is added rather than multiplied so the gap closes
- * as quickly at any host speed. A paused guest has nothing to catch up with, so it seeks.
- */
+/** Added rather than multiplied, so the gap closes as fast at any host speed. A paused guest seeks. */
 internal fun roomCatchUp(driftMs: Long, playing: Boolean): Float? = when {
     kotlin.math.abs(driftMs) <= IN_SYNC_MS -> 0f
     !playing || kotlin.math.abs(driftMs) > SEEK_DRIFT_MS -> null
@@ -187,12 +181,11 @@ class LocalListeningRoomRepository(context: Context) {
 
     private val _state = MutableStateFlow(ListeningRoomState())
     val state: StateFlow<ListeningRoomState> = _state.asStateFlow()
-    // A guest that falls behind skips to the newest one, so a pause or a skip is never the one dropped.
+    // A lagging guest skips to the newest, so a pause or skip is never dropped.
     private val _snapshots = MutableSharedFlow<RoomSnapshot>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val snapshots: SharedFlow<RoomSnapshot> = _snapshots.asSharedFlow()
 
     private var serverSocket: ServerSocket? = null
-    // Runs for as long as the room is open, so a second tap on Start can't open another room alongside it.
     private var hostJob: Job? = null
     private var noJoinTimeoutJob: Job? = null
     private var hostRegistration: NsdManager.RegistrationListener? = null
@@ -236,7 +229,7 @@ class LocalListeningRoomRepository(context: Context) {
                 val server = ServerSocket(0)
                 serverSocket = server
                 val code = buildRoomCode()
-                // The name is announced to the whole network, so it can't hold the code.
+                // Announced to the whole network, so it can't hold the code.
                 val name = appContext.getString(R.string.listening_room_default_name, (100 + rng.nextInt(900)).toString())
                 registerHost(name, server.localPort)
                 val ip = localIpAddress()
@@ -371,7 +364,7 @@ class LocalListeningRoomRepository(context: Context) {
             writer.newLine()
             writer.flush()
             synchronized(this) {
-                // Leaving can land while this was connecting, and mustn't put the guest back in the room.
+                // Leaving while connecting mustn't put the guest back.
                 job.ensureActive()
                 guestSocket = socket
                 hostClock = HostClock()
@@ -396,7 +389,7 @@ class LocalListeningRoomRepository(context: Context) {
             val socket = guestSocket ?: return
             val ended = runCatching { readGuestMessages(socket) { accepted = true } }
             currentCoroutineContext().ensureActive()
-            // The host answers only once it takes the code, and hangs up without a word when it doesn't.
+            // The host hangs up without a word on a wrong code.
             if (!accepted && ended.exceptionOrNull() !is SocketTimeoutException) {
                 stopRoom(appContext.getString(R.string.listening_room_code_refused))
                 return
@@ -485,7 +478,6 @@ class LocalListeningRoomRepository(context: Context) {
                         val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream()))
                         guest.writer = writer
                         updateParticipantCount()
-                        // Reading until the socket closes also notices a guest that left at once.
                         while (true) {
                             val line = reader.readLineBounded(MAX_WIRE_LINE_LENGTH) ?: break
                             val ping = runCatching { json.decodeFromString<WireMessage>(line) }.getOrNull()
@@ -528,7 +520,7 @@ class LocalListeningRoomRepository(context: Context) {
 
     @Synchronized
     private fun stopRoom(notice: String?) {
-        // A room still being set up would otherwise finish after this and block the next Start.
+        // A room still setting up would otherwise block the next Start.
         hostJob?.cancel()
         hostJob = null
         joinJob?.cancel()
@@ -575,7 +567,7 @@ class LocalListeningRoomRepository(context: Context) {
         )?.hostAddress
     }.getOrNull()
 
-    // Mobile data and VPN addresses can come first in the list of interfaces, and guests can't reach those.
+    // Mobile data and VPN addresses can come first, and guests can't reach those.
     @Suppress("DEPRECATION")
     private fun wifiAddress(): String? = runCatching {
         val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
@@ -596,7 +588,6 @@ class LocalListeningRoomRepository(context: Context) {
         updateParticipantCount()
     }
 
-    // Guests join and leave on different threads, so an older count can't be posted after a newer one.
     @Synchronized
     private fun updateParticipantCount() {
         if (_state.value.role != ListeningRoomRole.HOST) return
@@ -607,7 +598,7 @@ class LocalListeningRoomRepository(context: Context) {
         _state.value = _state.value.copy(participantCount = count)
         when {
             count == 0 -> notifications.cancel(GUESTS_NOTIFICATION)
-            // A leave only corrects one still showing, so a dismissed one doesn't come back.
+            // A leave only updates one still showing, so a dismissed one stays gone.
             joined || notifications.activeNotifications.any { it.id == GUESTS_NOTIFICATION } -> notifyGuests(count)
         }
     }
@@ -629,10 +620,7 @@ class LocalListeningRoomRepository(context: Context) {
     }
 }
 
-/**
- * Closes [socket] if [block] isn't done in [timeoutMs]. A socket's own timeout starts again with every byte read and
- * doesn't cover writing, so a slow guest could otherwise hold its place for good.
- */
+/** A socket's timeout resets on every byte and doesn't cover writes, so a slow guest could hold its place forever. */
 internal inline fun <T> CoroutineScope.closingAfter(timeoutMs: Long, socket: Socket, block: () -> T): T {
     val deadline = launch {
         delay(timeoutMs)
@@ -659,7 +647,7 @@ internal fun BufferedReader.readLineBounded(maxLength: Int): String? {
     }
 }
 
-/** The address guests can reach without Wi-Fi: this phone's own hotspot, else another network that isn't mobile data or a VPN. */
+/** This phone's hotspot first, else a network that isn't mobile data or a VPN. */
 internal fun roomAddress(addresses: List<Pair<String, Inet4Address>>): Inet4Address? = addresses
     .filter { (network, address) -> address.isSiteLocalAddress && UNREACHABLE_NETWORKS.none { it in network } }
     .sortedByDescending { (network, _) -> HOTSPOT_NETWORKS.any(network::startsWith) }
