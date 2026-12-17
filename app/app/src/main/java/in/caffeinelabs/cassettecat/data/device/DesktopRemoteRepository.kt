@@ -602,6 +602,9 @@ class DesktopRemoteRepository private constructor(context: Context) {
         return true
     }
 
+    /** Whether the app's screens are open to carry out a transfer. */
+    val handlesTransfers: Boolean get() = _transferRequest.subscriptionCount.value > 0
+
     fun requestTransfer(toDesktop: Boolean) {
         _transferRequest.value = toDesktop
     }

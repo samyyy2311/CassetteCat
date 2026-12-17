@@ -34,6 +34,7 @@ private const val IDLE_CHECK_IN_MS = 30_000L
 private const val IDLE_AFTER_MS = 10 * 60 * 1000L
 // The computer accepts check-ins up to 64 KB.
 private const val ARTWORK_MAX_CHARS = 48_000
+private const val HANDOFF_QUEUE_LIMIT = 100
 
 /** After a long pause the check-ins slow down to save battery; the computer keeps showing the phone. */
 internal fun checkInDelayMs(pausedForMs: Long, inFront: Boolean): Long = when {
@@ -84,7 +85,10 @@ internal class PhoneCheckIns(
             val cover = if (sendArtwork) artwork(song) else null
             val reply = desktop.checkIn(song, isPlaying, player.currentPosition, volumePercent(), cover)
             sendArtwork = reply.needsArtwork
-            reply.commands.forEach(::run)
+            reply.commands.forEach { command ->
+                // With the app closed no screen takes the request, so the song goes over from here.
+                if (command == "handoff" && !desktop.handlesTransfers) launch { handOffHere() } else run(command)
+            }
             if (reply.playNext.isNotEmpty()) launch { playNext(reply.playNext) }
             delay(checkInDelayMs(if (isPlaying) 0 else SystemClock.elapsedRealtime() - since, desktop.isInFront))
         }
@@ -96,6 +100,16 @@ internal class PhoneCheckIns(
         if (songs.isNotEmpty() && player.currentMediaItem != null) {
             player.addMediaItems(player.currentMediaItemIndex + 1, songs.map { it.toMediaItem(context) })
         }
+    }
+
+    // Control moves only once the computer has taken the song, as from the app.
+    private suspend fun handOffHere() {
+        val (song, isPlaying) = nowPlaying() ?: return
+        val upNext = (player.currentMediaItemIndex + 1 until player.mediaItemCount).take(HANDOFF_QUEUE_LIMIT)
+            .map { edited(player.getMediaItemAt(it).toSessionSong()) }
+        if (!desktop.handOff(listOf(song) + upNext, player.currentPosition, isPlaying)) return
+        player.pause()
+        desktop.setControlling(true)
     }
 
     private fun run(command: String) {
