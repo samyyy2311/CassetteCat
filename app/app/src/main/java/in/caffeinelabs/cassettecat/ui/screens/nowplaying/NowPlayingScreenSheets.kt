@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -75,6 +77,12 @@ internal fun NowPlayingScreenSheetsHost(
     onNavigateToDriveMode: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
+    val movingCovers by remember { MovingCovers.all(context) }.collectAsStateWithLifecycle()
+    var movingCoverAlbum by remember { mutableStateOf<String?>(null) }
+    val pickMovingCover = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val album = movingCoverAlbum
+        if (uri != null && album != null) MovingCovers.set(context, album, uri)
+    }
 
     if (sheetState.showMenu) {
         song?.let { currentSong ->
@@ -102,6 +110,12 @@ internal fun NowPlayingScreenSheetsHost(
                 onOpenSleepTimer = { sheetState.showSleepTimerPicker = true },
                 onOpenDriveMode = onNavigateToDriveMode,
                 onSearchCoverOnline = { sheetState.showCoverSearch = true },
+                hasMovingCover = currentSong.albumId in movingCovers,
+                onPickMovingCover = {
+                    movingCoverAlbum = currentSong.albumId
+                    pickMovingCover.launch(arrayOf("video/mp4", "image/gif", "image/webp"))
+                },
+                onRemoveMovingCover = { MovingCovers.remove(context, currentSong.albumId) },
                 onDismiss = { sheetState.showMenu = false }
             )
         }

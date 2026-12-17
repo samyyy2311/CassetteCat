@@ -1487,6 +1487,9 @@
     <string name="now_playing_search_cover">Search Album Cover Online</string>
     <string name="now_playing_search_cover_short">Search Cover Online</string>
     <string name="now_playing_search_cover_description">Find and apply high-resolution artwork</string>
+    <string name="now_playing_moving_cover">Add Moving Cover</string>
+    <string name="now_playing_moving_cover_description">Pick a video, GIF or WebP from your phone for this album</string>
+    <string name="now_playing_remove_moving_cover">Remove Moving Cover</string>
     <string name="now_playing_audio_output">Audio output</string>
     <string name="now_playing_eq_badge" translatable="false">EQ</string>
     <string name="now_playing_playback_speed">Playback Speed</string>

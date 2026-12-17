@@ -156,6 +156,9 @@ internal fun NowPlayingActionsSheet(
     onOpenSleepTimer: () -> Unit,
     onOpenDriveMode: () -> Unit = {},
     onSearchCoverOnline: () -> Unit = {},
+    hasMovingCover: Boolean = false,
+    onPickMovingCover: () -> Unit = {},
+    onRemoveMovingCover: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val btDevice = rememberConnectedBluetoothDevice()
@@ -386,6 +389,17 @@ internal fun NowPlayingActionsSheet(
                     onDismiss()
                 }
             )
+            if (song.source != MusicSource.Radio) {
+                SongActionRow(
+                    iconRes = R.drawable.lucide_ic_image,
+                    label = stringResource(if (hasMovingCover) AppR.string.now_playing_remove_moving_cover else AppR.string.now_playing_moving_cover),
+                    subtitle = if (hasMovingCover) null else stringResource(AppR.string.now_playing_moving_cover_description),
+                    onClick = {
+                        if (hasMovingCover) onRemoveMovingCover() else onPickMovingCover()
+                        onDismiss()
+                    }
+                )
+            }
 
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
