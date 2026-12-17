@@ -891,8 +891,10 @@ class PlaybackService : MediaLibraryService() {
             val result = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(availableSessionCommands)
             // Apps Android hides from this one, such as floating players working through notification access, count
-            // as untrusted and may only read by default. They still need to play, pause, skip and seek.
+            // as untrusted and may only read by default. They still need to play, pause, skip and seek, but not to
+            // browse the library or change likes.
             if (!controller.isTrusted) {
+                result.setAvailableSessionCommands(SessionCommands.Builder().add(SessionCommand(ACTION_CUSTOM_SHUFFLE, Bundle.EMPTY)).build())
                 result.setAvailablePlayerCommands(
                     MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_PLAYER_COMMANDS.buildUpon().addAll(
                         Player.COMMAND_PLAY_PAUSE,

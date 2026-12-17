@@ -40,6 +40,8 @@ import `in`.caffeinelabs.cassettecat.data.library.musicBrainzTagsFrom
 import `in`.caffeinelabs.cassettecat.data.library.tagChanges
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongMatch
 import `in`.caffeinelabs.cassettecat.data.streaming.isSameAccountAs
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
+import `in`.caffeinelabs.cassettecat.data.streaming.ofAccount
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.stats.withSongIds
 import `in`.caffeinelabs.cassettecat.data.device.TypedCode
@@ -810,6 +812,19 @@ class CoreLogicTest {
         assertTrue(home.isSameAccountAs(StreamingServerConfig(serverUrl = "HTTPS://Music.example.com/", username = "Sam")))
         assertFalse(home.copy(serverUrl = "https://example.com/Music").isSameAccountAs(StreamingServerConfig(serverUrl = "https://example.com/music", username = "Sam")))
         assertFalse(home.isSameAccountAs(StreamingServerConfig(serverUrl = "http://192.168.1.6:4533", username = "Sam")))
+    }
+
+    @Test
+    fun theCarOnlyUsesSavedSongsOfTheAccountSignedInNow() {
+        val noAddress = org.mockito.Mockito.mock(Uri::class.java)
+        val home = StreamingServerConfig(serverUrl = "http://192.168.1.5:4533", username = "Sam", connected = true)
+        val saved = ServerSongs(home, listOf(BackupSong("subsonic:7", "Song", "Artist", "Album", 1_000L)))
+        val songs = saved.ofAccount(home, MusicSource.Subsonic, noAddress)
+        assertEquals(listOf("subsonic:7"), songs.map { it.id })
+        assertEquals(MusicSource.Subsonic, songs.single().source)
+        assertTrue(saved.ofAccount(home.copy(connected = false), MusicSource.Subsonic, noAddress).isEmpty())
+        assertTrue(saved.ofAccount(home.copy(username = "Alex"), MusicSource.Subsonic, noAddress).isEmpty())
+        assertTrue(null.ofAccount(home, MusicSource.Subsonic, noAddress).isEmpty())
     }
 
     @Test
