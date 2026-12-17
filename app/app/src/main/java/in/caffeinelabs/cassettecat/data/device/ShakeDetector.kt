@@ -123,7 +123,7 @@ class ShakeDetector(
         val dynamicZ = (rawZ - gravity[2]) / SensorManager.GRAVITY_EARTH
         val dynamicGForce = sqrt(dynamicX * dynamicX + dynamicY * dynamicY + dynamicZ * dynamicZ)
 
-        // Needs a reversal, so a single bump isn't a shake.
+        // Require directional reversal to distinguish shakes from single bumps.
         if (dynamicGForce >= currentLinearThresholdG) {
             val absX = abs(dynamicX)
             val absY = abs(dynamicY)

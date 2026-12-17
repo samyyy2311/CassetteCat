@@ -14,7 +14,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 class JellyfinApiException(message: String) : Exception(message)
 
-// "container|codec" limits a container's codecs. WAV is limited to PCM forms Media3 reads.
+// What the phone's player decodes; "container|codec" limits a container to those codecs.
+// WAV is limited to the PCM forms Media3 reads, so ADPCM and the like are converted.
 private const val PLAYABLE_CONTAINERS =
     "mp3,aac,m4a|aac|flac,m4b|aac,mp4|aac|flac,flac,ogg|vorbis|opus|flac,oga|vorbis|opus|flac,opus,webm|opus,webma|opus," +
         "wav|pcm_s16le|pcm_s24le|pcm_s32le|pcm_u8|pcm_f32le|pcm_alaw|pcm_mulaw"
@@ -133,7 +134,7 @@ class JellyfinApiClient(serverUrl: String, private val deviceId: String) {
         response.close()
     }
 
-    /** So it isn't left in the server's device list. */
+    /** Ends this phone's sign-in on the server, so it isn't left in the server's list of devices. */
     suspend fun logout(accessToken: String) = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url("$baseUrl/Sessions/Logout")
@@ -149,17 +150,19 @@ class JellyfinApiClient(serverUrl: String, private val deviceId: String) {
             .header("Authorization", authorizationHeader(accessToken))
             .build()
         val body = sharedHttpClient.newCall(request).await().use { response ->
-            // 404 means no lyrics.
+            // Jellyfin answers 404 for a song without lyrics.
             if (!response.isSuccessful) return@withContext null
             response.body.string()
         }
         val lyrics = sharedJson.decodeFromString(JellyfinLyrics.serializer(), body)
-        // Ticks of 100 ns. Some versions omit IsSynced, so start times decide.
+        // Start times are in ticks of 100 nanoseconds.
+        // Some versions leave out whether they're timed, so then their start times say.
         val timed = lyrics.Metadata.IsSynced ?: lyrics.Lyrics.any { it.Start != null }
         lyricsText(lyrics.Lyrics.map { (it.Start?.div(10_000)) to it.Text }, timed)
     }
 
-    // Formats the phone can't decode are converted to MP3 by the server.
+    // The universal stream sends a song as it is when the player reads its format, and otherwise has the server
+    // convert it to MP3, so ALAC, WMA, APE and other formats the phone can't decode still play.
     fun streamUrl(itemId: String, accessToken: String): String =
         "$baseUrl/Audio/$itemId/universal".toHttpUrl().newBuilder()
             .addQueryParameter("container", PLAYABLE_CONTAINERS)
@@ -167,7 +170,7 @@ class JellyfinApiClient(serverUrl: String, private val deviceId: String) {
             .addQueryParameter("transcodingProtocol", "http")
             .addQueryParameter("audioCodec", "mp3")
             .addQueryParameter("audioBitRate", "320000")
-            // High enough that lossless files aren't converted.
+            // High enough that lossless files are sent as they are rather than converted to fit.
             .addQueryParameter("maxStreamingBitrate", "140000000")
             .addQueryParameter("deviceId", deviceId)
             .addQueryParameter("ApiKey", accessToken)

@@ -66,7 +66,7 @@ fun TransportButton(
             .clip(CircleShape)
             .background(capBrush)
             .border(if (accented) 1.5.dp else 1.dp, borderColor, CircleShape)
-            // Labelled itself when no icon carries the description.
+            // Without an icon to carry the description, the button itself is labelled.
             .then(
                 if (iconRes == null && contentDescription != null) {
                     Modifier.semantics { this.contentDescription = contentDescription }

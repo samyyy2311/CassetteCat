@@ -19,7 +19,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.blackoutActive
 
 private const val NOTIFICATION_ID = 2
 private const val SUMMARY_NOTIFICATION_ID = 3
-// Clear of the ids other background work counts up from zero.
+// Away from the ids other background work in the app counts up from zero.
 private const val SCHEDULER_JOB_ID = 1_000_000
 private const val CHANNEL_ID = "cassettecat_downloads"
 
@@ -32,6 +32,7 @@ class SongDownloadService : DownloadService(
 ) {
     private val notificationHelper by lazy { DownloadNotificationHelper(this, CHANNEL_ID) }
 
+    // The last outcome of each song, so a failed one that's retried and finishes counts as finished.
     private val outcomes = mutableMapOf<String, Int>()
     private val summary = object : DownloadManager.Listener {
         override fun onDownloadChanged(downloadManager: DownloadManager, download: Download, finalException: Exception?) {
@@ -40,8 +41,9 @@ class SongDownloadService : DownloadService(
             }
         }
 
+        // Once for the whole batch, as the progress notification goes when it ends.
         override fun onIdle(downloadManager: DownloadManager) {
-            // Also idle while songs wait for a network or are paused.
+            // Also idle while songs wait for a network or are paused, which isn't the batch ending.
             if (outcomes.isEmpty() || downloadManager.currentDownloads.isNotEmpty()) return
             val failed = outcomes.values.count { it == Download.STATE_FAILED }
             val finished = outcomes.size - failed
@@ -66,7 +68,7 @@ class SongDownloadService : DownloadService(
 
     override fun onCreate() {
         super.onCreate()
-        // Starting the service resumes every download, even one started only to remove.
+        // Starting the service resumes every download, even when it was only started to remove one.
         if (blackoutActive) downloadManager.pauseDownloads()
         downloadManager.addListener(summary)
     }
@@ -78,7 +80,8 @@ class SongDownloadService : DownloadService(
 
     override fun getDownloadManager(): DownloadManager = SongDownloadRepository.getInstance(this).downloadManager
 
-    // Only used before Android 12, which blocks starting a service from the background.
+    // Starts downloads waiting for a network again once the app is gone. Only asked for before Android 12, which doesn't
+    // let a service start from the background.
     override fun getScheduler(): Scheduler = PlatformScheduler(this, SCHEDULER_JOB_ID)
 
     override fun getForegroundNotification(downloads: MutableList<Download>, notMetRequirements: Int): Notification =

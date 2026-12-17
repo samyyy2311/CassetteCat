@@ -81,11 +81,11 @@ fun UpdateSheet(version: String, notes: List<ReleaseSection>, onDownload: () -> 
     }
 }
 
-/** Offered a few days after install, and again after Later. */
+/** Offered a few days after install, and again after Later, so new listeners hear about the community. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiscordInviteSheet(onJoin: () -> Unit, onDismiss: () -> Unit) {
-    // Closed only by its buttons, so a stray tap or back press doesn't lose it.
+    // Closed only by its buttons, so a tap beside it or a back press doesn't lose the invite.
     ModalBottomSheet(
         onDismissRequest = {},
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden }),
@@ -132,7 +132,7 @@ private fun ReleaseSheet(
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
-        // Scrolls as a whole so buttons stay reachable in landscape.
+        // The whole sheet scrolls too, so on a short landscape screen the buttons stay reachable under the notes.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -158,7 +158,7 @@ private fun ReleaseSheet(
             }
             if (notes.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
-                // Notes scroll within half the screen to keep the buttons in reach.
+                // A long release scrolls within half the screen, so the sheet stays compact and its buttons in reach.
                 Column(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier

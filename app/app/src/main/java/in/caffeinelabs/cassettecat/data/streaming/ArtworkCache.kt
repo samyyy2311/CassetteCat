@@ -9,20 +9,20 @@ import kotlinx.coroutines.withContext
 private const val THUMBNAIL_DIMENSION = 300
 private const val FULL_DIMENSION = 1440
 
-// Keep thumbnails when hidden; memory pressure still clears both.
+// Keep thumbnails when the UI is hidden; memory pressure still clears both caches.
 @Suppress("DEPRECATION")
 internal fun shouldClearArtworkThumbnails(level: Int): Boolean =
     level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
         level in ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW until ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
 
-// Separate, so dropping large images keeps lists drawing.
+// Thumbnails and full-size images live in separate caches so dropping the large ones keeps lists drawing.
 internal class ArtworkCache(thumbnailBytes: Int, fullBytes: Int) {
     private val thumbnails = bitmapCache(thumbnailBytes)
     private val full = bitmapCache(fullBytes)
 
     fun get(key: String, thumbnail: Boolean): Bitmap? = cacheFor(thumbnail).get(key)
 
-    /** [keep] can reject a result that went stale while loading. */
+    /** The cached image, or [fetch]'s, kept for next time unless [keep] says it's out of date by the time it's back. */
     suspend fun getOrLoad(
         key: String,
         thumbnail: Boolean,

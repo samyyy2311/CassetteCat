@@ -56,6 +56,7 @@ class GitHubUpdateChecker {
                 UpdateCheckResult.UpdateAvailable(
                     version = latestVersion,
                     url = release.html_url,
+                    // The release text is the version's changelog section, so it reads like What's New.
                     notes = releaseNotesFrom(release.body.orEmpty(), latestVersion)
                 )
             } else {
@@ -76,7 +77,7 @@ internal fun isNewer(latest: String, current: String): Boolean {
     return false
 }
 
-/** Asks GitHub at most daily; each version is offered once. */
+/** An update to offer on launch: GitHub is asked at most once a day, and each version is offered once. */
 suspend fun updateToPrompt(context: Context, currentVersion: String): UpdateCheckResult.UpdateAvailable? {
     val prefs = context.updateDataStore.data.first()
     val now = System.currentTimeMillis()
@@ -90,7 +91,10 @@ suspend fun markUpdatePrompted(context: Context, version: String) {
     context.updateDataStore.edit { it[PROMPTED_VERSION] = version }
 }
 
-/** Separate from [updateToPrompt]'s daily limit so neither blocks the other. */
+/**
+ * An update not yet downloaded or notified, checked apart from [updateToPrompt]'s daily limit so neither keeps the
+ * other from checking. Each version is notified once, however often the app reminds about it.
+ */
 suspend fun updateToNotify(context: Context, currentVersion: String): UpdateCheckResult.UpdateAvailable? {
     val update = GitHubUpdateChecker().checkForUpdate(currentVersion) as? UpdateCheckResult.UpdateAvailable ?: return null
     val prefs = context.updateDataStore.data.first()
@@ -122,7 +126,7 @@ fun releaseNotesFrom(changelog: String, version: String): List<ReleaseSection> {
     return sections.filter { it.notes.isNotEmpty() }
 }
 
-// A debug build's suffix isn't part of the release.
+// A test build's "-debug" suffix isn't part of the release it's built from.
 fun releaseNotes(context: Context, version: String): List<ReleaseSection> =
     releaseNotesFrom(context.assets.open("CHANGELOG.md").bufferedReader().use { it.readText() }, version.removeSuffix("-debug"))
 

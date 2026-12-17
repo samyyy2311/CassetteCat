@@ -11,6 +11,7 @@ private const val REPLAY_START_MS = 5_000L
 internal fun countsAsScrobble(listenedMs: Long, durationMs: Long): Boolean =
     durationMs > SCROBBLE_MIN_LENGTH_MS && listenedMs >= minOf(durationMs / 2, SCROBBLE_MAX_WAIT_MS)
 
+/** Follows what is heard, whichever way it was started, and reports each song as it starts, scrobbles and finishes. */
 internal class ListenTracker(
     private val onStarted: (Song) -> Unit,
     private val onScrobble: (song: Song, startedAtMs: Long) -> Unit,
@@ -26,7 +27,10 @@ internal class ListenTracker(
 
     private var current: Current? = null
 
-    /** [heardMs] belongs to the song playing at the last call. A new song starts only once it's [playing]. */
+    /**
+     * [heardMs] is the time played since the last call, which belongs to the song that was playing then. A new song starts
+     * only once it's [playing], not while it loads.
+     */
     fun advance(song: Song?, positionMs: Long, durationMs: Long, heardMs: Long, nowMs: Long, playing: Boolean = true) {
         current?.let {
             if (it.song.id == song?.id && durationMs > 0) it.durationMs = durationMs
@@ -47,7 +51,7 @@ internal class ListenTracker(
         current?.positionMs = positionMs
     }
 
-    // Skips count toward listening time but aren't plays.
+    // Skips are reported too, for listening time, but only a counted listen is a play.
     fun finish(nowMs: Long) {
         val done = current ?: return
         current = null

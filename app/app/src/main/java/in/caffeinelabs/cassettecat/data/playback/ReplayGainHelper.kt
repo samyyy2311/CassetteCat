@@ -45,7 +45,8 @@ fun extractReplayGain(tracks: Tracks): ReplayGain? {
 
 internal fun parseGainDb(raw: String): Float? = raw.replace(GAIN_SUFFIX_REGEX, "").trim().toFloatOrNull()?.takeIf(Float::isFinite)
 
-// Capped at 1, as Media3 rejects higher volumes; positive gain only cancels a tag that turns a song down.
+// Capped at 1 because Media3 rejects a player volume above 1. Lifting a quiet song would need a limiter,
+// so positive gain only ever cancels out a tag that turns a song down; the equalizer's Preamp Gain boosts.
 fun ReplayGain?.volumeMultiplier(replayGainEnabled: Boolean = true, preAmpDb: Int = 0): Float {
     if (!replayGainEnabled) {
         if (preAmpDb == 0) return 1f

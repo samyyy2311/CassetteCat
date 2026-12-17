@@ -39,7 +39,7 @@ class FolderCoverRepository private constructor(private val context: Context) {
         if (replaced != null && replaced != newPath) storage.delete(replaced)
     }
 
-    // Read in the same edit, so a quick second pick deletes the right file.
+    // Returns the cover it replaced, read in the same edit so a quick second pick deletes the right file.
     private suspend fun setCover(folderPath: String, coverPath: String): String? {
         var previous: String? = null
         context.folderCoverDataStore.edit { prefs ->

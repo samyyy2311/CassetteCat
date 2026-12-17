@@ -58,7 +58,7 @@ class MediaLibraryTree(private val context: Context) {
         )
     }
 
-    // Resolves stations from recent browsing that aren't favorites.
+    // Caches recent browsing batches to resolve unfavorited stations on Android Auto.
     @Volatile private var cachedRadioResults: Map<String, Song> = emptyMap()
 
     val rootItem: MediaItem = folderItem(ROOT_ID, "CassetteCat")
@@ -94,7 +94,7 @@ class MediaLibraryTree(private val context: Context) {
         else -> localLibrary.getSongs().firstOrNull { it.id == mediaId }?.toMediaItem(context) ?: serverSongItem(mediaId)
     }
 
-    // From the list saved at the last library load, so the car doesn't wait for the server.
+    // The songs the server library saved when it last loaded, so the car doesn't wait for the server.
     private suspend fun serverSongs(): List<Song> = StreamingProtocol.entries.flatMap { protocol ->
         val source = if (protocol == StreamingProtocol.SUBSONIC) MusicSource.Subsonic else MusicSource.Jellyfin
         ServerSongs.load(context, protocol).ofAccount(servers.config(protocol).first(), source, Uri.EMPTY)
@@ -112,6 +112,7 @@ class MediaLibraryTree(private val context: Context) {
         return localLibrary.getSongs().filter { it.id in wanted }.associate { it.id to it.toMediaItem(context) }
     }
 
+    /** Songs on the phone that go with [seed], without the ones in [exclude]. */
     suspend fun autoplayItems(seed: Song, exclude: Set<String>): List<MediaItem> {
         val songs = localLibrary.getSongs()
         val known = songs.firstOrNull { it.id == seed.id } ?: seed
@@ -121,6 +122,7 @@ class MediaLibraryTree(private val context: Context) {
     suspend fun children(parentId: String): List<MediaItem>? {
         val songs = localLibrary.getSongs()
         return when {
+            // Playlists and stations don't need songs on the phone.
             parentId == ROOT_ID -> if (songs.isEmpty()) {
                 listOfNotNull(
                     messageItem(),

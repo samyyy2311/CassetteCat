@@ -11,7 +11,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import java.io.File
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-// SimpleCache may only be opened once per process for a directory.
+// SimpleCache must only be opened once per process for a directory.
 @UnstableApi
 object DownloadCache {
     @Volatile private var cache: SimpleCache? = null
@@ -23,7 +23,7 @@ object DownloadCache {
 
     fun get(context: Context): SimpleCache = cache ?: synchronized(this) {
         cache ?: run {
-            // The rules keep within the space limit and never remove songs downloaded by hand.
+            // The download rules keep within the space limit themselves, and never remove a song downloaded by hand.
             SimpleCache(
                 File(context.filesDir, "song_downloads"),
                 NoOpCacheEvictor(),
@@ -33,11 +33,12 @@ object DownloadCache {
     }
 }
 
-// Server URLs rotate their sign-in, so cache by song id.
+// Server stream URLs rotate auth salts; key on the item ID so cached audio persists across sessions.
 @UnstableApi
 val StreamCacheKeyFactory = CacheKeyFactory { dataSpec -> streamCacheKey(dataSpec.uri.toString()) }
 
-// Only server streams are keyed by song: other URLs can carry an id that names something else.
+// Only a server's own stream URL is keyed by its song: a computer's stream or a station's URL can carry an id
+// that names something else, and sharing a key would play one in place of the other.
 internal fun streamCacheKey(url: String): String {
     val parsed = url.toHttpUrlOrNull() ?: return url
     val path = parsed.encodedPath

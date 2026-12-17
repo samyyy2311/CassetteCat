@@ -16,10 +16,11 @@ import androidx.compose.ui.platform.LocalContext
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import java.io.File
 
+/** Deletes a song's file, asking for permission where Android needs it, then calls [onFinished]. */
 @Composable
 fun rememberSongDeleter(onFinished: () -> Unit): (Song) -> Unit {
     val resolver = LocalContext.current.contentResolver
-    // Saved, as Android can kill the screen while its prompt is open.
+    // Saved, as Android can close the app's screen while its own question is open.
     var pendingUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var pendingPath by rememberSaveable { mutableStateOf<String?>(null) }
     val systemDelete = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { onFinished() }

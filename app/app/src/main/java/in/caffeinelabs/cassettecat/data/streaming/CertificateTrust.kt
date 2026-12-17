@@ -42,18 +42,20 @@ tailrec fun Throwable.findUntrustedCertificateCause(): UntrustedCertificateExcep
     else -> null
 }
 
-/** Trusted only at the computer's address. */
+/** The paired computer's self-signed certificate, trusted only at the computer's address. */
 data class DesktopCertificate(val host: String, val fingerprint: String)
 
 private object CertificatePinStore {
-    // Host and fingerprint. Older pins without a host are still trusted anywhere.
+    // Each a server's host and its certificate's fingerprint. A fingerprint saved on its own, before pins named their
+    // server, is still trusted at any address, so servers trusted then keep working.
     @Volatile var pinned: Set<String> = emptySet()
     // TODO(1.14): stop trusting fingerprints saved on their own, as by then the ones in use name their server.
     @Volatile var nameServer: (host: String, fingerprint: String) -> Unit = { _, _ -> }
     @Volatile var desktop: DesktopCertificate? = null
-    // Saved only once pairing succeeds.
+    // Trusted in memory while a computer is being paired, and saved only once pairing succeeds.
     @Volatile var pairingDesktop: DesktopCertificate? = null
-    // Stays trusted after the party, as a resumed TLS session skips the trust check.
+    // The computer whose party this phone last asked to join. It stays trusted after the party, as a resumed TLS
+    // session would skip the check that trusts it again, and is replaced when the phone joins another computer.
     @Volatile var partyDesktop: DesktopCertificate? = null
 }
 
@@ -65,7 +67,11 @@ fun trustPairingCertificate(certificate: DesktopCertificate?) {
     CertificatePinStore.pairingDesktop = certificate
 }
 
-/** When pairing's answer names its certificate, only that one is kept. */
+/**
+ * The certificate trusted at [host] while pairing: the one met while pairing, or one already trusted there, such as
+ * from joining that computer's party, so permanent pairing keeps it. When pairing's own answer names the certificate
+ * it came over ([fingerprint]), only that one is kept, so an older one the pairing never saw isn't saved.
+ */
 fun pairingCertificateAt(host: String, fingerprint: String?): DesktopCertificate? {
     val trusted = listOfNotNull(CertificatePinStore.pairingDesktop, CertificatePinStore.partyDesktop, CertificatePinStore.desktop)
         .filter { it.host.equals(host, ignoreCase = true) }
@@ -91,7 +97,8 @@ private fun systemDefaultTrustManager(): X509TrustManager {
     return factory.trustManagers.filterIsInstance<X509TrustManager>().first()
 }
 
-// Extended so the pin can match the host; Android calls the host-named check by reflection.
+// Extended so the TLS stack names the host it connects to, which a pin has to match. Not private, as Android calls the
+// host-named check below by reflection.
 @Suppress("CustomX509TrustManager")
 internal class TofuTrustManager(private val systemDefault: X509TrustManager) : X509ExtendedTrustManager() {
     override fun checkClientTrusted(chain: Array<out X509Certificate>, authType: String) =
@@ -121,7 +128,7 @@ internal class TofuTrustManager(private val systemDefault: X509TrustManager) : X
             val pinnedHere = host != null && isPinnedAt(host, fingerprint)
             val pinned = pinnedHere || fingerprint in CertificatePinStore.pinned
             if (pinned && !pinnedHere && host != null) CertificatePinStore.nameServer(host, fingerprint)
-            // Only at its own address, so it can't stand in for a site it names.
+            // A computer's certificate is trusted only at its own address, so it can't stand in for a site it names.
             if (!pinned && desktopCertificates().none { it.fingerprint == fingerprint && it.host.equals(host, ignoreCase = true) }) {
                 throw UntrustedCertificateException(fingerprint, host, systemFailure)
             }
@@ -130,7 +137,9 @@ internal class TofuTrustManager(private val systemDefault: X509TrustManager) : X
 
     override fun getAcceptedIssuers(): Array<X509Certificate> = systemDefault.acceptedIssuers
 
-    // Found by X509TrustManagerExtensions, which OkHttp uses to name a chain's certificates.
+    // Found by Android's X509TrustManagerExtensions, which OkHttp checks a connection's chain with before naming its
+    // certificates. Without it a self-signed certificate is checked against the system's roots alone, so a response
+    // over one names none.
     @Suppress("unused")
     fun checkServerTrusted(chain: Array<X509Certificate>, authType: String, host: String?): List<X509Certificate> {
         checkServer(chain, authType, host)
@@ -142,7 +151,11 @@ val tofuTrustManager: X509TrustManager = TofuTrustManager(systemDefaultTrustMana
 
 private val systemHostnameVerifier: HostnameVerifier = HttpsURLConnection.getDefaultHostnameVerifier()
 
-/** The computer's certificate names no host, so it's matched by address instead. */
+/**
+ * Accepts the computer's certificate, which names no host, only at the computer's own address, and a server's trusted
+ * certificate at the address it was trusted at, which may be one the certificate doesn't name, such as an IP address.
+ * One trusted before pins named their server is accepted at any address, as the trust check accepts it.
+ */
 val pinnedHostnameVerifier = HostnameVerifier { host, session ->
     systemHostnameVerifier.verify(host, session) || run {
         val fingerprint = runCatching { (session.peerCertificates.first() as X509Certificate).sha256Fingerprint() }.getOrNull()

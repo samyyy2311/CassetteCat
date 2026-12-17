@@ -28,7 +28,9 @@ internal fun parseDiscoveryReply(payload: String, host: String): DiscoveredDeskt
         ?.takeIf { it.name.isNotBlank() && it.port in 1..65535 }
         ?.let { DiscoveredDesktop(it.name, host, it.port) }
 
-// Many networks drop the global broadcast, so subnet broadcasts and small-network hosts are probed too.
+// Many routers and phones drop the global broadcast, so the probe also goes to each network's own broadcast
+// address and, on home-sized networks, straight to every host. Only Wi-Fi and Ethernet are probed, never
+// mobile data or a VPN.
 private fun probeTargets(): List<InetAddress> {
     val targets = mutableListOf(InetAddress.getByName("255.255.255.255"))
     NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()

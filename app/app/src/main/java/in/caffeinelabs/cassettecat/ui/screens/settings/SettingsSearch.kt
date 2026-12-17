@@ -41,7 +41,7 @@ private val navigation = customisation + AppR.string.customization_startup_libra
 private val settingsEntries = listOfNotNull(
     SettingsEntry(AppR.string.customization_theme, customisation, CustomizationRoute.THEME),
     SettingsEntry(AppR.string.customization_effects, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),
-    // Per-app language exists from Android 13.
+    // The row is only there from Android 13, which added a language per app.
     SettingsEntry(AppR.string.customization_app_language, customisation + AppR.string.customization_theme, CustomizationRoute.THEME)
         .takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU },
     SettingsEntry(AppR.string.customization_accent_palette, customisation + AppR.string.customization_theme, CustomizationRoute.THEME),

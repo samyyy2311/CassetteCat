@@ -166,11 +166,16 @@ import android.provider.DocumentsContract
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
 import java.io.IOException
 
+/** A song's artwork or an artist's photo, for a card's art or a row's picture. */
 internal data class CardArt(val song: Song? = null, val artist: String? = null) {
     val key: String get() = artist?.let { "artist:$it" } ?: song?.id?.let { "song:$it" } ?: ""
 }
 
-/** [tone] picks a colour from a set, else taken from [art]; [song] plays while shown. */
+/**
+ * A story card to share. Every card has the cat and its period, [label], at the foot, and differs in its [body]. Its
+ * colour is the [tone]'th of a set, so a set of cards runs through them, or else taken from its [art]. [song] plays while
+ * the card is shown.
+ */
 internal data class RecordCard(
     val label: String,
     val art: List<CardArt>,
@@ -179,6 +184,7 @@ internal data class RecordCard(
     val tone: Int = -1
 )
 
+/** A number, large, with what it counts; or a [headline] in its place, such as a month's name. */
 internal data class CardCounter(
     val value: Long,
     val unit: String,
@@ -198,12 +204,19 @@ internal sealed interface CardBody {
         val banded: Boolean get() = covers.isNotEmpty() || faces.isNotEmpty()
     }
 
+    /** Everything at once, to share on its own: the number, both top lists, and a few facts along a line. */
     data class Summary(val counter: CardCounter, val a: RowSection, val b: RowSection, val facts: List<Fact>) : CardBody
 
+    /** A ranked list with pictures, under a number. */
     data class Rows(val counter: CardCounter, val section: RowSection) : CardBody
 
+    /** A ranked list of names alone, with their counts. */
     data class Names(val section: RowSection) : CardBody
 
+    /**
+     * One thing, large: what it is, its name, a line or two about it, three figures side by side, and the [next] few
+     * after it, small. Several [CardArt]s are laid out as [covers].
+     */
     data class Spotlight(
         val eyebrow: String,
         val name: String,
@@ -213,8 +226,10 @@ internal sealed interface CardBody {
         val covers: CoverLayout = CoverLayout.FAN
     ) : CardBody
 
+    /** Highlights under [title], one under another: what each is, what it was, how much, and the song or artist behind it. */
     data class Facts(val title: String, val facts: List<Fact>) : CardBody
 
+    /** A chart of [values], the largest marked with [peak], with the song on repeat in the busiest stretch. */
     data class Meters(
         val counter: CardCounter,
         val values: List<Long>,
@@ -224,9 +239,11 @@ internal sealed interface CardBody {
         val repeat: CardRow?
     ) : CardBody
 
+    /** How far a milestone is along, as a segmented bar. */
     data class Progress(val counter: CardCounter, val fraction: Float, val label: String) : CardBody
 }
 
+/** How a spotlight's covers are laid out: fanned like a hand of cards, or tiled with the first large. */
 internal enum class CoverLayout { FAN, MOSAIC }
 
 internal data class Fact(val label: String, val value: String, val detail: String?, val art: CardArt? = null, val faces: List<CardArt> = emptyList())
@@ -239,9 +256,11 @@ internal const val CARD_WIDTH = 1080
 internal const val CARD_HEIGHT = 1920
 
 
+/** A card's colours: a deep panel of its art's colour, a soft accent of it for what stands out, and quieter tones. */
 private class CardColours(val panel: Int, val accent: Int, val text: Int, val muted: Int, val line: Int, val dim: Int)
 
-// Ordered so neighbouring cards differ.
+// Hues for a set of cards, in an order that keeps neighbours apart: violet, ocean, rose, indigo, forest, ink, crimson,
+// leaf, magenta.
 private val TONES = listOf(262f, 192f, 338f, 252f, 146f, 220f, 352f, 110f, 322f)
 
 private fun coloursFrom(bitmap: Bitmap?, tone: Int = -1): CardColours {
@@ -306,7 +325,7 @@ private fun drawBands(
         val step = if (round) size * 0.82f else size + 28f
         val period = step * art.size
         val y = bands.top + index * (size + BAND_GAP)
-        // Repeats past both edges, so it wraps without a seam.
+        // A whole run of the row repeats across the card and past both edges, so it wraps without a seam.
         val shift = (seconds * BAND_SPEED * way + index * step / 2f).mod(period)
         var x = shift - period
         var at = 0
@@ -324,20 +343,22 @@ private fun drawBands(
     }
 }
 
-// Clear of story buttons top and bottom; art can run behind.
+// A story's buttons cover its top and bottom, as do the viewer's, so words keep clear of them; art can run behind.
 private const val SAFE_TOP = 250f
 private const val SAFE_BOTTOM = 280f
 
+// The cat and the period, with the space kept above them.
 private const val FOOTER_HEIGHT = 96f + 60f
 
+// The least of a full-width picture that shows above a card's words.
 private const val MIN_PHOTO = 560f
 
 private class CardPaints(type: CanvasTypefaces, val colours: CardColours) {
-    // So the story can reveal words a row at a time.
+    // Row boundaries, so the story can bring the words in a row at a time without cutting a line.
     val breaks = mutableListOf<Float>()
     fun mark(y: Float) { breaks += y }
 
-    // The story animates charts separately.
+    // In the story a chart grows in separately, so it's kept here rather than drawn with the words.
     var live = false
     var chart: ((Canvas, Float) -> Unit)? = null
 
@@ -358,7 +379,8 @@ private class CardPaints(type: CanvasTypefaces, val colours: CardColours) {
  * or a story's. Its words are measured first, so the whole card sits balanced in whatever height it's drawn at: a photo
  * across the top grows to meet them, and anything else is centred with them.
  */
-// Larger only costs memory. A full-card photo is cropped from a taller picture, so it's kept whole.
+// The largest size this card draws its art at, so loading it larger only costs memory. A full-card photo is
+// cropped from a taller picture, so it's kept whole.
 private fun RecordCard.largestArt(): Int {
     val framed = CARD_WIDTH - 2 * MARGIN
     val size = when (val body = body) {
@@ -373,7 +395,7 @@ private fun RecordCard.largestArt(): Int {
     return size?.let { kotlin.math.ceil(it).toInt() } ?: Int.MAX_VALUE
 }
 
-// Cards crop square from the middle, so the shorter side keeps [size].
+// Cards crop art square from its middle, so it's the shorter side that has to keep [size] pixels.
 private fun Bitmap.fittedWithin(size: Int): Bitmap {
     val shortest = minOf(width, height)
     if (shortest <= size) return this
@@ -406,12 +428,13 @@ internal class OpeningLayout(
 
 private const val SETTLED_AT = 5f
 
-// The page timer runs at the system animation speed, so the card's clock does too.
+// The page timer's tween runs at the system's animation speed, so the card's own clock does too.
 private fun animatorScale(context: Context): Float =
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f).takeIf { it > 0f } ?: 1f
 
 private fun easeOut(t: Float) = 1f - (1f - t.coerceIn(0f, 1f)).let { it * it * it }
 
+// Draws a card's moving parts at any moment of its time, for both the story on screen and the video.
 internal class LiveScene(private val card: RecordCard, private val pictures: Map<String, Bitmap?>, private val parts: LiveCard, private val tape: Drawable?) {
     private val colours = coloursFrom(leadPicture(card, pictures), card.tone)
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -429,7 +452,7 @@ internal class LiveScene(private val card: RecordCard, private val pictures: Map
         }
     }
 
-    // The GPU keeps a texture per layer, so layers are bounded and skipped at full alpha.
+    // The graphics chip keeps a texture per layer, so layers are bounded and skipped at full strength.
     private fun faded(canvas: Canvas, alpha: Float, bounds: RectF, draw: () -> Unit) {
         if (alpha <= 0f) return
         if (alpha >= 1f) return draw()
@@ -516,7 +539,7 @@ private fun LiveCardParts(scene: LiveScene, running: Boolean, held: Boolean, mod
     }
 }
 
-// Redrawing moving text snaps letters to the pixel grid, so lines wobble.
+// Text redrawn each frame as it moves snaps each letter to the pixel grid, so its lines wobble.
 private fun Picture.rendered(): Bitmap = createBitmap(width, height).also { Canvas(it).drawPicture(this) }
 
 internal fun drawRecordCard(
@@ -524,7 +547,7 @@ internal fun drawRecordCard(
     card: RecordCard,
     pictures: Map<String, Bitmap?>,
     height: Int = CARD_HEIGHT,
-    // Moving parts are left off and drawn live.
+    // For the story: moving parts are left off and handed here to be drawn live.
     live: ((LiveCard) -> Unit)? = null
 ): Bitmap {
     val bitmap = createBitmap(CARD_WIDTH, height)
@@ -540,6 +563,7 @@ internal fun drawRecordCard(
     drawBackdrop(canvas, wash, paints.colours, card.label.hashCode())
 
     val top = SAFE_TOP
+    // The foot sits in the same place on every card; everything else is laid out above it.
     val footerBottom = height - SAFE_BOTTOM
     val bottom = footerBottom - FOOTER_HEIGHT
     val art = card.art
@@ -547,6 +571,7 @@ internal fun drawRecordCard(
     val cluster = card.body is CardBody.Summary && art.size > 1
     var framed = spotlight || cluster
     val photo = art.isNotEmpty() && !framed
+    // Framed art takes up to this much; the words get the rest.
     val frameMax = if (spotlight) CARD_WIDTH - 2 * MARGIN else COLLAGE_MAX
     val frameMin = 300f
     var words = Picture()
@@ -558,12 +583,13 @@ internal fun drawRecordCard(
             .also { words.endRecording() }
     }
     var wordsHeight = record(if (photo) bottom - MIN_PHOTO else bottom - top)
-    // A grid gives way to the words; a single picture is the card's point, so the words make room.
+    // Where the words leave too little room for framed art, a grid of covers gives way to them; one picture on its own
+    // is the point of its card, so the words make room for it instead.
     if (framed && bottom - top - 60f - wordsHeight < frameMin) {
         if (spotlight) wordsHeight = record(bottom - top - 60f - frameMin) else framed = false
     }
 
-    // Drawn separately so the story can animate it.
+    // In the story the picture animates on its own, so it's drawn separately from the ground.
     var artDraw: ((Canvas, Float) -> Unit)? = null
     val wordsTop = when {
         banded != null -> {
@@ -582,6 +608,7 @@ internal fun drawRecordCard(
         photo -> {
             val wordsTop = (bottom - wordsHeight).coerceAtLeast(MIN_PHOTO)
             val photoBottom = wordsTop - 30f
+            // The ground rises at the sides, so the photo ends in a curve rather than a straight cut.
             val edge = Path().apply {
                 moveTo(0f, photoBottom - 90f)
                 quadTo(CARD_WIDTH / 2f, photoBottom + 90f, CARD_WIDTH.toFloat(), photoBottom - 90f)
@@ -600,6 +627,7 @@ internal fun drawRecordCard(
         }
         framed -> {
             val layout = (card.body as? CardBody.Spotlight)?.covers?.takeIf { art.size > 1 }
+            // Each arrangement's height for its width.
             val shape = when {
                 layout == CoverLayout.FAN -> FAN_HEIGHT
                 layout == CoverLayout.MOSAIC -> 1f
@@ -608,6 +636,7 @@ internal fun drawRecordCard(
             }
             val widest = if (layout == CoverLayout.FAN) CARD_WIDTH.toFloat() else CARD_WIDTH - 2 * MARGIN
             val size = (bottom - top - 60f - wordsHeight).coerceIn(frameMin, minOf(frameMax, widest * shape))
+            // The words sit just above the foot, as on every card, and the art a little above the middle of the space over them.
             val start = top + (bottom - top - size - 60f - wordsHeight).coerceAtLeast(0f) / 2f * 0.6f
             val width = size / shape
             val left = (CARD_WIDTH - width) / 2f
@@ -645,7 +674,7 @@ internal fun drawRecordCard(
     return bitmap
 }
 
-// Returns its height.
+// The body, from the top of [canvas] down, in no more than [room]. Returns its height.
 private fun drawWords(
     canvas: Canvas,
     card: RecordCard,
@@ -655,6 +684,7 @@ private fun drawWords(
     tape: Drawable?
 ): Float = drawBody(canvas, card.body, MARGIN, 0f, CARD_WIDTH - MARGIN, room, paints, pictures, tape)
 
+/** [card] as it goes out: a little smaller, rounded and lifted by a soft shadow, over a blur of its own colours. */
 internal fun framedForSharing(card: Bitmap): Bitmap {
     val framed = createBitmap(CARD_WIDTH, CARD_HEIGHT)
     val canvas = Canvas(framed)
@@ -674,12 +704,14 @@ internal fun framedForSharing(card: Bitmap): Bitmap {
     return framed
 }
 
+/** The ground the cards stand on, from [art], at [height]: for a page shown with them. */
 internal fun drawRecordBackdrop(art: Bitmap?, height: Int): Bitmap {
     val bitmap = createBitmap(CARD_WIDTH, height)
     drawBackdrop(Canvas(bitmap), art?.let { washOf(it, height) }, coloursFrom(art), seed = height)
     return bitmap
 }
 
+// The card's art as a soft wash of its colours: cropped to the card's shape, shrunk, blurred and stretched back.
 private fun washOf(art: Bitmap, height: Int): Bitmap {
     val aspect = CARD_WIDTH.toFloat() / height
     val cropWidth = minOf(art.width, (art.height * aspect).toInt()).coerceAtLeast(1)
@@ -689,7 +721,7 @@ private fun washOf(art: Bitmap, height: Int): Bitmap {
     val small = cropped.scale(width, (width / aspect).toInt().coerceAtLeast(1)).copy(Bitmap.Config.ARGB_8888, true)
     val pixels = IntArray(small.width * small.height)
     small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
-    // A few box blurs approximate a gaussian.
+    // A few box blurs either way come close to a gaussian; at this size they cost nothing.
     repeat(3) {
         boxBlur(pixels, small.width, small.height, horizontal = true)
         boxBlur(pixels, small.width, small.height, horizontal = false)
@@ -721,6 +753,8 @@ private fun boxBlur(pixels: IntArray, width: Int, height: Int, horizontal: Boole
     }
 }
 
+// The wash darkened under the card's own colour, then faint grooves like a record's, turning off one corner, and a fine
+// grain, so the ground has depth without competing with what's on it. No art leaves the plain colour under the grooves.
 private fun drawBackdrop(canvas: Canvas, wash: Bitmap?, colours: CardColours, seed: Int) {
     canvas.drawColor(colours.panel)
     wash?.let {
@@ -744,6 +778,7 @@ private fun drawBackdrop(canvas: Canvas, wash: Bitmap?, colours: CardColours, se
     canvas.drawPoints(grain, Paint().apply { color = 0x12FFFFFF; strokeWidth = 2f })
 }
 
+// The cat with its cassette, and the period across from it, the same at the foot of every card.
 private fun drawFooter(canvas: Canvas, logo: Bitmap?, period: String, left: Float, right: Float, bottom: Float, paints: CardPaints) {
     val size = 96f
     logo?.let { canvas.drawBitmap(it, null, RectF(left - 6f, bottom - size, left - 6f + size, bottom), Paint(Paint.FILTER_BITMAP_FLAG)) }
@@ -772,6 +807,7 @@ private fun drawBody(
             drawCounter(canvas, body.counter, left, top + if (body.eyebrow != null) EYEBROW_HEIGHT else 0f, paints) - 72f
         }
         is CardBody.Summary -> {
+            // The minutes, large, with what they are beside them where they fit.
             val number = paints.light(150f)
             val minutes = NumberFormat.getIntegerInstance().format(body.counter.value)
             var y = top + 150f * 0.8f
@@ -786,6 +822,7 @@ private fun drawBody(
             }
             y += 56f
 
+            // Both top lists side by side, as many rows as each has.
             val column = (right - left - 48f) / 2f
             val listBottom = y + 56f + body.a.shown * 66f
             y = maxOf(
@@ -793,6 +830,7 @@ private fun drawBody(
                 drawNameList(canvas, body.b, left + column + 48f, y, right, listBottom, paints)
             ) + 32f
 
+            // The facts along one line, between fine rules.
             if (body.facts.isNotEmpty()) {
                 val rule = Paint().apply { color = ColorUtils.setAlphaComponent(colours.text, 0x22); strokeWidth = 2f }
                 canvas.drawLine(left, y, right, y, rule)
@@ -816,6 +854,7 @@ private fun drawBody(
         is CardBody.Spotlight -> {
             canvas.drawText(body.eyebrow, left, top + 40f, paints.label(38f))
             paints.mark(top + 56f)
+            // The name as large as fits the width, down to a size that still reads as a headline.
             val name = paints.bold(120f)
             while (name.measureText(body.name) > right - left && name.textSize > 72f) name.textSize -= 4f
             canvas.drawText(truncateText(name, body.name, right - left), left, top + 40f + name.textSize * 1.05f, name)
@@ -824,6 +863,7 @@ private fun drawBody(
             body.details.forEachIndexed { index, line ->
                 val rank = line.takeIf { it.startsWith("#") }?.substringBefore(' ')
                 if (rank != null) {
+                    // The rank in bold, then the rest as plain words.
                     val bold = paints.bold(38f, colours.accent)
                     canvas.drawText(rank, left, y, bold)
                     canvas.drawText(truncateText(paints.body(34f), line.removePrefix(rank), right - left - bold.measureText(rank)), left + bold.measureText(rank), y, paints.body(34f))
@@ -833,6 +873,7 @@ private fun drawBody(
                 }
                 y += if (index == 0) 54f else 48f
             }
+            // The figures side by side, each over what it counts, between fine rules.
             paints.mark(y - 30f)
             if (body.stats.isNotEmpty()) {
                 y += 10f
@@ -872,6 +913,7 @@ private fun drawBody(
         is CardBody.Facts -> {
             canvas.drawText(body.title, left, top + 40f, paints.label(38f))
             var y = top + 80f
+            // Rows grow with the room, to half again their size, their pictures and figures with them.
             val grow = ((bottom - y) / (body.facts.size.coerceAtLeast(1) * 172f)).coerceIn(1f, 1.5f)
             val rule = Paint().apply { color = ColorUtils.setAlphaComponent(colours.text, 0x22); strokeWidth = 2f }
             body.facts.forEachIndexed { index, fact ->
@@ -949,10 +991,10 @@ private fun drawBody(
     }
 }
 
-// Returns where what follows starts.
+// The number, very large, with what it counts under it. Returns where what follows starts.
 private fun counterText(counter: CardCounter) = counter.headline ?: NumberFormat.getIntegerInstance().format(counter.value)
 
-// A word headline can be wider than a number.
+// A word as the headline can be wider than a number, so it shrinks to fit.
 private fun counterPaint(text: String, paints: CardPaints, room: Float): TextPaint = paints.light(210f).apply {
     while (measureText(text) > room && textSize > 96f) textSize -= 6f
 }
@@ -962,7 +1004,7 @@ private fun drawCounter(canvas: Canvas, counter: CardCounter, left: Float, top: 
     val number = counterPaint(text, paints, canvas.width - left - MARGIN)
     var y = top + number.textSize * 0.82f
     if (!counter.hidden) canvas.drawText(text, left, y, number)
-    // Clear of descenders, as in "pm" or "September".
+    // Clear of any letter reaching below the line, as in "pm" or "September".
     val below = Rect().also { number.getTextBounds(text, 0, text.length, it) }.bottom
     paints.mark(y + below + 14f)
     y += 64f + below
@@ -992,7 +1034,7 @@ private fun drawStack(canvas: Canvas, art: List<CardArt>, left: Float, top: Floa
     }
 }
 
-// Returns where the list ends.
+// Ranked names, large, in a column under their title. Returns where the list ends.
 private fun drawNameList(
     canvas: Canvas,
     section: RowSection,
@@ -1006,13 +1048,13 @@ private fun drawNameList(
     val colours = paints.colours
     canvas.drawText(section.title, left, top + 30f, paints.label(30f))
     var y = top + 56f
-    // Only rows that fit above the foot.
+    // Only as many rows as fit above the foot, so a long list never runs into it.
     val fit = ((bottom - y) / 64f).toInt().coerceAtLeast(1)
     val rows = section.rows.take(minOf(section.shown, fit))
-    // Two lists side by side don't grow.
+    // A list on its own grows with the room, its names with it; two side by side stay as they are.
     val rowHeight = ((bottom - y) / rows.size.coerceAtLeast(1)).coerceIn(64f, if (values) 132f else 88f)
     val scale = (rowHeight / 88f).coerceAtLeast(1f)
-    // Right-aligned, so two-digit ranks don't hit the name.
+    // Ranks are right-aligned in their own column, so a two-digit rank never runs into its name.
     val rank = paints.bold(40f * scale, colours.accent).apply { textAlign = Paint.Align.RIGHT }
     val name = paints.bold(46f * scale)
     val value = paints.label(30f).apply { textAlign = Paint.Align.RIGHT }
@@ -1028,6 +1070,7 @@ private fun drawNameList(
     return y
 }
 
+// Ranked rows with each one's picture and its count.
 private fun drawPictureList(
     canvas: Canvas,
     section: RowSection,
@@ -1042,7 +1085,7 @@ private fun drawPictureList(
     val colours = paints.colours
     canvas.drawText(section.title, left, top + 30f, paints.label(30f))
     val listTop = top + 60f
-    // Long rankings, like twelve months, keep every row and tighten instead.
+    // A long ranking, such as a year's twelve months, keeps every row, its rows and type tighter to fit.
     val tightest = if (section.shown > 10) 60f else 80f
     val fit = ((bottom - listTop) / tightest).toInt().coerceAtLeast(1)
     val rows = section.rows.take(minOf(section.shown, fit))
@@ -1079,6 +1122,7 @@ private fun drawPictureList(
     return listTop + rows.size * rowHeight
 }
 
+// A bar a value with every label under it, the largest in the accent with [peak] over it.
 private fun drawMeters(canvas: Canvas, values: List<Long>, labels: List<String>, peak: String?, left: Float, top: Float, right: Float, height: Float, paints: CardPaints, reveal: Float = 1f) {
     val colours = paints.colours
     val most = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
@@ -1111,6 +1155,7 @@ private fun drawMeters(canvas: Canvas, values: List<Long>, labels: List<String>,
     }
 }
 
+// The values as a filled curve, for the hours of a day: a dot and [peak] on the highest, and a few hours marked under it.
 private fun drawCurve(canvas: Canvas, values: List<Long>, labels: List<String>, peak: String?, left: Float, top: Float, right: Float, height: Float, paints: CardPaints, reveal: Float = 1f) {
     val colours = paints.colours
     val most = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
@@ -1121,7 +1166,7 @@ private fun drawCurve(canvas: Canvas, values: List<Long>, labels: List<String>, 
     val points = values.mapIndexed { index, value -> left + index * step to base - value.toFloat() / most * (base - chartTop) }
     val line = Path().apply {
         moveTo(points[0].first, points[0].second)
-        // Through each pair's midpoint, so the curve doesn't overshoot.
+        // Through the middle of each pair, so the curve passes near every hour without overshooting.
         for (index in 1 until points.size) {
             val (px, py) = points[index - 1]
             val (x, y) = points[index]
@@ -1160,9 +1205,11 @@ private fun drawCurve(canvas: Canvas, values: List<Long>, labels: List<String>, 
     }
 }
 
+// Where each cover of a collage sits and how large, in widths of the collage, and how far it's turned.
 private class CollageSpot(val x: Float, val y: Float, val size: Float, val turn: Float)
 
-// The first is drawn last, so it's in front.
+// The number one largest at the top left, the rest stepping down and across in smaller sizes; drawn last, so it's in
+// front.
 private val CLUSTER = listOf(
     CollageSpot(0.02f, 0.02f, 0.52f, -3f),
     CollageSpot(0.48f, 0.08f, 0.40f, 4f),
@@ -1171,6 +1218,7 @@ private val CLUSTER = listOf(
     CollageSpot(0.64f, 0.48f, 0.34f, 2f)
 )
 
+// Covers fanned out like a hand of cards from a point below them, the first upright in the middle and in front.
 private fun drawFan(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape: Drawable?, colours: CardColours, reveal: Float = 1f) {
     val size = area.width() * 0.5f
     val pivotX = area.centerX()
@@ -1179,7 +1227,7 @@ private fun drawFan(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape: Dr
         color = colours.panel
         setShadowLayer(28f, 0f, 10f, 0x66000000)
     }
-    // Outer cards first, so inner ones lie over them.
+    // The outer cards first, so those nearer the middle lie over them.
     val turns = listOf(0f, -10f, 10f, -19f, 19f)
     covers.zip(turns).sortedByDescending { abs(it.second) }.forEach { (cover, turn) ->
         val rect = RectF(pivotX - size / 2f, area.top + area.height() * 0.08f, pivotX + size / 2f, area.top + area.height() * 0.08f + size)
@@ -1191,8 +1239,11 @@ private fun drawFan(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape: Dr
     }
 }
 
+// The fan's height for its width.
 private const val FAN_HEIGHT = 0.72f
 
+// A square of covers three by three: the first across two by two at the top left, the next two down its right, the
+// rest along the foot, all evenly spaced.
 private fun drawMosaic(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape: Drawable?, colours: CardColours, reveal: Float = 1f) {
     val gap = 14f
     val unit = (area.width() - 2 * gap) / 3f
@@ -1210,7 +1261,8 @@ private fun drawMosaic(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape:
 private const val COLLAGE_HEIGHT = 0.9f
 private const val COLLAGE_MAX = 828f
 
-// The first spot is drawn last, so it's in front.
+// Covers laid over one another at a slight turn, each lifted by a soft shadow. The first spot's cover is drawn last, so
+// it's in front.
 private fun drawCollage(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape: Drawable?, colours: CardColours, spots: List<CollageSpot>, reveal: Float = 1f) {
     val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = colours.panel
@@ -1244,6 +1296,7 @@ private fun popIn(canvas: Canvas, rect: RectF, progress: Float, draw: () -> Unit
     canvas.restore()
 }
 
+// One piece of art filling [area], or four as a two-by-two grid.
 private fun drawArt(canvas: Canvas, art: List<CardArt>, pictures: Map<String, Bitmap?>, area: RectF, tape: Drawable?, colours: CardColours, corner: Float) {
     if (art.size < 4) {
         drawCropped(canvas, tape, pictures[art.first().key], area, corner, colours)
@@ -1259,6 +1312,7 @@ private fun drawArt(canvas: Canvas, art: List<CardArt>, pictures: Map<String, Bi
     }
 }
 
+// A picture filling [rect], cropped to its middle; the cassette mark on a tile of the card's colour stands in for none.
 private fun drawCropped(canvas: Canvas, tape: Drawable?, bitmap: Bitmap?, rect: RectF, corner: Float, colours: CardColours) {
     if (bitmap != null) {
         val shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
@@ -1293,6 +1347,7 @@ private fun truncateText(paint: Paint, text: String, maxWidth: Float): String {
     return if (truncated.isEmpty()) text else "$truncated…"
 }
 
+/** What a card shows, in a line, for screen readers. */
 private fun RecordCard.spoken(): String {
     fun number(counter: CardCounter) = "${counter.headline ?: NumberFormat.getIntegerInstance().format(counter.value)} ${counter.unit}"
     val shows = when (val body = body) {
@@ -1308,7 +1363,7 @@ private fun RecordCard.spoken(): String {
     return (listOf(label) + shows).joinToString(", ")
 }
 
-/** Its own art large; rows' and repeat song's small. */
+/** Every piece of art a card draws: its own, large, and its rows' and repeat song's, small. */
 private fun RecordCard.artKeys(): Pair<List<CardArt>, List<CardArt>> {
     val small = when (val body = body) {
         is CardBody.Total -> (body.covers + body.faces).map { CardRow("", null, null, it) }
@@ -1324,6 +1379,13 @@ private const val CARD_MS = 7_000
 
 private enum class SheetStage { INTRO, STORY, END }
 
+/**
+ * Cards to share, full screen. As a [show], it opens on a title page, plays the cards through as a story (a segment
+ * each across the top, a tap on the right or a swipe for the next and on the left for the one before, moving on by
+ * itself and holding while pressed) and ends on every card side by side, with where to send or save the one picked.
+ * Otherwise it opens on that last page straight away. Each card's song plays.
+ * [cardsFor] gives the cards ranked by minutes or by plays, where [rankable].
+ */
 @Composable
 internal fun RecordCardSheet(
     title: String,
@@ -1335,7 +1397,7 @@ internal fun RecordCardSheet(
     show: Boolean = false,
     showTitle: String = title,
     wall: List<CardArt> = emptyList(),
-    // Cards are rebuilt when this changes.
+    // What else the cards are made from, so they're made again when it changes.
     cardsKey: Any? = null
 ) {
     val context = LocalContext.current
@@ -1354,7 +1416,10 @@ internal fun RecordCardSheet(
     val pager = rememberPagerState { cards.size }
     val picker = rememberPagerState { cards.size }
 
-    // All loaded before drawing, so no card shows a gap or the previous ranking's art.
+    // Every picture is loaded, all at once, before any card is drawn, so no card shows a gap where its art goes. Large
+    // art at full size, the rest as thumbnails.
+    // Kept with the cards they were loaded for: until the new cards' pictures are in, none are, so a card is never drawn,
+    // or saved, with the last ranking's art.
     val loadedPictures by produceState<Pair<List<RecordCard>, Map<String, Bitmap?>>?>(null, cards) {
         val (large, small) = cards.map { it.artKeys() }.let { all ->
             all.flatMap { it.first }.distinctBy { it.key } to (all.flatMap { it.second } + wall.takeIf { show }.orEmpty()).distinctBy { it.key }
@@ -1362,7 +1427,7 @@ internal fun RecordCardSheet(
         // Same pixels on the card, less memory.
         val largeSizes = HashMap<String, Int>()
         cards.forEach { card -> card.art.forEach { largeSizes.merge(it.key, card.largestArt(), ::maxOf) } }
-        // An all-black artist photo is a missing one.
+        // An artist photo that comes back all black is a missing one, and is left out like one.
         suspend fun load(art: CardArt, thumbnail: Boolean): Bitmap? =
             (art.artist?.let { artist -> loadArtistPicture(context, artist, thumbnail = thumbnail)?.takeUnless { it.isBlank() } }
                 ?: art.song?.let { loadSongArtwork(context, it, thumbnail = thumbnail) })
@@ -1403,7 +1468,9 @@ internal fun RecordCardSheet(
         }
     }
 
-    // Drawn ahead, so paging never waits; a redrawn card keeps its old drawing until ready.
+    // The story's cards as tall as the screen at its width, so they fill it; the last page's at a story's shape, half
+    // size, as they're shown smaller. Each is drawn ahead, so moving between them never waits; a card drawn again keeps
+    // its last drawing until the new one is ready.
     val window = LocalWindowInfo.current.containerSize
     val viewHeight = if (window.width > 0) maxOf(CARD_HEIGHT, CARD_WIDTH * window.height / window.width) else CARD_HEIGHT
     val drawn = remember(cards) { mutableStateMapOf<Int, Bitmap>() }
@@ -1413,13 +1480,13 @@ internal fun RecordCardSheet(
     LaunchedEffect(cards, pictures, viewHeight, pager.currentPage, stage) {
         val loaded = pictures ?: return@LaunchedEffect
         if (!show) return@LaunchedEffect
-        // Full-screen cards are drawn again for Watch again.
+        // The share page shows only the small cards; the full-screen ones are drawn again for Watch again.
         if (stage == SheetStage.END) {
             drawn.clear()
             liveCards.clear()
             return@LaunchedEffect
         }
-        // Several megabytes each, so only the visible one and its neighbours are kept.
+        // Full-screen cards take several megabytes each, so only the one in view and its neighbours are kept.
         val near = (pager.currentPage - 1)..(pager.currentPage + 1)
         drawn.keys.filter { it !in near }.forEach {
             drawn.remove(it)
@@ -1441,7 +1508,9 @@ internal fun RecordCardSheet(
         }
     }
 
-    // Keyed on the settled page: currentPage changes mid-scroll, which would cancel it.
+    // Each card fills its segment over a few seconds and then moves on, holding while pressed; the last moves on to the
+    // page to share from. Keyed on the settled page: the current page changes halfway through a scroll, which would
+    // cancel the scroll and leave two cards showing.
     val progress = remember { Animatable(0f) }
     var progressPage by remember { mutableIntStateOf(-1) }
     val zoom = if (LocalEffectsLevel.current == EffectsLevel.LITE) 0f else 0.04f
@@ -1461,7 +1530,7 @@ internal fun RecordCardSheet(
         if (page < cards.lastIndex) pager.animateScrollToPage(page + 1) else finishShow()
     }
 
-    // So a quick tap doesn't flash the controls.
+    // Holding a card a moment clears the controls off it, as a quick tap shouldn't flash them.
     var clear by remember { mutableStateOf(false) }
     LaunchedEffect(held) {
         if (held) delay(250)
@@ -1478,6 +1547,7 @@ internal fun RecordCardSheet(
         label = "ground"
     )
 
+    // The title page shows the covers of the songs in the set, on a ground from the first of them.
     val introCovers = remember(pictures) {
         val loaded = pictures.orEmpty()
         (wall + cards.flatMap { card -> card.artKeys().let { (large, small) -> large + small } })
@@ -1524,6 +1594,7 @@ internal fun RecordCardSheet(
                 SheetStage.STORY -> {
                     HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
                         val shown = drawn[page]
+                        // The card leaving sinks back and fades as the next slides over it.
                         val away = (pager.currentPage - page) + pager.currentPageOffsetFraction
                         Box(
                             contentAlignment = Alignment.Center,
@@ -1547,12 +1618,13 @@ internal fun RecordCardSheet(
                                     alignment = Alignment.TopCenter,
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        // A slow push in while the card is shown.
                                         .graphicsLayer {
                                             val drift = if (page == pager.settledPage && progressPage == page) progress.value else 0f
                                             scaleX = 1f + zoom * drift
                                             scaleY = 1f + zoom * drift
                                         }
-                                        // TalkBack can't aim at a side of the card.
+                                        // The taps either side, for TalkBack, which can't aim at a side of the card.
                                         .semantics {
                                             customActions = listOfNotNull(
                                                 if (page > 0) CustomAccessibilityAction(previousLabel) {
@@ -1598,7 +1670,7 @@ internal fun RecordCardSheet(
                             }
                         }
                     }
-                    // Keeps the controls readable over light art.
+                    // A shade under the controls keeps them readable over light art.
                     Column(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -1627,9 +1699,10 @@ internal fun RecordCardSheet(
                     }
                 }
                 SheetStage.END -> Box(modifier = Modifier.fillMaxSize()) {
+                // The picked card's own art, blurred and darkened, behind everything, changing as another is picked.
                 Crossfade(targetState = thumbs[picker.currentPage], label = "behind") { behind ->
                     if (behind != null) {
-                        // Blurred in code, as Compose's blur needs Android 12.
+                        // The same wash the cards are drawn on, blurred in code, as Compose's blur needs Android 12.
                         val wash = remember(behind) { washOf(behind, CARD_HEIGHT).asImageBitmap() }
                         Image(
                             bitmap = wash,
@@ -1671,6 +1744,7 @@ internal fun RecordCardSheet(
                         modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp)
                     ) { page ->
                         val thumb = thumbs[page]
+                        // The cards either side sit back a little, so the one picked stands out.
                         val away = abs((picker.currentPage - page) + picker.currentPageOffsetFraction).coerceAtMost(1f)
                         Box(
                             contentAlignment = Alignment.Center,
@@ -1693,6 +1767,7 @@ internal fun RecordCardSheet(
                         }
                     }
                     if (cards.size > 1) {
+                        // A dot in each card's own colour; the picked one longer.
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             cards.indices.forEach { index ->
                                 val colour = thumbs[index]?.let { Color(it.getPixel(it.width / 2, it.height - 4)) } ?: Color.White
@@ -1714,9 +1789,9 @@ internal fun RecordCardSheet(
                     }
                     Spacer(Modifier.height(16.dp))
                     val card = cards.getOrNull(picker.currentPage)
-                    // One share at a time, so a second tap can't open a second chooser.
+                    // Ready once the card is drawn, and one share at a time, so a second tap can't open a second chooser.
                     val ready = thumbs[picker.currentPage] != null && !sharing
-                    // Redrawn at full story size for sharing.
+                    // What goes out is drawn again at a story's full size, framed over a blur of itself.
                     suspend fun story(): Bitmap? {
                         val loaded = pictures ?: return null
                         card ?: return null
@@ -1807,6 +1882,10 @@ internal fun RecordCardSheet(
             }
 }
 
+/**
+ * The show's title page: a wall of the year's covers drifting past, tilted, fading into the ground, with the title and a
+ * button to play under it. A tap anywhere starts. Loading until the ground is drawn.
+ */
 @Composable
 private fun RewindIntro(heading: String, covers: List<Bitmap>, backdrop: Bitmap?, controls: @Composable () -> Unit, onStart: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize().pointerInput(backdrop != null) { if (backdrop != null) detectTapGestures { onStart() } }) {
@@ -1860,6 +1939,7 @@ private fun RewindIntro(heading: String, covers: List<Bitmap>, backdrop: Bitmap?
     }
 }
 
+// Rows of covers sliding past, each the other way to the one above, tilted a little and fading out at the foot.
 @Composable
 private fun CoverWall(covers: List<Bitmap>, modifier: Modifier) {
     if (covers.isEmpty()) {
@@ -1894,7 +1974,7 @@ private fun CoverWall(covers: List<Bitmap>, modifier: Modifier) {
                 }
         ) {
             repeat(4) { row ->
-                // Repeated so its slide loops without a seam.
+                // Each row its own turn of the covers, repeated so its slide loops without a seam.
                 val rowCovers = List(6) { covers[(row * 6 + it) % covers.size] }
                 val span = with(density) { (coverSize + gap).toPx() } * rowCovers.size
                 val offset = if (row % 2 == 0) -shift * span else (shift - 1f) * span
@@ -1918,13 +1998,18 @@ private fun CoverWall(covers: List<Bitmap>, modifier: Modifier) {
 
 private const val FADE_STEPS = 12
 
-/** Own player, so the queue is untouched; whatever was playing resumes on close. Silent for server songs in blackout. */
+/**
+ * Plays [song] while the share screen is open, from a third of the way in and fading from one card's song to the
+ * next, on a player of its own so the queue is left as it is. Whatever was playing pauses for it and picks up again when
+ * the screen closes; a song a server would have to send in blackout stays silent. Returns whether it's muted, which is
+ * remembered for next time.
+ */
 @Composable
 private fun cardSoundtrack(song: Song?, playback: PlaybackViewModel, paused: Boolean): MutableState<Boolean> {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("share_cards", Context.MODE_PRIVATE) }
     val muted = remember { mutableStateOf(prefs.getBoolean("muted", false)) }
-    // Never louder than the Volume Limit.
+    // Never louder than the Volume Limit allows, as for anything else the app plays.
     val limit = LocalAppPreferences.current.volumeLimit
     val player = remember {
         ExoPlayer.Builder(context)
@@ -1932,7 +2017,7 @@ private fun cardSoundtrack(song: Song?, playback: PlaybackViewModel, paused: Boo
             .build()
             .apply { repeatMode = Player.REPEAT_MODE_ONE }
     }
-    // So closing resumes that song, not one played meanwhile.
+    // The song the cards paused, so closing them starts that one again and not one played and paused meanwhile.
     var pausedSongId by remember { mutableStateOf<String?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val held by rememberUpdatedState(paused)
@@ -1943,6 +2028,7 @@ private fun cardSoundtrack(song: Song?, playback: PlaybackViewModel, paused: Boo
             if (pausedSongId != null && state.currentSong?.id == pausedSongId && !state.isPlaying) playback.togglePlayPause()
         }
     }
+    // Quiet while a card is held or the app is in the background, and back where it was after.
     LifecycleResumeEffect(player, paused) {
         if (player.mediaItemCount > 0 && !muted.value && !paused) player.play()
         onPauseOrDispose { player.pause() }
@@ -1964,7 +2050,7 @@ private fun cardSoundtrack(song: Song?, playback: PlaybackViewModel, paused: Boo
         player.setMediaItem(MediaItem.fromUri(song.contentUri))
         player.prepare()
         player.seekTo(song.durationMs / 3)
-        // Stays quiet until let go or resumed.
+        // A card held, or the app sent to the background, while the last song faded keeps it quiet until let go.
         if (!held && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) player.play()
         repeat(FADE_STEPS) { step ->
             player.volume = limit * (step + 1f) / FADE_STEPS

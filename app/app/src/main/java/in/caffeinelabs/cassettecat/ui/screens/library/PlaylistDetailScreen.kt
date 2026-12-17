@@ -90,7 +90,7 @@ private enum class PlaylistSortOrder(override val labelRes: Int, override val ki
     ALBUM(AppR.string.library_sort_album, SortKind.ALBUM)
 }
 
-// Each song comes with which copy it is in playlist order.
+// Each song comes with which copy of it in the playlist it is, counted in the playlist's own order.
 private fun List<Pair<Song, Int>>.sortedForPlaylist(order: PlaylistSortOrder, direction: SortDirection): List<Pair<Song, Int>> {
     val comparator = when (order) {
         PlaylistSortOrder.PLAYLIST_ORDER -> null
@@ -123,7 +123,7 @@ fun PlaylistDetailScreen(
     val favoriteIds by favoritesRepository.favoriteIds.collectAsStateWithLifecycle(initialValue = emptySet())
     val allSongs = (libraryState as? LibraryUiState.Loaded)?.songs.orEmpty()
     val playlist = playlists.find { it.id == playlistId }
-        // Briefly null right after delete.
+        // transiently null right after delete, mid pop-back-stack transition
         ?: return
 
     val songs = remember(playlist, allSongs, favoriteIds) {
@@ -254,7 +254,8 @@ fun PlaylistDetailScreen(
                     }
                 }
 
-                // Playlists from 1.12.0 can list a song twice.
+                // Playlists saved by 1.12.0 can list a song twice, so a copy is told apart by which copy it is, which
+                // stays the same when other songs move.
                 itemsIndexed(sortedRows, key = { _, (song, copy) -> "${song.id}#$copy" }) { index, (song, copy) ->
                     QueueSwipeBox(song, playbackViewModel) {
                         SongRow(

@@ -86,11 +86,11 @@ fun MiniPlayerRow(
     val preferences = LocalAppPreferences.current
     val isRadio = song.source == MusicSource.Radio
     val shownActions = preferences.miniPlayerButtons.filter { it.shown }.map { it.id }
-    // Radio can't skip, queue or repeat.
+    // A radio stream can't skip, queue or repeat, so it always gets one heart in place of the buttons.
     val actions = if (isRadio) listOf(MiniPlayerAction.FAVORITE) else shownActions
 
     BoxWithConstraints(modifier = modifier) {
-        // Buttons that don't fit make room for the title; each is also on Now Playing.
+        // Buttons that don't fit leave room for the song's title; each is also on Now Playing.
         val fixedWidth = 24.dp + 56.dp + (if (onOpenDevices != null) 48.dp else 0.dp) + MIN_TRACK_WIDTH
         val shown = actions.take(((maxWidth - fixedWidth) / 52.dp).toInt().coerceAtLeast(0))
         Row(
@@ -319,7 +319,8 @@ private fun MiniPlayerSongRow(
     }
 }
 
-// A settled swipe skips, then the pager snaps back to the middle.
+// Pages over just the previous, current and next song. A settled swipe skips, then the pager snaps back to the
+// middle so the next recomposition starts from the new current song.
 @Composable
 internal fun rememberSongSwipePager(
     currentSong: Song,

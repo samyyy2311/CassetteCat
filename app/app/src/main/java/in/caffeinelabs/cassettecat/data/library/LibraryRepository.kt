@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.library
 
+/** What a library loaded, and how many of its albums it couldn't. */
 class LibraryLoad(val songs: List<Song>, val missingAlbums: Int = 0)
 
 interface LibraryRepository {
@@ -9,6 +10,6 @@ interface LibraryRepository {
 
     suspend fun lyrics(songId: String): String? = null
 
-    /** Signed in with the current account. */
+    /** The song's address signed in with the account as it is now, for a server song. */
     suspend fun streamUrl(songId: String): String? = null
 }

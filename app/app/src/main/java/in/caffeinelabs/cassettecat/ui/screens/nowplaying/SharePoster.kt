@@ -118,7 +118,7 @@ internal fun generateSharePoster(
 private fun createFastBlurredBitmap(src: Bitmap): Bitmap {
     val downW = 128
     val downH = 160
-    // Scaling returns the same immutable bitmap when the size already matches.
+    // Scaling gives back the same picture, which can't be drawn on, when it already has this size.
     val small = src.scale(downW, downH).copy(Bitmap.Config.ARGB_8888, true)
     val pixels = IntArray(downW * downH)
     small.getPixels(pixels, 0, downW, 0, 0, downW, downH)

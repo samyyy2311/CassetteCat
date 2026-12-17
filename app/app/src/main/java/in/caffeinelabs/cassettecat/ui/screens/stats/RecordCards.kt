@@ -17,10 +17,11 @@ import java.time.format.TextStyle
 import java.util.Locale
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 
-/** Same words as the Listening Record. */
+/** Builds the share cards from the record, with the same words the Listening Record uses for the same things. */
 internal class RecordCards(private val resources: Resources, private val locale: Locale) {
     private val numbers = NumberFormat.getIntegerInstance(locale)
 
+    /** The period as the card's heading: all time, a year, a month, or [days] picked. */
     fun label(period: RecordPeriod, days: String?): String = when (period) {
         RecordPeriod.AllTime -> resources.getString(AppR.string.stats_all_time)
         is RecordPeriod.Year -> resources.getString(AppR.string.share_card_year_label, period.year % 100)
@@ -32,6 +33,11 @@ internal class RecordCards(private val resources: Resources, private val locale:
         is RecordPeriod.Days -> days.orEmpty()
     }
 
+    /**
+     * The record as a story, one idea a card: the minutes, the top artist, song and album each on their own, a few
+     * highlights, the busiest month for a year or the whole record, the hour listened most, the top genres, and
+     * everything at once to share last. [newArtists] are those first heard in the period, where it's known.
+     */
     fun overview(
         label: String,
         record: PeriodRecord,
@@ -44,18 +50,19 @@ internal class RecordCards(private val resources: Resources, private val locale:
         val computed = record.computed
         val insights = record.insights
         val totalMs = record.stats.listeningMs.coerceAtLeast(1L)
-        // Small shares keep a decimal so they don't read as zero.
+        // A small share keeps a decimal, so a song played now and then doesn't read as none at all.
         fun percentOf(ms: Long): String {
             val percent = ms * 100.0 / totalMs
             val digits = NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = if (percent < 10) 1 else 0 }
             return resources.getString(AppR.string.share_card_percent, digits.format(percent))
         }
+        // Minutes, plays and share of the whole, as a spotlight's three figures.
         fun figures(ms: Long, plays: Int) = listOf(
             Fact(resources.getString(AppR.string.share_card_stat_minutes), numbers.format(ms / 60_000), null),
             Fact(resources.getString(AppR.string.share_card_stat_plays), numbers.format(plays), null),
             Fact(resources.getString(AppR.string.share_card_stat_share), percentOf(ms), null)
         )
-        // Leads by plays, so time without a counted play never leads.
+        // Each leads by plays, like the "of" counts beside them, so time heard without a counted play never leads.
         val topArtist = computed.topArtists.firstOrNull { it.playCount > 0 }
         val topSong = computed.topSongs.firstOrNull { it.playCount > 0 }
         val topAlbum = computed.topAlbums.firstOrNull { it.playCount > 0 }
@@ -66,7 +73,8 @@ internal class RecordCards(private val resources: Resources, private val locale:
         val busiest = monthMinutes.indices.maxByOrNull { monthMinutes[it] }?.takeIf { monthMinutes[it] > 0 }?.let { months[it] }
         val busiestSong = busiest?.let { month -> monthlyStats[month.toString()]?.songPlayCounts?.maxByOrNull { it.value }?.key?.let(songsById::get) }
         val peak = peakHourText(insights.hourlyMs, locale)
-        // A different top song on each card.
+        // A different top song on each card, in rank order; the top song's own card keeps the first, and the artist's and
+        // album's play their own.
         val used = mutableSetOf<String>()
         topSong?.let { used += it.song.id }
         fun nextSong(preferred: List<Song> = emptyList()): Song? =
@@ -112,6 +120,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
         topSong?.let { song ->
             cards += RecordCard(
                 label = label,
+                // The top song in front of the next four, one cover an album.
                 art = computed.topSongs.map { it.song }.distinctBy { it.album to it.artist }.take(5).map { CardArt(song = it) },
                 body = CardBody.Spotlight(
                     resources.getString(AppR.string.share_card_top_song),
@@ -170,7 +179,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
                     genre.genre,
                     percentOf(genre.listeningMs),
                     resources.getString(AppR.string.share_card_stat_share),
-                    // Other than the year's top song, which has its own card.
+                    // Its top song other than the year's, which has a card of its own.
                     computed.topSongs.firstOrNull { it.song.genres.firstOrNull() == genre.genre && it.song.id != topSong?.song?.id }?.let { CardArt(song = it.song) }
                 )
             }
@@ -186,7 +195,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 label = label,
                 art = emptyList(),
                 body = CardBody.Meters(
-                    // With no busiest month, the minutes lead.
+                    // The month leads; with none busier than another, the minutes do.
                     counter = busiest?.let {
                         CardCounter(
                             monthMinutes[it.monthValue - 1] / 60_000,
@@ -210,7 +219,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
             label = label,
             art = emptyList(),
             body = CardBody.Meters(
-                // With no single listens to place in the day, days listened lead.
+                // The hour leads; with no single listens to place in the day, the days listened do.
                 counter = peak?.let { CardCounter(0, resources.getString(AppR.string.share_card_hour_unit), null, headline = it) }
                     ?: CardCounter(insights.daysListened.toLong(), resources.getString(AppR.string.share_card_unit_days), null),
                 values = insights.hourlyMs,
@@ -251,9 +260,11 @@ internal class RecordCards(private val resources: Resources, private val locale:
             ),
             song = topSong?.song
         )
+        // Each card of the set in its own colour, in turn.
         return cards.mapIndexed { index, card -> card.copy(tone = index) }
     }
 
+    /** One of the top lists, ranked as its tab ranks it. */
     fun list(label: String, record: PeriodRecord, list: StatsList, byMinutes: Boolean): RecordCard {
         val rows: List<CardRow>
         val lead: CardArt?
@@ -299,6 +310,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
         )
     }
 
+    /** A year's months, each with the song played most in it. */
     fun months(label: String, year: Int, monthlyStats: Map<String, MonthlyStats>, titleOf: (String) -> Pair<String, String>?, songsById: Map<String, Song>): RecordCard {
         val months = Month.entries.map { YearMonth.of(year, it) }
         val minutes = months.map { monthlyStats[it.toString()]?.listeningMs ?: 0L }
@@ -310,17 +322,18 @@ internal class RecordCards(private val resources: Resources, private val locale:
         val busiest = months.getOrNull(minutes.indexOf(minutes.max()))?.takeIf { minutes.max() > 0 }
         return RecordCard(
             label = label,
-            // Twelve rows need the whole card.
+            // Twelve rows need the whole card, so the covers are in the rows rather than across the top.
             art = emptyList(),
             body = CardBody.Rows(
                 CardCounter(minutes.sum() / 60_000, resources.getString(AppR.string.share_card_unit_minutes), null),
-                // In year order, so not numbered.
+                // In the year's order, so not numbered as a ranking.
                 RowSection(resources.getString(AppR.string.poster_top_songs_by_month), rows, shown = 12, ranked = false)
             ),
             song = rows.firstNotNullOfOrNull { it.art?.song }
         )
     }
 
+    /** This week's songs so far. */
     fun week(label: String, songs: List<SongStat>): RecordCard = RecordCard(
         label = label,
         art = listOfNotNull(songs.firstOrNull()?.let { CardArt(song = it.song) }),
@@ -331,6 +344,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
         song = songs.firstOrNull()?.song
     )
 
+    /** A milestone reached, with what it was and when; an artist's shows their photo. */
     fun milestone(label: String, milestone: Milestone, what: String, reachedOn: String, song: Song?): RecordCard = RecordCard(
         label = label,
         art = listOfNotNull(milestone.artist?.let { CardArt(artist = it, song = song) } ?: song?.let { CardArt(song = it) }),
@@ -346,10 +360,12 @@ internal class RecordCards(private val resources: Resources, private val locale:
         song = song
     )
 
-    // Albums of 45 minutes, two-hour films, ten-hour flights, days, work weeks, weeks, months, then a share of the year.
+    // An artist's photo, with their most played song to show its cover where there's no photo.
+    // What the minutes come to, in a measure that suits how many there are: albums of 45 minutes, films of two hours,
+    // ten-hour flights, days, forty-hour weeks, weeks, months of 30 days, and past that a share of the year.
     private fun minutesLine(minutes: Long): String? {
         fun line(res: Int, each: Long) = (minutes / each).toInt().let { resources.getQuantityString(res, it, numbers.format(it)) }
-        // Each starts at one whole unit.
+        // Each measure starts once there's at least one whole of it.
         return when {
             minutes < 45 -> null
             minutes < 400 -> line(AppR.plurals.share_card_line_albums, 45)
@@ -367,7 +383,7 @@ internal class RecordCards(private val resources: Resources, private val locale:
         val today = LocalDate.now()
         val firstMonth = monthlyStats.keys.minOrNull()?.let { runCatching { YearMonth.parse(it).atDay(1) }.getOrNull() }
         val first = listOfNotNull(firstMonth, insights.runs.firstOrNull()?.first).minOrNull() ?: today
-        // At least a day, in case a listen is dated ahead of the clock.
+        // At least a day, in case a listen is dated ahead of the phone's clock.
         val perDay = minutes / (ChronoUnit.DAYS.between(first, today) + 1).coerceAtLeast(1)
         val since = "${first.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)} ${first.year}"
         return if (perDay >= 60) {
@@ -393,5 +409,5 @@ internal class RecordCards(private val resources: Resources, private val locale:
     private fun count(plays: Int, ms: Long, byMinutes: Boolean) = if (byMinutes) minutesText(ms) else playsText(plays)
 }
 
-/** Matches whole credited names, not parts of one. */
+/** Whether [artist] is one of the song's credited artists, as a whole name rather than part of one. */
 internal fun Song.isBy(artist: String): Boolean = this.artist.splitArtists().any { it.equals(artist, ignoreCase = true) }

@@ -28,17 +28,17 @@ class PartyViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<PartyGuestState> = PartyGuest.state
     val found: StateFlow<List<DiscoveredDesktop>> = desktop.found
 
-    // Snapshot state, so the field updates in the same frame.
+    // Snapshot state rather than a flow, so the search field updates in the same frame as the key press.
     var query by mutableStateOf("")
     private val _results = MutableStateFlow<List<DesktopLibraryTrack>?>(null)
-    /** Kept while the next search waits, so the list doesn't flick. */
+    /** The last search's songs, kept while the next one waits, so the list doesn't flick to Up Next as each letter is typed. */
     val results: StateFlow<List<DesktopLibraryTrack>?> = _results.asStateFlow()
     private val failed = MutableStateFlow(false)
     private val retries = MutableStateFlow(0)
 
     init {
         viewModelScope.launch {
-            // Restarts per keystroke, so only the latest search is sent.
+            // Restarts on every keystroke, so only the search typed last is sent.
             snapshotFlow { query }.combine(retries) { typed, _ -> typed }.collectLatest { typed ->
                 failed.value = false
                 if (typed.isBlank()) {
@@ -51,7 +51,7 @@ class PartyViewModel(app: Application) : AndroidViewModel(app) {
                 failed.value = songs == null
             }
         }
-        // Retries once the computer answers again.
+        // A failed search runs again once the computer answers a look at the party, whatever notice is showing.
         viewModelScope.launch { PartyGuest.answers.collect { if (failed.value) retries.value++ } }
         // Another party starts with an empty search.
         viewModelScope.launch { state.map { it.code }.distinctUntilChanged().drop(1).collect { query = "" } }
@@ -63,9 +63,10 @@ class PartyViewModel(app: Application) : AndroidViewModel(app) {
 
     fun leave() = PartyGuest.leave()
 
+    /** Keeps the party view current until cancelled. */
     suspend fun follow() = PartyGuest.follow()
 
-    /** Keeps looking, so a computer started later shows up. */
+    /** Looks for computers until cancelled, so one started after the picker opened still shows up. */
     suspend fun keepDiscovering() {
         while (true) {
             desktop.refind()

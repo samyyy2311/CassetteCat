@@ -177,7 +177,7 @@ fun ScrobbleSettingsScreen(
             )
             Spacer(Modifier.height(24.dp))
         }
-        // Builds without the Last.fm API key, like F-Droid's, leave it out.
+        // Builds without the project's Last.fm API account, such as F-Droid's, leave Last.fm out.
         if (AudioscrobblerClient.lastFm == null) {
             Text(
                 stringResource(AppR.string.scrobbling_lastfm_unavailable),

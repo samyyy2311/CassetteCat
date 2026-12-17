@@ -8,7 +8,10 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import kotlinx.serialization.KSerializer
 
-/** A file saved by a newer version is set aside rather than overwritten. */
+/**
+ * A value kept as JSON. One saved by a newer version can't always be read by an older one, so it's set aside instead of
+ * overwritten, and [join]ed with what was saved since once the app is updated again.
+ */
 internal class SavedJson<T>(name: String, private val serializer: KSerializer<T>, private val empty: T, private val join: (old: T, new: T) -> T) {
     private val key = stringPreferencesKey(name)
     private val setAside = stringPreferencesKey("${name}_unreadable")
@@ -33,5 +36,6 @@ internal class SavedJson<T>(name: String, private val serializer: KSerializer<T>
     private fun decoded(json: String): T? = runCatching { sharedJson.decodeFromString(serializer, json) }.getOrNull()
 }
 
+/** Covers by what they're for. The one picked last wins. */
 internal fun savedCovers(name: String) =
     SavedJson(name, MapSerializer(String.serializer(), String.serializer()), emptyMap()) { old, new -> old + new }

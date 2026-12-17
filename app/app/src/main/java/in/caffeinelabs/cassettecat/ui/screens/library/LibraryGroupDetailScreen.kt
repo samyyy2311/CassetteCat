@@ -460,7 +460,7 @@ private fun ArtistCatalogHero(
         pluralStringResource(AppR.plurals.library_albums, albumCount, albumCount),
         durationText.takeIf { it.isNotBlank() }
     ).joinToString(" · ")
-    // Matches the status bar icons on the same wash.
+    // The top buttons sit on the same wash as the status bar icons, so they take the same colour.
     val topIconTint = if (MaterialTheme.colorScheme.artScrim == Color.Black) Color.White else MaterialTheme.colorScheme.onSurface
 
     Box(modifier = Modifier.fillMaxWidth().height(430.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
@@ -469,7 +469,7 @@ private fun ArtistCatalogHero(
             modifier = Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
                     listOf(
-                        // Dark icons on a pale wash on Light, light on black otherwise.
+                        // Under the status bar, so its icons read: dark on a pale wash on Light, light on black otherwise.
                         MaterialTheme.colorScheme.artScrim.copy(alpha = if (MaterialTheme.colorScheme.artScrim == Color.Black) 0.35f else 0.6f),
                         Color.Transparent,
                         Color.Transparent,
@@ -531,6 +531,7 @@ private fun ArtistCatalogHero(
     }
 }
 
+/** Fixing an artist's picture by hand: a photo from the phone, another look online, or none at all. */
 @Composable
 private fun ArtistPhotoSheet(onChoose: () -> Unit, onFindAgain: () -> Unit, onShowNone: () -> Unit, onDismiss: () -> Unit) {
     FullOpenBottomSheet(onDismiss = onDismiss) {
@@ -566,7 +567,7 @@ private fun CatalogPlaybackActions(
     modifier: Modifier = Modifier,
     onMix: (() -> Unit)? = null,
     liked: Boolean = false,
-    // Only artists can be liked.
+    // Only artists can be liked here; album and folder pages leave the heart out.
     onToggleLike: (() -> Unit)? = null
 ) {
     Row(
@@ -686,7 +687,7 @@ fun AlbumDetailScreen(
     val library = (uiState as? LibraryUiState.Loaded)?.songs.orEmpty()
     val allSongs = library.filter { it.albumId == albumId }
     val songs = allSongs.filterBySource(sourceFilter).ifEmpty { allSongs }
-    // Albums credited to several names rarely have others under all of them.
+    // Matched by the album's main artist, as an album credited to several names rarely has others under all of them.
     val mainArtist = songs.firstOrNull()?.artist?.splitArtists()?.firstOrNull()
     val moreByArtist = remember(library, albumId, mainArtist) {
         library.filter { song -> mainArtist != null && song.albumId != albumId && mainArtist in song.artist.splitArtists() }
@@ -881,7 +882,7 @@ private fun LibraryGroupDetailScreen(
     val albumCoverRepo = remember { AlbumCoverRepository.getInstance(context) }
     val customCovers by albumCoverRepo.albumCovers.collectAsStateWithLifecycle()
 
-    // Only folder track lists sort and filter.
+    // Sort/filter only apply inside a folder's track list; every other detail screen keeps its natural order.
     val songs = remember(songs, folderHeroPath, songFilter, sortOrder, sortDirection, favoriteIds, downloads) {
         if (folderHeroPath == null) songs
         else {
@@ -1446,6 +1447,10 @@ private fun AlbumDetailHeader(
     }
 }
 
+/**
+ * The top of a collection's page under its bar: the cover, the name, a line of details, and play and shuffle when
+ * there's something to play.
+ */
 @Composable
 internal fun CollectionHero(
     title: String,

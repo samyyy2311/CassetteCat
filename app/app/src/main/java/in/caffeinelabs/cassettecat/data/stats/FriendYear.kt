@@ -12,7 +12,7 @@ import kotlinx.serialization.json.put
 
 private const val YEAR_KIND = "cassettecat-year"
 
-/** Same file the desktop app writes. */
+/** A year's listening as one person saved it to compare with a friend; the same file the desktop app writes. */
 data class FriendYear(
     val year: Int,
     val listenedMs: Long,
@@ -31,6 +31,7 @@ fun FriendYear.toJson(): String = buildJsonObject {
     put("topArtists", buildJsonArray { topArtists.take(5).forEach { add(buildJsonObject { put("name", it) }) } })
 }.toString()
 
+/** Null for anything that isn't a year saved from CassetteCat, including one with numbers that can't be real. */
 fun friendYearFromJson(text: String): FriendYear? {
     val root = runCatching { Json.parseToJsonElement(text) }.getOrNull() as? JsonObject ?: return null
     fun number(key: String): Long? = (root[key] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it >= 0 }

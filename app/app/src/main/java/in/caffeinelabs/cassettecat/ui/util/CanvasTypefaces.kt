@@ -32,7 +32,7 @@ fun loadCanvasTypefaces(context: Context): CanvasTypefaces {
         ResourcesCompat.getFont(context, AppR.font.ibm_plex_sans_regular)
     }.getOrNull() ?: Typeface.DEFAULT
 
-    // Static fonts, so each weight is loaded rather than set as a variation.
+    // The fonts are static, one file per weight, so each weight is loaded rather than set as a variation.
     val spaceGroteskMedium = runCatching {
         ResourcesCompat.getFont(context, AppR.font.space_grotesk_medium)
     }.getOrNull() ?: Typeface.DEFAULT

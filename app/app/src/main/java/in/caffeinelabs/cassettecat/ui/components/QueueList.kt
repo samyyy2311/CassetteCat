@@ -101,7 +101,7 @@ fun QueueList(
     onInteraction: () -> Unit = {},
     state: LazyListState = rememberLazyListState()
 ) {
-    // Keyed by song and copy, so a swipe stays with its song when rows move.
+    // Keyed by song and which copy of it, so a row's swipe stays with its song when the songs around it move.
     val rows = remember(upNext) {
         val copies = HashMap<String, Int>()
         upNext.map { song -> "${song.id}:${copies.merge(song.id, 1, Int::plus)}" to song }
@@ -118,7 +118,7 @@ fun QueueList(
     val scrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                // Ignores jitter, which would make the bar flicker.
+                // Ignore micro-jitter below threshold to prevent auto-hide oscillation.
                 if (source == NestedScrollSource.UserInput && abs(available.y) > scrollThresholdPx) {
                     currentOnScrollDelta(available.y)
                 }
@@ -232,15 +232,16 @@ fun QueueList(
                 )
                 LaunchedEffect(dismissed) {
                     if (dismissed) {
-                        // Waits for the shrink animation.
+                        // Wait for shrinkVertically animation to finish before notifying caller.
                         delay(280)
-                        // Already hidden, and the swipe is saved with the row, so an undo would bring it back swiped.
+                        // Already hidden, and the swipe is saved with the row, so an undo would bring it back swiped away.
                         dismissState.snapTo(SwipeToDismissBoxValue.Settled)
                         val removed = currentSong
                         fun copies() = currentRows.count { it.second.id == removed.id }
                         val copiesBefore = copies()
                         onRemoveUpNext(removed)
-                        // Another copy may take this row's place; still here a moment later means it wasn't removed.
+                        // Still here once the song has gone means another copy of the song has taken this row's
+                        // place, and still here a moment later means it wasn't removed, so it's shown again.
                         withTimeoutOrNull(1_000) { snapshotFlow { copies() }.first { it < copiesBefore } }
                         dismissed = false
                     }

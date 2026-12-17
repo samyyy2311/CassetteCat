@@ -17,7 +17,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 private val Context.streamingDataStore by preferencesDataStore(name = "streaming_servers", corruptionHandler = resetWhenDamaged)
 private val DEVICE_ID = stringPreferencesKey("device_id")
 
-// Secrets live in CredentialStore.
+// Non-secret server configuration. Passwords and access tokens are stored in CredentialStore.
 @Serializable
 data class StreamingServerConfig(
     val serverUrl: String = "",
@@ -25,7 +25,7 @@ data class StreamingServerConfig(
     val userId: String? = null,
     val connected: Boolean = false,
     val awayUrl: String = "",
-    // Null until stated over HTTPS or at sign-in.
+    // What a Jellyfin server calls itself. Null until it has said so over HTTPS or at sign-in.
     val serverId: String? = null
 )
 
@@ -68,7 +68,7 @@ class StreamingServerRepository(private val context: Context) {
         }
     }
 
-    /** Also forgets the certificates trusted for it. */
+    /** Forgets the server with its sign-in, and the certificates trusted for it. */
     suspend fun disconnect(protocol: StreamingProtocol) {
         val server = config(protocol).first()
         val credentials = CredentialStore(context)
@@ -76,7 +76,7 @@ class StreamingServerRepository(private val context: Context) {
         setConfig(protocol, StreamingServerConfig())
         credentials.clear(protocol)
         if (jellyfinToken != null) {
-            // Best effort, as the server may be unreachable.
+            // Only tried, as the server may be off or out of reach.
             server.addresses().any { runCatching { JellyfinApiClient(it, deviceId()).logout(jellyfinToken) }.isSuccess }
         }
         // The other server can be on the same computer.

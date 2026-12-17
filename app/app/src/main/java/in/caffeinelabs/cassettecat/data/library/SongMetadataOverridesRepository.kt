@@ -47,6 +47,7 @@ class SongMetadataOverridesRepository private constructor(context: Context) {
         }
     }
 
+    // One write for the whole batch, so editing many songs does not rewrite the file per song.
     suspend fun saveOverrides(overrides: List<SongMetadataOverride>) = withContext(Dispatchers.IO) {
         writeMutex.withLock {
             val updated = _overrides.value + overrides.associateBy { it.songId }
@@ -116,7 +117,7 @@ class SongMetadataOverridesRepository private constructor(context: Context) {
     }
 }
 
-/** null (or yearEdited = false) leaves a field as it was. */
+/** Changed fields from the editor; null (or yearEdited = false) leaves that field as it was. */
 internal data class TagEdits(
     val title: String? = null,
     val artist: String? = null,
@@ -134,7 +135,7 @@ internal fun applyTagEdits(song: Song, existing: SongMetadataOverride?, edits: T
         genres = edits.genres ?: song.genres,
         releaseYear = if (edits.yearEdited) edits.year else song.releaseYear
     )
-    // Only edited fields, so a rescan still shows changes to the other tags.
+    // Only edited fields are overridden, so a later rescan still shows changes to the rest of the file's tags.
     val override = SongMetadataOverride(
         songId = song.id,
         title = edits.title?.let { updated.title } ?: existing?.title,

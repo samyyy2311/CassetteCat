@@ -152,7 +152,7 @@ private fun DesktopPairingForm(
     title: String,
     onBack: () -> Unit,
     desktop: DesktopRemoteRepository,
-    // Kept when the computer changed its code.
+    // Kept when the computer changed its code, so it is picked again straight away.
     previousName: String?,
     modifier: Modifier,
     listBottomPadding: Dp
@@ -302,7 +302,7 @@ private fun pairingError(result: PairingResult?): Int? = when (result) {
     PairingResult.PAIRED, PairingResult.UNCHECKED, null -> null
 }
 
-/** [number] is null until answered, empty when too old to show. */
+/** [number] is null until the computer has answered, and empty when it's too old to show one. */
 @Composable
 private fun approvalPrompt(computer: String, number: String?): String = when (number) {
     null -> stringResource(AppR.string.desktop_remote_waiting)

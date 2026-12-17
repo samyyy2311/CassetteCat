@@ -68,7 +68,7 @@ fun PartySheet(onDismiss: () -> Unit, viewModel: PartyViewModel = viewModel()) {
 @Composable
 private fun PickComputer(state: PartyGuestState, viewModel: PartyViewModel) {
     val found by viewModel.found.collectAsStateWithLifecycle()
-    // Each look probes the local network.
+    // Only while the app is in view, as each look probes the local network.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.keepDiscovering() } }
     PartyText(stringResource(AppR.string.party_pick_computer))
@@ -153,7 +153,7 @@ private fun JoinedParty(state: PartyGuestState, viewModel: PartyViewModel) {
     )
 }
 
-// The computer's covers aren't open to guests.
+// Who added a song is shown where the library row shows a song's album. The computer's covers aren't open to guests.
 private fun partySong(id: String, title: String, artist: String, addedBy: String = "", durationMs: Long = 0) = Song(
     id = "party:$id",
     title = title,

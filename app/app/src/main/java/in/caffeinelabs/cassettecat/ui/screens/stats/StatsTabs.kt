@@ -77,7 +77,10 @@ internal enum class StatsTab(val labelRes: Int) {
 
 internal data class PeriodRecord(val stats: MonthlyStats, val computed: MonthComputed, val insights: PeriodInsights)
 
-/** Days.from and Days.to are inclusive. */
+/**
+ * What the record shows: all of it, a year, a month of one, or the days from [Days.from] to [Days.to], both included.
+ * Every tab follows it.
+ */
 internal sealed interface RecordPeriod {
     data object AllTime : RecordPeriod
     data class Year(override val year: Int) : RecordPeriod
@@ -87,7 +90,7 @@ internal sealed interface RecordPeriod {
     val year: Int?
         get() = (this as? InMonth)?.month?.year
 
-    /** Text, so it survives recreation. */
+    /** Kept as text, so the choice survives the page being recreated. */
     val key: String
         get() = when (this) {
             AllTime -> "all"
@@ -107,11 +110,17 @@ internal sealed interface RecordPeriod {
     }
 }
 
-/** Ties keep play order; by plays, unplayed time is left out. */
+/**
+ * Ranked by listening time when [byMinutes], keeping the play order among equal times; otherwise as given, by plays,
+ * leaving out what was listened to without a counted play.
+ */
 internal fun <T> List<T>.rankedBy(byMinutes: Boolean, plays: (T) -> Int, listeningMs: (T) -> Long): List<T> =
     if (byMinutes) sortedByDescending(listeningMs) else filter { plays(it) > 0 }
 
-/** Library songs count by id, others by their listens; ranked like the computer. */
+/**
+ * Totals and full rankings for the months in [months], with [listens] from the same months. Plays count songs in the
+ * library by their id and songs that aren't by their listens; both rank by plays, then listening time, like the computer.
+ */
 internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen>, songsById: Map<String, Song>): PeriodRecord {
     val counts = mutableMapOf<String, Int>()
     val listeningMs = mutableMapOf<String, Long>()
@@ -121,7 +130,8 @@ internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen
     }
     val stats = MonthlyStats(counts, months.sumOf { it.listeningMs }, listeningMs)
 
-    // A rescan changes ids, so a missing id falls back to the song of the same name.
+    // A rescan gives songs new ids, so a listen whose id is gone counts for the library's song of the same name, as on
+    // the computer.
     val songsByKey = HashMap<String, Song>()
     songsById.values.forEach { songsByKey.putIfAbsent(songMatchKey(it.title, it.artist), it) }
     val songPlays = HashMap(counts)
@@ -139,7 +149,7 @@ internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen
         false
     }
 
-    // Time without a counted play still ranks by minutes.
+    // A song listened to without finishing a counted play still has its time, so it ranks by minutes.
     val playedSongs = (songPlays.keys + songMs.keys).mapNotNull { id ->
         songsById[id]?.let { SongStat(it, songPlays[id] ?: 0, songMs[id] ?: 0L) }
     }
@@ -180,7 +190,7 @@ internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen
     return PeriodRecord(stats, MonthComputed(topArtists, topAlbums, topSongs, topGenres, history), periodInsights(listens))
 }
 
-// Services name the same genre differently.
+// Services name the same genre differently, as "Hip-Hop/Rap", "Hip Hop" or "Rap", so those count as one.
 private val GENRE_FAMILIES = mapOf(
     "hiphop" to "hiphoprap", "rap" to "hiphoprap", "raphiphop" to "hiphoprap",
     "rb" to "rbsoul", "rnb" to "rbsoul", "randb" to "rbsoul", "rnbsoul" to "rbsoul"
@@ -189,7 +199,7 @@ private val GENRE_FAMILIES = mapOf(
 internal fun genreKey(genre: String): String =
     genre.lowercase().filter { it.isLetterOrDigit() }.let { GENRE_FAMILIES[it] ?: it }
 
-// Overview ranks by plays, so unplayed time isn't listed.
+// The Overview ranks by plays, so time heard without a counted play isn't listed there.
 internal fun MonthComputed.summary() = copy(
     topSongs = topSongs.filter { it.playCount > 0 },
     topArtists = topArtists.filter { it.playCount > 0 }.take(10),
@@ -212,7 +222,7 @@ internal fun MonthlyListeningChart(
     val locale = LocalLocale.current.platformLocale
     val months = Month.entries.map { YearMonth.of(year, it) }
     val listening = months.map { monthlyStats[it.toString()]?.listeningMs ?: 0L }
-    // With no month picked, the busiest stands out.
+    // With no month picked, the busiest one stands out.
     val busiest = if (selected == null && listening.any { it > 0 }) listening.indexOf(listening.max()) else -1
 
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
@@ -254,7 +264,10 @@ internal fun MonthlyListeningChart(
     }
 }
 
-/** An empty column can't be tapped. */
+/**
+ * [values] side by side as level meters, segments lit from the bottom and the unlit ones faintly drawn. A column with
+ * nothing in it can't be tapped.
+ */
 @Composable
 internal fun LevelBars(
     values: List<Long>,
@@ -287,8 +300,10 @@ internal fun LevelBars(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Bottom
             ) {
-                // Drawn rather than composed, as a chart holds hundreds of segments.
+                // Drawn rather than built from a box a segment, as a chart holds hundreds of them, and read from the
+                // growth here so it rises without the chart being composed again.
                 Canvas(Modifier.fillMaxWidth().weight(1f)) {
+                    // The columns rise one after another from the left, each easing to a stop.
                     val start = index.toFloat() / values.size * GROWTH_STAGGER
                     val rise = FastOutSlowInEasing.transform(((growth.value * (1 + GROWTH_STAGGER) - start)).coerceIn(0f, 1f))
                     val litSegments = if (value > 0) (value.toFloat() / most * CHART_SEGMENTS * rise).toInt().coerceAtLeast(1) else 0
@@ -322,7 +337,7 @@ internal fun StatRankRow(
     onClick: () -> Unit,
     art: @Composable (Modifier) -> Unit,
     artShape: RoundedCornerShape = RoundedCornerShape(6.dp),
-    // Shown instead of plays when ranked by time.
+    // Given when the list is ranked by time, which the row then shows instead of plays.
     listeningMs: Long? = null
 ) {
     Row(

@@ -5,10 +5,10 @@ import android.graphics.BitmapFactory
 import java.io.File
 import okhttp3.ResponseBody
 
-// Far beyond any real cover; larger would run the app out of memory.
+// Cap decoded dimensions at 1440px to balance display resolution with memory usage.
 private const val MAX_PICTURE_BYTES = 15L * 1024 * 1024
 
-/** Null when cut short or too large. */
+/** The picture's bytes, or null when it was cut short or is far larger than any cover, which would run the app out of memory. */
 internal fun ResponseBody.pictureBytes(): ByteArray? {
     val bytes = source().let { if (it.request(MAX_PICTURE_BYTES + 1)) null else it.readByteArray() }
     return bytes?.takeIf { contentLength() == -1L || contentLength() == it.size.toLong() }
@@ -49,12 +49,13 @@ private fun sampledOptions(bounds: BitmapFactory.Options, maxDimension: Int, con
     }
 }
 
-// A saved picture that no longer opens is removed so it downloads again.
+// A saved picture that no longer opens is removed, so it's downloaded again.
 internal fun decodeSavedBitmap(file: File, maxDimension: Int): Bitmap? {
     if (!file.exists()) return null
     return decodeSampledBitmap(file, maxDimension).also { if (it == null) file.delete() }
 }
 
+/** Removes the files saved longest ago until the rest fit in [limit] bytes. */
 internal fun trimOldest(dir: File, limit: Long) {
     val files = dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }
     var total = 0L
@@ -64,7 +65,7 @@ internal fun trimOldest(dir: File, limit: Long) {
     }
 }
 
-// Written beside it first, so a cut-off picture is never kept.
+// Written to a file beside it first, so a picture cut off part way is never kept.
 internal fun saveWhole(file: File, bytes: ByteArray) {
     runCatching {
         file.parentFile?.mkdirs()

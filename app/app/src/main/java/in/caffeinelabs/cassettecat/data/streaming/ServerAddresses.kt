@@ -23,7 +23,15 @@ import okhttp3.Request
 import okhttp3.Response
 import java.util.concurrent.TimeUnit
 
-/** Uses whichever of home or away answers, home first, rechecked on network changes. */
+/**
+ * Which of a server's addresses to use right now. A server can have an away address beside its home one, such as a
+ * domain name or a Tailscale address for when you're out. Whichever answers is used, home network addresses first,
+ * and every request, stream and cover for either address goes there. Checked again whenever the network changes.
+ *
+ * A server that doesn't answer twice in a row, at either address, counts as offline, so a moment's gap while the
+ * phone changes network isn't mistaken for it. While one is offline it's asked again every half minute, so its songs
+ * come back as soon as it does.
+ */
 object ServerAddresses {
     private class Server(val protocol: StreamingProtocol, val home: String, val away: String, val active: String)
 
@@ -39,12 +47,13 @@ object ServerAddresses {
     val offline: StateFlow<Set<StreamingProtocol>> = _offline.asStateFlow()
     private val _untrustedAway = MutableStateFlow<Map<StreamingProtocol, UntrustedCertificateException>>(emptyMap())
 
+    /** Servers whose away address has a certificate this phone doesn't trust yet, so it can't be used. */
     val untrustedAway: StateFlow<Map<StreamingProtocol, UntrustedCertificateException>> = _untrustedAway.asStateFlow()
 
     fun rewrite(url: String): String {
-        // The away address is outside the home network.
+        // The away address is outside the home network, so blackout keeps each server on its home one.
         if (blackoutActive) return url
-        // Longest match, as two servers can share a host under different paths.
+        // The longest address it starts with, as two servers can share a host with one under a path of the other.
         val (server, base) = servers.flatMap { server -> listOf(server.home, server.away).filter { it.isNotEmpty() }.map { server to it } }
             .filter { (_, base) -> startsWithBase(url, base) }
             .maxByOrNull { (_, base) -> base.length } ?: return url
@@ -80,7 +89,7 @@ object ServerAddresses {
         scope.launch {
             while (true) {
                 recheck.receive()
-                // A network change comes as several callbacks a moment apart.
+                // A network change comes as several callbacks a moment apart, so they're checked once together.
                 delay(SETTLE_MS)
                 refresh(repository)
             }
@@ -88,7 +97,7 @@ object ServerAddresses {
     }
 
     private suspend fun refresh(repository: StreamingServerRepository) {
-        // Blackout blocking an address isn't the server being down.
+        // Blackout keeps everything outside the home network away on purpose, which isn't a server being down.
         if (blackoutActive) {
             misses.clear()
             _offline.value = emptySet()
@@ -115,21 +124,22 @@ object ServerAddresses {
             if (protocol == StreamingProtocol.JELLYFIN && config.serverId == null && checked != null) repository.learnServerId(protocol, config, checked)
             val found = picked?.address
             answered[protocol] = found.takeIf { picked?.answers == true }
-            // Nothing answering, as between networks, keeps the current address.
+            // Nothing answering, as on a train between networks, keeps the address already in use.
             val previous = servers.firstOrNull { it.protocol == protocol && it.home == home && it.away == away }
             Server(protocol, home, away, found ?: previous?.active ?: home)
         }
         misses.keys.retainAll(answered.keys)
         answered.forEach { (protocol, found) -> misses[protocol] = if (found != null) 0 else (misses[protocol] ?: 0) + 1 }
         _offline.value = misses.filterValues { it >= OFFLINE_AFTER_MISSES }.keys
-        // Retried soon after a first miss, then every half minute while offline.
+        // A first miss is checked again soon, and an offline server every half minute, until it answers. While all
+        // answer, a server going down without the network changing is noticed within a few minutes.
         val retryMs = when {
             _offline.value.isNotEmpty() -> OFFLINE_RETRY_MS
             misses.values.any { it > 0 } -> CONFIRM_MS
             answered.isNotEmpty() -> HEALTHY_RECHECK_MS
             else -> return
         }
-        // Only the latest check schedules the next.
+        // Checks run one at a time, so only the latest schedules the next.
         nextCheck?.cancel()
         nextCheck = scope.launch {
             delay(retryMs)
@@ -137,13 +147,16 @@ object ServerAddresses {
         }
     }
 
-    // Faster at home, and doesn't answer elsewhere.
+    // A home network address is tried first, as it's faster at home and doesn't answer anywhere else.
     internal fun byHomeNetworkFirst(addresses: List<String>): List<String> =
         addresses.sortedByDescending { isHomeNetworkHost(hostOf(it)) }
 
     internal data class Picked(val address: String, val answers: Boolean)
 
-    /** A plain-HTTP address must give the same [identity] as the other, or as [known]. */
+    /**
+     * The first of [addresses] that answers as this server. One without HTTPS has to give the same [identity] as the
+     * other address, or as the server signed in to ([known]) while the other doesn't answer.
+     */
     internal fun pickAddress(addresses: List<String>, known: String?, identity: (String) -> String?): Picked? {
         val first = addresses.first()
         val other = addresses.getOrNull(1)
@@ -153,14 +166,14 @@ object ServerAddresses {
         return if (found == (expected ?: known ?: found)) Picked(first, answers = true) else Picked(other, answers = expected != null)
     }
 
-    // The body is read because a home address on another network can be a router.
+    // Neither needs a sign-in. The body is read because a home address on someone else's network can be a router.
     private fun identityAt(protocol: StreamingProtocol, base: String): String? {
         val path = if (protocol == StreamingProtocol.JELLYFIN) "/System/Info/Public" else "/rest/ping.view"
         val request = Request.Builder().url(base + path).tag(Probe::class.java, Probe).build()
         return probeClient.newCall(request).execute().use { if (it.isSuccessful) serverIdentity(protocol, it.peekBody(MAX_PROBE_BYTES).string()) else null }
     }
 
-    /** Null when it isn't a music server's answer. */
+    /** What the server calls itself in [body], or null when it isn't a music server's answer. */
     internal fun serverIdentity(protocol: StreamingProtocol, body: String): String? = when {
         protocol == StreamingProtocol.JELLYFIN ->
             if ("\"ServerName\"" in body) JELLYFIN_ID.find(body)?.groupValues?.get(1).orEmpty() else null
@@ -168,7 +181,7 @@ object ServerAddresses {
         else -> null
     }
 
-    // Kept so Settings can offer to trust it.
+    // Kept until the address is asked again, so Settings can offer to trust it.
     private fun noteAwayCertificate(protocol: StreamingProtocol, untrusted: UntrustedCertificateException?) =
         _untrustedAway.update { if (untrusted?.host != null) it + (protocol to untrusted) else it - protocol }
 
@@ -177,7 +190,10 @@ object ServerAddresses {
         checkAgain()
     }
 
-    /** Fails on an untrusted certificate; returns whether it answered. */
+    /**
+     * Fails if [address] has a certificate this phone doesn't trust. Anything else can wait until it's used. Returns
+     * whether it answered.
+     */
     suspend fun checkCertificate(address: String): Boolean = withContext(Dispatchers.IO) {
         try {
             probeClient.newCall(Request.Builder().url(normalizedBase(address)).tag(Probe::class.java, Probe).build()).execute().close()
@@ -192,7 +208,7 @@ object ServerAddresses {
 
     private val probeClient by lazy { sharedHttpClient.newBuilder().callTimeout(PROBE_TIMEOUT_S, TimeUnit.SECONDS).build() }
 
-    /** A probe goes where it was asked to. */
+    /** Sends requests for a server to the address in use; a probe goes where it was asked to. */
     internal object Rewriter : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
             val request = chain.request()
@@ -203,11 +219,13 @@ object ServerAddresses {
         }
     }
 
-    // Ends at a path, query or nothing, so :4533 isn't taken for :45330.
+    // The base must end where a path, query or nothing begins, so :4533 isn't taken for :45330. Both are written by
+    // [normalizedBase] or OkHttp, so the host's case already agrees, and a path's case is the server's to tell apart.
     internal fun startsWithBase(url: String, base: String): Boolean =
         url.startsWith(base) && (url.length == base.length || url[base.length] in "/?#")
 
-    // Lower-case host, no default port, to match how requests write it.
+    // Written the way requests write it, with the host in lower case and no default port, so an address typed as
+    // http://Music.lan:80 still matches the requests made for it.
     internal fun normalizedBase(url: String): String = (url.trim().toHttpUrlOrNull()?.toString() ?: url).trimEnd('/')
 
     private fun hostOf(url: String): String {

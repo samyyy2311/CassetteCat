@@ -50,6 +50,7 @@ data class EqualizerLevels(
     val outputProfiles: Map<String, OutputEqualizer> = emptyMap()
 )
 
+/** The equalizer one output keeps when each output has its own. */
 @Serializable
 data class OutputEqualizer(
     val enabled: Boolean,
@@ -60,7 +61,7 @@ data class OutputEqualizer(
     val advanced: Boolean,
     val advancedPreampDb: Float,
     val filters: List<EqFilter>,
-    // Null in profiles from before outputs kept their own effects.
+    // Null in a profile saved before outputs kept their own effects, which then keep the current ones.
     val bassBoostStrength: Int? = null,
     val virtualizerStrength: Int? = null,
     val loudnessNormalization: Boolean? = null
@@ -72,7 +73,8 @@ private fun EqualizerLevels.profile() =
         bassBoostStrength, virtualizerStrength, loudnessNormalization
     )
 
-// Older saves left out effects that were off.
+// Earlier saves left out effects that were 0 or off, so a profile with any effect saved had the missing ones off. One
+// with none saved may be from before outputs kept their own effects.
 private fun EqualizerLevels.using(profile: OutputEqualizer): EqualizerLevels {
     val older = profile.bassBoostStrength == null && profile.virtualizerStrength == null && profile.loudnessNormalization == null
     return copy(
@@ -99,14 +101,17 @@ internal fun EqualizerLevels.reset(): EqualizerLevels {
     }
 }
 
-/** A new output starts from the current equalizer. */
+/** Moves to [key]'s own equalizer when each output keeps one; an output seen for the first time starts from the current one. */
 internal fun EqualizerLevels.onOutput(key: String): EqualizerLevels {
     if (key == output) return this
     val profile = outputProfiles[key]
     return (if (perOutput && profile != null) using(profile) else this).copy(output = key)
 }
 
-/** Only [output]'s saved one changes, so the one playing is left alone. */
+/**
+ * Applies [change] to [output]'s equalizer. When each output keeps its own and another is in use by now, only [output]'s
+ * saved one changes, so the change lands where it was made and the one playing is left alone.
+ */
 internal fun EqualizerLevels.changedFor(output: String?, change: EqualizerLevels.() -> EqualizerLevels): EqualizerLevels =
     if (!perOutput || output == null || output == this.output) {
         change()
@@ -114,7 +119,7 @@ internal fun EqualizerLevels.changedFor(output: String?, change: EqualizerLevels
         copy(outputProfiles = outputProfiles + (output to onOutput(output).change().profile()))
     }
 
-// Same curves as the desktop presets.
+// The same curves as the desktop's presets, in dB per band.
 enum class EqPreset(val bandsDb: List<Int>) {
     FLAT(listOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)),
     BASS_BOOST(listOf(6, 5, 4, 2, 0, 0, 0, 0, 0, 0)),
@@ -131,7 +136,8 @@ val EQ_FILTER_GAIN_DB = -20f..20f
 val EQ_FILTER_Q = 0.1f..10f
 val EQ_ADVANCED_PREAMP_DB = -30f..12f
 
-// A NaN passes range checks and would turn the audio into NaN.
+/** Keeps at most ten filters and brings each value into range, so an edited save or import can't misbehave. */
+// A typed or imported NaN would pass the range checks and turn the audio into NaN, so such a filter is dropped.
 fun normalizedFilters(filters: List<EqFilter>): List<EqFilter> = filters.filter {
     it.hz.isFinite() && it.gainDb.isFinite() && it.q.isFinite()
 }.take(EQ_MAX_FILTERS).map {
@@ -148,9 +154,10 @@ fun EqualizerLevels.curve() = if (advanced) {
     preampDb = preampGainMb.coerceIn(-EQ_LIMIT_MB, EQ_LIMIT_MB) / 100f
 )
 
-// Old saves hold the phone's bands, almost always five at these centres.
+// Saves from before the app had its own equalizer hold the phone's bands, almost always five at these centres.
 private val PHONE_BAND_HZ = listOf(60.0, 230.0, 910.0, 3600.0, 14000.0)
 
+/** Brings levels saved for the phone's equalizer onto the ten bands, each taking the nearest old band. */
 internal fun toTenBands(levelsMb: List<Int>): List<Int> {
     if (levelsMb.isEmpty() || levelsMb.size == EQ_BAND_HZ.size) return levelsMb
     val oldHz = if (levelsMb.size == PHONE_BAND_HZ.size) {
@@ -163,11 +170,11 @@ internal fun toTenBands(levelsMb: List<Int>): List<Int> {
     }
 }
 
-// A NaN passes a range check.
+// A NaN passes a range check as it is, so it's turned into no change.
 private fun normalizedPreamp(db: Float): Float = if (db.isFinite()) db.coerceIn(EQ_ADVANCED_PREAMP_DB) else 0f
 
 internal fun EqualizerLevels.normalized(): EqualizerLevels {
-    // Presets are converted on their own, as a restore can leave them on the old bands.
+    // Saved presets are brought over on their own, as a restored backup can leave them on the old bands with none active.
     val checked = copy(
         filters = normalizedFilters(filters),
         advancedPreampDb = normalizedPreamp(advancedPreampDb),
@@ -177,7 +184,7 @@ internal fun EqualizerLevels.normalized(): EqualizerLevels {
         customPresets = customPresets.map { it.copy(bandLevelsMb = toTenBands(it.bandLevelsMb)) }
     )
     if (bandLevelsMb.isEmpty() || bandLevelsMb.size == EQ_BAND_HZ.size) return checked
-    // The old index pointed into the phone's own preset list.
+    // The old preset index pointed into the phone's own preset list.
     return checked.copy(bandLevelsMb = toTenBands(bandLevelsMb), selectedPresetIndex = -1)
 }
 
@@ -192,7 +199,10 @@ private val FILTER_CODES = mapOf(
     "HS" to EqFilterType.HIGH_SHELF, "HSC" to EqFilterType.HIGH_SHELF, "HSQ" to EqFilterType.HIGH_SHELF
 )
 
-/** Reads the "Filter N: ON PK Fc 1000 Hz Gain 2.0 dB Q 1.41" text headphone correction sites publish. */
+/**
+ * Reads the "Preamp: X dB" and "Filter N: ON PK Fc 1000 Hz Gain 2.0 dB Q 1.41" text that headphone correction
+ * sites publish, skipping filters that are off or of a type this equalizer doesn't have. Null when there are none.
+ */
 fun equalizerFromText(text: String): EqualizerCurve? {
     var preamp = 0f
     val filters = mutableListOf<EqFilter>()
@@ -206,7 +216,7 @@ fun equalizerFromText(text: String): EqualizerCurve? {
         val type = FILTER_CODES[match.groupValues[1].uppercase(Locale.ROOT)] ?: continue
         val hz = match.groupValues[2].toFloatOrNull() ?: continue
         val defaultQ = if (type == EqFilterType.PEAK) EQ_BAND_Q else 0.71f
-        // A missing gain or Q takes the default; one named but unreadable drops the filter.
+        // A gain or Q left out takes the usual value; one named but missing or unreadable leaves the filter out instead.
         val gain = (match.groups[3]?.value ?: "0").toFloatOrNull() ?: continue
         val q = (match.groups[4]?.value ?: "$defaultQ").toFloatOrNull()?.takeIf { it > 0 } ?: continue
         filters += EqFilter(type, hz, gain, q)
@@ -287,11 +297,15 @@ class EqualizerSettingsRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Flattens the curve in use, the bands or Advanced mode's filters, and turns the phone's effects off, leaving the
+     * output and the other outputs' settings as they are.
+     */
     suspend fun resetLevels() {
         context.equalizerDataStore.edit { prefs -> prefs.save(prefs.decode().reset()) }
     }
 
-    /** Applied to this phone's current output, not the backup's. */
+    /** Takes a backup's equalizer, kept for this phone's current output rather than the one the backup was made on. */
     suspend fun restore(backup: EqualizerLevels) {
         context.equalizerDataStore.edit { prefs ->
             val output = prefs.decode().output
@@ -308,6 +322,7 @@ class EqualizerSettingsRepository(private val context: Context) {
         }
     }
 
+    /** Saved to [output]'s equalizer, even if another output is in use by now. */
     suspend fun setAdvanced(output: String?, advanced: Boolean, preampDb: Float, filters: List<EqFilter>, enabled: Boolean? = null) {
         context.equalizerDataStore.edit { prefs ->
             prefs.save(
@@ -350,6 +365,7 @@ class EqualizerSettingsRepository(private val context: Context) {
         }
     }
 
+    /** A custom preset's bands, preamp and effects in one save, to [output]'s equalizer even if another is in use by now. */
     suspend fun applyCustomPreset(output: String?, preset: CustomEqualizerPreset, bandLevelsMb: List<Int>) {
         context.equalizerDataStore.edit { prefs ->
             prefs.save(
@@ -370,7 +386,8 @@ class EqualizerSettingsRepository(private val context: Context) {
     suspend fun setPerOutput(perOutput: Boolean) {
         context.equalizerDataStore.edit { prefs ->
             val current = prefs.decode()
-            // The output changed while this was off, so load its own rather than overwrite it.
+            // While it was off the output kept changing without its own equalizer loading, so that's loaded now
+            // rather than written over with the one in use.
             val profile = current.output?.let(current.outputProfiles::get)?.takeIf { perOutput && !current.perOutput }
             prefs.save((if (profile != null) current.using(profile) else current).copy(perOutput = perOutput))
         }
@@ -380,7 +397,7 @@ class EqualizerSettingsRepository(private val context: Context) {
         context.equalizerDataStore.edit { prefs -> prefs.save(prefs.decode().onOutput(key)) }
     }
 
-    // Also saved as the current output's own, so switching back finds it as left.
+    // Every change is also kept as the current output's own equalizer, so switching back finds it as it was left.
     private fun MutablePreferences.save(levels: EqualizerLevels) {
         val saved = if (levels.perOutput && levels.output != null) {
             levels.copy(outputProfiles = levels.outputProfiles + (levels.output to levels.profile()))

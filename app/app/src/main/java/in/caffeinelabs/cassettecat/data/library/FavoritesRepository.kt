@@ -23,7 +23,10 @@ private val FAVORITE_IDS = stringSetPreferencesKey("favorite_song_ids")
 private val LIKED_ARTISTS = stringSetPreferencesKey("liked_artists")
 private val LIKES_TO_ADD_ON_SERVER = stringSetPreferencesKey("likes_to_add_on_server")
 
-/** [lost]: likes were damaged and reset, so a missing like doesn't mean it was removed. */
+/**
+ * The saved likes. [lost] after they were damaged and started over, when a missing like doesn't mean it was taken back.
+ * The computer brings back only the likes it knows, so the rest stay lost for the accounts after [lostForDesktop] is over.
+ */
 internal class SavedLikes(val ids: Set<String>, val lost: Boolean, val lostForDesktop: Boolean)
 
 internal fun Preferences.savedLikes() =
@@ -33,6 +36,7 @@ internal fun MutablePreferences.recoverLikesFromDesktop() {
     remove(LIKES_LOST_FOR_DESKTOP)
 }
 
+// The liked set for every library source; a streaming server's likes are mirrored in on each library load.
 class FavoritesRepository(private val context: Context) {
     val favoriteIds: Flow<Set<String>> = context.favoritesDataStore.data.map { it[FAVORITE_IDS] ?: emptySet() }
 
@@ -42,7 +46,7 @@ class FavoritesRepository(private val context: Context) {
         context.favoritesDataStore.edit { it.recoverLikesFromDesktop() }
     }
 
-    // Liked artists stay on the phone and aren't sent as loves.
+    // Artists are liked by name, apart from their songs, and stay on the phone: they aren't sent as loves.
     val likedArtists: Flow<Set<String>> = context.favoritesDataStore.data.map { it[LIKED_ARTISTS] ?: emptySet() }
 
     suspend fun setArtistLiked(artist: String, liked: Boolean) {
@@ -64,6 +68,7 @@ class FavoritesRepository(private val context: Context) {
         }
     }
 
+    /** Likes brought from another server that this one doesn't have yet, and would otherwise take back on a load. */
     suspend fun likesToAddOnServer(): Set<String> = context.favoritesDataStore.data.first()[LIKES_TO_ADD_ON_SERVER].orEmpty()
 
     suspend fun likeAddedOnServer(songId: String) {

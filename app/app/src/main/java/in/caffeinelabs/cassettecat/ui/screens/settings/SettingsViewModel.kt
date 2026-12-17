@@ -60,9 +60,10 @@ data class SettingsUiState(
 )
 
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
+    /** Deletes the listening record, and what's waiting to reach the computer; [onFailed] runs if it couldn't. */
     fun deleteListeningRecord(onFailed: () -> Unit) = ListeningStatsRepository(getApplication()).deleteRecord(onFailed)
 
-    /** By saved address, so an offline computer still counts. */
+    /** The paired computer, by its saved address, so one that's offline still counts as keeping its own record. */
     val pairedComputer: StateFlow<DesktopRemoteState> = DesktopRemoteRepository.getInstance(app).state
 
     private val serverRepository = StreamingServerRepository(app)
@@ -406,7 +407,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { downloadSettingsRepository.setDownloadKbps(kbps) }
     }
 
-    // Rules first, so they don't fetch the songs again.
+    // The rules go off first, so they don't fetch the songs again.
     fun removeAllDownloads() {
         viewModelScope.launch { SongDownloadRepository.getInstance(getApplication()).removeAll() }
     }

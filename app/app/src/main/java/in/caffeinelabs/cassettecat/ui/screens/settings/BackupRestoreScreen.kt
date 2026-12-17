@@ -85,7 +85,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                // Leaving halfway would leave a broken file.
+                // Leaving the screen halfway would leave an empty or broken file.
                 val wrote = withContext(NonCancellable) {
                     runCatching {
                         val json = backupRepository.createBackup()
@@ -109,7 +109,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         uri?.let { exporter.export(it, ::writeListensCsv) }
     }
-    // A specific type makes some pickers add their own extension.
+    // A type of its own would make some file pickers add their own extension to the name.
     val jsonlLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         uri?.let { exporter.export(it, ::writeListensJsonl) }
     }
@@ -242,13 +242,15 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
     }
 }
 
+/** Writes the listening record to a file picked on the screen, and holds whether it was written until that's shown. */
 class ListeningExportViewModel(application: Application) : AndroidViewModel(application) {
     private val _exported = MutableStateFlow<Boolean?>(null)
     val exported: StateFlow<Boolean?> = _exported.asStateFlow()
 
     fun export(uri: Uri, write: (List<Listen>, Writer) -> Unit) {
         viewModelScope.launch {
-            // The write or close can fail halfway too, as can the first log read.
+            // A full disk or a revoked file can fail the write or its close halfway, not only the open, and reading the
+            // log for the first time can fail too.
             _exported.value = try {
                 val listens = ListeningStatsRepository(getApplication()).listens.first()
                 withContext(Dispatchers.IO) {

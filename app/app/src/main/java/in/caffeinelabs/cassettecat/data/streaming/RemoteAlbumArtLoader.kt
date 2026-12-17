@@ -36,7 +36,7 @@ class RemoteAlbumArtLoader {
             val bytes = response.body.pictureBytes() ?: return@runCatching null
             saved?.let {
                 saveWhole(it, bytes)
-                // Trimming after each save would slow filling a screen.
+                // Reading the whole folder after each cover would slow down filling a screen with them.
                 if (saves.incrementAndGet() % TRIM_EVERY_SAVES == 0) trimSaved()
             }
             decodeSampledBitmap(bytes, maxDimension = maxDimension)
@@ -53,7 +53,8 @@ class RemoteAlbumArtLoader {
             diskDir?.let { trimOldest(it, SAVED_COVERS_BYTES) }
         }
 
-        // Named without the sign-in parts, which change between sign-ins.
+        // Named after the cover's address without the sign-in parts, which change between sign-ins. Covers are always
+        // asked for at the server's home address, so the same cover keeps its name when you're away.
         internal fun savedName(url: String): String {
             val parsed = url.toHttpUrlOrNull() ?: return sha256(url)
             val kept = parsed.queryParameterNames.filterNot { it in SIGN_IN_PARAMETERS }.sorted()
@@ -61,11 +62,12 @@ class RemoteAlbumArtLoader {
             return sha256("${parsed.host}:${parsed.port}${parsed.encodedPath}?$kept") + ".img"
         }
 
+        // Every cover handed out without its sign-in this session, and the address that loads it.
         private val signedAddresses = ConcurrentHashMap<String, String>()
 
         private fun signedIn(url: String): String = signedAddresses[url] ?: url
 
-        /** The app still loads from it, as it keeps the sign-in. */
+        /** [artUri] as it can be shown to other apps. The app still loads the cover from it, as it keeps the sign-in. */
         fun withoutSignIn(artUri: Uri): Uri {
             val url = artUri.toString()
             val shown = withoutSignIn(url)

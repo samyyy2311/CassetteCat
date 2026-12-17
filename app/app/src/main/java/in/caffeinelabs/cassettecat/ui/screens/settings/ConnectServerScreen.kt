@@ -95,7 +95,7 @@ fun ConnectServerScreen(
     }
 
     val autofill = LocalAutofillManager.current
-    // Lets the password manager offer to save. Quick Connect has no password.
+    // Lets the password manager offer to save the sign-in once the server accepts it. Quick Connect has no password.
     LaunchedEffect(state) {
         if (state is ConnectionState.Connected && signedInWithPassword) autofill?.commit()
     }

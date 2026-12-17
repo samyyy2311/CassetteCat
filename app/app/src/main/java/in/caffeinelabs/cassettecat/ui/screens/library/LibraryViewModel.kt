@@ -72,7 +72,8 @@ fun SortDirection.flipped(): SortDirection =
 
 private val LEADING_ARTICLE_REGEX = Regex("""^(the|an|a)\s+""", RegexOption.IGNORE_CASE)
 
-// Sorting asks for the same keys thousands of times; sized for a large library.
+// Sorting asks for the same names' keys thousands of times, so each is worked out once.
+// Bounded so names from an old library don't pile up; it's room for every name in a large one.
 private val sortKeys = LruCache<String, String>(8_192)
 
 fun String.sortKey(): String = sortKeys.get(this) ?: run {
@@ -110,7 +111,7 @@ data class FolderGroup(
     val customCoverPath: String? = null
 )
 
-// Known limitation: splits band names like "Simon & Garfunkel".
+// Known limitation: splits band names containing delimiters (e.g. "Simon & Garfunkel").
 private val ARTIST_SPLIT_REGEX = Regex("""\s*(?:,|&|;|/|(?:\b(?:feat|ft)\b\.?)|\bfeaturing\b)\s*""", RegexOption.IGNORE_CASE)
 
 fun String.splitArtists(): List<String> =
@@ -296,7 +297,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 LibraryFolderRepository(app).folderFilterConfig.distinctUntilChanged().drop(1),
                 appPreferencesRepository.preferences.map { it.ignoreShortAudioClips }.distinctUntilChanged().drop(1)
             )
-                // Copying an album sends a change per file.
+                // Copying an album on sends a change for every file.
                 .debounce(2_000)
                 .collect { reloadPhoneSongs() }
         }
@@ -355,7 +356,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         val phoneSongs = runCatching { sources.first { it.label == "Local" }.repository.getSongs() }
             .onFailure { if (it is CancellationException) throw it }
             .getOrNull() ?: return
-        // A newer refresh wins, unless it couldn't read the phone's songs.
+        // A refresh started meanwhile has newer songs, unless it couldn't read the phone's.
         if (refreshJob !== refresh) return reloadPhoneSongs()
         loadedWarnings = loadedWarnings.filterNot { it.startsWith("Local: ") }
         rawSongs = phoneSongs + rawSongs.filter { it.source != MusicSource.Local }
@@ -371,9 +372,9 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         val activeSources = if (offline) sources.filter { it.label == "Local" } else sources
 
         val servers = StreamingProtocol.entries.associateWith { serverRepository.config(it).first() }
-        // Read first, as a like added while loading is missing from that load.
+        // Read first, as one added on the server while its library loads is missing from that load.
         val likesToAdd = favoritesRepository.likesToAddOnServer()
-        // Per source, so one dead server doesn't blank the others.
+        // per-source, so one dead server doesn't blank out the others
         val results = coroutineScope {
             activeSources.map { source -> async {
                 source.label to runCatching { source.repository.load() }
@@ -400,13 +401,14 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         activeSources.zip(results) { source, (label, result) ->
             val load = result.getOrNull()
             val songs = load?.songs
-            // A stale library would put its likes on the new server's songs.
+            // A library loaded from a server that has been changed since would put its likes on the new one's songs.
             val server = source.server?.let(servers::get)
             if (server != null && songs != null && serverRepository.config(source.server).first() == server) {
                 runCatching {
                     val ids = songs.mapTo(HashSet()) { it.id }
                     val onServer = songs.filter { it.isFavorite }.mapTo(HashSet()) { it.id }
-                    // Saved before queued, so Sync Likes never reads likes older than a queued change.
+                    // Likes changed in the server's own app become loves and unloves too.
+                    // Saved before they're queued, so Sync Likes never reads likes older than a queued change.
                     val before = favoritesRepository.favoriteIds.first()
                     val toAdd = likesToAdd intersect ids intersect before
                     val liked = onServer + toAdd
@@ -414,7 +416,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                     scrobbleManager.love(songs.filter { it.id in liked && it.id !in before }, loved = true)
                     scrobbleManager.love(songs.filter { it.id !in liked && it.id in before }, loved = false)
                     if (toAdd.isNotEmpty()) addLikesOnServer(source, server, toAdd, onServer)
-                    // Missing songs couldn't be found again after a server change.
+                    // Songs missing from the list couldn't be found again after a change of server.
                     if (songs.isNotEmpty()) {
                         ServerSwitch.findSetAside(getApplication(), source.server, songs)
                         ServerSongs.save(getApplication(), source.server, server, songs, partial = load.missingAlbums > 0)
@@ -431,11 +433,11 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         val protocol = source.server ?: return
         viewModelScope.launch {
             songIds.forEach { id ->
-                // The server or the like can change meanwhile.
+                // The server can change, or the like be taken back, while this is going on.
                 if (serverRepository.config(protocol).first() != server) return@launch
                 if (id !in favoritesRepository.likesToAddOnServer()) return@forEach
                 runCatching { if (id !in onServer) source.repository.setFavorite(id, true) }
-                    // Signed out meanwhile, nothing was sent.
+                    // Signed out meanwhile, nothing was sent, so it's still to be added.
                     .onSuccess { if (serverRepository.config(protocol).first() == server) favoritesRepository.likeAddedOnServer(id) }
                     .onFailure { if (it is CancellationException) throw it else if (it is IOException) return@launch }
             }

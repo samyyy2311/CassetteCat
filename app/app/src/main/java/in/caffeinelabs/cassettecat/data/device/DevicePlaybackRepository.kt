@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val POLL_INTERVAL_MS = 2000L
-// Wi-Fi can nap when the screen locks, so a device is gone only after this many misses.
+// A phone's Wi-Fi can nap for a moment, as when the screen locks; a device counts as gone after this many misses.
 private const val MISSED_POLLS_BEFORE_GONE = 3
 
 class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = DeviceControlApiClient()) {
@@ -26,14 +26,22 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     private val _status = MutableStateFlow<DevicePlaybackStatus?>(null)
     val status: StateFlow<DevicePlaybackStatus?> = _status.asStateFlow()
 
-    // One at a time, so a dragged slider ends where it was let go.
+    // Each command opens its own connection, so sent side by side they could land out of order; one at a time, a
+    // dragged slider ends where it was let go.
     private val commands = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    // The status is fetched once a run of quick presses has gone out, so each skip doesn't wait for a round trip.
+    // Changed under volumeLock, so a status asked for before a press is never shown after it.
     private var waitingCommands = 0
     private var sentSinceRefresh = false
     private var issuedCommands = 0L
+    // A volume waiting to go out; newer values for the same computer replace it, so held volume keys don't queue up
+    // every step.
+    // Both are read and changed together under volumeLock, so a finished send can't clear a newer volume.
     private val volumeLock = Any()
     private var pendingVolume: VolumeRequest? = null
+    // Shown over polled statuses until it has been sent, so the next volume key steps on from it.
     private var unsentVolume: Int? = null
+    // Counts volume changes, so a status asked for before one isn't shown with the volume from before it.
     private var volumeChanges = 0
 
     private data class VolumeRequest(val destination: String, val percent: Int)
@@ -44,6 +52,7 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
 
     fun startPolling(host: String, port: Int, network: Network?, token: String? = null, intervalMs: Long = POLL_INTERVAL_MS) {
         if (pollJob?.isActive == true) return
+        // Another device's last status must not show as this one's while its first poll is on the way.
         if (polledAddress != "$host:$port") synchronized(volumeLock) {
             unsentVolume = null
             _status.value = null
@@ -58,6 +67,7 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
                 val status = apiClient.getPlaybackStatus(host, port, network, token)
                 if (status != null) {
                     missed = 0
+                    // A poll that crossed a press could show the song from before it.
                     synchronized(volumeLock) { if (issuedCommands == issuedBefore) publish(status, changesBefore) }
                 } else if (++missed >= MISSED_POLLS_BEFORE_GONE) {
                     _status.value = null
@@ -81,6 +91,7 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
                 issuedCommands
             }
             if (pollJob?.isActive != true) return@trySend
+            // Fetched beside the queue, so a press made meanwhile goes out at once.
             scope.launch {
                 val changesBefore = synchronized(volumeLock) { volumeChanges }
                 val status = apiClient.getPlaybackStatus(host, port, network, token) ?: return@launch
@@ -104,6 +115,7 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
     }
 
     fun setVolume(host: String, port: Int, percent: Int, network: Network?, token: String? = null) {
+        // Shown at once, so the next volume key steps on from this one rather than the last poll's.
         val destination = "$host:$port:$token"
         val alreadyQueued = synchronized(volumeLock) {
             unsentVolume = percent
@@ -115,6 +127,7 @@ class DevicePlaybackRepository(private val apiClient: DeviceControlApiClient = D
         }
         if (alreadyQueued) return
         sendThenRefresh(host, port, network, token) {
+            // A request since made for another computer is left for its own send.
             val latest = synchronized(volumeLock) {
                 pendingVolume?.takeIf { it.destination == destination }?.also { pendingVolume = null }
             } ?: return@sendThenRefresh false

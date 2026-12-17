@@ -126,7 +126,7 @@ internal fun NowPlayingPlayerView(
     val preferences = LocalAppPreferences.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val isClickWheel = preferences.playerControlsStyle == PlayerControlsStyle.CLICK_WHEEL
-    // Needs full effects; skipped with system animations off.
+    // Like the app's other motion it needs full effects, and with system animations off it isn't drawn or analysed.
     val animationsOff = rememberSystemAnimationsOff()
     val visualizerStyle = preferences.nowPlayingVisualizer
         .takeUnless { animationsOff || LocalEffectsLevel.current != EffectsLevel.FULL } ?: VisualizerStyle.OFF
@@ -174,7 +174,7 @@ internal fun NowPlayingPlayerView(
             Spacer(Modifier.height(8.dp))
             StatusPill(R.drawable.lucide_ic_users, listeningRoomStatus(listeningRoomState))
         }
-        // The scrubber's touch area already adds space.
+        // The scrubber's touch area already adds space above its track.
         Spacer(Modifier.height(8.dp))
         val chromeDragAlpha = ((expandFraction - CHROME_DRAG_FADE_FLOOR) / (1f - CHROME_DRAG_FADE_FLOOR))
             .coerceIn(0f, 1f)
@@ -237,7 +237,7 @@ internal fun NowPlayingPlayerView(
                 .padding(horizontal = 20.dp)
         ) {
             if (isClickWheel) {
-                // The wheel needs a fixed height, so the artwork gives up room.
+                // The wheel needs a fixed height, so the artwork gives up room instead of the gaps.
                 Spacer(Modifier.height(16.dp))
                 art(
                     Modifier
@@ -258,7 +258,7 @@ internal fun NowPlayingPlayerView(
                 Spacer(Modifier.weight(3f))
             }
             info()
-            // The bottom row's touch targets add 12 dp.
+            // The bottom row's touch targets already add 12 dp, so this evens the wheel's gaps above and below.
             Spacer(Modifier.height(if (isClickWheel) 8.dp else 64.dp))
             LyricsQueueToggleRow(activeView, onActiveViewChange, onOpenDevices, deviceName)
         }
@@ -268,6 +268,7 @@ internal fun NowPlayingPlayerView(
 private const val VISUALIZER_EASE_NANOS = 70_000_000f
 private const val VISUALIZER_FLAT = 0.01f
 private const val METER_ROWS = 8
+// Seconds a peak takes to fall the meter's full height.
 private const val METER_PEAK_FALL_S = 1.6f
 private const val DOT_ROWS = 4
 
@@ -277,13 +278,13 @@ private fun ColumnScope.CoverVisualizer(style: VisualizerStyle, width: Dp, liste
         AudioSpectrum.listening = listening
         onStopOrDispose { AudioSpectrum.listening = false }
     }
-    // Updates 30 times a second; easing every frame hides the steps.
+    // The analysis updates 30 times a second; easing toward it on every frame keeps the motion from stepping.
     val levels = remember { FloatArray(SPECTRUM_BANDS) }
     val peaks = remember { FloatArray(SPECTRUM_BANDS) }
     var frameNanos by remember { mutableLongStateOf(0L) }
     LaunchedEffect(listening) {
         var last = 0L
-        // Eases to flat on pause rather than vanishing.
+        // On pause the shape eases down to flat before it disappears, rather than vanishing mid-movement.
         while (listening || levels.any { it > VISUALIZER_FLAT }) {
             withFrameNanos { now ->
                 val seconds = if (last == 0L) 0f else (now - last) / 1e9f
@@ -303,7 +304,7 @@ private fun ColumnScope.CoverVisualizer(style: VisualizerStyle, width: Dp, liste
     }
     val accent = MaterialTheme.colorScheme.tertiary
     val peakColor = MaterialTheme.colorScheme.onSurface
-    // Space stays while paused, so the controls don't jump.
+    // The space stays while paused, so the controls below don't jump when the visualizer comes and goes.
     Canvas(
         Modifier
             .align(Alignment.CenterHorizontally)
@@ -321,7 +322,7 @@ private fun ColumnScope.CoverVisualizer(style: VisualizerStyle, width: Dp, liste
     }
 }
 
-// The top segment is partly lit so small changes show.
+// One column per band, lit segment by segment; the top lit segment is partly lit so small changes still show.
 private fun DrawScope.drawMeter(levels: FloatArray, peaks: FloatArray, accent: Color, peakColor: Color) {
     val columnGap = 3.dp.toPx()
     val rowGap = 3.dp.toPx()
@@ -347,6 +348,7 @@ private fun DrawScope.drawMeter(levels: FloatArray, peaks: FloatArray, accent: C
     }
 }
 
+// One column per band, growing up and down from a centre row; the outermost dot fades in with the level.
 private fun DrawScope.drawMirroredDots(levels: FloatArray, accent: Color) {
     val step = size.width / SPECTRUM_BANDS
     val middle = size.height / 2
@@ -359,7 +361,7 @@ private fun DrawScope.drawMirroredDots(levels: FloatArray, accent: Color) {
         for (row in 1..DOT_ROWS) {
             val fill = (lit - row + 1).coerceIn(0f, 1f)
             if (fill <= 0f) break
-            // Outer dots fainter, so the shape reads from the centre.
+            // Dots further out are a little fainter, so the shape reads from the centre.
             val color = accent.copy(alpha = fill * (1f - 0.12f * (row - 1)))
             drawCircle(color, radius, Offset(x, middle - row * rowStep))
             drawCircle(color, radius, Offset(x, middle + row * rowStep))
@@ -367,6 +369,7 @@ private fun DrawScope.drawMirroredDots(levels: FloatArray, accent: Color) {
     }
 }
 
+// Bass, mids and highs each drawn as a line whose height along its length follows those bands' levels.
 private fun DrawScope.drawLayeredLines(levels: FloatArray, accent: Color, frameNanos: Long) {
     val seconds = frameNanos / 1e9
     val groups = listOf(0 until 8, 8 until 20, 20 until SPECTRUM_BANDS)
@@ -380,7 +383,7 @@ private fun DrawScope.drawLayeredLines(levels: FloatArray, accent: Color, frameN
             val low = position.toInt().coerceAtMost(bands.last)
             val high = (low + 1).coerceAtMost(bands.last)
             val level = levels[low] + (levels[high] - levels[low]) * (position - low)
-            // Tapered so each line starts and ends on the centre.
+            // Tapered at both ends so each line starts and finishes on the centre.
             val envelope = sin(PI * u).toFloat()
             val wave = sin(u * (4 + index * 3) * PI + seconds * (2.4 + index * 0.9) + index).toFloat()
             val x = u * size.width
@@ -484,7 +487,7 @@ internal fun NowPlayingQueueView(
                 onSkipPrevious = onSkipPrevious
             )
             val removal by playbackViewModel.queueRemoval.collectAsStateWithLifecycle()
-            // Full name, or ColumnScope's version is picked.
+            // Called by its full name: the Column around this Box would otherwise pick ColumnScope's version.
             androidx.compose.animation.AnimatedVisibility(
                 visible = removal != null,
                 enter = fadeIn(),
@@ -548,7 +551,7 @@ internal fun PlaybackControls(
     )
 }
 
-// Takes taps while shown so they don't hit the list.
+// Fades and slides with the rest of the chrome; while shown it takes taps so they don't fall through to the list.
 @Composable
 private fun BoxScope.NowPlayingBottomControls(
     state: PlaybackUiState,
@@ -640,7 +643,7 @@ internal fun NowPlayingLyricsView(
 
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     Row(modifier = Modifier.fillMaxSize()) {
-        // Sideways the cover sits beside the lyrics.
+        // Sideways there's room for the cover beside the lyrics, so the header drops its thumbnail.
         if (isLandscape) {
             AlbumArt(
                 song = song,
@@ -718,7 +721,7 @@ internal fun NowPlayingLyricsView(
             Spacer(Modifier.height(4.dp))
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 LyricsView(
-                    // Raw tag text may be timed LRC.
+                    // The player's raw tag text may be timed LRC, which is shown as synced lyrics once read.
                     lyrics = fallbackLyrics,
                     syncedLyrics = syncedLyrics,
                     positionMs = positionMs,
@@ -828,7 +831,7 @@ internal fun NowPlayingLyricsView(
     }
 
     if (showLrcLibSearchSheet) {
-        // Stays on its song, so lyrics aren't saved to the next one.
+        // Stays on the song it was opened for, so its lyrics aren't saved to the next one when the song changes.
         val searchedSong = remember { song }
         LrcLibSearchSheet(
             song = searchedSong,

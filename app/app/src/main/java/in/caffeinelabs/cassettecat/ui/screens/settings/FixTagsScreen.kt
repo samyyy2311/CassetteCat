@@ -43,7 +43,7 @@ fun FixTagsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modifi
     val coroutineScope = rememberCoroutineScope()
     val state by repository.state.collectAsStateWithLifecycle()
     val uiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
-    // Null until loaded, so a check can't start on no songs.
+    // Null until the library loads, so a check can't start on no songs and Apply can't drop fixes it can't find.
     val songs = (uiState as? LibraryUiState.Loaded)?.songs
     val accepted = state.accepted.size
     val labels = mapOf(
@@ -85,7 +85,7 @@ fun FixTagsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modifi
                             state.running -> AppR.string.fix_tags_stop to repository::stop
                             state.paused -> AppR.string.fix_tags_continue to repository::resume
                             state.checkedBefore.isEmpty() -> songs?.let { loaded -> AppR.string.fix_tags_start to { repository.checkLibrary(loaded) } }
-                            // Starting over drops unapplied fixes.
+                            // Starting over drops unapplied fixes, so it's only offered once there are none.
                             state.fixes.isEmpty() -> songs?.let { loaded -> AppR.string.fix_tags_check_again to { repository.checkAllAgain(loaded) } }
                             else -> null
                         }

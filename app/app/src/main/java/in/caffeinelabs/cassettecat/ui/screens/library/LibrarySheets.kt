@@ -103,7 +103,7 @@ internal fun <T : SortOption> LibraryRefineSheet(
                             .tapScale {
                                 onFilterSelect(SongFilter.ALL)
                                 onSourceFilterSelect(LibrarySourceFilter.ALL)
-                                // Choosing the current sort flips direction.
+                                // Choosing the sort already in use flips its direction, so it's only chosen when that's needed.
                                 if (selectedSort != sortOptions.firstOrNull() || sortDirection != SortDirection.ASCENDING) {
                                     sortOptions.firstOrNull()?.let { onSortSelect(it) }
                                 }
@@ -445,7 +445,7 @@ internal fun SongOptionsSheet(
     onRemoveFromPlaylist: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null
 ) {
-    // Share's chooser needs the screen's context.
+    // Share opens a chooser, which needs the screen's context; the rest only needs the app.
     val activityContext = LocalContext.current
     val context = activityContext.applicationContext
     val desktop = remember { DesktopRemoteRepository.getInstance(context) }

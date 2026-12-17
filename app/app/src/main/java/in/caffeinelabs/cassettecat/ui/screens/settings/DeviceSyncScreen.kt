@@ -65,7 +65,7 @@ fun DeviceSyncScreen(
 
     LaunchedEffect(Unit) { pairingViewModel.refreshSyncManifest() }
 
-    // Null until known.
+    // Null until it's known which of these songs the player is missing.
     var pending by remember(localSongs) { mutableStateOf<List<Song>?>(null) }
     LaunchedEffect(localSongs, remoteManifest) { pending = pairingViewModel.pendingSyncSongs(localSongs) }
     val missing = pending.orEmpty()

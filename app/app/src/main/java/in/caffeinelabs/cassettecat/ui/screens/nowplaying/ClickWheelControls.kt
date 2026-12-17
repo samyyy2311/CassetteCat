@@ -144,7 +144,7 @@ private fun ClickWheel(
     val playPauseLabel = stringResource(AppR.string.now_playing_play_pause)
     val wheelLabel = stringResource(AppR.string.now_playing_click_wheel)
 
-    // Spinning ticks like a rotary dial, as in the A to Z rail.
+    // A press feels like the app's other buttons; spinning ticks like a rotary dial, as in the A to Z rail.
     fun press() {
         if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
     }
@@ -172,7 +172,7 @@ private fun ClickWheel(
                         touchSlop = touchSlop,
                         canSpin = currentOnSpinSeek != null,
                         onPressedChange = { zone ->
-                            // Seeks relative to where the song was when the finger landed.
+                            // Each spin seeks relative to where the song was when the finger landed.
                             if (zone != null && pressedZone == null) startPosition = currentPosition
                             pressedZone = zone
                         },
@@ -249,7 +249,7 @@ private fun ClickWheel(
         Icon(
             painter = painterResource(R.drawable.lucide_ic_play),
             contentDescription = null,
-            // The next action is the brighter one.
+            // The action the button would take next is the brighter of the two.
             tint = playPauseTint.copy(alpha = if (playWhenReady) 0.5f else 1f),
             modifier = Modifier.offset(x = -iconSize * 0.45f, y = labelInset).size(iconSize * 0.8f)
         )
@@ -262,14 +262,17 @@ private fun ClickWheel(
     }
 }
 
-// Null for a spin or a press that slid off. Crossing the centre or leaving the wheel isn't turning.
+// Follows one touch on the wheel and returns the quarter it tapped, or null for a spin or a press
+// that slid off. Only travel around the ring makes a spin, so a finger slipping inwards or outwards
+// still taps. Crossing the centre swings the angle without going round, and moving off the wheel
+// isn't turning it, so neither is counted; tracking picks up again once the finger is back on the ring.
 private suspend fun AwaitPointerEventScope.trackWheelGesture(
     touchSlop: Float,
     canSpin: Boolean,
     onPressedChange: (WheelZone?) -> Unit,
     onStep: (Int) -> Unit
 ): WheelZone? {
-    // Read per gesture, as the wheel resizes.
+    // Read for each gesture, as the wheel resizes in place.
     val radius = size.width / 2f
     val center = Offset(radius, radius)
     val down = awaitFirstDown(requireUnconsumed = false)
@@ -296,7 +299,7 @@ private suspend fun AwaitPointerEventScope.trackWheelGesture(
             offRing = true
             continue
         }
-        // A fast swipe can cross the centre between samples.
+        // A fast swipe can jump across the centre between two samples without one landing in it.
         if (offRing || distanceToSegment(center, previous, change.position) <= radius * CENTER_FRACTION) {
             offRing = false
             lastAngle = angle
@@ -318,7 +321,7 @@ private suspend fun AwaitPointerEventScope.trackWheelGesture(
             }
         }
     }
-    // Only counts when lifted over the quarter it went down on.
+    // A press counts only when the finger lifts over the quarter it went down on.
     return zone.takeIf { !spinning && zoneAt(lastPosition, center, radius) == zone }
 }
 
@@ -330,7 +333,7 @@ private fun distanceToSegment(point: Offset, start: Offset, end: Offset): Float 
     return (point - (start + segment * t)).getDistance()
 }
 
-// Degrees clockwise from +x, 0..360, y down.
+// Degrees clockwise from the positive x-axis, 0..360, in screen coordinates (y down).
 private fun angleOf(point: Offset, center: Offset): Float {
     val deg = (atan2(point.y - center.y, point.x - center.x) * 180f / PI).toFloat()
     return if (deg < 0f) deg + 360f else deg

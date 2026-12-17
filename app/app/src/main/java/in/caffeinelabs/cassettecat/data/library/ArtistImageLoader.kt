@@ -53,10 +53,15 @@ private data class AudioDbArtist(
     val strArtistThumb: String? = null
 )
 
-// Misses are kept for a week. When artists share a name, the one who recorded [songTitles] wins.
+// Artist pictures from Deezer and TheAudioDB. A picture found is also kept on the phone, in
+// [diskDir], so it isn't downloaded again each time the app starts; so is a miss, for a week, as artists the
+// services don't know rarely appear there soon after. When several artists share a name, the one who recorded
+// [songTitles] is chosen, or else the best known. A photo chosen on the phone, or the choice of none, is kept in
+// [chosenDir] and comes before anything found.
 class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) {
     private val cache = ArtworkCache(THUMBNAIL_CACHE_BYTES, FULL_CACHE_BYTES)
 
+    /** Counts changes made to the pictures by hand, so pictures on screen load again. */
     val changes = MutableStateFlow(0)
 
     fun choose(artist: String, bytes: ByteArray) {
@@ -73,6 +78,7 @@ class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) 
         changed()
     }
 
+    /** Drops what was chosen or found, so the artist is looked up again. */
     fun findAgain(artist: String) {
         val name = fileName(artist)
         File(chosenDir, "${chosenName(artist)}.img").delete()
@@ -88,7 +94,8 @@ class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) 
 
     private fun fileName(artist: String) = artist.canonicalArtistName().ifEmpty { "_" }
 
-    // Named by a hash of the exact name, so M.I.A. and MIA keep their own.
+    // A photo chosen by hand is for that exact name, so names alike once simplified, such as M.I.A. and MIA, keep their
+    // own. It's named by a hash of the name, which fits a file name however long the name is or whatever its script.
     private fun chosenName(artist: String) =
         MessageDigest.getInstance("SHA-1").digest(artist.trim().toByteArray()).joinToString("") { "%02x".format(it) }
 
@@ -106,15 +113,18 @@ class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) 
         songTitles: List<String> = emptyList()
     ): Bitmap? {
         val name = fileName(artist)
+        // A picture guessed without the artist's songs is checked against them once they're known, and every picture
+        // on screen loads again if that settles on another.
         val guess = File(diskDir, "$name.guess.img")
         val unchecked = songTitles.isNotEmpty() && withContext(Dispatchers.IO) { guess.exists() && !File(diskDir, "$name.v2.img").exists() }
         if (unchecked) {
             return withContext(Dispatchers.IO) {
                 val checked = fetch(artist, deezerEnabled, audioDbEnabled, maxDimensionFor(thumbnail), songTitles)
+                // It couldn't be checked just now, so the guess stands until next time.
                 if (guess.exists()) decodeSavedBitmap(guess, maxDimensionFor(thumbnail)) else checked
             }.also { if (!withContext(Dispatchers.IO) { guess.exists() }) changed() }
         }
-        // A lookup begun before a manual pick doesn't put the old picture back.
+        // A lookup that began before a photo was chosen by hand doesn't put the old one back afterwards.
         val generation = changes.value
         return cache.getOrLoad(artist, thumbnail, keep = { changes.value == generation }) {
             fetch(artist, deezerEnabled, audioDbEnabled, it, songTitles)
@@ -123,6 +133,7 @@ class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) 
 
     private fun fetch(artist: String, deezerEnabled: Boolean, audioDbEnabled: Boolean, maxDimension: Int, songTitles: List<String>): Bitmap? {
         val name = fileName(artist)
+        // A photo chosen before they were kept under the hash of the exact name moves over.
         for (kind in listOf("img", "none")) {
             val chosen = File(chosenDir, "${chosenName(artist)}.$kind")
             for (earlierName in listOf(name, URLEncoder.encode(artist.trim(), "UTF-8"))) {
@@ -132,17 +143,18 @@ class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) 
         }
         decodeSavedBitmap(File(chosenDir, "${chosenName(artist)}.img"), maxDimension)?.let { return it }
         if (File(chosenDir, "${chosenName(artist)}.none").exists()) return null
-        // Pictures saved before namesakes were told apart may be of the wrong artist.
+        // Pictures saved before artists sharing a name were told apart may be of the wrong one, so they're found again.
         File(diskDir, "$name.img").delete()
         val saved = File(diskDir, "$name.v2.img")
-        // Misses are per service, so switching another one on asks again.
+        // A miss is kept for the services that were asked, so switching another one on asks again.
         val asked = (if (deezerEnabled) "d" else "") + (if (audioDbEnabled) "a" else "")
         val missing = File(diskDir, "${saved.nameWithoutExtension}.$asked.none")
+        // A pick made without the artist's songs to go on is kept apart, and only used while there are none.
         val guessed = File(diskDir, "$name.guess.img")
         decodeSavedBitmap(saved, maxDimension)?.let { return it }
         if (songTitles.isEmpty()) decodeSavedBitmap(guessed, maxDimension)?.let { return it }
         if (missing.exists() && System.currentTimeMillis() - missing.lastModified() < MISS_KEPT_MS) return null
-        // Only a miss when every service answered; an unreachable one is asked again.
+        // It's only a miss when every service answered without the artist; one that couldn't be reached is asked again.
         var complete = deezerEnabled || audioDbEnabled
         for ((enabled, find) in listOf<Pair<Boolean, (String) -> Found?>>(
             deezerEnabled to { deezerPicture(it, songTitles) },
@@ -168,18 +180,21 @@ class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) 
         return null
     }
 
+    // A picture's address, and whether it was picked from artists sharing the name without the songs to tell them apart.
     private class Found(val url: String, val guessed: Boolean)
 
-    // Null when the service lacks the artist; throws when unreachable.
+    // The picture, or null when the service doesn't have the artist; throws when it can't be reached.
     private fun deezerPicture(artist: String, songTitles: List<String>): Found? {
         val body = getBody("https://api.deezer.com/search/artist?q=${artist.urlEncode()}")
         val matches = sharedJson.decodeFromString<DeezerSearchResponse>(body).data.filter { it.name?.isSameArtistAs(artist) == true }
         val (match, guessed) = if (matches.size <= 1) (matches.firstOrNull() ?: return null) to false else recordedBy(artist, matches, songTitles)
         val url = match.picture_xl ?: match.picture_big ?: match.picture_medium ?: return null
+        // With the songs looked through, the pick is as good as it gets, so it's kept for good either way.
         return Found(url, guessed && songTitles.isEmpty())
     }
 
-    // Others sharing the name are mostly near-empty copies, so fall back to the one with most fans.
+    // Of the artists sharing a name, the one a few of the library's songs by that name are found under, or else the one
+    // with the most fans, as the others are mostly near-empty copies of the same artist.
     private fun recordedBy(artist: String, matches: List<DeezerArtist>, songTitles: List<String>): Pair<DeezerArtist, Boolean> {
         val ids = matches.mapNotNull { it.id }.toSet()
         for (title in songTitles.distinct().take(3)) {
@@ -213,6 +228,7 @@ class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) 
     private fun String.urlEncode(): String = URLEncoder.encode(this, "UTF-8")
 }
 
+// Names are compared by their letters and digits only, so a search's near misses don't count as the artist.
 internal fun String.isSameArtistAs(other: String): Boolean =
     canonicalArtistName() == other.canonicalArtistName()
 

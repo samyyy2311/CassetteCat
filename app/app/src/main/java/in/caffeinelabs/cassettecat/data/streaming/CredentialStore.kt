@@ -11,11 +11,11 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-// Encrypted with a key kept in Android Keystore.
+// Secrets only; encrypted values live in private SharedPreferences and the key stays in Android Keystore.
 class CredentialStore(context: Context) {
     private val prefs = context.getSharedPreferences("credentials", Context.MODE_PRIVATE)
 
-    // An account uses one or the other, so saving one drops the other.
+    // A server account is signed in with one or the other, so saving one drops the other in the same write.
     fun saveSubsonicPassword(password: String) = save(KEY_SUBSONIC_PASSWORD, password, replacing = KEY_SUBSONIC_APP_KEY)
     fun getSubsonicPassword(): String? = load(KEY_SUBSONIC_PASSWORD)
     fun saveSubsonicAppKey(key: String) = save(KEY_SUBSONIC_APP_KEY, key, replacing = KEY_SUBSONIC_PASSWORD)
@@ -50,7 +50,7 @@ class CredentialStore(context: Context) {
 
     private fun load(key: String): String? = prefs.getString(key, null)?.let(::decrypt)
 
-    /** Always contains a ":". */
+    /** For a secret that has to be saved together with other settings, in their own file. The result always has a ":" in it. */
     fun encrypt(value: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, secretKey()) }
         val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
@@ -66,7 +66,7 @@ class CredentialStore(context: Context) {
         cipher.doFinal(parts[1].fromBase64()).toString(Charsets.UTF_8)
     }.getOrNull()
 
-    // Two saves at once on a new phone would each make a key, leaving the first unreadable.
+    // Two accounts saved at once on a new phone would otherwise each make a key, and the first one saved can't be read.
     private fun secretKey(): SecretKey = synchronized(CredentialStore::class.java) {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return@synchronized it }

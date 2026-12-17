@@ -34,7 +34,7 @@ object LibraryLyricsFetcher {
         val previous = job
         val appContext = context.applicationContext
         job = scope.launch {
-            // The old run must finish before progress resets.
+            // The old run must be gone before progress is reset or a new run starts.
             previous?.cancelAndJoin()
             if (enabled) fetch(appContext, songs, onMobileData) else _progress.value = Progress()
         }
@@ -52,7 +52,7 @@ object LibraryLyricsFetcher {
             while (true) {
                 waitForAllowedNetwork(connectivity, onMobileData)
                 val result = client.lookUpForLibrary(song.artist, song.title, song.album)
-                // The request can't be cancelled, so don't report it after a cancel.
+                // The request itself can't be cancelled, so don't report it after a cancel.
                 currentCoroutineContext().ensureActive()
                 if (result == LibraryLookup.FOUND) found++
                 if (result != LibraryLookup.FAILED || ++tries >= 3) break
@@ -63,7 +63,8 @@ object LibraryLyricsFetcher {
         }
     }
 
-    // Metered networks count only when mobile data is allowed.
+    // Waits for a usable connection, carrying on the moment one appears. Metered networks, such as
+    // mobile data or a phone's hotspot, count only when mobile data is allowed.
     private suspend fun waitForAllowedNetwork(connectivity: ConnectivityManager, onMobileData: Boolean) {
         fun allowed(capabilities: NetworkCapabilities?) = capabilities != null &&
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&

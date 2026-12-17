@@ -38,20 +38,25 @@ private val STATS_KEY = stringPreferencesKey("stats_json")
 private const val PLAY_COUNT_SHARE = 0.9
 private const val UNKNOWN_LENGTH_PLAY_MS = 30_000L
 
-/** Most of it, or half a minute when its length is unknown. */
+/** Whether [listenedMs] of a song [durationMs] long counts as a play: most of it, or half a minute when its length is unknown. */
 internal fun countsAsPlay(listenedMs: Long, durationMs: Long): Boolean =
     listenedMs >= if (durationMs > 0) (durationMs * PLAY_COUNT_SHARE).toLong() else UNKNOWN_LENGTH_PLAY_MS
 
+/** The totals a milestone is reached at, smallest first, in minutes or plays. */
 val MILESTONE_THRESHOLDS = listOf(100L, 500L, 1_000L, 2_500L, 5_000L, 10_000L, 25_000L, 50_000L, 100_000L)
 
 
 private fun MilestoneType.units(amount: Long): Long = if (this == MilestoneType.MINUTES_PLAYED) amount / 60_000 else amount
 
+// Listening at a moment: a single listen, or a month known only by its totals, counted at its start.
 private class Heard(val at: Long, val ms: Long, val plays: Long) {
     fun amount(type: MilestoneType) = if (type == MilestoneType.MINUTES_PLAYED) ms else plays
 }
 
-/** Taken in order, as imported history can be older than kept months. */
+/**
+ * Every milestone [listens] and the [monthTotals] kept from before the listening log reach, each dated by when it was
+ * reached, everything taken in the order it happened, as imported history can be older than those months.
+ */
 fun milestonesReached(listens: List<Listen>, monthTotals: Map<String, MonthlyStats> = emptyMap()): List<Milestone> {
     val zone = ZoneId.systemDefault()
     val ordered = (listens.map { Heard(it.at, it.ms, if (it.counted) 1L else 0L) } +
@@ -82,6 +87,7 @@ data class MonthlyStats(
     val songListeningMs: Map<String, Long> = emptyMap()
 )
 
+/** The month with each song under the id [newId] gives it, songs that end up under one added together. */
 internal fun MonthlyStats.withSongIds(newId: (String) -> String): MonthlyStats {
     fun <T> Map<String, T>.renamed(sum: (T, T) -> T): Map<String, T> =
         entries.groupBy({ newId(it.key) }, { it.value }).mapValues { (_, values) -> values.reduce(sum) }
@@ -95,6 +101,7 @@ data class Milestone(
     val type: MilestoneType,
     val thresholdValue: Long,
     val reachedAtMs: Long,
+    /** Set on an artist's own milestone, counted from plays of their songs. */
     val artist: String? = null
 )
 
@@ -108,24 +115,26 @@ data class Listen(
     val ms: Long,
     val songId: String? = null,
     val counted: Boolean = true,
-    /** Only on pre-log monthly totals sent to the computer. */
+    /** Set only on a month's total for a song from before single listens were kept, sent to the computer. */
     val plays: Int? = null,
-    /** Imports are timed at their start rather than end. */
+    /** Set on a listen read from a download, which is timed when it began rather than when it ended. */
     val imported: Boolean = false,
-    /** Plays from this app's export start when the logged play did. */
+    /** Set, while importing, on a play read back from this app's own export, which starts when the logged play did. */
     @Transient val ownExport: Boolean = false
 )
 
 val Listen.statsSongId: String get() = songId ?: "song:" + songMatchKey(title, artist)
 
-// Song ids differ between devices, but end time and what played don't.
+// The same listen on both devices: song ids differ between devices and change when the phone rescans, but when a
+// listen ended and what played don't.
 internal val Listen.identity: Pair<Long, String> get() = at to songMatchKey(title, artist)
 
 val Listen.monthKey: String get() = YearMonth.from(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())).toString()
 
 internal fun monthlyStatsOf(listens: List<Listen>, earlier: Map<String, MonthlyStats>): Map<String, MonthlyStats> {
     val monthly = earlier.toMutableMap()
-    // Mutable maps, as adding to a read-only one copies it, which took seconds on large records.
+    // Each month is summed into maps of its own, as adding a listen to a read-only map copies all of it, which on a
+    // record of tens of thousands of listens took seconds.
     listens.groupBy { it.monthKey }.forEach { (key, inMonth) ->
         val month = monthly[key] ?: MonthlyStats()
         val plays = LinkedHashMap(month.songPlayCounts)
@@ -133,7 +142,7 @@ internal fun monthlyStatsOf(listens: List<Listen>, earlier: Map<String, MonthlyS
         var ms = month.listeningMs
         inMonth.forEach { listen ->
             val id = listen.statsSongId
-            // Listening time counts skips too.
+            // A play counts once most of a song is heard, but listening time counts every minute, skips included.
             if (listen.counted) plays.merge(id, 1, Int::plus)
             ms += listen.ms
             songMs.merge(id, listen.ms, Long::plus)
@@ -143,15 +152,17 @@ internal fun monthlyStatsOf(listens: List<Listen>, earlier: Map<String, MonthlyS
     return monthly
 }
 
+/** [current] with the listens of [added] it doesn't already have. */
 internal fun withListens(current: List<Listen>, added: List<Listen>): List<Listen> {
     val known = current.mapTo(HashSet()) { it.identity }
     return current + added.distinctBy { it.identity }.filterNot { it.identity in known }
 }
 
+/** Each milestone in either list once, dated by whichever reached it first. */
 internal fun withMilestones(current: List<Milestone>, added: List<Milestone>): List<Milestone> =
     (current + added).groupBy { Triple(it.type, it.thresholdValue, it.artist) }.map { (_, same) -> same.minBy { it.reachedAtMs } }
 
-// Their single listens are unknown, so they're kept as they were.
+// Monthly totals from before the listening log existed are kept as they were, since their single listens are unknown.
 @Serializable
 private data class StatsData(
     val monthly: Map<String, MonthlyStats> = emptyMap(),
@@ -173,7 +184,7 @@ class ListeningStatsRepository(private val context: Context) {
     val monthlyStats: Flow<Map<String, MonthlyStats>> =
         combine(listens, earlierMonthlyStats, ::monthlyStatsOf).flowOn(Dispatchers.Default)
     val milestones: Flow<List<Milestone>> = combine(listens, stored) { all, data ->
-        // Saved ones stand in for any the log can't place.
+        // The ones saved at the time stand in for any the log and the months kept can't place.
         val earlier = data.milestones.filter { it.thresholdValue in MILESTONE_THRESHOLDS }
         (milestonesReached(all, data.monthly) + earlier).distinctBy { it.type to it.thresholdValue }
     }.flowOn(Dispatchers.Default)
@@ -182,11 +193,16 @@ class ListeningStatsRepository(private val context: Context) {
         ListeningLog.scope.launch { addListens(listOf(listen)) }
     }
 
+    /** Adds the listens not already in the log, and returns how many that was. */
     suspend fun addListens(listens: List<Listen>): Int = add(listens) { new, _ -> new }
 
-    /** Checked against the log when written, so a song finishing during the import isn't counted twice. */
+    /**
+     * Adds imported listens, leaving out plays the log already has under a slightly different time, checked against
+     * the log as it is when they're written, so a song finishing during the import isn't counted twice.
+     */
     suspend fun addImported(listens: List<Listen>): Int = add(listens) { new, current -> HistoryImport.withoutRepeats(new, current) }
 
+    /** Adds listens another device played, leaving out ones the log already has as an import, timed differently. */
     suspend fun addPlayedElsewhere(listens: List<Listen>): Int =
         add(listens) { new, current -> HistoryImport.withoutImportedCopies(new, current) }
 
@@ -197,7 +213,7 @@ class ListeningStatsRepository(private val context: Context) {
             val known = current.mapTo(HashSet()) { it.identity }
             val new = withContext(Dispatchers.Default) { keep(listens.distinctBy { it.identity }.filterNot { it.identity in known }, current) }
             if (new.isEmpty()) return 0
-            // Written and published together, so leaving can't leave the file ahead of the screen.
+            // Written and published together, so leaving the screen can't leave the file ahead of what's shown.
             withContext(Dispatchers.IO + NonCancellable) {
                 logFile.appendText(new.joinToString("") { sharedJson.encodeToString(it) + "\n" })
                 ListeningLog.listens.value = current + new
@@ -210,7 +226,10 @@ class ListeningStatsRepository(private val context: Context) {
 
     suspend fun clearAll() = replaceAll(emptyList(), emptyMap(), emptyList())
 
-    /** Outside any screen, so leaving can't stop it halfway. */
+    /**
+     * Deletes the record, and the listens still waiting to reach the computer, outside any screen, so leaving the screen
+     * that asked can't stop it halfway. [onFailed] runs on the main thread when it couldn't all be deleted.
+     */
     fun deleteRecord(onFailed: () -> Unit) {
         ListeningLog.scope.launch {
             val deleted = runCatching {
@@ -221,7 +240,10 @@ class ListeningStatsRepository(private val context: Context) {
         }
     }
 
-    /** Merged rather than replaced, as what happened since the backup still happened. */
+    /**
+     * Adds a backup's record to this one rather than replacing it, as what was played or imported since the backup was
+     * made still happened: its listens not already here, its months kept as totals that aren't, and its milestones.
+     */
     suspend fun restore(listens: List<Listen>, earlierMonthly: Map<String, MonthlyStats>, milestones: List<Milestone>) {
         ListeningLog.lock.withLock {
             val merged = withListens(loaded(), listens)
@@ -266,7 +288,7 @@ class ListeningStatsRepository(private val context: Context) {
         BackupManager(context).dataChanged()
     }
 
-    // Swapped in whole, so closing partway keeps the earlier log.
+    // Written whole to another file and swapped in, so the app closing partway keeps the earlier log.
     private fun writeLog(listens: List<Listen>) {
         val next = File(logFile.path + ".new")
         next.writeText(listens.joinToString("") { sharedJson.encodeToString(it) + "\n" })
@@ -278,7 +300,7 @@ class ListeningStatsRepository(private val context: Context) {
     private suspend fun loaded(): List<Listen> = ListeningLog.listens.value ?: withContext(Dispatchers.IO) {
         if (!logFile.exists()) return@withContext emptyList()
         val all = logFile.readLines().mapNotNull { line -> runCatching { sharedJson.decodeFromString<Listen>(line) }.getOrNull() }
-        // Older versions could save a computer's listen twice.
+        // Earlier versions could save a computer's listen twice, so a log holding repeats is written back without them.
         all.distinctBy { it.identity }.also { unique ->
             if (unique.size != all.size) writeLog(unique)
         }

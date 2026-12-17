@@ -150,6 +150,7 @@ internal fun SectionHeader(title: String, onShare: (() -> Unit)? = null) {
     }
 }
 
+/** A section header that folds the section under it away, with the chevron turning to show which way. */
 @Composable
 internal fun RecentlyPlayedHeader(open: Boolean, onToggle: () -> Unit) {
     val turn by animateFloatAsState(if (open) 180f else 0f, tween(200), label = "recentChevron")
@@ -172,6 +173,7 @@ internal fun RecentlyPlayedHeader(open: Boolean, onToggle: () -> Unit) {
     }
 }
 
+/** The lists of the record that can be shared one by one. */
 internal enum class StatsList { ARTISTS, SONGS, ALBUMS, MONTHS, WEEK }
 
 @Composable
@@ -191,7 +193,10 @@ private fun SelectorChip(label: String, selected: Boolean, onClick: () -> Unit) 
     )
 }
 
-/** [years] newest first. With days picked, either arrow returns to the latest year. */
+/**
+ * Rewind's year, stepped through with arrows over [years] (newest first). With days picked, their dates show in the
+ * year's place and either arrow goes back to the latest year. [play] ends the row.
+ */
 @Composable
 internal fun RewindYears(
     years: List<Int>,
@@ -220,7 +225,7 @@ internal fun RewindYears(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            // Shrinks first with large text on a narrow screen.
+            // Shrinks before the arrows and the play button do, with large text on a narrow screen.
             modifier = Modifier.weight(1f, fill = false).widthIn(min = 72.dp)
         )
         PressDepthIconButton(
@@ -235,6 +240,10 @@ internal fun RewindYears(
     }
 }
 
+/**
+ * A year's months that have listens, after the year itself and before dates to pick, for moving between them; underlined
+ * like the page's tabs.
+ */
 @Composable
 internal fun MonthRow(
     year: Int,
@@ -285,6 +294,7 @@ private fun MonthTab(label: String, selected: Boolean, iconRes: Int? = null, onC
     }
 }
 
+/** A choice of a few options as a row of chips, as the record's switches all are. */
 @Composable
 internal fun ChoiceChips(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -292,6 +302,7 @@ internal fun ChoiceChips(labels: List<String>, selected: Int, onSelect: (Int) ->
     }
 }
 
+/** Ranks the top lists by plays or by listening time, which suits long tracks better. */
 @Composable
 internal fun RankSwitch(
     byMinutes: Boolean,
@@ -306,7 +317,7 @@ internal fun RankSwitch(
     )
 }
 
-/** The year only when it isn't this one. */
+/** The days a period covers, as the locale writes a date range, with the year only when it isn't this one. */
 @Composable
 internal fun daysLabel(days: RecordPeriod.Days): String {
     val context = LocalContext.current
@@ -314,12 +325,16 @@ internal fun daysLabel(days: RecordPeriod.Days): String {
     return DateUtils.formatDateRange(
         context,
         days.from.atStartOfDay(zone).toInstant().toEpochMilli(),
-        // Midday, as a range ending at midnight reads as the day before.
+        // Midday, as a range ending at midnight would read as ending the day before.
         days.to.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(),
         DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
     )
 }
 
+/**
+ * Picks the days a period covers, from the first day in the record to today: a month at a time, stepped by month or by
+ * year, tapping the first day and then the last. It opens on the days picked before, or on [around].
+ */
 @Composable
 internal fun PickDaysDialog(
     first: LocalDate,
@@ -329,12 +344,12 @@ internal fun PickDaysDialog(
     onDismiss: () -> Unit
 ) {
     val today = LocalDate.now()
-    // A first listen dated after today leaves only today.
+    // A first listen dated after today, as when the clock was put back, leaves only today to pick.
     val allowed = minOf(first, today)..today
     val firstMonth = YearMonth.from(allowed.start)
     val lastMonth = YearMonth.from(today)
     var shown by remember { mutableStateOf(YearMonth.from(current?.from ?: around).coerceIn(firstMonth, lastMonth)) }
-    // A saved range keeps only days still allowed.
+    // A saved range keeps only its days still allowed.
     var from by remember { mutableStateOf(current?.from?.coerceIn(allowed)?.takeIf { current.to >= allowed.start }) }
     var to by remember { mutableStateOf(current?.to?.coerceIn(allowed)?.takeIf { from != null }) }
     val picked = from?.let { RecordPeriod.Days(it, to ?: it) }
@@ -424,6 +439,7 @@ private fun CalendarStepper(
     }
 }
 
+/** [month]'s days in weeks, the days from [from] to [to] shaded between their circled ends, and days outside [allowed] faded. */
 @Composable
 private fun MonthGrid(
     month: YearMonth,
@@ -457,7 +473,7 @@ private fun MonthGrid(
                 val day = week * 7 + column - offset + 1
                 val date = month.atDay(day.coerceIn(1, length))
                 val enabled = day in 1..length && date in allowed
-                // The whole cell is the target, not only the circle.
+                // The whole cell is the day's target, its full column wide and 48dp tall, not only the circle.
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -469,7 +485,7 @@ private fun MonthGrid(
                     if (day in 1..length) {
                         val end = to ?: from
                         val isEnd = date == from || date == end
-                        // The band reaches only inward from each end.
+                        // The band runs between the ends, reaching only inward from each.
                         if (from != null && end != null && from != end && date in from..end) {
                             Box(
                                 Modifier
@@ -522,11 +538,12 @@ internal fun ListeningRecordReadout(
     busiestMonth: YearMonth?,
     firstListenAt: Long?,
     streak: RecordTileData?,
+    // Set for days picked, which are labelled by their dates rather than a year or month.
     daysLabel: String? = null,
     action: @Composable () -> Unit = {}
 ) {
     val locale = LocalLocale.current.platformLocale
-    // No year is the whole record, as on the computer.
+    // No year is the whole record, as on the computer's Overview.
     val subtitle = when {
         daysLabel != null -> stringResource(AppR.string.stats_recorded_days, daysLabel.uppercase(locale))
         year == null -> stringResource(AppR.string.stats_recorded_all_time)
@@ -613,7 +630,7 @@ internal fun ListeningRecordReadout(
         }
         Spacer(Modifier.height(16.dp))
         val numbers = NumberFormat.getIntegerInstance(locale)
-        // Only library songs count, so it never passes 100%.
+        // Only songs in the library count as explored, so it never passes the whole library.
         val explored = if (librarySize > 0) exploredSongs * 100 / librarySize else 0
         val replayDepth = if (uniqueSongs > 0) totalPlays.toFloat() / uniqueSongs else 0f
         val tiles = listOfNotNull(
@@ -809,11 +826,12 @@ internal fun StatTextRow(title: String, detail: String?, trailing: String?, onCl
 private const val COUNTER_DIGITS = 5
 private const val METER_SEGMENTS = 20
 
+// A number as a cassette deck's tape counter: a window per digit, with the leading zeros dimmed.
 @Composable
 internal fun TapeCounter(value: Long, lit: Boolean, padTo: Int = COUNTER_DIGITS, large: Boolean = false) {
     val length = maxOf(padTo, value.toString().length)
     if (!large) {
-        // Lists would recount on every scroll, costing frames.
+        // Small counters sit in lists, where counting again each time they scroll into view would cost frames.
         TapeWindows(value.toString().padStart(length, '0'), lit, large = false)
         return
     }
@@ -821,19 +839,22 @@ internal fun TapeCounter(value: Long, lit: Boolean, padTo: Int = COUNTER_DIGITS,
         TapeWindows(value.toString().padStart(length, '0'), lit, large = true)
         return
     }
-    // Counts up when the page comes into view, not again on scroll.
+    // A counter heading a page counts up from zero each time the page comes into view, and on to each new value
+    // after; scrolling it away and back doesn't count it again.
     val entry = LocalRecordEntry.current
     var played by rememberSaveable { mutableIntStateOf(-1) }
     val shown = remember { Animatable(if (played == entry) value.toFloat() else 0f) }
     LaunchedEffect(value, entry) {
         if (played != entry) shown.snapTo(0f)
-        // Settles slowly, like a tape counter stopping.
+        // Quick at first and settling slowly onto the value, as a counter does when the tape stops.
         shown.animateTo(value.toFloat(), tween(1200, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)))
         played = entry
     }
     TapeWindows(shown.value.toLong().toString().padStart(length, '0'), lit, large = true)
 }
 
+// The counter as one window with the same raised face as the app's round buttons: its digit wheels side by side with a
+// hairline between them, a seam across behind the digits, and leading zeros dimmed.
 @Composable
 private fun TapeWindows(digits: String, lit: Boolean, large: Boolean) {
     val firstSignificant = digits.indexOfFirst { it != '0' }.takeIf { it >= 0 } ?: (digits.length - 1)
@@ -861,13 +882,14 @@ private fun TapeWindows(digits: String, lit: Boolean, large: Boolean) {
     }
 }
 
-/** Bumped each time the record comes into view, so counters and charts replay. */
+/** Counts each time the record comes into view, so its counters and charts play again, as a game's menus do. */
 internal val LocalRecordEntry = compositionLocalOf { 0 }
 
+/** While the record is worked out: the counter spinning through digits and a row of meters rising and falling. */
 @Composable
 internal fun RecordLoading(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "recordLoading")
-    // Like an odometer: each digit ten times slower than the next.
+    // Winding on like an odometer: the last digit turns fastest and each one before it ten times slower.
     val wound = transition.animateFloat(
         initialValue = 0f,
         targetValue = 100_000f,
@@ -893,7 +915,7 @@ internal fun RecordLoading(modifier: Modifier = Modifier) {
         Spacer(Modifier.height(14.dp))
         TapeWindows(digits, lit = false, large = true)
         Spacer(Modifier.height(36.dp))
-        // Drawn from the phase alone, so the page isn't recomposed.
+        // Drawn from the phase alone, so the meters move without the page being composed again.
         Canvas(Modifier.fillMaxWidth().height(120.dp)) {
             val columns = 12
             val gap = 6.dp.toPx()
@@ -902,7 +924,7 @@ internal fun RecordLoading(modifier: Modifier = Modifier) {
             val segment = (size.height - segmentGap * (CHART_SEGMENTS_LOADING - 1)) / CHART_SEGMENTS_LOADING
             val corner = CornerRadius(2.dp.toPx())
             repeat(columns) { column ->
-                // Two waves, so meters don't move in lockstep.
+                // Two waves at different speeds, so the meters don't move in lockstep.
                 val level = 0.48f + 0.3f * sin(phase.value + column * 0.55f) + 0.12f * sin(2 * phase.value - column * 0.9f)
                 val litSegments = (level * CHART_SEGMENTS_LOADING).toInt()
                 repeat(CHART_SEGMENTS_LOADING) { row ->
@@ -947,6 +969,7 @@ internal fun milestoneLabel(type: MilestoneType) = stringResource(
 private fun milestoneIcon(type: MilestoneType) =
     if (type == MilestoneType.MINUTES_PLAYED) R.drawable.lucide_ic_clock_3 else R.drawable.lucide_ic_disc_3
 
+// How far along the next milestone of each kind is, a row each in one card.
 @Composable
 internal fun NextMilestones(next: List<Triple<MilestoneType, Long, Long>>) {
     if (next.isEmpty()) return
@@ -984,7 +1007,7 @@ internal fun NextMilestones(next: List<Triple<MilestoneType, Long, Long>>) {
     }
 }
 
-// Time in the accent colour, plays in white, everywhere.
+// Listening time reads in the accent colour and plays in white, everywhere milestones show.
 @Composable
 private fun milestoneColor(type: MilestoneType) =
     if (type == MilestoneType.MINUTES_PLAYED) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
@@ -1008,13 +1031,17 @@ internal fun LevelMeter(progress: Float, segments: Int, color: Color = MaterialT
     }
 }
 
+/** The next milestone of each kind, with the total so far, for the kinds whose [totals] are known. */
 internal fun nextMilestones(reached: List<Milestone>, totals: Map<MilestoneType, Long>): List<Triple<MilestoneType, Long, Long>> =
     totals.mapNotNull { (type, total) ->
         val passed = reached.filter { it.type == type && it.artist == null }.map { it.thresholdValue }.toSet()
         MILESTONE_THRESHOLDS.firstOrNull { it !in passed && it > total }?.let { Triple(type, total, it) }
     }
 
-/** A single month has no totals, so only the link shows. */
+/**
+ * How close the next milestones are, when [totals] are known, and a way into the page that lists every one. For a
+ * single month there are no totals, so only the way in shows.
+ */
 @Composable
 private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType, Long>?, onOpen: () -> Unit) {
     totals?.let { NextMilestones(nextMilestones(reached, it)) }
@@ -1025,6 +1052,7 @@ private fun MilestoneSection(reached: List<Milestone>, totals: Map<MilestoneType
     Spacer(Modifier.height(24.dp))
 }
 
+/** How a milestone ranks by size, as records are awarded, on its card and on the milestones page. */
 internal enum class MilestoneTier(val nameRes: Int, val color: Color) {
     BRONZE(AppR.string.milestone_tier_bronze, MilestoneBronze),
     SILVER(AppR.string.milestone_tier_silver, MilestoneSilver),
@@ -1041,6 +1069,7 @@ internal fun milestoneTier(threshold: Long): MilestoneTier = when {
     else -> MilestoneTier.DIAMOND
 }
 
+/** A row in the accent colour that leads on, such as to every milestone or to a whole list. */
 @Composable
 internal fun ViewAllRow(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
@@ -1057,6 +1086,7 @@ internal fun ViewAllRow(text: String, enabled: Boolean = true, onClick: () -> Un
     }
 }
 
+// A genre with a bar for its share of every play in the period.
 @Composable
 private fun GenreShareRow(genre: String, plays: Int, totalPlays: Int) {
     val share = if (totalPlays > 0) plays.toFloat() / totalPlays else 0f

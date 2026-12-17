@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 object EqualizerController {
-    // An effect on session 0 would apply to every app's audio.
+    // 0 until attached. An effect made on session 0 would apply to every app's audio, so none is made before then.
     private var sessionId: Int = 0
     private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
@@ -64,7 +64,7 @@ object EqualizerController {
 
     fun setMasterEnabled(enabled: Boolean) {
         masterEnabled = enabled
-        // Each on its own, so one the phone refuses doesn't block the others.
+        // Each on its own, so one the phone refuses doesn't leave the others as they were.
         runCatching { bassBoost?.let { it.enabled = enabled && it.roundedStrength > 0 } }
         runCatching { virtualizer?.let { it.enabled = enabled && it.roundedStrength > 0 } }
         runCatching { loudnessEnhancer?.enabled = enabled && loudnessOn }

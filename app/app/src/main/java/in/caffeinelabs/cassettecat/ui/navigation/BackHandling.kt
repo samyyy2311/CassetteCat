@@ -7,7 +7,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 
-// Handled only in MainShell: the last BackHandler composed wins, so one on a page would act under the open player.
+// Back is decided in one place, MainShell. Screens hand it the steps of their own that come before leaving, such
+// as clearing a selection, instead of adding a BackHandler each: the BackHandler composed last wins, so one on a
+// page would act even with the player open over it.
 enum class BackLayer { PLAYER, PAGE }
 
 class BackStep(val layer: BackLayer, val action: () -> Unit)

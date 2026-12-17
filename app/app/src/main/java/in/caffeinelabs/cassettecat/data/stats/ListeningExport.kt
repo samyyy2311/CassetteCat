@@ -6,12 +6,13 @@ import kotlinx.serialization.json.putJsonObject
 import java.io.Writer
 import java.time.Instant
 
-// A month's total has no time of its own, so neither format can hold it.
+// A month's total from before single listens were kept has no time of its own, so neither format can hold it.
 private val Listen.isSingle get() = plays == null
 
-// Logged listens are timed at their end, imports at their start.
+// A listen logged here is timed when it ended, an imported one when it began; both formats give the start.
 private val Listen.startSeconds get() = (if (imported) at else at - ms) / 1000
 
+/** Every listen as a CSV row, oldest first, for spreadsheets and other tools. */
 fun writeListensCsv(listens: List<Listen>, out: Writer) {
     out.write("played_at,title,artist,album,duration_listened_ms,counted,imported\r\n")
     listens.filter { it.isSingle }.sortedBy { it.startSeconds }.forEach { listen ->
@@ -28,7 +29,7 @@ fun writeListensCsv(listens: List<Listen>, out: Writer) {
     }
 }
 
-/** Skips aren't plays. */
+/** The plays in ListenBrainz's format, one a line, which ListenBrainz and this app can import. Skips aren't plays. */
 fun writeListensJsonl(listens: List<Listen>, out: Writer) {
     listens.filter { it.isSingle && it.counted }.sortedBy { it.startSeconds }.forEach { listen ->
         val line = buildJsonObject {
@@ -48,7 +49,7 @@ fun writeListensJsonl(listens: List<Listen>, out: Writer) {
     }
 }
 
-// Names starting like a formula would run in a spreadsheet.
+// Names come from imported files, and a spreadsheet would run one starting like a formula; the apostrophe keeps it text.
 private fun asText(name: String): String = if (name.firstOrNull() in FORMULA_STARTS) "'$name" else name
 
 internal const val OWN_EXPORT_CLIENT = "CassetteCat"

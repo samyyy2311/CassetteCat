@@ -24,9 +24,9 @@ import okhttp3.Request
 private const val RELAY_CHUNK_BYTES = 64 * 1024
 private const val MAX_HTTP_LINE_LENGTH = 8 * 1024
 private const val SOCKET_TIMEOUT_MS = 10_000
-// Long, as a paused guest stops reading once buffered.
+// Long, as a paused guest stops reading once it has enough; its player asks again from where it was cut off.
 private const val RELAY_WRITE_TIMEOUT_MS = 5 * 60_000L
-// No total limit, as guests read at playback speed; only server silence times out.
+// A guest reads a song at the speed it plays, so there's no limit on the whole of it, only on the server going quiet.
 private val relayHttpClient by lazy {
     sharedHttpClient.newBuilder().callTimeout(0, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
 }
@@ -40,7 +40,7 @@ internal class RoomAudioServer(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var serverSocket: ServerSocket? = null
     private val connections = Semaphore(MAX_LISTENING_ROOM_GUESTS)
-    // A relay blocked on a socket doesn't notice cancellation, so stop() closes them.
+    // Closed on stop(), as a relay blocked on a guest's socket doesn't notice the scope being cancelled.
     private val openSockets = ConcurrentHashMap.newKeySet<Socket>()
 
     fun start(): Int {
@@ -189,7 +189,7 @@ internal class RoomAudioServer(
                 message = if (partial) "Partial Content" else "OK",
                 contentLength = contentLength,
                 contentType = response.header("Content-Type") ?: "audio/mpeg",
-                // The server may send less than asked, so pass its range on.
+                // The server may send less than the rest of the file, so its own range is passed on as it gave it.
                 contentRange = response.header("Content-Range"),
                 totalSize = contentLength?.let { rangeStart + it },
                 rangeStart = rangeStart

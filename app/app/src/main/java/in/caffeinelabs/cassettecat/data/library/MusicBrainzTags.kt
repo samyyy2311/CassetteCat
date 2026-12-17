@@ -11,10 +11,11 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import okhttp3.Request
 
-// Longer or shorter than this is another version, like a live take.
+// A recording this much longer or shorter than the file is another version, such as a live take or a radio edit.
 private const val LENGTH_TOLERANCE_MS = 3_000L
 private const val MINIMUM_SCORE = 90
 
+/** A song's details on MusicBrainz; [album] and [year] are null when the release would be a guess. */
 data class MusicBrainzTags(val title: String, val artist: String, val album: String? = null, val year: Int? = null)
 
 @Serializable
@@ -49,26 +50,32 @@ private data class ReleaseGroup(
 private val Release.isStudioAlbum: Boolean
     get() = status == "Official" && releaseGroup?.primaryType == "Album" && releaseGroup.secondaryTypes.isEmpty()
 
-/** MusicBrainz often lists a song as several recordings, so each fitting one is searched for its album. */
+/**
+ * Picks the best confident match from a MusicBrainz recording search. MusicBrainz often has the same song as several
+ * recordings, so every one that fits is searched for its album: the one the file already names, or else the earliest
+ * studio album, where the song first came out.
+ */
 internal fun musicBrainzTagsFrom(json: String, title: String, durationMs: Long, album: String): MusicBrainzTags? {
     val confident = sharedJson.decodeFromString<RecordingSearch>(json).recordings.filter { recording ->
         val length = recording.length ?: 0L
         recording.score >= MINIMUM_SCORE &&
             (durationMs <= 0 || length <= 0 || abs(length - durationMs) <= LENGTH_TOLERANCE_MS)
     }
+    // A recording with the song's own title wins over versions of it, such as a remix of the same length.
     val fitting = confident.filter { comparable(it.title) == comparable(title) }.ifEmpty { confident }
     if (fitting.isEmpty()) return null
     val candidates = fitting.flatMap { recording -> recording.releases.map { recording to it } }
     fun earliest(matching: (Release) -> Boolean) = candidates
         .filter { (_, release) -> matching(release) }
         .minByOrNull { (_, release) -> release.date?.ifBlank { null } ?: "9999" }
-    // The earliest release is the original rather than a reissue.
+    // Of the releases with the song's album name, the earliest is the original rather than a reissue.
     val (recording, release) = earliest { album.isNotBlank() && it.title.equals(album.trim(), ignoreCase = true) }
         ?: earliest { it.isStudioAlbum }
         ?: (fitting.first() to null)
     return MusicBrainzTags(
         title = recording.title,
         artist = recording.artistCredit.joinToString("") { it.name + it.joinphrase },
+        // Without the file's album or a studio album, the release would be a guess, such as one of many compilations.
         album = release?.title,
         year = release?.date?.take(4)?.toIntOrNull()
     )
@@ -92,6 +99,7 @@ data class TagChange(val field: TagField, val from: String, val to: String)
 
 enum class TagField { TITLE, ARTIST, ALBUM, YEAR }
 
+// Spelling that differs only in case, quote or dash style, or spacing reads the same, so it isn't a change.
 private fun comparable(value: String): String = value.lowercase()
     .replace(Regex("[\u2018\u2019\u02bc`\u00b4]"), "'")
     .replace(Regex("[\u201c\u201d]"), "\"")
@@ -105,12 +113,16 @@ private fun extends(longer: String, shorter: String): Boolean {
     return whole.startsWith(start) && whole.getOrNull(start.length)?.isLetterOrDigit() == false
 }
 
-/** The year is only filled in when missing, as editions share a name but not a year. */
+/**
+ * What [tags] would change in a song with these details. The year is only filled in when missing, since editions of
+ * an album share a name but not their year, and an album named as MusicBrainz's plus an edition, such as "(Deluxe)",
+ * is kept.
+ */
 internal fun tagChanges(title: String, artist: String, album: String, year: Int?, tags: MusicBrainzTags): List<TagChange> {
     fun change(field: TagField, from: String, to: String?): TagChange? =
         to?.takeIf { comparable(from) != comparable(it) }?.let { TagChange(field, from, it) }
     return listOfNotNull(
-        // A title that only gains words, like " (Live)", is another version.
+        // A title that only gains words, such as " - Remix" or " (Live)", belongs to another version of the song.
         change(TagField.TITLE, title, tags.title)?.takeUnless { title.isNotBlank() && extends(it.to, title) },
         change(TagField.ARTIST, artist, tags.artist),
         change(TagField.ALBUM, album, tags.album)?.takeUnless { extends(album, it.to) },

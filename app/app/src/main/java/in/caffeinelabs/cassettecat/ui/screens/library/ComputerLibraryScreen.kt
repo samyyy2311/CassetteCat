@@ -64,7 +64,7 @@ fun ComputerLibraryScreen(
     var optionsFor by remember { mutableStateOf<Int?>(null) }
     val listState = rememberLazyListState()
 
-    // Restarts per keystroke, so only the latest search is sent.
+    // Restarts on every keystroke, so only the search typed last is sent.
     LaunchedEffect(query) {
         loading = true
         delay(SEARCH_DELAY_MS)
@@ -91,7 +91,7 @@ fun ComputerLibraryScreen(
             .collect {
                 loading = true
                 val more = (desktop.computerLibrary(query, offset = tracks.size) as? ComputerLibraryResult.Loaded)?.page?.tracks
-                // Songs added on the computer shift earlier ones into this page.
+                // Songs added on the computer since the last page push ones already listed into this one.
                 val merged = (tracks + more.orEmpty()).distinctBy { it.id }
                 if (merged.size == tracks.size) exhausted = true else tracks = merged
                 loading = false

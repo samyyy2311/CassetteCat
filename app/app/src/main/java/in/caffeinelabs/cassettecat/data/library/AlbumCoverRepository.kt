@@ -67,7 +67,7 @@ class AlbumCoverRepository private constructor(private val context: Context) {
         fun albumKey(album: String, artist: String): String =
             "${album.trim().lowercase()}|${artist.trim().lowercase()}"
 
-        // Old key that gave a cover to every album of that name.
+        // Covers used to be kept under the album's name alone as well, which gave them to every album of that name.
         private fun albumOnlyKey(album: String): String =
             "album:${album.trim().lowercase()}"
 

@@ -34,26 +34,29 @@ private const val OUTBOX_FILE = "scrobble_outbox.json"
 private const val LOVED_FILE = "scrobble_loved.json"
 private const val LISTENBRAINZ = "listenbrainz"
 
-// One a second keeps a long Sync Likes within rate limits.
+// One a second keeps a long Sync Likes within the services' rate limits.
 private const val SEND_INTERVAL_MS = 1_000L
 
-// Retried after a minute, doubling up to six hours.
+// A failing service is retried after a minute, then twice as long each time, up to six hours apart.
 private const val FIRST_RETRY_MS = 60_000L
 private const val LONGEST_RETRY_MS = 6 * 60 * 60_000L
 
-// Last.fm refuses scrobbles older than two weeks.
+// Last.fm refuses scrobbles older than two weeks, so nothing is worth keeping longer.
 private const val KEEP_FOR_MS = 14 * 24 * 60 * 60_000L
 
-// Saved every so many sends. Plays save at once, as resending one can count it twice.
+// The queue is saved every so many sends rather than after each, so a long Sync Likes doesn't rewrite it
+// every second. A crash then resends at most that many, which the services take as the same love again. A play is saved
+// at once, as sending one again can count it twice.
 private const val SAVE_EVERY_SENDS = 20
 
-// Loves are one per song, so only plays are counted.
+// Plays only pile up while an account waits to be signed in to. Loves are one a song, so they aren't counted.
 private const val MOST_PLAYS_WAITING = 5_000
 
-/** Nothing a signed-out account still needs is dropped. */
+/** Nothing an account still has to get is dropped while it's [waiting] to be signed in to again, or was just signed in to. */
 internal fun itemsStillWanted(items: List<OutboxItem>, now: Long, waiting: Set<ScrobbleAccount>): List<OutboxItem> =
     items.filter { item -> now - item.addedAtMs <= KEEP_FOR_MS || waiting.any { it.id !in item.delivered } }
 
+/** The plays added longest ago go first when too many wait. */
 internal fun withinPlayLimit(items: List<OutboxItem>, limit: Int = MOST_PLAYS_WAITING): List<OutboxItem> {
     val plays = items.filter { it.kind == OutboxItem.Kind.SCROBBLE }
     if (plays.size <= limit) return items
@@ -61,7 +64,7 @@ internal fun withinPlayLimit(items: List<OutboxItem>, limit: Int = MOST_PLAYS_WA
     return items.filterNot { it.id in dropped }
 }
 
-/** Goes out now rather than hours later, and isn't too old for having waited. */
+/** What waited for [accounts] goes out now rather than at its next try, hours away, and isn't too old for having waited. */
 internal fun renewedFor(items: List<OutboxItem>, accounts: Set<ScrobbleAccount>, now: Long): List<OutboxItem> =
     items.map { item -> if (accounts.any { it.id !in item.delivered }) item.copy(nextTryAtMs = 0L, addedAtMs = now) else item }
 
@@ -74,7 +77,8 @@ internal data class OutboxItem(
     val album: String,
     val listenedAtSec: Long = 0L,
     val loved: Boolean = false,
-    // Sent to whichever are connected at send time, so accounts connected later get earlier plays.
+    // The services that already have it: ListenBrainz and the ids of the Audioscrobbler accounts. It goes to
+    // whichever are connected when it's sent, so plays and likes from before an account was connected reach it too.
     val delivered: Set<String> = emptySet(),
     val attempts: Int = 0,
     val addedAtMs: Long = 0L,
@@ -97,7 +101,8 @@ internal data class OutboxItem(
 @Serializable
 internal data class LovedSong(val artist: String, val title: String, val album: String)
 
-// Kept in a file, so plays and loves survive blackout, no connection, or the app closing.
+// Scrobbles and loves wait here until each service has them, so none are lost to blackout mode, a
+// missing connection or a service being down. Kept in a file, so they also survive the app closing.
 internal object ScrobbleOutbox {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -106,17 +111,19 @@ internal object ScrobbleOutbox {
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var started = false
     private var nextId = 0L
-    // Their choice is newer than the sync's, so the sync leaves them alone.
+    // Songs liked or unliked while Sync Likes reads the accounts. Their choice is newer than the sync's, so it
+    // leaves them alone.
     private val editedDuringSync = mutableSetOf<String>()
     private var syncsRunning = 0
     private var sendsSinceSave = 0
     private var lovedChanged = false
     private var signInsRenewed = 0
-    // Cleared only with the renewal, so the sender can't find an item too old in between.
+    // Emptied only along with the renewal of what waited, so the sender can't find an item too old in between.
     private var signInNeeded = emptySet<ScrobbleAccount>()
     private lateinit var file: AtomicFile
     private lateinit var lovedFile: AtomicFile
-    // Per service and username, so another account on the same service starts afresh.
+    // The songs each signed-in account has loved through the app, by service and username, so Sync Likes only
+    // sends what an account lacks, and a different account on the same service starts afresh.
     private var lovedOn: Map<String, Map<String, LovedSong>> = emptyMap()
 
     fun start(context: Context) {
@@ -130,7 +137,7 @@ internal object ScrobbleOutbox {
         scope.launch {
             items.value = runCatching { sharedJson.decodeFromString<List<OutboxItem>>(file.readFully().decodeToString()) }
                 .getOrDefault(emptyList())
-            // Follows the clock and anything restored, so ids never clash.
+            // New ids follow both the clock and anything restored, so no two items ever share one.
             nextId = maxOf(System.currentTimeMillis(), (items.value.maxOfOrNull { it.id } ?: 0L) + 1)
             lovedOn = runCatching {
                 sharedJson.decodeFromString<Map<String, Map<String, LovedSong>>>(lovedFile.readFully().decodeToString())
@@ -138,7 +145,8 @@ internal object ScrobbleOutbox {
             loaded.complete(Unit)
             send(app)
         }
-        // Also wakes when a connected network gets internet back.
+        // The sender waits while offline or in blackout, and carries on when either changes, including when
+        // a network that stayed connected gets its internet back.
         app.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(
             object : ConnectivityManager.NetworkCallback() {
                 override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
@@ -151,7 +159,8 @@ internal object ScrobbleOutbox {
                 wake.trySend(Unit)
             }
         }
-        // Signing out forgets what the account loved, as the next sign-in may be someone else.
+        // A newly connected account picks up what's waiting. Signing out forgets what that account loved, as
+        // the next sign-in may be someone else, and a love waiting for other services is sent to that one again.
         scope.launch {
             var previous: Map<String, String>? = null
             ScrobbleSettingsRepository(app).settings.distinctUntilChanged().collect { settings ->
@@ -183,7 +192,9 @@ internal object ScrobbleOutbox {
         }
     }
 
-    // A love replaces one still waiting for the same song, so only the latest choice goes.
+    // Queued in the outbox's own scope, so it outlives the screen or service that asked. A love replaces one
+    // still waiting for the same song, so only the latest choice is sent, and a love skips the services that
+    // already have it: by what the account itself says when Sync Likes has read it, else by the app's record.
     fun add(
         context: Context,
         kind: OutboxItem.Kind,
@@ -198,7 +209,7 @@ internal object ScrobbleOutbox {
         scope.launch { enqueue(context, kind, songs, loved, listenedAtSec, emptyMap(), fromSync = false) }
     }
 
-    // Keyed by account record, so a list read before another sign-in isn't used for it.
+    // [onAccounts] is keyed by account record, so a list read before someone else signed in isn't used for them.
     private suspend fun enqueue(
         context: Context,
         kind: OutboxItem.Kind,
@@ -232,13 +243,15 @@ internal object ScrobbleOutbox {
                 val earlier = waiting[key]
                 val alreadyLoved = when {
                     kind != OutboxItem.Kind.LOVE -> emptySet()
+                    // The same choice keeps the accounts that already took it.
                     earlier != null && earlier.loved == loved -> earlier.delivered
-                    // The opposite choice may be mid-send, so its record isn't trusted.
+                    // The opposite choice may be mid-send and about to change the record, so it isn't trusted.
                     earlier != null || !loved -> emptySet()
                     else -> services.filterTo(mutableSetOf()) {
                         onAccounts[records[it]]?.contains(key) ?: (lovedOn[records[it]]?.containsKey(key) == true)
                     }
                 }
+                // Every connected service has it already; a service connected later still gets it from Sync Likes.
                 if (services.isNotEmpty() && alreadyLoved.containsAll(services)) return@mapNotNull null
                 OutboxItem(nextId++, kind, song.artist, song.title, song.album, listenedAtSec, loved, alreadyLoved, addedAtMs = now)
             })
@@ -247,7 +260,9 @@ internal object ScrobbleOutbox {
         wake.trySend(Unit)
     }
 
-    // Songs outside the library are left alone, as a missing server doesn't mean unliked.
+    // Loves every liked song in the library, and takes back loves the app sent for library songs no longer liked,
+    // such as ones unliked while an account was signed out. Songs outside the library are left alone, as a missing
+    // server doesn't mean they were unliked.
     fun syncLikes(context: Context, library: List<Song>, likedIds: Set<String>) {
         start(context)
         synchronized(editedDuringSync) { syncsRunning++ }
@@ -255,7 +270,7 @@ internal object ScrobbleOutbox {
             try {
                 loaded.await()
                 val (liked, notLiked) = library.partition { it.id in likedIds }
-                // Matched by title and artist, so another copy of a liked song isn't taken back.
+                // Accounts know songs by title and artist, so another copy of a liked one isn't taken back.
                 val likedKeys = liked.mapTo(mutableSetOf()) { songMatchKey(it.title, it.artist) }
                 val lovedKeys = mutex.withLock { lovedOn.values.flatMapTo(mutableSetOf()) { it.keys } } - likedKeys
                 val onAccounts = lovedOnAccounts(context)
@@ -277,7 +292,7 @@ internal object ScrobbleOutbox {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         while (true) {
             val now = System.currentTimeMillis()
-            // Read first, so a sign-in just after counts as new.
+            // Read before the settings, so signing in again just after they're read counts as new.
             val renewedBefore = signInsRenewed
             val settings = settingsRepository.settings.first()
             val needsSignIn = ScrobbleAccount.entries.filterTo(mutableSetOf()) { settings.account(it).needsSignIn }
@@ -301,7 +316,7 @@ internal object ScrobbleOutbox {
                 deliver(service, next, settings, settingsRepository, listenBrainz)
             }
             mutex.withLock {
-                // The account may have changed while sending; what the old one took, the new one hasn't.
+                // An account signed out of or swapped while this was being sent: what the old one took, the new one hasn't.
                 val current = settingsRepository.settings.first()
                 val sentTo = accountRecords(settings)
                 val accepted = accountRecords(current).let { records -> taken.filterTo(mutableSetOf()) { records[it] == sentTo[it] } }
@@ -318,15 +333,16 @@ internal object ScrobbleOutbox {
                     }
                     lovedChanged = true
                 }
-                // A newer love may have replaced this one while it was sent.
+                // A newer love for the same song may have replaced this one while it was being sent.
                 items.value.firstOrNull { it.id == next.id }?.let { waiting ->
                     val rest = items.value.filterNot { it.id == next.id }
                     val delivered = waiting.delivered + accepted
+                    // Signed out of everything meanwhile, it's only done with if it was taken.
                     items.value = if (delivered.containsAll(connectedServices(current).ifEmpty { services - taken })) {
                         rest
                     } else {
                         val wait = (FIRST_RETRY_MS shl next.attempts.coerceAtMost(10)).coerceAtMost(LONGEST_RETRY_MS)
-                        // An account signed in again meanwhile is tried at once.
+                        // An account signed in to again while this was being sent is tried straight away.
                         val nextTry = if (signInsRenewed == renewedBefore) now + wait else 0L
                         rest + waiting.copy(delivered = delivered, attempts = next.attempts + 1, nextTryAtMs = nextTry)
                     }
@@ -342,7 +358,7 @@ internal object ScrobbleOutbox {
         }
     }
 
-    // Also true when it can never take it, as when ListenBrainz refuses.
+    // True once the service has it, or when it can never take it, as when ListenBrainz refuses the listen.
     private suspend fun deliver(
         target: String,
         item: OutboxItem,
@@ -373,7 +389,9 @@ internal object ScrobbleOutbox {
         return outcome == AudioscrobblerClient.Outcome.DONE
     }
 
-    // An unreadable account falls back to the app's record; nothing is asked in blackout.
+    // What each connected account already has loved, whether from this app, another device or the website, so
+    // Sync Likes sends only what's missing. An account whose list can't be read is left to the app's own record,
+    // and nothing is asked in blackout mode.
     private suspend fun lovedOnAccounts(context: Context): Map<String, Set<String>> {
         if (ServiceSettingsRepository(context).settings.first().offlineBlackoutMode) return emptyMap()
         val settings = ScrobbleSettingsRepository(context).settings.first()
@@ -412,7 +430,7 @@ internal object ScrobbleOutbox {
 
     private fun save() = write(file, sharedJson.encodeToString(items.value))
 
-    // Swapped in whole, so a crash mid-write keeps the previous copy.
+    // Written whole to a new file and swapped in, so a crash mid-write keeps the previous copy.
     private fun write(target: AtomicFile, text: String) {
         val stream = runCatching { target.startWrite() }
             .onFailure { Log.w("ScrobbleOutbox", "Couldn't save the waiting scrobbles and loves", it) }

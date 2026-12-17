@@ -21,7 +21,7 @@ data class PlaybackUiState(
     val currentSong: Song? = null,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
-    // Held true while buffering, where isPlaying briefly drops.
+    // Reflects user intent; held true through buffering where isPlaying may briefly drop.
     val playWhenReady: Boolean = false,
     val durationMs: Long = 0L,
     val isShuffleEnabled: Boolean = false,
@@ -31,6 +31,7 @@ data class PlaybackUiState(
     val previousInQueue: Song? = null,
     val history: List<Song> = emptyList(),
     val currentLyrics: String? = null,
+    // Whether the file has been opened, so tags such as embedded lyrics are known.
     val tracksLoaded: Boolean = false,
     val audioFormat: AudioTrackFormat? = null
 )

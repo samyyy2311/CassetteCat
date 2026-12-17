@@ -69,9 +69,9 @@ private data class SubmitListenRequest(
 
 class ListenBrainzClient {
 
-    /** Null when refused; throws when there's no answer. */
+    /** The name of the account [token] signs in to, or null when it's refused. Throws when ListenBrainz gives no answer. */
     suspend fun validateToken(token: String): String? = withContext(Dispatchers.IO) {
-        // A token outside printable ASCII can't go in a header.
+        // A token with characters no token has can't be put in a header.
         if (token.isBlank() || token.any { it !in '!'..'~' }) return@withContext null
         val request = Request.Builder()
             .url("$API_BASE/validate-token")
@@ -101,13 +101,16 @@ class ListenBrainzClient {
         submit(token, song, listenType = "single", listenedAt = listenedAtUnixSec)
     }
 
-    // A 4xx other than a bad token, timeout or rate limit won't change on retry.
+    // Feedback is given for a MusicBrainz recording, which the files don't name, so it's looked up first.
+    // True once sent, and also when MusicBrainz has no such recording, as there's then nothing to love.
+    // A 4xx answer other than a bad token, a timeout or the rate limit won't change if the same request is sent again.
     private fun isRefusal(code: Int) = code in 400..499 && code != 401 && code != 408 && code != 429
 
     suspend fun sendFeedback(token: String, song: Song, loved: Boolean): Boolean = withContext(Dispatchers.IO) {
         if (token.isBlank()) return@withContext false
         runCatching {
-            // Without the album a song still matches a differently named edition.
+            // With the album the match is closer, and without it a song still matches when the album is named
+            // differently there, such as a deluxe edition.
             fun lookUp(album: String?): String? {
                 val url = "$API_BASE/metadata/lookup/".toHttpUrl().newBuilder()
                     .addQueryParameter("artist_name", song.artist)
@@ -116,7 +119,7 @@ class ListenBrainzClient {
                     .build()
                 val request = Request.Builder().url(url).header("Authorization", "Token ${token.trim()}").get().build()
                 return sharedHttpClient.newCall(request).execute().use { response ->
-                    // A permanent refusal counts as no match, so it isn't asked again for weeks.
+                    // A lookup turned down for good counts as no match, so the love isn't asked again for weeks.
                     if (isRefusal(response.code)) {
                         Log.w("ListenBrainz", "Lookup refused: ${response.code}")
                         return null
@@ -165,9 +168,13 @@ class ListenBrainzClient {
         }.onFailure { Log.w("ListenBrainz", "Couldn't read the loved recordings", it) }.getOrNull()
     }
 
-    /** [problem] is empty on success; [retry] is set for a refused token. */
+    /**
+     * What ListenBrainz said: [problem] is empty when it took the listen and otherwise the first sentence of its reason,
+     * and [retry] is set for a token it turned down, which works again once the token is fixed.
+     */
     class SubmitAnswer(val problem: String, val retry: Boolean)
 
+    /** Null when ListenBrainz couldn't be reached, was busy or failed, or gave no reason. */
     private fun submit(token: String, song: Song, listenType: String, listenedAt: Long?): SubmitAnswer? = runCatching {
         val requestBody = SubmitListenRequest(
             listenType = listenType,

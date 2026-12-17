@@ -232,7 +232,8 @@ object MainRoute {
     const val FIX_TAGS = "main/settings/fix_tags"
     const val SLEEP_TIMER = "main/settings/sleep_timer"
     const val PRIVACY = "main/settings/privacy"
-    // Unlinked until the hardware ships.
+    // Nothing links to the CassetteCat Player until the hardware is ready: its row in Settings and its entry in
+    // settings search come back then.
     const val COMPANION_DEVICE = "main/settings/companion"
     const val DESKTOP_REMOTE = "main/settings/desktop_remote"
     const val COMPUTER_LIBRARY = "main/computer_library"
@@ -264,7 +265,7 @@ private fun resolvePlaylistMatch(q: String, songs: List<Song>, playlists: List<P
 }
 
 private suspend fun songForOpenedFile(context: Context, uri: Uri, librarySongs: List<Song>): Song? {
-    // A file manager may pass a file path instead of a content URI.
+    // A file manager may hand over the file's path rather than the library's content address.
     librarySongs.firstOrNull { it.contentUri == uri || (uri.scheme == "file" && it.filePath == uri.path) }?.let { return it }
     return withContext(Dispatchers.IO) {
         val name = runCatching {
@@ -319,16 +320,16 @@ private fun resolvePlayMediaQueue(
 
 private val MINI_PLAYER_HEIGHT = 64.dp
 private val SHEET_CORNER_RADIUS = 28.dp
-// Keep in sync with BottomNavBar, or a seam shows under the mini player.
+// Keep in sync with BottomNavBar to prevent a seam between mini player and navigation.
 private val NAV_BAR_TOTAL_HEIGHT = 68.dp
 private val NAV_RAIL_WIDTH = 80.dp
-// From this width the tabs move to a side rail.
+// From this width, as on tablets and phones held sideways, the tabs move to a rail down the side.
 private const val NAV_RAIL_MIN_WIDTH_DP = 600
-// Lets the saved device choice catch up before the next move.
+// How long a finished move waits for the saved device choice to catch up before the next one runs.
 private const val TRANSFER_SETTLE_MS = 5_000L
 private const val DISCORD_INVITE_DELAY_MS = 3 * 24 * 60 * 60 * 1000L
 
-// An overlay, to avoid a measurement loop with the sheet scaffold.
+// Nav bar is an overlay to avoid a measurement loop with the bottom sheet scaffold.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainShell(
@@ -348,11 +349,13 @@ fun MainShell(
     val preferences = LocalAppPreferences.current
     val scope = rememberCoroutineScope()
 
-    // Tabs replace each other; back from any other tab goes to the start tab before leaving.
+    // Tabs replace each other instead of piling up, each keeping its own pages: back from a page lands on its tab,
+    // and from any other tab back goes to the start tab before leaving the app.
     var startTab by rememberSaveable { mutableStateOf(MainRoute.LIBRARY) }
-    // Pages opened from Home are library pages, so the route can't say which tab they're under.
+    // A page's own route can't say which tab it's under, as pages opened from Home are library pages, so the tab is
+    // kept here. It follows any tab's own page too, since back to the start tab is the NavHost's, not navigateToTab.
     var currentTab by rememberSaveable { mutableStateOf(MainRoute.LIBRARY) }
-    // Listening Record is also a Settings page.
+    // Listening Record is also a page of Settings, so it's only the tab when opened as one.
     LaunchedEffect(currentRoute) {
         if (currentRoute in MainRoute.BOTTOM_TABS && (currentRoute != MainRoute.STATS || currentRoute == startTab)) {
             currentTab = currentRoute ?: return@LaunchedEffect
@@ -405,16 +408,17 @@ fun MainShell(
         desktopRemote.setInFront(true)
         onPauseOrDispose { desktopRemote.setInFront(false) }
     }
-    // Polled only while controlling it and in front.
+    // The computer is polled only while this phone controls it and the app is in front.
     LifecycleResumeEffect(desktopState.controlling) {
         if (desktopState.controlling) desktopRemote.startPolling()
         onPauseOrDispose { if (desktopState.controlling) desktopRemote.stopPolling() }
     }
-    // Offered once per version; Settings keeps showing it after Later.
+    // Offered once per version; Settings keeps showing the update after "Later".
     var updatePrompt by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
     var whatsNew by remember { mutableStateOf(emptyList<ReleaseSection>()) }
     var discordInvite by remember { mutableStateOf(false) }
     var resetSettings by remember { mutableStateOf(emptySet<String>()) }
+    // On New Year's Eve the year's Rewind is offered once, if there's any listening in it.
     var rewindOffer by rememberSaveable { mutableStateOf<Int?>(null) }
     var rewindToOpen by rememberSaveable { mutableStateOf<String?>(null) }
     var rewindOnHome by rememberSaveable { mutableStateOf<String?>(null) }
@@ -424,26 +428,26 @@ fun MainShell(
     }
     LaunchedEffect(Unit) {
         val today = LocalDate.now()
-        // The saved setting, as the first composition only has defaults.
+        // The saved setting, as the first composition only has the defaults, which have stats on.
         if (today.monthValue == 12 && today.dayOfMonth == 31 && appPreferencesRepository.preferences.first().listeningStatsEnabled &&
             appPreferencesRepository.rewindOfferedYear() != today.year &&
             ListeningStatsRepository(context).monthlyStats.first().any { (month, stats) -> month.startsWith("${today.year}-") && stats.listeningMs > 0 }
         ) {
             rewindOffer = today.year
-            // Saved as shown, so it's offered once even if the app closes first.
+            // Saved as it's shown, so it's offered once even if the app is closed before it's answered.
             appPreferencesRepository.setRewindOfferedYear(today.year)
         }
     }
     LaunchedEffect(Unit) {
-        // A damaged file is only found by reading it.
+        // Read first, as a damaged file is only found by reading it.
         FavoritesRepository(context).favoriteIds.first()
         resetSettings = withContext(Dispatchers.IO) { ResetSettings.read() }
         whatsNew = unseenReleaseNotes(context, BuildConfig.VERSION_NAME)
         if (BuildConfig.UPDATE_CHECKS && ServiceSettingsRepository(context).settings.first().isEnabled(ExternalService.GITHUB_UPDATES)) {
-            // Kept when the check fails, so a sheet a notification opened stays.
+            // Kept when the check fails, so a sheet a notification just opened stays.
             updateToPrompt(context, BuildConfig.VERSION_NAME)?.let { updatePrompt = it }
         }
-        // Never stacked on another launch sheet.
+        // Never stacked on another launch sheet, and only once the app has been in use for a few days.
         val installedAt = context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
         val now = System.currentTimeMillis()
         if (resetSettings.isEmpty() && whatsNew.isEmpty() && updatePrompt == null && rewindOffer == null &&
@@ -460,6 +464,8 @@ fun MainShell(
         desktopRemote.syncListens()
     }
     val currentLibrarySongs by rememberUpdatedState(librarySongs)
+    // Likes are loved on every account in use: at launch, whenever an account is connected or turned on, and when
+    // songs join the library, such as a music server that answers late.
     val scrobbleAccounts by remember {
         ScrobbleSettingsRepository(context).settings.map { settings ->
             val listenBrainz = settings.listenBrainz.userToken.takeIf { settings.listenBrainz.enabled }
@@ -472,7 +478,7 @@ fun MainShell(
         if (librarySongIds.isNotEmpty() && scrobbleAccounts.isNotEmpty()) playbackViewModel.syncLikes(currentLibrarySongs)
     }
     LaunchedEffect(desktopRemote) {
-        // A request made meanwhile runs next, so the last pick wins.
+        // One move at a time; a request made meanwhile is carried out next, so the last device picked wins.
         desktopRemote.transferRequest.filterNotNull().collect { toDesktop ->
             val controlling = desktopRemote.state.value.controlling
             val moved = when {
@@ -499,12 +505,12 @@ fun MainShell(
         }
     }
     val density = LocalDensity.current
-    // Yields to the keyboard so the bar doesn't float above it.
+    // Yield to the IME so the overlay bar does not hover above the keyboard.
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
     val navigationBarInset = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
 
     val useRail = LocalConfiguration.current.screenWidthDp >= NAV_RAIL_MIN_WIDTH_DP
-    // Sideways, system bars and cutout sit at the sides.
+    // Sideways, the system bars and camera cutout sit at the sides.
     val safeDrawing = WindowInsets.safeDrawing.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
     val startInset = safeDrawing.calculateStartPadding(layoutDirection)
@@ -516,12 +522,12 @@ fun MainShell(
         useRail -> navigationBarInset
         else -> NAV_BAR_TOTAL_HEIGHT + navigationBarInset
     }
-    // Fixed, not animated, to avoid a feedback loop with fraction.
+    // fixed height, not animated, to avoid a feedback loop with `fraction`
     val peekHeight = if (showChrome) navBarReservation + (if (hasSong) MINI_PLAYER_HEIGHT else 0.dp) else 0.dp
     val scaffoldState = rememberBottomSheetScaffoldState()
 
     var fraction by remember { mutableFloatStateOf(0f) }
-    // State, not by: drag updates shouldn't recompose MainShell.
+    // State, not by: per-frame drag updates shouldn't recompose MainShell
     val collapsedArtRect = remember { mutableStateOf<Rect?>(null) }
     var nowPlayingView by remember { mutableStateOf(NowPlayingView.PLAYER) }
     var searchFocusRequestId by remember { mutableIntStateOf(0) }
@@ -551,7 +557,7 @@ fun MainShell(
             return@LaunchedEffect
         }
         if (action == AppShortcutAction.OPEN_REWIND) {
-            // After the start tab, which would otherwise drop Home from the back stack.
+            // After the start tab, which would otherwise take Home off the back stack.
             if (!initialTabHandled) return@LaunchedEffect
             rewindOnHome = shortcutQuery
             onShortcutHandled()
@@ -586,7 +592,7 @@ fun MainShell(
             scaffoldState.bottomSheetState.targetValue == SheetValue.Expanded ||
             fraction > 0.4f
 
-    // Only when fully collapsed, so views don't flip mid-animation.
+    // resets sub-view only when fully collapsed so it doesn't flip views mid-animation
     LaunchedEffect(fraction) {
         if (fraction <= 0.01f && nowPlayingView != NowPlayingView.PLAYER) {
             nowPlayingView = NowPlayingView.PLAYER
@@ -615,6 +621,7 @@ fun MainShell(
                 modifier = Modifier.fillMaxSize(),
                 scaffoldState = scaffoldState,
                 sheetPeekHeight = peekHeight,
+                // Sideways, Now Playing lays out across the whole window; upright, it keeps its own width.
                 sheetMaxWidth = Dp.Unspecified,
                 sheetShape = RoundedCornerShape(
                     topStart = lerp(SHEET_CORNER_RADIUS, 0.dp, fraction),
@@ -1110,7 +1117,7 @@ fun MainShell(
                         PrivacyScreen(viewModel = viewModel(), onBack = { navController.popBackStack() }, listBottomPadding = contentPadding.calculateBottomPadding())
                     }
                     composable(MainRoute.STATS) {
-                        // Opened from Settings, Settings is behind it.
+                        // Opened from Settings, Settings is behind it; as a tab, nothing is or the start tab is.
                         val openedAsTab = currentTab == MainRoute.STATS &&
                             (startTab == MainRoute.SETTINGS || navController.previousBackStackEntry?.destination?.route != MainRoute.SETTINGS)
                         StatsScreen(
@@ -1145,10 +1152,10 @@ fun MainShell(
                         )
                     }
                 }
-                // Here, as the NavHost that makes the tabs composes later.
+                // Here, as only the NavHost above makes the tabs, and it's composed later than the rest of the shell.
                 LaunchedEffect(Unit) {
                     if (!initialTabHandled) {
-                        // The composition starts with defaults.
+                        // The composition starts with default preferences, so read the saved ones.
                         val saved = appPreferencesRepository.preferences.first()
                         val wantedRoute = when (saved.defaultStartScreen) {
                             DefaultStartScreen.HOME -> MainRoute.HOME
@@ -1167,7 +1174,7 @@ fun MainShell(
                                 launchSingleTop = true
                             }
                         }
-                        // Only once picked, so a shell rebuilt meanwhile picks again.
+                        // Only once the tab is picked, so a shell rebuilt while the settings were read picks it again.
                         initialTabHandled = true
                     }
                 }
@@ -1183,7 +1190,9 @@ fun MainShell(
             LoadingBar()
         }
 
-        // Re-added on page changes, as the last handler added wins and the NavHost re-adds its own.
+        // The handler added last gets back first, and the NavHost adds its own again as pages change, so this one
+        // is added again whenever its state or the page changes. Plain page-to-page back, a tab back to the start tab
+        // included, is left to the NavHost, which animates the predictive back gesture.
         val playerStep = backSteps.latest(BackLayer.PLAYER)
         val pageStep = backSteps.latest(BackLayer.PAGE)
         key(currentRoute, isSheetExpanded, nowPlayingView, playerStep, pageStep) {
@@ -1265,7 +1274,7 @@ fun MainShell(
                     updatePrompt = null
                     scope.launch { markUpdatePrompted(context, update.version) }
                 },
-                // Shown again on the next daily check until downloaded.
+                // Shown again on the next daily check, until it's downloaded.
                 onDismiss = { updatePrompt = null }
             )
         }

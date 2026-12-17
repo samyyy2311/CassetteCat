@@ -17,12 +17,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 const val WAVEFORM_BARS = 64
 
-// About a tenth of a second at 44.1 kHz.
+// Samples decoded at each point: about a tenth of a second at 44.1 kHz, enough to tell loud from quiet.
 private const val SAMPLES_PER_BAR = 4096
 private const val DEQUEUE_TIMEOUT_US = 10_000L
 private const val READ_TIMEOUT_MS = 30_000L
 
-// Only phone files: a stream would have to be downloaded to read.
+// How loud a song is at evenly spaced points, from 0 to 1, for the waveform seek bar. Only files on
+// the phone are read: a streamed song would have to be downloaded to read it.
 object SongWaveforms {
     private val cache = LruCache<String, FloatArray>(48)
 
@@ -34,7 +35,7 @@ object SongWaveforms {
         }
     }
 
-    // Decodes a slice per point, not the whole song.
+    // Decodes a short slice at each point instead of the whole song, so a long file reads in well under a second.
     private suspend fun read(context: Context, song: Song): FloatArray? {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
@@ -60,7 +61,7 @@ object SongWaveforms {
                 var peak = 0
                 var inputDone = false
                 while (samples < SAMPLES_PER_BAR) {
-                    // A stuck decoder returns nothing, so cancellation is checked here.
+                    // A stuck decoder gives nothing back, so leaving the song or running out of time has to stop it here.
                     currentCoroutineContext().ensureActive()
                     if (!inputDone) {
                         val inIndex = decoder.dequeueInputBuffer(DEQUEUE_TIMEOUT_US)
@@ -90,7 +91,7 @@ object SongWaveforms {
                 }
                 peaks[bar] = peak / Short.MAX_VALUE.toFloat()
             }
-            // Scaled to the loudest point, so quiet masters fill the bar.
+            // Scaled to the loudest point, so quiet masters still fill the bar.
             val loudest = peaks.maxOrNull()?.takeIf { it > 0f } ?: return null
             return FloatArray(WAVEFORM_BARS) { (peaks[it] / loudest).coerceIn(0f, 1f) }
         } finally {

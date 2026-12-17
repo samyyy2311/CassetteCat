@@ -540,7 +540,7 @@ internal fun NowPlayingBackdrop(song: Song) {
         }
     }
 
-    // On Light the cover is pushed toward the page colour so dark text reads.
+    // On Light the cover is pushed toward the page colour rather than black, so the theme's dark text reads on it.
     val scrim = MaterialTheme.colorScheme.artScrim
     val light = scrim != Color.Black
     fun tint(color: Color) = if (light) lerp(color, scrim, 0.45f) else color
@@ -611,7 +611,7 @@ internal fun NowPlayingBackdrop(song: Song) {
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    // Heavier on Light, as dark text needs more cover.
+                                    // Heavier on Light, as dark text needs more of the page under it than light text needs of black.
                                     if (light) {
                                         listOf(scrim.copy(alpha = 0.7f), scrim.copy(alpha = 0.85f))
                                     } else {

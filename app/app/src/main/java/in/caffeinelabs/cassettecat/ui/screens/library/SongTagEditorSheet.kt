@@ -73,7 +73,7 @@ fun SongTagEditorSheet(
     val batch = songs.size > 1
     val songIds = songs.map { it.id }
 
-    // Prefilled only when every song agrees.
+    // A field is prefilled only when every song agrees; otherwise it starts empty and shows "Mixed".
     fun shared(value: (Song) -> String): String? = songs.map(value).distinct().singleOrNull()
     val initialTitle = remember(songIds) { shared { it.title } ?: "" }
     val initialArtist = remember(songIds) { shared { it.artist } }
@@ -219,7 +219,7 @@ fun SongTagEditorSheet(
                             val asked = listOf(title, artist, album, yearText)
                             coroutineScope.launch {
                                 val services = ServiceSettingsRepository(context).settings.first()
-                                // Current fields, so a corrected title finds the right song.
+                                // The fields as they are now, so a corrected title or artist finds the right song.
                                 val found = if (services.isEnabled(ExternalService.COVER_ART_ARCHIVE)) {
                                     runCatching { findMusicBrainzTags(title, artist, album, songs.first().durationMs) }
                                 } else {
@@ -231,7 +231,7 @@ fun SongTagEditorSheet(
                                     found == null -> AppR.string.tag_editor_musicbrainz_off
                                     found.isFailure -> AppR.string.tag_editor_musicbrainz_unreachable
                                     tags == null -> AppR.string.tag_editor_musicbrainz_no_match
-                                    // Edits made while waiting are newer than the answer.
+                                    // Edits made while MusicBrainz answered are newer than its answer, so they stay.
                                     listOf(title, artist, album, yearText) != asked -> null
                                     else -> {
                                         val before = asked

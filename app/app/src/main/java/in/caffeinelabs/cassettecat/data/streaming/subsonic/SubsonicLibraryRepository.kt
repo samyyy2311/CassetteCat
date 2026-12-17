@@ -50,15 +50,16 @@ class SubsonicLibraryRepository(
         return queue.takeIf { it.entry.isNotEmpty() && it.changedBy != null && !SubsonicApiClient.isThisInstall(it.changedBy) }
     }
 
+    /** Songs the server finds sound like [songId], by its id here, scored 0 to 1; none when the server can't tell. */
     suspend fun soundsAlike(songId: String): Map<String, Double> =
         client()?.let { client ->
             runCatching { client.getSonicSimilarTracks(songId.removePrefix("subsonic:"), SOUNDS_ALIKE_COUNT) }
                 .onFailure { if (it is CancellationException) throw it }.getOrNull()
-                // A server that can't score sends -1.
+                // A server that can't score a match sends -1.
                 ?.associate { "subsonic:${it.entry.id}" to it.similarity.coerceAtLeast(0.0) }
         }.orEmpty()
 
-    // Servers without OpenSubsonic don't know the request.
+    // Servers without OpenSubsonic don't know the request, which counts as no lyrics.
     override suspend fun lyrics(songId: String): String? =
         client()?.let { client ->
             runCatching { client.getLyrics(songId.removePrefix("subsonic:")) }
@@ -77,7 +78,7 @@ class SubsonicLibraryRepository(
     }
 }
 
-/** Fails if any album is missing. */
+/** Every song, or a failure if any album is missing, for telling which songs a server has. */
 internal suspend fun SubsonicApiClient.allSongs(): List<Song> {
     val turns = Semaphore(ALBUMS_AT_ONCE)
     return coroutineScope {
@@ -86,7 +87,7 @@ internal suspend fun SubsonicApiClient.allSongs(): List<Song> {
         .flatMap { album -> album.song.map { it.toSong(this, album) } }
 }
 
-/** Fails only when every id did. */
+/** What [load] gave for each id it worked for, and how many it failed for. Fails only when it did for all of them. */
 internal suspend fun <T> loadEach(ids: List<String>, load: suspend (String) -> T): Pair<List<T>, Int> {
     val turns = Semaphore(ALBUMS_AT_ONCE)
     val failedInARow = AtomicInteger()
@@ -111,12 +112,12 @@ internal suspend fun <T> loadEach(ids: List<String>, load: suspend (String) -> T
     return loaded to results.size - loaded.size
 }
 
-// Each album is its own request, so serial loading takes minutes remotely.
+// Each album is a request of its own, so one after another a large library takes minutes over the internet.
 private const val ALBUMS_AT_ONCE = 8
 private const val GIVE_UP_AFTER = 2 * ALBUMS_AT_ONCE
-// Short enough for the request's address.
+// Enough to carry on with, and short enough for the request's address.
 private const val MAX_SAVED_QUEUE = 200
-// A mix takes 20 at a time, leaving room for skips and songs already queued.
+// A mix takes 20 songs at a time, so this leaves room for the ones skipped or already queued.
 private const val SOUNDS_ALIKE_COUNT = 50
 
 private fun SubsonicSong.toSong(client: SubsonicApiClient, album: SubsonicAlbum): Song {

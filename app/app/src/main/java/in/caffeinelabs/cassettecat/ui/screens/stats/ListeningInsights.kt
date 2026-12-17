@@ -84,29 +84,32 @@ import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
 import java.util.Locale
 
+/** Days in a row with some listening, from [first] to [last]. */
 internal data class StreakRun(val first: LocalDate, val last: LocalDate) {
     val days: Int get() = ChronoUnit.DAYS.between(first, last).toInt() + 1
 }
 
+/** What a period's single listens show beyond its rankings: the hours they fall in, runs of days, artist milestones. */
 internal class PeriodInsights(
     val hourlyMs: List<Long>,
     val runs: List<StreakRun>,
     val artistMilestones: List<Milestone>,
     val busiestDay: Pair<LocalDate, Long>? = null,
+    /** The song played longest on [busiestDay], and over the longest run of days. */
     val busiestDaySong: String? = null,
     val longestRunSong: String? = null
 ) {
     val longestRun: StreakRun? get() = runs.maxByOrNull { it.days }
     val daysListened: Int get() = runs.sumOf { it.days }
 
-    /** Reaching today, or yesterday while today has no listening yet. */
+    /** The run still going: one reaching today, or yesterday while today has no listening yet. */
     fun currentRun(today: LocalDate = LocalDate.now()): StreakRun? = runs.lastOrNull()?.takeIf { it.last >= today.minusDays(1) }
 }
 
 private val ARTIST_MILESTONES = setOf(100L, 250L, 500L, 1_000L, 2_500L, 5_000L)
 
 internal fun periodInsights(listens: List<Listen>): PeriodInsights {
-    // A month's total from the computer has no time of its own.
+    // A month's total sent on from the computer has no time of its own, so it's left out.
     val single = listens.filter { it.plays == null }.sortedBy { it.at }
     val hourly = LongArray(24)
     val dailyMs = sortedMapOf<LocalDate, Long>()
@@ -150,10 +153,13 @@ internal fun periodInsights(listens: List<Listen>): PeriodInsights {
 internal fun weekStart(locale: Locale, today: LocalDate = LocalDate.now()): LocalDate =
     today.with(TemporalAdjusters.previousOrSame(WeekFields.of(locale).firstDayOfWeek))
 
-// Below an hour a Rewind has too little to say.
+// Below an hour there are too few songs for a Rewind's cards to say much.
 internal const val MIN_REWIND_MS = 60 * 60_000L
 
-/** Year from New Year's Eve to end of January; month from the 2nd to the 15th, so its last day is in. */
+/**
+ * The Rewind offered on [today]: the year just gone from New Year's Eve to the end of January, otherwise the month just
+ * gone from the 2nd to the 15th, so its last day's listening is in.
+ */
 internal fun dueRewind(today: LocalDate): RecordPeriod? = when {
     today.monthValue == 12 && today.dayOfMonth == 31 -> RecordPeriod.Year(today.year)
     today.monthValue == 1 -> RecordPeriod.Year(today.year - 1)
@@ -239,9 +245,16 @@ internal fun PeriodRecord.rewindPlaylistSongIds(): List<String> = computed.topSo
 
 internal class NewArtist(val artist: String, val firstListenAt: Long, val plays: Int)
 
+/**
+ * What a year or a month of Rewind adds next to its own record: the artists first heard in it, and for a year the one
+ * before, to compare with.
+ */
 internal class RewindExtras(val period: RecordPeriod, val newArtists: List<NewArtist>, val lastYear: PeriodRecord?)
 
-/** Artists in pre-log monthly totals count as heard before. */
+/**
+ * Artists first played in the months [from] up to [until], most played first. Artists of songs in months kept only as
+ * totals, from before the listening log, count as heard before.
+ */
 internal fun newArtistsIn(
     from: YearMonth,
     until: YearMonth,
@@ -256,7 +269,7 @@ internal fun newArtistsIn(
     monthlyStats.filterKeys { it < from.toString() }.values.forEach { month ->
         month.songPlayCounts.keys.forEach { id -> songsById[id]?.let { heardBefore += it.artist.splitArtists() } }
     }
-    // A skip isn't hearing an artist; a kept total only counts plays.
+    // A skip isn't hearing an artist; a month's kept total is, as it only counts plays.
     listens.filter { it.counted && it.at < start }.forEach { heardBefore += it.artist.splitArtists() }
     return listens.filter { it.counted && it.plays == null && it.at in start until end }
         .flatMap { listen -> listen.artist.splitArtists().map { it to listen.at } }
@@ -266,6 +279,10 @@ internal fun newArtistsIn(
         .sortedByDescending { it.plays }
 }
 
+/**
+ * The record's streak tile: the run of days going now with the longest beside it, or for a [year], its longest run and
+ * how many of its days had music. None until there is a listen.
+ */
 @Composable
 internal fun streakTile(insights: PeriodInsights, year: Int?): RecordTileData? {
     val longest = insights.longestRun ?: return null
@@ -289,7 +306,7 @@ internal fun streakTile(insights: PeriodInsights, year: Int?): RecordTileData? {
 }
 
 /** Listening time by hour of the day, with the busiest hour named and lit. */
-/** Null with no listening at all. */
+/** The hour listened in most, as the locale writes an hour, or null with no listening at all. */
 internal fun peakHourText(hourlyMs: List<Long>, locale: java.util.Locale): String? {
     if (hourlyMs.none { it > 0 }) return null
     val hours = DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "j"), locale)
@@ -327,6 +344,7 @@ internal fun ListeningClock(hourlyMs: List<Long>) {
     }
 }
 
+/** Offered once on New Year's Eve, when the app opens: the year's Rewind, ready to play through. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RewindReadySheet(year: Int, onOpen: () -> Unit, onDismiss: () -> Unit) {
@@ -360,6 +378,7 @@ internal fun RewindReadySheet(year: Int, onOpen: () -> Unit, onDismiss: () -> Un
     }
 }
 
+/** This year beside the one before, as meters for time, plays and the longest run of days, and each year's top artist. */
 @Composable
 internal fun YearComparison(year: Int, thisYear: PeriodRecord, lastYear: PeriodRecord, onOpenLastYear: () -> Unit) {
     ComparisonMeters(thisYear.yearNumbers(year), lastYear.yearNumbers(year - 1), "$year", "${year - 1}")
@@ -376,6 +395,7 @@ internal fun PeriodRecord.yearNumbers(year: Int) = FriendYear(
     topArtists = computed.topArtists.take(5).map { it.artist }
 )
 
+/** Two years side by side, the first in the accent: this year and last, or this person's and a friend's. */
 @Composable
 internal fun ComparisonMeters(mine: FriendYear, theirs: FriendYear, myLabel: String, theirLabel: String) {
     val numbers = NumberFormat.getIntegerInstance(LocalLocale.current.platformLocale)
@@ -401,13 +421,16 @@ internal fun ComparisonMeters(mine: FriendYear, theirs: FriendYear, myLabel: Str
     }
 }
 
-/** A friend's year is kept only while the app is open, never in this record. */
+/**
+ * Saves this year to send to a friend, and opens theirs to show beside it. Their year is kept only while the app is
+ * open: it's someone else's listening, so it never goes into this person's record.
+ */
 @Composable
 internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, friend: FriendYear?, canSave: Boolean, onOpen: (FriendYear) -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    // Cleared on another year.
+    // Cleared on another year, as it was about the one shown before.
     var message by remember(mine.year) { mutableStateOf<String?>(null) }
     var latestOpen by remember { mutableIntStateOf(0) }
     val openYear = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -415,7 +438,7 @@ internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, 
         val request = ++latestOpen
         scope.launch {
             val opened = withContext(Dispatchers.IO) { readSmallText(context, uri)?.let(::friendYearFromJson) }
-            // A slower earlier pick doesn't replace the latest one.
+            // A file picked earlier that took longer to read doesn't replace the one picked last.
             if (request != latestOpen) return@launch
             message = when {
                 opened == null -> resources.getString(AppR.string.stats_friend_file_invalid)
@@ -437,7 +460,7 @@ internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, 
         Spacer(Modifier.height(16.dp))
     }
     SectionHeader(stringResource(AppR.string.stats_compare_with_friend))
-    // Waits for the year picked, so another year isn't saved under its name.
+    // Waits for the year picked, so another year is never saved under its name.
     ViewAllRow(stringResource(AppR.string.stats_save_my_year), enabled = canSave) {
         scope.launch {
             message = try {
@@ -474,10 +497,10 @@ private suspend fun shareYear(context: Context, year: FriendYear) {
     context.startActivity(Intent.createChooser(intent, context.getString(AppR.string.stats_save_my_year)))
 }
 
-// A year file is a few hundred bytes, so a much bigger file isn't read in full.
+// A year file is a few hundred bytes, so a file far bigger than that is the wrong one and isn't read in full.
 private fun readSmallText(context: Context, uri: Uri): String? = runCatching {
     context.contentResolver.openInputStream(uri)?.use { input ->
-        // One byte past the limit, to detect a longer file.
+        // One byte past the limit, to tell a file that ends there from one that goes on.
         val bytes = ByteArray(64 * 1024 + 1)
         var read = 0
         while (read < bytes.size) {
@@ -493,7 +516,7 @@ private fun readSmallText(context: Context, uri: Uri): String? = runCatching {
 private fun CompareMeters(label: String, labels: Pair<String, String>, values: Pair<Long, Long>, current: String, previous: String) {
     val (now, before) = values
     val most = maxOf(now, before, 1L).toFloat()
-    // Doubles, as a friend's totals can overflow when multiplied.
+    // In doubles, as a friend's file can hold totals big enough to overflow when multiplied.
     val change = if (before > 0) ((now - before).toDouble() * 100 / before).toLong() else null
     Column(modifier = Modifier.padding(vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -560,6 +583,7 @@ private fun TopArtistOf(label: String, artist: String?, current: Boolean, modifi
     }
 }
 
+/** The artists first heard this year, most played first, with the day each was first played. */
 @Composable
 internal fun NewThisYear(artists: List<NewArtist>, onOpen: (String) -> Unit) {
     val dates = DateTimeFormatter.ofPattern("MMM d", LocalLocale.current.platformLocale)

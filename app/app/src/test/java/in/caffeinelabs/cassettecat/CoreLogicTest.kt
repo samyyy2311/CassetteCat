@@ -271,7 +271,7 @@ class CoreLogicTest {
         assertNull(AudioscrobblerClient.errorCode("""{"lovetrack":{}}"""))
         assertFalse(AudioscrobblerClient.isTemporaryError(6))
 
-        // A page of one gives the song on its own.
+        // A loved-tracks page lists its songs, except that a page of one gives the song on its own.
         val (two, pages) = AudioscrobblerClient.lovedPage(
             """{"lovedtracks":{"track":[{"name":"One","artist":{"name":"A"}},{"name":"Two","artist":{"name":"B"}}],"@attr":{"totalPages":"3"}}}"""
         )!!
@@ -283,7 +283,7 @@ class CoreLogicTest {
         )
         assertNull(AudioscrobblerClient.lovedPage("""{"error":6,"message":"User not found"}"""))
 
-        // Skipped without the recording's details.
+        // ListenBrainz feedback names the song when it has the recording's details, and skips it when it doesn't.
         val (loved, total) = ListenBrainzClient.feedbackPage(
             """{"feedback":[{"track_metadata":{"artist_name":"A","track_name":"One"}},{"track_metadata":null}],"total_count":1500}"""
         )
@@ -506,7 +506,7 @@ class CoreLogicTest {
 
     @Test
     fun savedServerCoversIgnoreSignIn() {
-        // A fresh salt is the same file; another cover or server isn't.
+        // The same cover signed in with a fresh salt is one file; another cover, or one from another server, isn't.
         val first = RemoteAlbumArtLoader.savedName("http://192.168.1.5:4533/rest/getCoverArt.view?id=al-1&u=me&t=aa&s=11")
         assertEquals(first, RemoteAlbumArtLoader.savedName("http://192.168.1.5:4533/rest/getCoverArt.view?id=al-1&u=me&t=bb&s=22"))
         assertNotEquals(first, RemoteAlbumArtLoader.savedName("http://192.168.1.5:4533/rest/getCoverArt.view?id=al-2&u=me"))
@@ -554,11 +554,11 @@ class CoreLogicTest {
         tracker.advance(a, 0, 100_000, 0, nowMs = 1_000)
         tracker.advance(a, 60_000, 100_000, 60_000, nowMs = 61_000)
         tracker.advance(a, 95_000, 100_000, 35_000, nowMs = 96_000)
-        // Restarting after most was heard, as on repeat, is another play.
+        // Back at the start after most of it was heard, as on repeat, is another play.
         tracker.advance(a, 500, 100_000, 5_500, nowMs = 101_500)
-        // Time before a change belongs to the previous song.
+        // The time up to a change belongs to the song before it.
         tracker.advance(b, 0, 100_000, 10_000, nowMs = 111_500)
-        // A loading song hasn't started.
+        // A song that's only loading has nothing heard, so it hasn't started.
         tracker.advance(a, 0, 100_000, 0, nowMs = 111_500, playing = false)
         tracker.finish(nowMs = 111_500)
 
@@ -581,7 +581,7 @@ class CoreLogicTest {
                 BackupSong("local:3", "Gone", "Artist", "Album", 300_000)
             )
         )
-        // 1 is the backup's Two, 2 a live version, 3 a song the backup never had.
+        // Here 1 is the backup's Two, 2 is a live version of it, and 3 belongs to a song the backup never had.
         val library = listOf(
             localSong("local:1", "Two", 200_000), localSong("local:2", "Two", 400_000, album = "Live"),
             localSong("local:3", "Other", 50_000), localSong("local:7", "One", 100_000)
@@ -595,10 +595,10 @@ class CoreLogicTest {
         assertEquals(mapOf("local:7" to 2, "local:1" to 3), restored.listeningStatsMonthly.getValue("2026-01").songPlayCounts)
         assertEquals(backup, backup.withSongIdsOf(emptyList()))
 
-        // The album decides between versions.
+        // The album decides between two versions, even when the other one has the backup's id.
         val versions = listOf(localSong("local:1", "One", 100_000, album = "Live"), localSong("local:7", "One", 100_000))
         assertEquals(setOf("local:7", "local:3", "subsonic:x"), backup.withSongIdsOf(versions).favoriteIds)
-        // A listen-only song has no length and isn't matched by id.
+        // A song known only from a listen has no length, and isn't taken for the song that has its id here.
         val older = backup.copy(localSongs = emptyList()).withSongIdsOf(listOf(localSong("local:1", "Other", 50_000)))
         assertEquals(setOf("song:" + songMatchKey("One", "Artist"), "local:3", "subsonic:x"), older.favoriteIds)
     }
@@ -609,7 +609,7 @@ class CoreLogicTest {
         assertEquals(1, nameMatchRank("Travis Scott", "travis"))
         assertEquals(2, nameMatchRank("King Chip", "chip"))
         assertEquals(3, nameMatchRank("Skrillex", "rill"))
-        // A collaborator matches only by their own name.
+        // A collaborator is matched by their own name only, never by a song they share.
         assertNull(nameMatchRank("Amit Kumar", "reble"))
     }
 
@@ -623,17 +623,17 @@ class CoreLogicTest {
             "https://jf.example.com/Audio/abc/universal?maxStreamingBitrate=128000&audioBitRate=128000",
             StreamQuality.limit(jellyfin, 128)
         )
-        // Non-server streams are left alone.
+        // Anything that isn't a server stream, such as a radio station, is left alone.
         assertEquals("https://radio.example.com/live.mp3", StreamQuality.limit("https://radio.example.com/live.mp3", 128))
     }
 
     @Test
     fun serverAddressesAreMatchedWholeAndTriedHomeFirst() {
-        // :4533 isn't taken for :45330.
+        // A server's address only matches up to a path or the end, so :4533 isn't taken for :45330.
         assertTrue(ServerAddresses.startsWithBase("http://192.168.1.5:4533/rest/stream.view?id=1", "http://192.168.1.5:4533"))
         assertTrue(ServerAddresses.startsWithBase("http://192.168.1.5:4533", "http://192.168.1.5:4533"))
         assertFalse(ServerAddresses.startsWithBase("http://192.168.1.5:45330/rest", "http://192.168.1.5:4533"))
-        // Home first, whatever the typed order.
+        // The home network address is tried first, whichever order they were typed in.
         assertEquals(
             listOf("http://192.168.1.5:4533", "https://music.example.com"),
             ServerAddresses.byHomeNetworkFirst(listOf("https://music.example.com", "http://192.168.1.5:4533"))
@@ -642,13 +642,13 @@ class CoreLogicTest {
 
     @Test
     fun serverLyricsBecomeLrcWhenTimed() {
-        // Blank lines are dropped.
+        // Timed lines get LRC times; plain ones, and blank lines, are kept as text or dropped.
         assertEquals(
             "[01:02.50]Hello\n[00:00.00]World",
             lyricsText(listOf(62_500L to "Hello", 0L to "World", 3_000L to " "), timed = true)
         )
         assertEquals("Hello\nWorld", lyricsText(listOf(null to "Hello", 5L to "World"), timed = false))
-        // One untimed line makes every line plain.
+        // One line without a time would be dropped from LRC, so then every line stays plain.
         assertEquals("Hello\nWorld", lyricsText(listOf(1_000L to "Hello", null to "World"), timed = true))
         assertEquals(null, lyricsText(emptyList(), timed = true))
     }
@@ -660,7 +660,7 @@ class CoreLogicTest {
         assertEquals(listOf(ReleaseSection(null, listOf("Lyrics sync.", "Faster."))), releaseNotesFrom(changelog, "1.1.0"))
         assertEquals(emptyList<String>(), releaseNotesFrom(changelog, "2.0.0"))
 
-        // Notes before any section go in an untitled one.
+        // Release notes keep their parts, and notes before any part go in an untitled one.
         val notes = releaseNotesFrom(
             "## [2.0]\n* Faster\n### Lyrics\n* Words light up\n* **Bold** `code`\n### Empty\n## [1.0]\n* Old",
             "2.0"
@@ -736,7 +736,7 @@ class CoreLogicTest {
 
     @Test
     fun musicBrainzMatchesTheLengthAndPrefersTheOriginalAlbum() {
-        // The 4:00 live recording is skipped; the 1999 album beats a compilation.
+        // A 3:20 song: the 4:00 live recording is skipped, and the original 1999 album beats a later compilation.
         val search = """{"recordings": [
             {"score": 100, "title": "Song (Live)", "length": 240000, "artist-credit": [{"name": "Band"}],
              "releases": [{"title": "Live", "status": "Official"}]},
@@ -754,24 +754,24 @@ class CoreLogicTest {
         )
         assertEquals("Greatest Hits", musicBrainzTagsFrom(search, title = "Song", durationMs = 200_000, album = "greatest hits")?.album)
         assertNull(musicBrainzTagsFrom(search, title = "Song", durationMs = 150_000, album = ""))
-        // Takes the original's year, not a reissue's.
+        // A song already naming the album still gets the original's year, not a reissue's.
         assertEquals(1999, musicBrainzTagsFrom(search, title = "Song", durationMs = 200_000, album = "first album")?.year)
-        // With only a live release, the album is left alone.
+        // With only a live release to go on, the album is left alone.
         assertEquals(MusicBrainzTags("Song (Live)", "Band"), musicBrainzTagsFrom(search, title = "Song", durationMs = 240_000, album = ""))
     }
 
     @Test
     fun fixTagsListsOnlyChangesThatMatter() {
-        // Curly quotes, case and edition suffixes aren't changes.
+        // Curly quotes, case and an edition suffix aren't changes, and a year that's already there is left alone.
         val tags = MusicBrainzTags("\u2019Cause I\u2019m a Man", "tame impala", "Currents", 2015)
         assertEquals(emptyList<TagChange>(), tagChanges("'Cause I'm a Man", "Tame Impala", "Currents (Deluxe)", 2020, tags))
         assertEquals(
             listOf(TagChange(TagField.TITLE, "A-Team", "The A Team"), TagChange(TagField.YEAR, "", "2011")),
             tagChanges("A-Team", "Ed Sheeran", "+", null, MusicBrainzTags("The A Team", "Ed Sheeran", "+", 2011))
         )
-        // A remix isn't a title correction.
+        // A remix of the same song isn't a correction of its title.
         assertEquals(emptyList<TagChange>(), tagChanges("Aa Jao", "Javed Ali", "", 2010, MusicBrainzTags("Aa Jao - Jhankar", "Javed Ali")))
-        // A longer word isn't a version suffix.
+        // A longer word isn't a version suffix, so it's still a correction.
         assertEquals(
             listOf(TagChange(TagField.TITLE, "Love", "Lovely")),
             tagChanges("Love", "Billie Eilish", "", 2018, MusicBrainzTags("Lovely", "Billie Eilish"))
@@ -790,20 +790,20 @@ class CoreLogicTest {
         val match = serverMatch(old, listOf(serverSong(1, "Other"), serverSong(2, "Another"), serverSong(7, "found ")))
         assertFalse(match.sameSongs)
         assertEquals("subsonic:7", match.newId("subsonic:1"))
-        // Its id now belongs to another song, so it's set aside.
+        // Its id is another song's now, so it's set aside, and found again on a server that has it.
         val aside = match.newId("subsonic:2")
         assertTrue(match.isFrom(aside) && !match.isInLibrary(aside))
         assertEquals("subsonic:40", serverMatch(emptyList(), listOf(serverSong(40, "Taken over"))).newId(aside))
         assertEquals(aside, match.newId(aside))
-        // After a restore the backup's ids are already the new server's.
+        // After a restore only what was set aside is looked for, as the backup's own ids are already the new server's.
         val restored = serverMatch(emptyList(), listOf(serverSong(40, "Taken over"), serverSong(41, "From the backup")))
         assertEquals(listOf("subsonic:40", "subsonic:41", "local:1"), listOf(aside, "subsonic:41", "local:1").map(restored::foundAgain))
-        // Back on its old server, only title and artist identify it.
+        // Back on the server it came from, only its title and artist are left to find it by.
         val gone = match.newId("subsonic:900")
         assertEquals("subsonic:900", serverMatch(listOf(serverSong(7, "Found")), old).newId(gone))
         assertEquals("local:1", match.newId("local:1"))
         assertEquals("jellyfin:1", match.newId("jellyfin:1"))
-        // An unnamed song isn't lost or given to the song with its id.
+        // One nobody knows the name of still isn't lost or given to the song that has its id.
         assertFalse(match.isInLibrary(serverMatch(emptyList(), listOf(serverSong(5, "Other"))).newId("subsonic:5")))
     }
 
@@ -821,7 +821,7 @@ class CoreLogicTest {
     @Test
     fun theSameServerAtANewAddressChangesNothing() {
         val old = (1..20).map { serverSong(it, "Song $it") }
-        // One renamed, one deleted, one added.
+        // One was renamed, one deleted and one added since.
         val match = serverMatch(old, old.drop(2) + serverSong(2, "Renamed") + serverSong(30, "New"))
         assertTrue(match.sameSongs)
         (old.map { it.id }).forEach { assertEquals(it, match.newId(it)) }
@@ -860,13 +860,13 @@ class CoreLogicTest {
         assertEquals(14, month.songPlayCounts.values.sum())
         assertEquals(5, month.songPlayCounts["subsonic:9"])
         assertNull(month.songPlayCounts["subsonic:3"])
-        // A play goes by its own title, as its id can be from an older server.
+        // A play goes by its own title, as its id can be from a server before the last one.
         assertEquals("subsonic:9", match.newId("subsonic:3", "Same", "Artist", ""))
     }
 
     @Test
     fun pairingShowsWhatTheDesktopAppShows() {
-        // Same values as the desktop app's test.
+        // The values agreed with the desktop app, which tests against the same ones.
         val fingerprint = sha256("example certificate".toByteArray()).joinToString(":") { "%02X".format(it) }
         assertEquals("B2JT", codeCheck("ABC234", fingerprint))
         val phone = "000102030405060708090a0b0c0d0e0f".nonceBytes()!!
@@ -903,11 +903,11 @@ class CoreLogicTest {
     fun guestsTrustTheQuickestRecentPingForTheHostClock() {
         val clock = HostClock()
         assertNull(clock.offsetMs())
-        // Host 5000 ms ahead: a 40 ms round trip, then a slow 300 ms one.
+        // Host 5000 ms ahead: a 40 ms round trip, then a slow 300 ms one sent while the network was busy.
         clock.addSample(sentAtMs = 1_000, hostAtMs = 6_020, receivedAtMs = 1_040)
         clock.addSample(sentAtMs = 2_000, hostAtMs = 7_250, receivedAtMs = 2_300)
         assertEquals(5_000L, clock.offsetMs())
-        // The quick ping ages out.
+        // The quick ping ages out once enough newer ones arrive.
         repeat(8) { clock.addSample(sentAtMs = 10_000L + it, hostAtMs = 15_100L + it, receivedAtMs = 10_100L + it) }
         assertEquals(5_050L, clock.offsetMs())
     }
@@ -917,7 +917,7 @@ class CoreLogicTest {
         assertEquals(0f, roomCatchUp(15, playing = true)!!, 0f)
         assertEquals(0.02f, roomCatchUp(-100, playing = true)!!, 1e-4f)
         assertEquals(-0.02f, roomCatchUp(100, playing = true)!!, 1e-4f)
-        // The fastest catch-up closes the largest gap within ten seconds.
+        // The fastest catch-up still closes the largest gap it handles within ten seconds.
         assertEquals(0.04f, roomCatchUp(-400, playing = true)!!, 1e-4f)
         assertNull(roomCatchUp(-450, playing = true))
         assertNull(roomCatchUp(100, playing = false))
@@ -953,7 +953,7 @@ class CoreLogicTest {
             ),
             orderedEnumValues("ALBUMS,SONGS,ALBUMS,REMOVED", DefaultLibraryTab.entries)
         )
-        // A section added later goes where it belongs in an older saved order.
+        // A section added in an update goes where it belongs in an order saved before it.
         assertEquals(
             listOf(HomeSection.FORGOTTEN_FAVORITES, HomeSection.RECENTLY_PLAYED, HomeSection.ON_THIS_DAY, HomeSection.HEAVY_ROTATION, HomeSection.RECENTLY_ADDED),
             orderedEnumValues("FORGOTTEN_FAVORITES,RECENTLY_PLAYED,HEAVY_ROTATION,RECENTLY_ADDED", HomeSection.entries)
@@ -1166,14 +1166,15 @@ class CoreLogicTest {
         val reached = milestonesReached(listens.shuffled())
         assertEquals(listOf(Milestone(MilestoneType.MINUTES_PLAYED, 100L, 100_000L)), reached.filter { it.type == MilestoneType.MINUTES_PLAYED })
         assertEquals(emptyList<Milestone>(), reached.filter { it.type == MilestoneType.SONGS_PLAYED })
-        // A kept month counts at its start, in order with the listens.
+        // A month kept only as totals counts at its start, in order with the listens, however they were added.
         val month = MonthlyStats(listeningMs = 50 * minute)
         val carried = milestonesReached(listens.map { it.copy(at = it.at + 2_000_000_000_000L) }, mapOf("1970-01" to month))
         assertEquals(2_000_000_050_000L, carried.first { it.type == MilestoneType.MINUTES_PLAYED }.reachedAtMs)
+        // Older listens added later come first, and the month carries on from them.
         val older = milestonesReached(listens, mapOf("2040-01" to month)).filter { it.type == MilestoneType.MINUTES_PLAYED }
         assertEquals(listOf(100L), older.map { it.thresholdValue })
         assertEquals(100_000L, older.single().reachedAtMs)
-        // A year known only from kept totals still reaches milestones.
+        // A year known only from a month's kept total still reaches its milestones, as Rewind shows.
         val keptOnly = milestonesReached(emptyList(), mapOf("2025-03" to MonthlyStats(listeningMs = 100 * minute)))
         assertEquals(listOf(100L), keptOnly.filter { it.type == MilestoneType.MINUTES_PLAYED }.map { it.thresholdValue })
     }
@@ -1185,7 +1186,7 @@ class CoreLogicTest {
             .apply { files.forEach { (name, text) -> add(name, text.byteInputStream()) } }.listens()
         fun read(name: String, text: String) = read(name to text)
 
-        // Timed at the end; a play once most is heard; podcasts skipped.
+        // Full streaming history: timed at the end, a play once most of the song is heard, podcasts skipped.
         val streams = read("Streaming_History_Audio_2024.json", """[
             {"ts":"2024-03-01T10:03:20Z","ms_played":200000,"master_metadata_track_name":"Get Lucky","master_metadata_album_artist_name":"Daft Punk","master_metadata_album_album_name":"RAM"},
             {"ts":"2024-03-01T10:05:00Z","ms_played":20000,"master_metadata_track_name":"Other","master_metadata_album_artist_name":"Someone"},
@@ -1197,21 +1198,21 @@ class CoreLogicTest {
         assertTrue(streams[0].counted)
         assertFalse(streams[1].counted)
 
-        // Timed to the minute.
+        // The past year's history, timed to the minute.
         val year = read("StreamingHistory_music_0.json", """[{"endTime":"2024-03-01 10:05","artistName":"Someone","trackName":"Other","msPlayed":45000}]""")
         assertEquals(Instant.parse("2024-03-01T10:04:15Z").toEpochMilli(), year.single().at)
         assertTrue(year.single().counted)
 
-        // One a line in some exports.
+        // Scrobbles were plays already, one a line in some exports.
         val scrobbles = read("listens.jsonl", """{"listened_at":1709287200,"track_metadata":{"artist_name":"Someone","track_name":"Other","additional_info":{"duration_ms":180000}}}""")
         assertEquals(1_709_287_200_000L, scrobbles.single().at)
         assertEquals(180_000L, scrobbles.single().ms)
-        // A truncated file stops the import.
+        // A file cut off partway stops the import, rather than keep the lines before it.
         val scrobble = """{"listened_at":1709287200,"track_metadata":{"artist_name":"Someone","track_name":"Other"}}"""
         assertEquals(2, read("listens.jsonl", "$scrobble\n$scrobble").size)
         assertThrows(Exception::class.java) { read("listens.jsonl", "$scrobble\n{\"listened_at\":17092") }
 
-        // Only music app plays, by the artist's channel.
+        // Watch history counts only what was played on the music app, by the artist's channel.
         val watched = read("watch-history.json", """[
             {"header":"YouTube Music","title":"Watched Get Lucky","titleUrl":"https://music.youtube.com/watch?v=x","subtitles":[{"name":"Daft Punk - Topic"}],"time":"2024-03-01T12:00:00.000Z"},
             {"header":"YouTube","title":"Watched a video","titleUrl":"https://www.youtube.com/watch?v=y","subtitles":[{"name":"Channel"}],"time":"2024-03-01T12:10:00Z"}
@@ -1219,14 +1220,14 @@ class CoreLogicTest {
         assertEquals("Daft Punk", watched.single().artist)
         assertEquals(200_000L, watched.single().ms)
 
-        // A quoted title and an artist left for the library.
+        // A play-by-play CSV, with a quoted title and an artist left for the library to fill in.
         val plays = read("Play Activity.csv", "Song Name,Event Start Timestamp,Play Duration Milliseconds,Media Duration In Milliseconds\n" +
             "Get Lucky,2024-03-01T09:00:00Z,190000,200000\n" +
             "\"Hello, World\",2024-03-01T09:10:00Z,1000,200000\n")
         assertEquals("Daft Punk & Pharrell", plays.single().artist)
         assertTrue(plays.single().counted)
 
-        // Hours in UTC; a skip keeps only its time.
+        // A day's plays, with its hours in UTC: each play a listen of its own, a skip only its time.
         val dailyCsv = "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n" +
             "Someone - Other,20240301,9,360000,2\n" +
             "Someone - Other,20240301,9,20000,0\n"
@@ -1235,10 +1236,10 @@ class CoreLogicTest {
         assertEquals(180_000L, daily[0].ms)
         assertEquals(Instant.parse("2024-03-01T09:00:00Z").toEpochMilli(), daily[0].at)
         assertEquals(3, daily.map { it.at }.toSet().size)
-        // The same day in two downloads counts once.
+        // Two downloads with the same day in both count it once.
         assertEquals(3, read("Play History Daily Tracks.csv" to dailyCsv, "Play History Daily Tracks.csv" to dailyCsv).size)
 
-        // Daily plays take exact times from the play-by-play file.
+        // With the play-by-play file too, the day's plays take its exact times and its own rows aren't counted again.
         val both = read(
             "Play Activity.csv" to "Song Name,Event Start Timestamp,Play Duration Milliseconds\n" +
                 "Other,2024-03-01T09:12:30Z,180000\nOther,2024-03-01T09:40:00Z,180000\n",
@@ -1248,42 +1249,42 @@ class CoreLogicTest {
         assertEquals(Instant.parse("2024-03-01T09:12:30Z").toEpochMilli(), both[0].at)
         assertEquals(Instant.parse("2024-03-01T09:40:00Z").toEpochMilli(), both[1].at)
 
-        // The same plays timed slightly differently are kept once.
+        // The same plays from two downloads, timed a little differently, are kept once.
         val again = read(
             "Streaming_History_Audio_2024.json",
             """[{"ts":"2024-03-01T10:04:52Z","ms_played":45000,"master_metadata_track_name":"Other","master_metadata_album_artist_name":"Someone"}]"""
         )
         assertEquals(1, HistoryImport.withoutRepeats(year + again, emptyList()).size)
-        // A short interlude played twice is two plays.
+        // A 40-second interlude played twice in a row is two plays.
         val interlude = Listen(at = 0L, title = "Interlude", artist = "Someone", ms = 40_000L)
         assertEquals(2, HistoryImport.withoutRepeats(listOf(interlude, interlude.copy(at = 40_000L)), emptyList()).size)
-        // A skip then the whole song: both kept.
+        // A skip after ten seconds, then the whole song: both are kept.
         val skip = Listen(at = 0L, title = "Other", artist = "Someone", ms = 10_000L, counted = false)
         val full = skip.copy(at = 10_000L, ms = 200_000L, counted = true)
         assertEquals(listOf(false, true), HistoryImport.withoutRepeats(listOf(skip, full), emptyList()).map { it.counted })
-        // A close skip and play from two downloads are one play.
+        // A skip and a play timed this close by two downloads are one listen, and it was the play.
         val longSkip = skip.copy(ms = 30_000L)
         assertEquals(listOf(full), HistoryImport.withoutRepeats(listOf(longSkip, full), emptyList()))
-        // Same time exactly is the same play, even with no length.
+        // The same play at exactly the same time is the same, even with no length to go by.
         val noLength = Listen(at = 5_000L, title = "Other", artist = "Someone", ms = 0L, imported = true)
         assertEquals(0, HistoryImport.withoutRepeats(listOf(noLength), listOf(noLength)).size)
-        // Two minutes apart on a five-minute play is one play.
+        // Two files timing the same five-minute play two minutes apart are one play.
         val fiveMinutes = Listen(at = 0L, title = "Long", artist = "Someone", ms = 300_000L, imported = true)
         assertEquals(1, HistoryImport.withoutRepeats(listOf(fiveMinutes, fiveMinutes.copy(at = 120_000L)), emptyList()).size)
-        // The lowest number is as broken as the highest.
+        // The lowest number a download can hold is as broken as the highest.
         assertEquals(0, read("Play History Daily Tracks.csv", "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240305,9,-9223372036854775808,1\n").sumOf { it.ms })
-        // Beside both a logged skip and play, it is that play.
+        // A play next to both a logged skip and a logged play of it is that play, so it isn't added.
         val loggedPlay = full.copy(imported = true)
         val skipLogged = longSkip.copy(at = full.at - 2_000L, imported = true)
         assertEquals(0, HistoryImport.withoutRepeats(listOf(full.copy(at = full.at + 1_000L)), listOf(skipLogged, loggedPlay)).size)
-        // Matched however the download credits artists.
+        // A play of a library song is that song however the download credits its artists.
         val loggedHere = Listen(at = 300_000L, title = "Other", artist = "Someone", ms = 200_000L, songId = "s2")
         val credited = loggedHere.copy(at = 200_000L, artist = "Someone & Friend", imported = true)
         assertEquals(0, HistoryImport.withoutRepeats(listOf(credited), listOf(loggedHere)).size)
         // A stream skipped at once isn't listening.
         assertEquals(0, read("Streaming_History_Audio_2024.json", """[{"ts":"2024-03-01T10:00:00Z","ms_played":500,"master_metadata_track_name":"Other","master_metadata_album_artist_name":"Someone"}]""").size)
 
-        // The other play doesn't land on the exact start.
+        // Two plays in an hour with one exact start at the hour itself: the other doesn't land on it.
         val oneExact = read(
             "Play Activity.csv" to "Song Name,Event Start Timestamp,Play Duration Milliseconds\nOther,2024-03-01T09:00:00Z,180000\n",
             "Play History Daily Tracks.csv" to
@@ -1292,7 +1293,8 @@ class CoreLogicTest {
         assertEquals(2, oneExact.map { it.at }.toSet().size)
         assertEquals(2, HistoryImport.withoutRepeats(oneExact, emptyList()).size)
 
-        // Uncovered days come from the play-by-play file.
+        // Plays on a day the daily file doesn't cover come from the play-by-play file, and a play without an exact start
+        // is timed clear of the others.
         val spaced = read(
             "Play History Daily Tracks.csv" to "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n" +
                 "Someone - Other,20240305,9,400000,2\n",
@@ -1301,54 +1303,56 @@ class CoreLogicTest {
         )
         assertEquals(3, spaced.size)
         assertEquals(3, HistoryImport.withoutRepeats(spaced, emptyList()).size)
-        // Spread over hours before doubling up; a broken length is 0.
+        // Plays without an exact time spread over the row's hours before doubling up within one; a broken length is 0.
         val twoHours = read(
             "Play History Daily Tracks.csv",
             "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240305,\"9,10\",450000,3\n"
         )
         val nine = Instant.parse("2024-03-05T09:00:00Z").toEpochMilli()
         assertEquals(listOf(nine, nine + 3_600_000L, nine + 180_000L), twoHours.map { it.at })
-        // Two eight-minute plays in an hour stay two.
+        // Two eight-minute plays in one hour are a whole play apart, so they stay two plays.
         val longPlays = read(
             "Play History Daily Tracks.csv",
             "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240305,9,960000,2\n"
         )
         assertEquals(listOf(nine, nine + 480_000L), longPlays.map { it.at })
         assertEquals(2, HistoryImport.withoutRepeats(longPlays, emptyList()).size)
-        // Already imported from its scrobble, so not added again.
+        // A play the computer recorded, already here as an import of its scrobble, isn't added again; one after it is.
         val scrobbleImported = Listen(at = nine + 150_000L, title = "Other", artist = "Someone", ms = 300_000L, imported = true)
         val playedThere = Listen(at = nine + 300_000L, title = "Other", artist = "Someone", ms = 300_000L)
         val playedLater = playedThere.copy(at = nine + 900_000L)
         assertEquals(listOf(playedLater), HistoryImport.withoutImportedCopies(listOf(playedThere, playedLater), listOf(scrobbleImported)))
         assertEquals(0, read("Play History Daily Tracks.csv", "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\nSomeone - Other,20240305,9,9999999999999999,0\n").size)
 
-        // A logged listen covers the whole song before its end time.
+        // A listen in the log, timed when it ended, covers the whole song, so a scrobble of it from part way through is
+        // the same play; one after it isn't.
         val ended = Instant.parse("2024-06-01T12:05:00Z").toEpochMilli()
         val logged = Listen(at = ended, title = "Long", artist = "Someone", ms = 300_000L)
         val scrobbled = logged.copy(at = ended - 150_000L)
         val later = logged.copy(at = ended + 300_000L)
         assertEquals(listOf(later), HistoryImport.withoutRepeats(listOf(scrobbled, later), listOf(logged)))
-        // An earlier import is timed at its start, so plays just before and right after are kept.
+        // An earlier import in the log is timed when it began, so the play of the same song just before it is kept, and
+        // so is a short song played again right after a logged one.
         val playBefore = logged.copy(at = ended - 300_000L)
         assertEquals(listOf(playBefore), HistoryImport.withoutRepeats(listOf(playBefore), listOf(logged)))
         val short = Listen(at = 40_000L, title = "Interlude", artist = "Someone", ms = 40_000L)
         assertEquals(1, HistoryImport.withoutRepeats(listOf(short.copy(at = 80_000L)), listOf(short)).size)
         assertEquals(1, HistoryImport.withoutRepeats(listOf(short.copy(at = 42_000L)), listOf(short)).size)
-        // The same import read again is the same play.
+        // The same imported play read again is still the same play.
         val importedShort = short.copy(imported = true)
         assertEquals(0, HistoryImport.withoutRepeats(listOf(importedShort.copy(at = 45_000L)), listOf(importedShort)).size)
-        // An imported listen covers time after its start.
+        // An imported listen in the log is timed when it began, so it covers the song after its time, not before.
         val importedPlay = logged.copy(imported = true)
         assertEquals(listOf(playBefore), HistoryImport.withoutRepeats(listOf(playBefore, logged.copy(at = ended + 150_000L)), listOf(importedPlay)))
-        // The next play, starting as it ends, is its own.
+        // The next play of it, starting as the imported one ends, is a play of its own.
         val playAfter = logged.copy(at = ended + 300_000L)
         assertEquals(listOf(playAfter), HistoryImport.withoutRepeats(listOf(playAfter), listOf(importedPlay)))
-        // A play inside a logged skip is kept; a skip inside a play isn't.
+        // A play inside a logged skip is the listen the skip turned into, so it's kept; a skip inside a play isn't.
         val loggedSkip = logged.copy(counted = false)
         assertEquals(listOf(scrobbled), HistoryImport.withoutRepeats(listOf(scrobbled), listOf(loggedSkip)))
         assertEquals(0, HistoryImport.withoutRepeats(listOf(scrobbled.copy(counted = false)), listOf(logged)).size)
         assertTrue(spaced.all { it.imported })
-        // One artist's day doesn't hide another's same-titled song.
+        // A day's plays by one artist don't hide another artist's song of the same title from the play-by-play file.
         val twoArtists = read(
             "Play History Daily Tracks.csv" to "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n" +
                 "Someone - Other,20240305,9,200000,1\nSomeone Else - Other,20240305,9,200000,1\n",
@@ -1356,13 +1360,13 @@ class CoreLogicTest {
                 "Other,Third,2024-03-05T14:00:00Z,200000\nOther,Someone,2024-03-05T09:00:00Z,200000\n"
         )
         assertEquals(listOf("Someone", "Someone Else", "Third"), twoArtists.map { it.artist })
-        // A broken length isn't counted.
+        // A broken length isn't counted as listening.
         assertTrue(read("listens.jsonl", """{"listened_at":1709287200,"track_metadata":{"artist_name":"Someone","track_name":"Other","additional_info":{"duration_ms":1e300}}}""").single().ms < 1_000_000_000L)
-        // A kept month's total doesn't cover the time before it.
+        // A month's kept total, dated its first day, isn't a listen covering the time before it.
         val monthTotal = logged.copy(at = ended + 3_600_000L, ms = 36_000_000L, plays = 120)
         assertEquals(2, HistoryImport.withoutRepeats(listOf(scrobbled, later), listOf(monthTotal)).size)
 
-        // Two artists' same title in an hour: neither takes the exact start.
+        // Two artists' songs of the same title in the same hour: the exact start could be either's, so neither takes it.
         val sameTitle = read(
             "Play Activity.csv" to "Song Name,Event Start Timestamp,Play Duration Milliseconds\nOther,2024-03-01T09:30:00Z,180000\n",
             "Play History Daily Tracks.csv" to "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n" +
@@ -1425,18 +1429,18 @@ class CoreLogicTest {
         val back = HistoryImport { _, _ -> null }.apply { add("listens.jsonl", jsonl.byteInputStream()) }.listens()
         assertEquals(listOf(imported.at, logged.at - logged.ms), back.map { it.at })
         assertEquals(listOf(180_000L, 200_000L), back.map { it.ms })
-        // Reimporting the export adds nothing.
+        // Read back into the same log, the export adds nothing, though its time is the logged play's start cut to the second.
         assertEquals(0, HistoryImport.withoutRepeats(back, all).size)
         val loggedMidSecond = logged.copy(at = logged.at + 400L)
         assertEquals(0, HistoryImport.withoutRepeats(back, listOf(imported, loggedMidSecond)).size)
-        // The computer's later copy is the one already read from the export.
+        // A play the computer sends over later is the one already read back from the export.
         val playedThere = logged.copy(at = logged.at + 400L)
         assertEquals(0, HistoryImport.withoutImportedCopies(listOf(playedThere), back).size)
         assertEquals(1, HistoryImport.withoutImportedCopies(listOf(playedThere.copy(ms = playedThere.ms - 1_000L)), back).size)
-        // Another app's scrobble at the same start is its own play.
+        // Another app's scrobble starting just as a logged play did is still a play of its own.
         val elsewhere = back.map { it.copy(ownExport = false) }
         assertEquals(1, HistoryImport.withoutRepeats(elsewhere, listOf(imported, logged)).size)
-        // Plays without an artist survive the export.
+        // A play of a song with no artist comes back from this app's export.
         val noArtist = java.io.StringWriter().also { writeListensJsonl(listOf(logged.copy(artist = "")), it) }.toString()
         assertEquals(1, HistoryImport { _, _ -> null }.apply { add("listens.jsonl", noArtist.byteInputStream()) }.listens().size)
     }
@@ -1456,7 +1460,7 @@ class CoreLogicTest {
         assertEquals(
             listOf(
                 ImportedPlaylist("Road", listOf("Get Lucky" to "Daft Punk")),
-                // The third song isn't in the library but still counts as listed.
+                // Its third song isn't in the library export, but it's still one of the songs the playlist listed.
                 ImportedPlaylist("RAM", listOf("Instant Crush" to "Daft Punk", "Get Lucky" to "Daft Punk"), listed = 3)
             ),
             import.playlists()
@@ -1558,7 +1562,7 @@ class CoreLogicTest {
         assertEquals(listOf("Only Title", "Named"), entries.map { it.title })
         val song = testSong("s1").copy(filePath = "/storage/emulated/0/Music/track.mp3")
         assertEquals(listOf("s1"), listOf(song).matchM3uEntries(entries.take(1)))
-        // A full path picks between two files of one name.
+        // Two files of one name: a plain line's full path picks between them.
         val other = testSong("s2").copy(filePath = "/storage/emulated/0/Other/track.mp3")
         assertEquals(listOf("s2"), listOf(song, other).matchM3uEntries(parseM3u("/storage/emulated/0/Other/track.mp3\n")))
     }
@@ -1569,7 +1573,7 @@ class CoreLogicTest {
         assertEquals("Hello world", line.text)
         assertEquals(listOf(TimedWord(0..4, 300L), TimedWord(6..10, 800L)), line.words)
         assertEquals(1_500L, line.wordsEndOffsetMs)
-        // Without a closing time the last word runs to the line's end.
+        // Without a closing time the last word runs to the line's end; plain lines carry no words.
         val open = parseLrc("[00:01.00] <00:01.00>One <00:01.40>two").single()
         assertEquals("One two", open.text)
         assertEquals(listOf(TimedWord(0..2, 0L), TimedWord(4..6, 400L)), open.words)
@@ -1602,7 +1606,7 @@ class CoreLogicTest {
         val alsoOnce = testSong("c", artist = "Cy", title = "Also")
         val listens = listOf(
             Listen(at(LocalDate.of(2024, 12, 12)), "Once", "Ann", ms = 200_000, songId = "a"),
-            // Matched by title and artist without a song id.
+            // Matched by title and artist when the play has no song id.
             Listen(at(LocalDate.of(2023, 12, 12)), "Twice", "Bo", ms = 200_000),
             Listen(at(LocalDate.of(2025, 12, 12)), "Twice", "Bo", ms = 200_000, songId = "b"),
             Listen(at(LocalDate.of(2025, 12, 12)), "Also", "Cy", ms = 200_000, songId = "c"),
@@ -1612,15 +1616,15 @@ class CoreLogicTest {
             Listen(at(LocalDate.of(2025, 12, 12)), "Also", "Cy", ms = 10_000, songId = "c", counted = false),
             Listen(at(LocalDate.of(2025, 12, 12)), "Also", "Cy", ms = 900_000, songId = "c", plays = 5),
             Listen(at(LocalDate.of(2025, 12, 12)), "Gone", "Dee", ms = 200_000, songId = "gone"),
-            // Another server's song with the same id is different.
+            // Another server's song that had the same id is a different song.
             Listen(at(LocalDate.of(2025, 12, 12)), "Elsewhere", "Eve", ms = 200_000, songId = "a")
         )
         assertEquals(listOf(twice, once, alsoOnce), onThisDay(listens, listOf(once, twice, alsoOnce), today, zone))
-        // Imports match by main artist, so the saved id counts.
+        // An import matches a song by its main artist, so the id it saved still counts.
         val duet = testSong("d", artist = "Ann & Bob", title = "One")
         val imported = Listen(at(LocalDate.of(2024, 12, 12)), "One", "Ann", ms = 200_000, songId = "d", imported = true)
         assertEquals(listOf(duet), onThisDay(listOf(imported), listOf(duet), today, zone))
-        // Not when the main artist fits two songs.
+        // Not when the main artist alone fits two songs.
         val twoDuets = listOf(testSong("d", artist = "Ann & Cy", title = "One"), testSong("x", artist = "Ann & Bob", title = "One"))
         assertEquals(emptyList<Song>(), onThisDay(listOf(imported), twoDuets, today, zone))
     }
@@ -1628,7 +1632,7 @@ class CoreLogicTest {
     @Test
     fun miniPlayerButtonsKeepTheirSavedOrderAndLoadOlderSaves() {
         val (next, previous, favorite, queue, repeat) = MiniPlayerAction.entries
-        // Before the list existed, only the picked button shows.
+        // Before the list existed, the one picked button is shown and the rest hidden.
         assertEquals(
             listOf(MiniPlayerButton(queue, true), MiniPlayerButton(next, false), MiniPlayerButton(previous, false),
                 MiniPlayerButton(favorite, false), MiniPlayerButton(repeat, false)),
@@ -1648,13 +1652,13 @@ class CoreLogicTest {
     fun theNewerLookWinsAndOnlySharedValuesTravel() {
         val custom = AppPreferences(appTheme = AppTheme.PURE_BLACK, themeAccent = ThemeAccent.CUSTOM, customAccentColor = 0xFF12AB34, lookChangedAt = 500L)
         assertEquals(SharedLook("black", "custom", "#12AB34", 500L), custom.sharedLook())
-        // The wallpaper accent has no match on the computer.
+        // The wallpaper accent has no match on the computer, so only the theme goes.
         assertEquals(SharedLook("light", null, null, 0L), AppPreferences(appTheme = AppTheme.LIGHT, themeAccent = ThemeAccent.WALLPAPER).sharedLook())
 
         assertEquals(null, SharedLook("dark", "amber", null, 500L).newerThan(500L))
         assertEquals(ComputerLook(AppTheme.DARK, ThemeAccent.CASSETTE_AMBER, null, 900L), SharedLook("dark", "amber", null, 900L).newerThan(500L))
         assertEquals(ComputerLook(AppTheme.SYSTEM, ThemeAccent.CUSTOM, 0xFF00FF00, 900L), SharedLook("system", "custom", "#00ff00", 900L).newerThan(500L))
-        // Unknown values and unusable custom accents are left alone.
+        // Values this phone doesn't know, and a custom accent without a usable colour, leave those settings alone.
         assertEquals(ComputerLook(null, null, null, 900L), SharedLook("sepia", "custom", "green", 900L).newerThan(500L))
         assertEquals(ComputerLook(AppTheme.LIGHT, null, null, 900L), SharedLook("light", "plaid", null, 900L).newerThan(500L))
     }
@@ -1663,7 +1667,7 @@ class CoreLogicTest {
     fun longTracksKeepTheirPlaceOnlyBetweenTheFirstAndLastMinute() {
         val hour = 60 * 60_000L
         assertEquals(mapOf("mix" to 30 * 60_000L), updateResumePositions(emptyMap(), "mix", 30 * 60_000L, hour))
-        // Ordinary-length songs never get a place.
+        // Songs of ordinary length never get a place.
         assertEquals(emptyMap<String, Long>(), updateResumePositions(emptyMap(), "song", 2 * 60_000L, 4 * 60_000L))
         val saved = mapOf("mix" to 30 * 60_000L, "other" to 5 * 60_000L)
         assertEquals(mapOf("other" to 5 * 60_000L), updateResumePositions(saved, "mix", 30_000L, hour))
@@ -1719,7 +1723,7 @@ class CoreLogicTest {
             input.flip()
             processor.queueInput(input)
             val output = processor.output
-            // Skips the first half second while the filter settles.
+            // Skips the first half second, while the filter settles.
             output.position(24_000 * 4)
             var peak = 0f
             while (output.hasRemaining()) peak = maxOf(peak, abs(output.float))
@@ -1773,7 +1777,7 @@ class CoreLogicTest {
         assertEquals(1.5f, curve.preampDb)
         assertEquals(EqFilter(EqFilterType.PEAK, 1000f, 2f, 2f), curve.filters.single())
         assertNull(equalizerFromText("Filter 1: ON PK Fc 1${"9".repeat(400)} Hz Gain 2.0 dB"))
-        // An unreadable gain or Q drops the filter.
+        // A gain or Q given but unreadable leaves the filter out, rather than taking the usual value.
         assertNull(equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain abc"))
         assertNull(equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain abc Q 1"))
         assertNull(equalizerFromText("Filter 1: ON PK Fc 1000 Hz Gain 2 dB Q abc"))
@@ -1829,7 +1833,7 @@ class CoreLogicTest {
         assertEquals(List(10) { 0 }, onSpeaker.onOutput("8:Car").bandLevelsMb)
         assertEquals("8:Car", onSpeaker.onOutput("8:Car").output)
         assertEquals(List(10) { 0 }, onSpeaker.copy(perOutput = false).onOutput("4:Buds").bandLevelsMb)
-        // An omitted effect next to a saved one was off.
+        // An effect left out beside a saved one was off; a profile with none saved keeps the current ones.
         val omitted = onSpeaker.copy(virtualizerStrength = 400, outputProfiles = mapOf("4:Buds" to headphones.copy(virtualizerStrength = null)))
         assertEquals(0, omitted.onOutput("4:Buds").virtualizerStrength)
         val older = omitted.copy(
@@ -1855,12 +1859,12 @@ class CoreLogicTest {
             listOf("liked", "top", "second", "recent"),
             plannedDownloads(rules, songs, listens, byHand = emptyMap(), sizeOf = size).map { it.id.removePrefix("subsonic:") }
         )
-        // Hand downloads use space first; the lowest priority goes.
+        // Songs downloaded by hand use up the space first, and the lowest priority goes.
         assertEquals(
             listOf("liked", "top"),
             plannedDownloads(rules, songs, listens, byHand = mapOf("other" to 75L), sizeOf = size).map { it.id.removePrefix("subsonic:") }
         )
-        // Counted once, not again as liked.
+        // A liked song downloaded by hand takes its space once, not again as a liked song.
         assertEquals(
             listOf("liked", "top", "second", "recent"),
             plannedDownloads(rules, songs, listens, byHand = mapOf("subsonic:liked" to 70L), sizeOf = size).map { it.id.removePrefix("subsonic:") }
@@ -1911,7 +1915,7 @@ class CoreLogicTest {
 
     @Test
     fun embeddedLyricsAreReadFromEveryKindOfTag() {
-        // Flags, size, encoding, "eng", empty description, then the words.
+        // Flags, size and text of one lyrics frame: UTF-8 or Latin, "eng", an empty description, then the words.
         fun frame(body: ByteArray, flags: Int = 0) = "USLT".toByteArray() + byteArrayOf(0, 0, 0, body.size.toByte(), 0, flags.toByte()) + body
         val body = byteArrayOf(0) + "eng".toByteArray() + byteArrayOf(0) + "La la".toByteArray()
         assertEquals("La la", lyricsFromId3(frame(body), version = 3, flags = 0))
@@ -1967,12 +1971,12 @@ class CoreLogicTest {
         assertEquals(ServerAddresses.Picked(home, true), pick(null, home to "a", away to "a"))
         assertEquals(ServerAddresses.Picked(away, true), pick(null, home to "b", away to "a"))
         assertEquals(ServerAddresses.Picked(away, true), pick(null, away to "a"))
-        // With away unreachable, the server signed in to counts.
+        // With the away address out of reach, the server signed in to is what counts.
         assertEquals(ServerAddresses.Picked(home, true), pick("a", home to "a"))
         assertEquals(ServerAddresses.Picked(away, false), pick("a", home to "b"))
         assertEquals(ServerAddresses.Picked(home, true), pick(null, home to "a"))
         assertNull(pick("a"))
-        // HTTPS already identifies the address.
+        // HTTPS already says whose address it is, and one address has nothing to be compared with.
         assertEquals(ServerAddresses.Picked(away, true), ServerAddresses.pickAddress(listOf(away, home), null, mapOf(away to "a", home to "b")::get))
         assertEquals(ServerAddresses.Picked(home, true), ServerAddresses.pickAddress(listOf(home), "a", mapOf(home to "b")::get))
     }
@@ -2059,7 +2063,7 @@ class CoreLogicTest {
     @Test
     fun checkInsWithTheComputerSlowDownAfterALongPause() {
         assertEquals(1_500L, checkInDelayMs(pausedForMs = 0, inFront = true))
-        // The computer stops showing the phone after six seconds.
+        // The computer stops showing the phone after six seconds without one.
         assertTrue(checkInDelayMs(pausedForMs = 0, inFront = false) < 6_000)
         assertEquals(30_000L, checkInDelayMs(pausedForMs = 10 * 60 * 1000L, inFront = true))
     }
@@ -2079,7 +2083,7 @@ class CoreLogicTest {
             DESKTOP_ADDRESS to "192.168.1.20:47800#ABC234", DESKTOP_HISTORY_SENT_TO to "ABC234",
             DESKTOP_IMPORTS_FETCHED to "ABC234:7", DESKTOP_TOTALS_SENT_TO to "OLDER2"
         )
-        // Kept and retried while encryption isn't available.
+        // Nothing is lost while the phone can't encrypt, and it's tried again.
         val kept = EncryptPairingCode { it }.migrate(old)
         assertTrue(EncryptPairingCode { it }.shouldMigrate(kept))
         val migration = EncryptPairingCode { "iv:" + it.reversed() }
@@ -2242,7 +2246,7 @@ class CoreLogicTest {
         assertThrows(HistoryTooLargeException::class.java) { csvRows(java.io.StringReader("\"" + "\"\"".repeat(64 * 1024 + 1))).toList() }
         assertEquals(64 * 1024, csvRows(java.io.StringReader("a".repeat(64 * 1024))).single().single().length)
 
-        // Like a zip bomb.
+        // As from a zip that unpacks without end.
         fun endless(start: String) = SequenceInputStream(start.byteInputStream(), object : InputStream() {
             override fun read() = 'a'.code
             override fun read(b: ByteArray, off: Int, len: Int) = len.also { b.fill('a'.code.toByte(), off, off + len) }

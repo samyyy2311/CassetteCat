@@ -24,7 +24,7 @@ sealed interface GitHubReleaseResult {
     data object CheckFailed : GitHubReleaseResult
 }
 
-// Most releases are the app's, so pick the newest one with firmware.
+// Most releases here are the app's, so it's the newest one that has firmware.
 internal fun newestFirmware(releasesJson: String): FirmwareUpdateInfo? =
     sharedJson.decodeFromString<List<GitHubRelease>>(releasesJson).filterNot { it.prerelease }.firstNotNullOfOrNull { release ->
         release.assets.firstOrNull { it.name.endsWith(".bin") }

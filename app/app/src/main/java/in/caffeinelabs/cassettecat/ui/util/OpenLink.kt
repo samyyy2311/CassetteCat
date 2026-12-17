@@ -10,6 +10,7 @@ import `in`.caffeinelabs.cassettecat.R
 
 const val DISCORD_INVITE_URL = "https://discord.gg/5Ejyj72uUk"
 
+/** Opens a page of the system settings, or their first page on a phone without that one. */
 fun openSettings(context: Context, page: Intent) {
     try {
         context.startActivity(page)
@@ -19,7 +20,7 @@ fun openSettings(context: Context, page: Intent) {
     }
 }
 
-/** Some phones without Google apps have no browser. */
+/** Opens [url] in the browser, or says so when the phone has none, as some phones without Google apps don't. */
 fun openLink(context: Context, url: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))

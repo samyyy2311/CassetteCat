@@ -17,7 +17,7 @@ import kotlinx.serialization.Serializable
 
 val EQ_BAND_HZ = listOf(31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
 
-// An octave wide, matching the desktop sliders.
+// An octave wide, the same as the desktop's sliders.
 const val EQ_BAND_Q = 1.41f
 
 enum class EqFilterType { PEAK, LOW_SHELF, HIGH_SHELF }
@@ -35,7 +35,8 @@ object EqualizerEngine {
 /** RBJ cookbook coefficients, normalised so a0 is 1: b0, b1, b2, a1, a2. */
 internal fun biquadFor(filter: EqFilter, sampleRate: Int): DoubleArray {
     val highest = sampleRate / 2.0 - 1000
-    // Bands above what the sample rate holds are dropped; a low shelf there becomes its gain.
+    // Audio at a low sample rate holds nothing that high, so a filter there isn't moved down onto sounds it wasn't set
+    // for: a peak or high shelf is left out, and a low shelf, which covers everything below it, becomes its gain.
     if (filter.hz > highest) {
         val gain = if (filter.type == EqFilterType.LOW_SHELF) 10.0.pow(filter.gainDb / 20.0) else 1.0
         return doubleArrayOf(gain, 0.0, 0.0, 0.0, 0.0)
@@ -62,6 +63,7 @@ internal fun biquadFor(filter: EqFilter, sampleRate: Int): DoubleArray {
     return doubleArrayOf(c[0] / c[3], c[1] / c[3], c[2] / c[3], c[4] / c[3], c[5] / c[3])
 }
 
+/** The combined gain of [filters] at [hz], in dB. */
 fun responseDb(filters: List<EqFilter>, hz: Double, sampleRate: Int = 48_000): Double {
     val w = 2 * PI * hz / sampleRate
     // z^-1 and z^-2 on the unit circle.
@@ -79,7 +81,8 @@ class EqualizerProcessor : BaseAudioProcessor() {
     private var applied: EqualizerCurve? = null
     private var coefficients = emptyArray<DoubleArray>()
     private var preamp = 1.0
-    // Kept while values change so slider moves don't click; reset when filters change, as old state pops.
+    // Two state values per filter per channel; kept while the same filters change values so moving a slider doesn't
+    // click. Coming back on, or a filter added or removed, starts afresh, as old state on another filter pops.
     private var state = DoubleArray(0)
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
@@ -135,7 +138,8 @@ class EqualizerProcessor : BaseAudioProcessor() {
         if (before == null || before.size != curve.filters.size) {
             state = DoubleArray(coefficients.size * channels * 2)
         } else {
-            // A type change resets state, which would ring; moving a point keeps it so drags don't click.
+            // A filter changed to another type starts afresh, as the old one's state would ring through it. Moving a
+            // point keeps its state, so a drag sweeps smoothly rather than clicking on every buffer.
             curve.filters.indices.filter { curve.filters[it].type != before[it].type }.forEach { f ->
                 state.fill(0.0, f * channels * 2, (f + 1) * channels * 2)
             }

@@ -108,18 +108,21 @@ import kotlinx.coroutines.withContext
 
 private const val ON_THIS_DAY_MAX_SONGS = 20
 
+/** Library songs played on [today]'s month and day in earlier years, most played first. */
 internal fun onThisDay(listens: List<Listen>, library: List<Song>, today: LocalDate, zone: ZoneId): List<Song> {
     val byId = library.associateBy { it.id }
     val byKey = library.associateBy { songMatchKey(it.title, it.artist) }
     val findImported = librarySongFinder(library)
     val plays = LinkedHashMap<Song, Int>()
     for (listen in listens) {
-        // Monthly totals carry no day; uncounted listens aren't plays.
+        // Monthly totals carry no day, and a listen that didn't count isn't a play.
         if (listen.plays != null || !listen.counted) continue
         val day = Instant.ofEpochMilli(listen.at).atZone(zone).toLocalDate()
         if (day.year >= today.year || day.monthValue != today.monthValue || day.dayOfMonth != today.dayOfMonth) continue
         val key = songMatchKey(listen.title, listen.artist)
-        // Server ids don't name the server, so ids from another server need matching names.
+        // A server's song ids don't name the server, so an id from another server is only taken when the names match.
+        // An imported play's id is also taken as the importer matched it, by the main artist, but only after a song of
+        // exactly its name, as the id may now belong to another server's song.
         val byIdSong = listen.songId?.let(byId::get)
         val song = byIdSong?.takeIf { songMatchKey(it.title, it.artist) == key } ?: byKey[key]
             ?: byIdSong?.takeIf { listen.imported && findImported(listen.title, listen.artist) == it } ?: continue
@@ -156,13 +159,15 @@ fun HomeScreen(
 
     val allSongs = (libraryState as? LibraryUiState.Loaded)?.songs.orEmpty()
     val queueElsewhere by playbackViewModel.queueElsewhere.collectAsStateWithLifecycle()
-    // The other device may have moved on, and server songs can arrive late.
+    // Asked each time Home opens or the library changes, as the other device may have moved on since, and the
+    // server's songs can arrive after the first list.
     LaunchedEffect(allSongs) {
         if (allSongs.isNotEmpty()) playbackViewModel.checkQueueElsewhere(allSongs)
     }
     val recentlyPlayed = playbackState.history
     val favorites = allSongs.filter { it.isFavorite }
-    // Seeded so picks stay put when returning; refresh deals new ones.
+    // The picks are dealt from a saved seed, so they stay put when coming back to this tab; pulling to refresh deals
+    // new ones even when the library itself hasn't changed.
     var pickSeed by rememberSaveable { mutableLongStateOf(Random.nextLong()) }
     val shufflePicks = remember(allSongs, pickSeed) {
         val random = Random(pickSeed)
@@ -176,7 +181,7 @@ fun HomeScreen(
     }
     val heroSong = remember(allSongs, pickSeed) { allSongs.randomOrNull(Random(pickSeed)) }
 
-    // So a morning greeting doesn't last into the evening.
+    // Picked again when the hour changes, so a morning greeting doesn't last into the evening.
     val hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     val greetingRes = remember(pickSeed, hourNow) { getDynamicGreetingRes(Random(pickSeed)) }
 
@@ -194,10 +199,10 @@ fun HomeScreen(
     }
 
     var playingRewind by remember { mutableStateOf<RecordPeriod?>(null) }
-    // Null until read, so a dismissed Rewind doesn't flash.
+    // Null until read, so a dismissed Rewind doesn't show for a moment first.
     var dismissedRewind by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { dismissedRewind = appPreferencesRepository.homeRewindDismissed().orEmpty() }
-    // Advanced at midnight and on resume.
+    // Moved on at midnight and on resume, so the offer shows and goes on its day.
     var today by remember { mutableStateOf(LocalDate.now()) }
     LifecycleResumeEffect(Unit) {
         today = LocalDate.now()
@@ -566,7 +571,7 @@ private fun HomeHero(
                 contentDescription = stringResource(AppR.string.action_dismiss),
                 onClick = onDismiss,
                 tint = MaterialTheme.colorScheme.onSurface,
-                // Own background, as the art behind can be any colour.
+                // On a ground of its own, as the art behind it can be any colour.
                 modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).background(MaterialTheme.colorScheme.background.copy(alpha = 0.6f), CircleShape)
             )
         }

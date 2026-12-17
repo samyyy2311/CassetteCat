@@ -118,7 +118,7 @@ class PlaylistRepository(private val context: Context) {
         list.map { if (it.id == playlistId) it.copy(songIds = it.songIds + (songIds.distinct() - it.songIds.toSet())) else it }
     }
 
-    /** [copy] counts from 1, as a playlist can hold a song twice. */
+    /** Removes the [copy]th time the song is in the playlist, counted from 1, as a playlist can hold a song twice. */
     suspend fun removeSong(playlistId: String, songId: String, copy: Int = 1) = update { list ->
         list.map { playlist ->
             val at = playlist.songIds.indices.filter { playlist.songIds[it] == songId }.getOrNull(copy - 1)
@@ -130,7 +130,8 @@ class PlaylistRepository(private val context: Context) {
         var unusedCovers = emptySet<String>()
         context.playlistDataStore.edit { prefs ->
             val before = prefs.decode()
-            // Playlists saved by a newer version are set aside and come back after updating.
+            // Playlists saved by a newer version can't always be read by an older one, so they're set aside, and come back
+            // when the app is updated again.
             val unreadable = prefs[PLAYLISTS_KEY]?.takeIf { decoded(it) == null }
             if (unreadable != null) prefs[UNREADABLE_PLAYLISTS_KEY] = unreadable
             else if (prefs[UNREADABLE_PLAYLISTS_KEY]?.let(::decoded) != null) prefs.remove(UNREADABLE_PLAYLISTS_KEY)
@@ -141,8 +142,10 @@ class PlaylistRepository(private val context: Context) {
         unusedCovers.forEach(coverStorage::delete)
     }
 
+    /** Deletes the cover files no playlist uses, as ones left by a restore or an edit that was cut off. */
     suspend fun deleteUnusedCovers() {
         val prefs = context.playlistDataStore.data.first()
+        // Playlists that can't be read now still need their covers.
         if (listOfNotNull(prefs[PLAYLISTS_KEY], prefs[UNREADABLE_PLAYLISTS_KEY]).any { decoded(it) == null }) return
         unusedCovers(coverStorage.files(), prefs.decode().coverFiles(), System.currentTimeMillis()).forEach { coverStorage.delete(it.path) }
     }
@@ -157,7 +160,7 @@ class PlaylistRepository(private val context: Context) {
         runCatching { sharedJson.decodeFromString<List<Playlist>>(json) }.getOrNull()
 }
 
-/** A cover is saved just before its playlist, so a fresh one may only be waiting for it. */
+/** A cover is saved just before its playlist, so one less than an hour old may only be waiting for it. */
 internal fun unusedCovers(files: List<File>, used: Set<String>, nowMs: Long): List<File> {
     val usedNames = used.mapTo(HashSet()) { File(it).name }
     return files.filter { it.name !in usedNames && nowMs - it.lastModified() > UNUSED_COVER_AGE_MS }
@@ -165,13 +168,17 @@ internal fun unusedCovers(files: List<File>, used: Set<String>, nowMs: Long): Li
 
 private const val UNUSED_COVER_AGE_MS = 60 * 60 * 1_000L
 
+/** Playlists made since a backup are kept: the backup's replace those with the same id, and add the rest. */
 internal fun withRestored(current: List<Playlist>, restored: List<Playlist>): List<Playlist> {
     val byId = restored.associateBy { it.id }
     val currentIds = current.mapTo(HashSet()) { it.id }
     return current.map { byId[it.id] ?: it } + restored.filterNot { it.id in currentIds }
 }
 
-/** A same-named playlist gains its missing songs instead of being replaced, so importing again adds nothing. */
+/**
+ * Playlists from another service. One named like a playlist here, matched in order when several share a name, gains
+ * the songs it lacks instead of being replaced, so an edited playlist loses nothing and importing again adds nothing.
+ */
 internal fun withImported(current: List<Playlist>, imported: List<Playlist>): List<Playlist> {
     val byName = current.filterNot { it.isSmart }.groupBy { it.name }
     val seenNames = HashMap<String, Int>()
@@ -189,6 +196,7 @@ internal fun withImported(current: List<Playlist>, imported: List<Playlist>): Li
     return merged.values.toList() + added
 }
 
+/** The playlist's songs that are in the library; a smart playlist's are the ones that match its rules now. */
 fun Playlist.songsIn(library: List<Song>, favorites: Set<String>): List<Song> {
     if (isSmart && smartCriteria != null) return filterSongsForSmartCriteria(library, favorites, smartCriteria)
     val byId = library.associateBy { it.id }

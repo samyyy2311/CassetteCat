@@ -9,7 +9,7 @@ class SongLyrics(val song: Song, val lines: List<String>, val folded: List<Strin
 
 data class LyricMatch(val song: Song, val line: String)
 
-// Apostrophes are dropped so "don't" matches "dont".
+// Case-, accent- and punctuation-insensitive; apostrophes are dropped so "don't" matches "dont".
 internal fun foldedForSearch(text: String): String {
     val folded = StringBuilder(text.length)
     for (c in Normalizer.normalize(text, Normalizer.Form.NFKD).lowercase()) {

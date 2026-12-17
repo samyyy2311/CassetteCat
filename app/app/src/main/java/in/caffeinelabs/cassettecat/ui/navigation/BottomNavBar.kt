@@ -67,7 +67,7 @@ fun BottomNavBar(
 ) {
     val activeTabRoute = parentTabRoute(currentRoute)
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
-        // Drops the margin on narrow windows.
+        // The side margin gives way on a narrow window, leaving the tabs all the width there is.
         val margin = if (maxWidth - 16.dp >= MIN_TAB_WIDTH * tabs.size) 8.dp else 0.dp
         Row(
             modifier = Modifier
@@ -89,7 +89,7 @@ fun BottomNavBar(
 
 private val MIN_TAB_WIDTH = 48.dp
 
-// Wide windows put the tabs on the side.
+// Wide windows keep the tabs down the side, leaving the height to the page.
 @Composable
 fun NavRail(
     tabs: List<NavTab>,
@@ -105,7 +105,7 @@ fun NavRail(
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .alpha(contentAlpha)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
-            // Scrolls rather than cut off tabs on short windows.
+            // A short window can't fit every tab, so the rail scrolls rather than cutting the last ones off.
             .verticalScroll(rememberScrollState())
             .selectableGroup(),
         verticalArrangement = Arrangement.Center

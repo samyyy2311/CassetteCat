@@ -36,7 +36,7 @@ private val coverCache = object : LruCache<String, Bitmap>(COVER_CACHE_BYTES) {
     override fun sizeOf(key: String, value: Bitmap) = value.byteCount
 }
 
-// Cheap to reread from disk.
+// Cheap to read again from disk, so not kept while the app is hidden.
 fun trimPlaylistCovers(level: Int) {
     if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) coverCache.evictAll()
 }
@@ -115,6 +115,7 @@ val PLAYLIST_EMOJI_OPTIONS: List<String> = listOf(
 
 @Composable
 fun PlaylistCoverArt(playlist: Playlist, fallbackSong: Song?, modifier: Modifier = Modifier, thumbnail: Boolean = true) {
+    // The large cover at the top of a playlist's page draws everything at full size.
     val glyphSize = if (thumbnail) 24.dp else 72.dp
     when (playlist.coverType) {
         PlaylistCoverType.IMAGE -> {
