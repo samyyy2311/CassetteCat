@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import androidx.compose.ui.semantics.Role
+import `in`.caffeinelabs.cassettecat.ui.util.tapScaleToggle
 import android.content.Intent
 import android.provider.Settings
 import android.text.format.DateFormat
@@ -71,7 +73,6 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryUiState
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryViewModel
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.ListeningRoomSheet
 import `in`.caffeinelabs.cassettecat.ui.theme.RecordRed
-import `in`.caffeinelabs.cassettecat.ui.util.hapticToggle
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import `in`.caffeinelabs.cassettecat.ui.util.openLink
 import `in`.caffeinelabs.cassettecat.ui.util.openSettings
@@ -537,6 +538,8 @@ private fun serverStatus(
 
     if (warning != null) {
         val message = warning.substringAfter(':').trim()
+        // The server answered, with only some of its albums.
+        if (loaded.songs.any { it.source == source }) return message
         return if (checkedAt != null) {
             stringResource(AppR.string.settings_server_unavailable_checked, message, checkedAt)
         } else {
@@ -585,12 +588,11 @@ fun ServiceToggleRow(
     iconRes: Int? = null,
     iconTint: Color = MaterialTheme.colorScheme.secondary
 ) {
-    val onSwitchToggle = hapticToggle(onToggle)
     val description = serviceDescription(service)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .tapScale { onToggle(!enabled) }
+            .tapScaleToggle(enabled, Role.Switch) { onToggle(!enabled) }
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -618,7 +620,7 @@ fun ServiceToggleRow(
         Spacer(Modifier.width(16.dp))
         Switch(
             checked = enabled,
-            onCheckedChange = onSwitchToggle,
+            onCheckedChange = null,
             colors = appSwitchColors()
         )
     }

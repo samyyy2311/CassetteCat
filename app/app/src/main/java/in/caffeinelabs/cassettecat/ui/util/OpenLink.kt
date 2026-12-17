@@ -15,7 +15,8 @@ fun openSettings(context: Context, page: Intent) {
     try {
         context.startActivity(page)
     } catch (e: ActivityNotFoundException) {
-        context.startActivity(Intent(Settings.ACTION_SETTINGS))
+        runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            .onFailure { Toast.makeText(context, R.string.open_settings_failed, Toast.LENGTH_LONG).show() }
     }
 }
 

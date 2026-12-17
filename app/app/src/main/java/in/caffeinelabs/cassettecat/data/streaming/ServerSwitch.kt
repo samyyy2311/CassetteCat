@@ -37,8 +37,12 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
             runCatching { sharedJson.decodeFromString<ServerSongs>(file(context, protocol).readText()) }.getOrNull()
         }
 
-        suspend fun save(context: Context, protocol: StreamingProtocol, server: StreamingServerConfig, songs: List<Song>) =
-            save(context, protocol, ServerSongs(server, songs.map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) }))
+        suspend fun save(context: Context, protocol: StreamingProtocol, server: StreamingServerConfig, songs: List<Song>, partial: Boolean = false) =
+            withContext(Dispatchers.IO) {
+                val loaded = songs.map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) }
+                val known = if (partial) load(context, protocol)?.takeIf { it.server.isSameAccountAs(server) }?.songs.orEmpty() else emptyList()
+                save(context, protocol, ServerSongs(server, withMissingNames(loaded, known)))
+            }
 
         suspend fun save(context: Context, protocol: StreamingProtocol, named: ServerSongs) =
             withContext(Dispatchers.IO) {
@@ -56,6 +60,12 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
 internal fun ServerSongs?.ofAccount(current: StreamingServerConfig, source: MusicSource, noAddress: Uri): List<Song> =
     if (this == null || !current.connected || !server.isSameAccountAs(current)) emptyList()
     else songs.map { Song(it.id, it.title, it.artist, it.album, it.album, it.durationMs, noAddress, source) }
+
+/** The names just [loaded], and those [known] before for songs that were left out this time. */
+internal fun withMissingNames(loaded: List<BackupSong>, known: List<BackupSong>): List<BackupSong> {
+    val ids = loaded.mapTo(HashSet()) { it.id }
+    return loaded + known.filterNot { it.id in ids }
+}
 
 internal fun StreamingServerConfig.isSameAccountAs(other: StreamingServerConfig): Boolean {
     fun StreamingServerConfig.places() = listOf(serverUrl, awayUrl).filter { it.isNotBlank() }

@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.data.library
 
+import kotlinx.coroutines.flow.first
+import java.io.File
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -140,6 +142,14 @@ class PlaylistRepository(private val context: Context) {
         unusedCovers.forEach(coverStorage::delete)
     }
 
+    /** Deletes the cover files no playlist uses, as ones left by a restore or an edit that was cut off. */
+    suspend fun deleteUnusedCovers() {
+        val prefs = context.playlistDataStore.data.first()
+        // Playlists that can't be read now still need their covers.
+        if (listOfNotNull(prefs[PLAYLISTS_KEY], prefs[UNREADABLE_PLAYLISTS_KEY]).any { decoded(it) == null }) return
+        unusedCovers(coverStorage.files(), prefs.decode().coverFiles(), System.currentTimeMillis()).forEach { coverStorage.delete(it.path) }
+    }
+
     private fun List<Playlist>.coverFiles(): Set<String> =
         mapNotNullTo(HashSet()) { playlist -> playlist.coverValue.takeIf { playlist.coverType == PlaylistCoverType.IMAGE } }
 
@@ -149,6 +159,14 @@ class PlaylistRepository(private val context: Context) {
     private fun decoded(json: String): List<Playlist>? =
         runCatching { sharedJson.decodeFromString<List<Playlist>>(json) }.getOrNull()
 }
+
+/** A cover is saved just before its playlist, so one less than an hour old may only be waiting for it. */
+internal fun unusedCovers(files: List<File>, used: Set<String>, nowMs: Long): List<File> {
+    val usedNames = used.mapTo(HashSet()) { File(it).name }
+    return files.filter { it.name !in usedNames && nowMs - it.lastModified() > UNUSED_COVER_AGE_MS }
+}
+
+private const val UNUSED_COVER_AGE_MS = 60 * 60 * 1_000L
 
 /** Playlists made since a backup are kept: the backup's replace those with the same id, and add the rest. */
 internal fun withRestored(current: List<Playlist>, restored: List<Playlist>): List<Playlist> {

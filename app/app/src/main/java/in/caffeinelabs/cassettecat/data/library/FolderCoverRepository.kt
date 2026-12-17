@@ -1,12 +1,11 @@
 package `in`.caffeinelabs.cassettecat.data.library
 
+import `in`.caffeinelabs.cassettecat.data.savedCovers
 import android.content.Context
 import android.net.Uri
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
-import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,21 +13,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
 
 private val Context.folderCoverDataStore by preferencesDataStore(name = "folder_covers", corruptionHandler = resetWhenDamaged)
-private val FOLDER_COVERS = stringPreferencesKey("folder_covers_json")
+private val savedFolderCovers = savedCovers("folder_covers_json")
 
 class FolderCoverRepository private constructor(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val folderCovers: StateFlow<Map<String, String>> = context.folderCoverDataStore.data
-        .map { prefs ->
-            prefs[FOLDER_COVERS]?.let {
-                runCatching { sharedJson.decodeFromString<Map<String, String>>(it) }.getOrNull()
-            }.orEmpty()
-        }
+        .map(savedFolderCovers::read)
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     fun getCoverPath(folderPath: String): String? = folderCovers.value[folderPath]
@@ -50,21 +43,17 @@ class FolderCoverRepository private constructor(private val context: Context) {
     private suspend fun setCover(folderPath: String, coverPath: String): String? {
         var previous: String? = null
         context.folderCoverDataStore.edit { prefs ->
-            val current = prefs[FOLDER_COVERS]?.let {
-                runCatching { sharedJson.decodeFromString<Map<String, String>>(it) }.getOrNull()
-            }.orEmpty()
+            val current = savedFolderCovers.read(prefs)
             previous = current[folderPath]
-            prefs[FOLDER_COVERS] = sharedJson.encodeToString(current + (folderPath to coverPath))
+            savedFolderCovers.write(prefs, current + (folderPath to coverPath))
         }
         return previous
     }
 
     suspend fun clearCover(folderPath: String) {
         context.folderCoverDataStore.edit { prefs ->
-            val current = prefs[FOLDER_COVERS]?.let {
-                runCatching { sharedJson.decodeFromString<Map<String, String>>(it) }.getOrNull()
-            }.orEmpty()
-            prefs[FOLDER_COVERS] = sharedJson.encodeToString(current - folderPath)
+            val current = savedFolderCovers.read(prefs)
+            savedFolderCovers.write(prefs, current - folderPath)
         }
     }
 

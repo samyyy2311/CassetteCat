@@ -4,6 +4,7 @@ package `in`.caffeinelabs.cassettecat.data.playback
 
 import `in`.caffeinelabs.cassettecat.data.library.local.LocalLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.device.PhoneCheckIns
+import androidx.media3.session.SessionError
 import android.annotation.SuppressLint
 import android.util.Log
 import `in`.caffeinelabs.cassettecat.data.library.decodeLocalArtwork
@@ -819,26 +820,23 @@ class PlaybackService : MediaLibraryService() {
         return MediaSession.MediaItemsWithStartPosition(items, index, positionMs)
     }
 
-    private fun toggleFavorite(player: Player) {
+    private suspend fun toggleFavorite(player: Player) {
         val currentItem = player.currentMediaItem ?: return
         val currentMediaId = currentItem.mediaId
         val favorite = currentMediaId !in currentFavoriteIds
         if (currentMediaId.startsWith("radio:")) {
-            serviceScope.launch {
-                if (favorite) radioFavoritesRepository.add(currentItem.toRadioStation())
-                else radioFavoritesRepository.remove(currentMediaId.removePrefix("radio:"))
-            }
-        } else {
-            val streamingLibrary = streamingLibraries.entries.firstOrNull { currentMediaId.startsWith(it.key) }?.value
-            serviceScope.launch {
-                runCatching { streamingLibrary?.setFavorite(currentMediaId, favorite) }
-                    .onSuccess {
-                        favoritesRepository.setFavorite(currentMediaId, favorite)
-                        scrobbleManager.love(listOf(currentItem.toSessionSong()), favorite)
-                    }
-                    .onFailure { Log.w("PlaybackService", "Couldn't update the like on the server", it) }
-            }
+            if (favorite) radioFavoritesRepository.add(currentItem.toRadioStation())
+            else radioFavoritesRepository.remove(currentMediaId.removePrefix("radio:"))
+            return
         }
+        val streamingLibrary = streamingLibraries.entries.firstOrNull { currentMediaId.startsWith(it.key) }?.value
+        runCatching { streamingLibrary?.setFavorite(currentMediaId, favorite) }
+            .onSuccess {
+                favoritesRepository.setFavorite(currentMediaId, favorite)
+                scrobbleManager.love(listOf(currentItem.toSessionSong()), favorite)
+            }
+            .onFailure { Log.w("PlaybackService", "Couldn't update the like on the server", it) }
+            .getOrThrow()
     }
 
     private fun updateNotificationLayout(player: Player) {
@@ -952,8 +950,13 @@ class PlaybackService : MediaLibraryService() {
             args: Bundle
         ): ListenableFuture<SessionResult> {
             if (customCommand.customAction == ACTION_CUSTOM_FAVORITE) {
-                toggleFavorite(session.player)
-                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                // Answered once the like is saved, as with the app closed the widget's connection is all that keeps this running.
+                val future = SettableFuture.create<SessionResult>()
+                serviceScope.launch {
+                    val saved = runCatching { toggleFavorite(session.player) }.isSuccess
+                    future.set(SessionResult(if (saved) SessionResult.RESULT_SUCCESS else SessionError.ERROR_UNKNOWN))
+                }
+                return future
             }
             if (customCommand.customAction == ACTION_CUSTOM_SHUFFLE) {
                 session.player.shuffleModeEnabled = !session.player.shuffleModeEnabled
@@ -1373,7 +1376,9 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
 
     override fun pause() {
         // Silent already, as at the end of the sleep timer's fade, so a fade would only hold off a volume set just after.
-        if (!isPlaying || baseVolume * sleepMultiplier == 0f) return super.pause()
+        if (baseVolume * sleepMultiplier == 0f) return super.pause()
+        if (pausing) return
+        if (!isPlaying) return super.pause()
         pausing = true
         fadeTo(0f) {
             pauseNow()

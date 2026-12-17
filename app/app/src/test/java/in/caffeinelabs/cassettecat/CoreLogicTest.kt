@@ -8,6 +8,27 @@ import `in`.caffeinelabs.cassettecat.data.scrobble.renewedFor
 import `in`.caffeinelabs.cassettecat.data.scrobble.withinPlayLimit
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.trimOldest
+import `in`.caffeinelabs.cassettecat.data.streaming.withMissingNames
+import `in`.caffeinelabs.cassettecat.data.playback.normalized
+import java.io.SequenceInputStream
+import java.io.InputStream
+import `in`.caffeinelabs.cassettecat.data.stats.HistoryTooLargeException
+import `in`.caffeinelabs.cassettecat.ui.screens.search.searchLibrary
+import `in`.caffeinelabs.cassettecat.ui.screens.search.LibraryGroups
+import androidx.datastore.preferences.core.stringPreferencesKey
+import `in`.caffeinelabs.cassettecat.data.library.unusedCovers
+import `in`.caffeinelabs.cassettecat.data.savedCovers
+import kotlinx.coroutines.CancellationException
+import `in`.caffeinelabs.cassettecat.ui.screens.library.showsPhoneSongs
+import `in`.caffeinelabs.cassettecat.ui.screens.library.LibrarySourceFilter
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.loadEach
+import androidx.datastore.core.CorruptionException
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
+import kotlinx.coroutines.flow.first
+import java.io.File
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import `in`.caffeinelabs.cassettecat.data.resetWhenDamagedTo
+import `in`.caffeinelabs.cassettecat.data.ResetSettings
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.library.withImported
@@ -2118,5 +2139,158 @@ class CoreLogicTest {
         wrongCodes.add(guesser)
         assertTrue(wrongCodes.tooManyFrom(guesser))
         assertFalse(wrongCodes.tooManyFrom(guest))
+    }
+
+    @Test
+    fun aDamagedSettingsFileStartsOverAndIsReported(): Unit = runBlocking {
+        val noted = File.createTempFile("reset", null)
+        try {
+            ResetSettings.file = noted
+            val blackout = booleanPreferencesKey("offline_blackout_mode")
+            val damaged = CorruptionException("damaged")
+            resetWhenDamaged.handleCorruption(damaged)
+            assertEquals(emptySet<String>(), ResetSettings.read())
+            val startedOver = resetWhenDamagedTo(ResetSettings.SERVICES, blackout to true).handleCorruption(damaged)
+            assertEquals(true, startedOver[blackout])
+            assertEquals(setOf(ResetSettings.SERVICES), ResetSettings.read())
+            ResetSettings.clear()
+            assertEquals(emptySet<String>(), ResetSettings.read())
+        } finally {
+            ResetSettings.file = null
+            noted.delete()
+        }
+    }
+
+    @Test
+    fun oneAlbumThatFailsDoesNotCostTheRest(): Unit = runBlocking {
+        val ids = (1..10).map { "album$it" }
+        val (albums, missing) = loadEach(ids) { if (it == "album4") throw IOException("gone") else it }
+        assertEquals(ids - "album4", albums)
+        assertEquals(1, missing)
+        assertThrows(IOException::class.java) { runBlocking { loadEach(ids) { throw IOException("gone") } } }
+        assertThrows(CancellationException::class.java) { runBlocking { loadEach(ids) { throw CancellationException() } } }
+        var asked = 0
+        val (first, rest) = loadEach((1..500).map { "$it" }) { if (++asked > 100) throw IOException("gone") else it }
+        assertEquals(100, first.size)
+        assertEquals(400, rest)
+        assertTrue(asked < 130)
+        assertEquals(emptyList<String>() to 0, loadEach(emptyList()) { it })
+    }
+
+    @Test
+    fun musicAccessIsAskedForWhereverPhoneSongsShow() {
+        assertTrue(LibrarySourceFilter.ALL.showsPhoneSongs())
+        assertTrue(LibrarySourceFilter.LOCAL.showsPhoneSongs())
+        assertFalse(LibrarySourceFilter.SUBSONIC.showsPhoneSongs())
+        assertFalse(LibrarySourceFilter.JELLYFIN.showsPhoneSongs())
+    }
+
+    @Test
+    fun coversThatCannotBeReadAreSetAsideUntilTheyCan() {
+        val covers = savedCovers("covers")
+        val prefs = mutablePreferencesOf(stringPreferencesKey("covers") to "{not json")
+        assertEquals(emptyMap<String, String>(), covers.read(prefs))
+        covers.write(prefs, mapOf("a" to "new"))
+        assertEquals("{not json", prefs[stringPreferencesKey("covers_unreadable")])
+        covers.write(prefs, mapOf("a" to "newer"))
+        assertEquals("{not json", prefs[stringPreferencesKey("covers_unreadable")])
+
+        prefs[stringPreferencesKey("covers_unreadable")] = """{"a":"old","b":"old"}"""
+        assertEquals(mapOf("a" to "newer", "b" to "old"), covers.read(prefs))
+        covers.write(prefs, covers.read(prefs) - "b")
+        assertEquals(mapOf("a" to "newer"), covers.read(prefs))
+        covers.clear(prefs)
+        assertEquals(emptyMap<String, String>(), covers.read(prefs))
+    }
+
+    @Test
+    fun onlyOldCoversThatNoPlaylistUsesAreDeleted() {
+        val hour = 60 * 60 * 1_000L
+        fun cover(name: String, ageMs: Long) = object : File("/data/data/app/playlist_covers/$name") {
+            override fun lastModified() = 100 * hour - ageMs
+        }
+        val files = listOf(cover("used.jpg", 9 * hour), cover("new.jpg", hour / 2), cover("old.jpg", 2 * hour))
+        val unused = unusedCovers(files, setOf("/data/user/0/app/playlist_covers/used.jpg"), 100 * hour)
+        assertEquals(listOf("old.jpg"), unused.map { it.name })
+    }
+
+    @Test
+    fun searchPutsTheBestMatchesFirst() {
+        val library = LibraryGroups(listOf(
+            testSong("inside", artist = "Others", title = "Deep Blue Sea"),
+            testSong("start", artist = "Others", title = "Blue Moon"),
+            testSong("whole", artist = "Others", title = "Blue"),
+            testSong("artist", artist = "Blue", title = "One Love"),
+            testSong("none", artist = "Others", title = "Red")
+        ))
+        val found = searchLibrary(library, "blue")
+        assertEquals(listOf("whole", "artist", "start", "inside"), found.songs.map { it.id })
+        assertEquals(listOf("Blue"), found.artists.map { it.artist })
+        assertEquals("blue", found.query)
+        assertEquals(listOf("start"), searchLibrary(library, "moon others").songs.map { it.id })
+        assertEquals(emptyList<Song>(), searchLibrary(library, "green").songs)
+    }
+
+    @Test
+    fun historyImportReadsRecordsALineEachAndRefusesWhatIsTooLarge() {
+        fun import(text: InputStream) = HistoryImport { _, _ -> null }.apply { add("plays.json", text) }.listens()
+        fun play(title: String) =
+            """{"listened_at":1700000000,"track_metadata":{"track_name":"$title","artist_name":"Artist"}}"""
+        assertEquals(listOf("A", "B"), import((play("A") + "\n" + play("B") + "\n").byteInputStream()).map { it.title })
+        assertEquals(listOf("A", "B"), import("\uFEFF [${play("A")},\n${play("B")}]".byteInputStream()).map { it.title })
+        assertEquals(listOf("A"), import("""{"payload":{"listens":[${play("A")}]}}""".byteInputStream()).map { it.title })
+        assertThrows(Exception::class.java) { import((play("A") + "\n{\"listened_at\":17").byteInputStream()) }
+        assertThrows(Exception::class.java) { import((play("A") + "\n17\n" + play("B")).byteInputStream()) }
+        assertThrows(HistoryTooLargeException::class.java) { csvRows(java.io.StringReader("\"" + "\"\"".repeat(70_000))).toList() }
+        assertThrows(HistoryTooLargeException::class.java) { csvRows(java.io.StringReader("a".repeat(64 * 1024 + 1))).toList() }
+        assertThrows(HistoryTooLargeException::class.java) { csvRows(java.io.StringReader("\"" + "\"\"".repeat(64 * 1024 + 1))).toList() }
+        assertEquals(64 * 1024, csvRows(java.io.StringReader("a".repeat(64 * 1024))).single().single().length)
+
+        // As from a zip that unpacks without end.
+        fun endless(start: String) = SequenceInputStream(start.byteInputStream(), object : InputStream() {
+            override fun read() = 'a'.code
+            override fun read(b: ByteArray, off: Int, len: Int) = len.also { b.fill('a'.code.toByte(), off, off + len) }
+        })
+        assertThrows(HistoryTooLargeException::class.java) { import(endless("title,\"")) }
+        assertThrows(HistoryTooLargeException::class.java) {
+            import(SequenceInputStream("[".byteInputStream(), object : InputStream() {
+                override fun read() = ' '.code
+                override fun read(b: ByteArray, off: Int, len: Int) = len.also { b.fill(' '.code.toByte(), off, off + len) }
+            }))
+        }
+    }
+
+    @Test
+    fun savedEqualizersAreBroughtIntoRangeForEveryOutput() {
+        val peak = EqFilter(EqFilterType.PEAK, 1000f, 3f, 1f)
+        val tooMuch = listOf(peak.copy(gainDb = 90f), peak.copy(hz = Float.NaN)) + List(12) { peak }
+        val buds = OutputEqualizer(true, List(10) { 0 }, 0, -1, null, true, Float.NaN, tooMuch)
+        val levels = EqualizerLevels(
+            bandLevelsMb = List(10) { 0 }, advanced = true, advancedPreampDb = Float.NaN, filters = tooMuch,
+            outputProfiles = mapOf("4:Buds" to buds, "8:Car" to buds.copy(advancedPreampDb = 99f))
+        ).normalized()
+        assertEquals(0f, levels.advancedPreampDb)
+        val fixed = levels.outputProfiles.getValue("4:Buds")
+        assertEquals(0f, fixed.advancedPreampDb)
+        assertEquals(levels.filters, fixed.filters)
+        assertEquals(10, fixed.filters.size)
+        assertEquals(20f, fixed.filters.first().gainDb)
+        assertEquals(12f, levels.outputProfiles.getValue("8:Car").advancedPreampDb)
+    }
+
+    @Test
+    fun aVeryLowSampleRateDoesNotStopTheEqualizer() {
+        listOf(1000, 2000, 2010, 2020, 2060).forEach { rate ->
+            listOf(5f, 20f, 1000f).forEach { hz ->
+                assertTrue(biquadFor(EqFilter(EqFilterType.PEAK, hz, 6f, 1f), rate).all(Double::isFinite))
+            }
+        }
+    }
+
+    @Test
+    fun songsLeftOutOfAPartialLoadKeepTheirNames() {
+        val known = listOf(BackupSong("subsonic:1", "Old title", "A"), BackupSong("subsonic:2", "Left out", "A"))
+        val loaded = listOf(BackupSong("subsonic:1", "One", "A"), BackupSong("subsonic:3", "New", "A"))
+        assertEquals(listOf("One", "New", "Left out"), withMissingNames(loaded, known).map { it.title })
     }
 }

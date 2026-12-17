@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.library
 
+import androidx.compose.ui.semantics.Role
+import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +48,6 @@ import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
 import `in`.caffeinelabs.cassettecat.ui.components.FastScrollIndexRail
-import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import kotlinx.coroutines.launch
 
 @Composable
@@ -79,7 +80,7 @@ internal fun <T> UnderlineTabs(
             val tint = if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
             Column(
                 modifier = Modifier
-                    .tapScale { onSelect(mode) }
+                    .tapScaleChoice(isSelected, Role.Tab) { onSelect(mode) }
                     .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -156,7 +157,7 @@ internal fun SongsTabContent(
                     items(filteredSongs, key = { it.id }) { song ->
                         SongGridCard(
                             song = song,
-                            selected = song.id in selectedIds,
+                            selected = (song.id in selectedIds).takeIf { selectionMode },
                             onClick = {
                                 if (selectionMode) {
                                     onToggleSelect(song.id)
@@ -262,7 +263,7 @@ internal fun ArtistsTabContent(
             card = { group ->
                 ArtistCard(
                     group = group,
-                    selected = group.artist in selectedIds,
+                    selected = (group.artist in selectedIds).takeIf { selectionMode },
                     onClick = { if (selectionMode) onToggleSelect(group.artist) else onNavigateToArtist(group.artist) },
                     onLongClick = { onToggleSelect(group.artist) }
                 )
@@ -328,7 +329,7 @@ internal fun AlbumsTabContent(
             card = { group ->
                 AlbumCard(
                     group = group,
-                    selected = group.albumId in selectedIds,
+                    selected = (group.albumId in selectedIds).takeIf { selectionMode },
                     onClick = { if (selectionMode) onToggleSelect(group.albumId) else onNavigateToAlbum(group.albumId) },
                     onLongClick = { onToggleSelect(group.albumId) }
                 )
@@ -395,7 +396,7 @@ internal fun GenresTabContent(
             card = { group ->
                 GenreCard(
                     group = group,
-                    selected = group.genre in selectedIds,
+                    selected = (group.genre in selectedIds).takeIf { selectionMode },
                     onClick = { if (selectionMode) onToggleSelect(group.genre) else onNavigateToGenre(group.genre) },
                     onLongClick = { onToggleSelect(group.genre) },
                     onPlay = { onPlayGroup(group.songs) }

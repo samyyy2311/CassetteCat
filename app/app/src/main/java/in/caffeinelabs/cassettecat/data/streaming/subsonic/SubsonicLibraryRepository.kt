@@ -1,5 +1,8 @@
 package `in`.caffeinelabs.cassettecat.data.streaming.subsonic
 
+import `in`.caffeinelabs.cassettecat.data.library.LibraryLoad
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
@@ -19,7 +22,13 @@ class SubsonicLibraryRepository(
     private val credentialStore: CredentialStore
 ) : LibraryRepository {
 
-    override suspend fun getSongs(): List<Song> = client()?.allSongs().orEmpty()
+    override suspend fun getSongs(): List<Song> = load().songs
+
+    override suspend fun load(): LibraryLoad {
+        val client = client() ?: return LibraryLoad(emptyList())
+        val (albums, missing) = loadEach(client.getAllAlbumIds(), client::getAlbum)
+        return LibraryLoad(albums.flatMap { album -> album.song.map { it.toSong(client, album) } }, missing)
+    }
 
     override suspend fun setFavorite(songId: String, favorite: Boolean) {
         val client = client() ?: return
@@ -45,7 +54,7 @@ class SubsonicLibraryRepository(
     suspend fun soundsAlike(songId: String): Map<String, Double> =
         client()?.let { client ->
             runCatching { client.getSonicSimilarTracks(songId.removePrefix("subsonic:"), SOUNDS_ALIKE_COUNT) }
-                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+                .onFailure { if (it is CancellationException) throw it }.getOrNull()
                 // A server that can't score a match sends -1.
                 ?.associate { "subsonic:${it.entry.id}" to it.similarity.coerceAtLeast(0.0) }
         }.orEmpty()
@@ -54,7 +63,7 @@ class SubsonicLibraryRepository(
     override suspend fun lyrics(songId: String): String? =
         client()?.let { client ->
             runCatching { client.getLyrics(songId.removePrefix("subsonic:")) }
-                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+                .onFailure { if (it is CancellationException) throw it }.getOrNull()
         }
 
     override suspend fun streamUrl(songId: String): String? = client()?.streamUrl(songId.removePrefix("subsonic:"))
@@ -69,6 +78,7 @@ class SubsonicLibraryRepository(
     }
 }
 
+/** Every song, or a failure if any album is missing, for telling which songs a server has. */
 internal suspend fun SubsonicApiClient.allSongs(): List<Song> {
     val turns = Semaphore(ALBUMS_AT_ONCE)
     return coroutineScope {
@@ -77,8 +87,34 @@ internal suspend fun SubsonicApiClient.allSongs(): List<Song> {
         .flatMap { album -> album.song.map { it.toSong(this, album) } }
 }
 
+/** What [load] gave for each id it worked for, and how many it failed for. Fails only when it did for all of them. */
+internal suspend fun <T> loadEach(ids: List<String>, load: suspend (String) -> T): Pair<List<T>, Int> {
+    val turns = Semaphore(ALBUMS_AT_ONCE)
+    val failedInARow = AtomicInteger()
+    val results = coroutineScope {
+        ids.map { id ->
+            async {
+                turns.withPermit {
+                    // With the server gone, every album left would wait for its own timeout.
+                    if (failedInARow.get() >= GIVE_UP_AFTER) return@withPermit null
+                    runCatching { load(id) }
+                        .onSuccess { failedInARow.set(0) }
+                        .onFailure {
+                            if (it is CancellationException) throw it
+                            failedInARow.incrementAndGet()
+                        }
+                }
+            }
+        }.awaitAll()
+    }
+    val loaded = results.mapNotNull { it?.getOrNull() }
+    if (loaded.isEmpty()) results.firstNotNullOfOrNull { it?.exceptionOrNull() }?.let { throw it }
+    return loaded to results.size - loaded.size
+}
+
 // Each album is a request of its own, so one after another a large library takes minutes over the internet.
 private const val ALBUMS_AT_ONCE = 8
+private const val GIVE_UP_AFTER = 2 * ALBUMS_AT_ONCE
 // Enough to carry on with, and short enough for the request's address.
 private const val MAX_SAVED_QUEUE = 200
 // A mix takes 20 songs at a time, so this leaves room for the ones skipped or already queued.

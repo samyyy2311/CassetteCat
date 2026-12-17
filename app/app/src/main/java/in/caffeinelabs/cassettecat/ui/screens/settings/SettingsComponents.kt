@@ -7,6 +7,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import `in`.caffeinelabs.cassettecat.data.streaming.CertificatePinRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerAddresses
+import androidx.compose.ui.semantics.Role
+import `in`.caffeinelabs.cassettecat.ui.util.tapScaleToggle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -151,12 +153,11 @@ fun ToggleRow(
     iconTint: Color = MaterialTheme.colorScheme.secondary,
     enabled: Boolean = true
 ) {
-    val onSwitchToggle = hapticClick { onCheckedChange(!checked) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.38f)
-            .then(if (enabled) Modifier.tapScale { onCheckedChange(!checked) } else Modifier)
+            .tapScaleToggle(checked, Role.Switch, enabled) { onCheckedChange(!checked) }
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -164,7 +165,7 @@ fun ToggleRow(
         Spacer(Modifier.width(16.dp))
         Switch(
             checked = checked,
-            onCheckedChange = { onSwitchToggle() },
+            onCheckedChange = null,
             enabled = enabled,
             colors = appSwitchColors()
         )

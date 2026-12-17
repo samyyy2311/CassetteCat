@@ -1,5 +1,10 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.library
 
+import androidx.compose.ui.semantics.Role
+import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
+import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
+import `in`.caffeinelabs.cassettecat.ui.components.PillButton
+import `in`.caffeinelabs.cassettecat.ui.theme.AppShapes
 import `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository
 import `in`.caffeinelabs.cassettecat.data.library.AlbumCoverRepository
 import `in`.caffeinelabs.cassettecat.data.library.AlbumCoverStorage
@@ -534,7 +539,7 @@ internal fun SelectableSongRow(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (isSongUnavailable(song)) UNAVAILABLE_ALPHA else 1f)
-            .tapScaleSelectable(onClick = onClick, onLongClick = onLongClick)
+            .tapScaleSelectable(onClick = onClick, onLongClick = onLongClick, selected = selected.takeIf { selectionMode })
             .padding(start = 24.dp, end = 20.dp, top = 4.dp, bottom = 4.dp)
     ) {
         Row(
@@ -553,14 +558,14 @@ internal fun SelectableSongRow(
 @Composable
 internal fun SongGridCard(
     song: Song,
-    selected: Boolean,
+    selected: Boolean? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .tapScaleSelectable(onClick = onClick, onLongClick = onLongClick)
+            .tapScaleSelectable(onClick = onClick, onLongClick = onLongClick, selected = selected)
     ) {
         Box(
             modifier = Modifier
@@ -569,7 +574,7 @@ internal fun SongGridCard(
                 .clip(RoundedCornerShape(12.dp))
         ) {
             AlbumArt(song = song, modifier = Modifier.fillMaxSize())
-            SelectionOverlay(selected, RoundedCornerShape(12.dp))
+            SelectionOverlay(selected == true, RoundedCornerShape(12.dp))
         }
         Spacer(Modifier.height(8.dp))
         Text(song.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -587,11 +592,11 @@ internal fun SongGridCard(
 internal fun AlbumCard(
     group: AlbumGroup,
     onClick: () -> Unit,
-    selected: Boolean = false,
+    selected: Boolean? = null,
     onLongClick: () -> Unit = {}
 ) {
     val year = group.songs.firstOrNull()?.releaseYear
-    Column(modifier = Modifier.fillMaxWidth().tapScaleSelectable(onClick, onLongClick)) {
+    Column(modifier = Modifier.fillMaxWidth().tapScaleSelectable(onClick, onLongClick, selected)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -616,7 +621,7 @@ internal fun AlbumCard(
                     )
                 }
             }
-            SelectionOverlay(selected, RoundedCornerShape(14.dp))
+            SelectionOverlay(selected == true, RoundedCornerShape(14.dp))
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -644,10 +649,10 @@ internal fun AlbumCard(
 internal fun ArtistCard(
     group: ArtistGroup,
     onClick: () -> Unit,
-    selected: Boolean = false,
+    selected: Boolean? = null,
     onLongClick: () -> Unit = {}
 ) {
-    Column(modifier = Modifier.fillMaxWidth().tapScaleSelectable(onClick, onLongClick)) {
+    Column(modifier = Modifier.fillMaxWidth().tapScaleSelectable(onClick, onLongClick, selected)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -658,7 +663,7 @@ internal fun ArtistCard(
             contentAlignment = Alignment.Center
         ) {
             ArtistImage(artist = group.artist, modifier = Modifier.fillMaxSize())
-            SelectionOverlay(selected, RoundedCornerShape(16.dp))
+            SelectionOverlay(selected == true, RoundedCornerShape(16.dp))
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -680,7 +685,7 @@ internal fun GenreCard(
     group: GenreGroup,
     onClick: () -> Unit,
     onPlay: () -> Unit,
-    selected: Boolean = false,
+    selected: Boolean? = null,
     onLongClick: () -> Unit = {}
 ) {
     val rule = genreRuleFor(group.genre)
@@ -702,7 +707,7 @@ internal fun GenreCard(
                     end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
                 )
             )
-            .tapScaleSelectable(onClick, onLongClick)
+            .tapScaleSelectable(onClick, onLongClick, selected)
     ) {
         Column(
             modifier = Modifier
@@ -736,7 +741,7 @@ internal fun GenreCard(
                 .tapScale(onPlay)
         )
 
-        SelectionOverlay(selected, RoundedCornerShape(14.dp))
+        SelectionOverlay(selected == true, RoundedCornerShape(14.dp))
     }
 }
 
@@ -756,7 +761,7 @@ internal fun FolderCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .tapScaleSelectable(onClick, onLongClick)
+            .tapScaleSelectable(onClick, onLongClick, selected.takeIf { selectionMode })
     ) {
         Box(
             modifier = Modifier
@@ -877,7 +882,7 @@ internal fun CollectionListRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .let { if (onLongClick != null) it.tapScaleSelectable(onClick, onLongClick) else it.tapScale(onClick) }
+                .let { if (onLongClick != null) it.tapScaleSelectable(onClick, onLongClick, selected.takeIf { selectionMode }) else it.tapScale(onClick) }
                 .padding(horizontal = 24.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1087,10 +1092,10 @@ internal fun PlaylistCard(
     songs: List<Song>,
     onClick: () -> Unit,
     onPlay: () -> Unit,
-    selected: Boolean = false,
+    selected: Boolean? = null,
     onLongClick: () -> Unit = {}
 ) {
-    Column(modifier = Modifier.fillMaxWidth().tapScaleSelectable(onClick, onLongClick)) {
+    Column(modifier = Modifier.fillMaxWidth().tapScaleSelectable(onClick, onLongClick, selected)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1110,7 +1115,7 @@ internal fun PlaylistCard(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
                 )
             }
-            SelectionOverlay(selected, RoundedCornerShape(14.dp))
+            SelectionOverlay(selected == true, RoundedCornerShape(14.dp))
         }
         Spacer(Modifier.height(8.dp))
         Text(playlist.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1163,7 +1168,7 @@ internal fun PlaylistGrid(
             PlaylistCard(
                 playlist = playlist,
                 songs = songs,
-                selected = playlist.id in selectedIds,
+                selected = (playlist.id in selectedIds).takeIf { selectionMode },
                 onClick = { if (selectionMode) onToggleSelect(playlist.id) else onClick(playlist.id) },
                 onLongClick = { onToggleSelect(playlist.id) },
                 onPlay = { if (songs.isNotEmpty()) onPlay(songs) }
@@ -1336,6 +1341,30 @@ internal fun SourceWarningBanner(
 }
 
 @Composable
+internal fun MusicAccessBanner(onAllow: () -> Unit, onDismiss: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 24.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .clip(AppShapes.dialog)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(stringResource(AppR.string.library_no_access_title), style = MaterialTheme.typography.titleSmall)
+        Text(
+            stringResource(AppR.string.library_no_access_message),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(modifier = Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton(stringResource(AppR.string.action_dismiss), onDismiss, style = PillStyle.PLAIN)
+            PillButton(stringResource(AppR.string.library_allow_access), onAllow)
+        }
+    }
+}
+
+@Composable
 fun SourceFilterRow(
     sources: List<LibrarySourceFilter>,
     selected: LibrarySourceFilter,
@@ -1356,7 +1385,7 @@ fun SourceFilterRow(
                 modifier = Modifier
                     .clip(RoundedCornerShape(7.dp))
                     .background(if (isSelected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
-                    .tapScale { onSelect(source) }
+                    .tapScaleChoice(isSelected, Role.RadioButton) { onSelect(source) }
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {

@@ -64,11 +64,10 @@ object EqualizerController {
 
     fun setMasterEnabled(enabled: Boolean) {
         masterEnabled = enabled
-        runCatching {
-            bassBoost?.enabled = enabled
-            virtualizer?.enabled = enabled
-            loudnessEnhancer?.enabled = enabled && loudnessOn
-        }
+        // Each on its own, so one the phone refuses doesn't leave the others as they were.
+        runCatching { bassBoost?.let { it.enabled = enabled && it.roundedStrength > 0 } }
+        runCatching { virtualizer?.let { it.enabled = enabled && it.roundedStrength > 0 } }
+        runCatching { loudnessEnhancer?.enabled = enabled && loudnessOn }
     }
 
     fun setBassBoostStrength(strength: Int) {

@@ -1,20 +1,21 @@
 package `in`.caffeinelabs.cassettecat.data.radio
 
+import `in`.caffeinelabs.cassettecat.data.SavedJson
 import android.content.Context
-import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
-import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private val Context.radioFavoritesDataStore by preferencesDataStore(name = "radio_favorites", corruptionHandler = resetWhenDamaged)
-private val FAVORITE_STATIONS_KEY = stringPreferencesKey("favorite_stations_json")
+private val savedStations = SavedJson("favorite_stations_json", ListSerializer(RadioStation.serializer()), emptyList()) { old, new ->
+    (old + new).distinctBy { it.uuid }
+}
 
 class RadioFavoritesRepository(private val context: Context) {
-    val favoriteStations: Flow<List<RadioStation>> = context.radioFavoritesDataStore.data.map { it.decode() }
+    val favoriteStations: Flow<List<RadioStation>> = context.radioFavoritesDataStore.data.map(savedStations::read)
 
     suspend fun add(station: RadioStation) {
         update { list -> if (list.any { it.uuid == station.uuid }) list else list + station }
@@ -26,10 +27,7 @@ class RadioFavoritesRepository(private val context: Context) {
 
     private suspend fun update(transform: (List<RadioStation>) -> List<RadioStation>) {
         context.radioFavoritesDataStore.edit { prefs ->
-            prefs[FAVORITE_STATIONS_KEY] = sharedJson.encodeToString(transform(prefs.decode()))
+            savedStations.write(prefs, transform(savedStations.read(prefs)))
         }
     }
-
-    private fun Preferences.decode(): List<RadioStation> =
-        this[FAVORITE_STATIONS_KEY]?.let { runCatching { sharedJson.decodeFromString<List<RadioStation>>(it) }.getOrNull() } ?: emptyList()
 }

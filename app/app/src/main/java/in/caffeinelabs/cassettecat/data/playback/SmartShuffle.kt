@@ -58,26 +58,6 @@ object SmartShuffle {
         return shuffled to 0
     }
 
-    fun reShuffleCycle(
-        originalQueue: List<Song>,
-        justPlayed: Song?,
-        skippedIds: Set<String> = emptySet()
-    ): List<Song> {
-        if (originalQueue.isEmpty()) return emptyList()
-        val shuffled = shuffleUpcoming(
-            upcoming = originalQueue,
-            recentHistory = listOfNotNull(justPlayed),
-            skippedIds = skippedIds,
-            previousSong = justPlayed
-        )
-        if (shuffled.size > 1 && shuffled.first().id == justPlayed?.id) {
-            val mutable = shuffled.toMutableList()
-            mutable.add(mutable.removeAt(0))
-            return mutable
-        }
-        return shuffled
-    }
-
     fun spreadArtists(pool: MutableList<Song>, previousSong: Song?): List<Song> {
         if (pool.size < 2) return pool
 
