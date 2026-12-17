@@ -481,6 +481,7 @@ class CoreLogicTest {
             RemoteAlbumArtLoader.withoutSignIn("http://192.168.1.5:4533/rest/getCoverArt.view?id=al-1&u=me&t=aa&s=11&v=1&c=app&f=json")
         )
         assertEquals("http://nas:8096/Items/1/Images/Primary", RemoteAlbumArtLoader.withoutSignIn("http://nas:8096/Items/1/Images/Primary?api_key=k"))
+        assertEquals("http://nas:8096/Items/1/Images/Primary", RemoteAlbumArtLoader.withoutSignIn("http://nas:8096/Items/1/Images/Primary?ApiKey=k"))
         assertEquals("http://192.168.1.9:47800/artwork?id=7", RemoteAlbumArtLoader.withoutSignIn("http://192.168.1.9:47800/artwork?id=7&code=123456"))
         assertEquals("https://music.example/cover", RemoteAlbumArtLoader.withoutSignIn("https://user:secret@music.example/cover"))
     }
