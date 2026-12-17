@@ -155,15 +155,17 @@ object ServerAddresses {
 
     /**
      * The first of [addresses] that answers as this server. One without HTTPS has to give the same [identity] as the
-     * other address, or as the server signed in to ([known]) while the other doesn't answer.
+     * server signed in to ([known]), or as the other address when there's none.
      */
     internal fun pickAddress(addresses: List<String>, known: String?, identity: (String) -> String?): Picked? {
         val first = addresses.first()
         val other = addresses.getOrNull(1)
-        val found = identity(first) ?: return other?.takeIf { identity(it) != null }?.let { Picked(it, answers = true) }
+        val found = identity(first) ?: return other?.takeIf { identity(it)?.let { id -> known == null || it.startsWith("https:") || id == known } == true }
+            ?.let { Picked(it, answers = true) }
         if (other == null || first.startsWith("https:")) return Picked(first, answers = true)
         val expected = identity(other)
-        return if (found == (expected ?: known ?: found)) Picked(first, answers = true) else Picked(other, answers = expected != null)
+        val wanted = known ?: expected ?: return Picked(first, answers = true)
+        return if (found == wanted) Picked(first, answers = true) else Picked(other, answers = expected == wanted)
     }
 
     // Neither needs a sign-in. The body is read because a home address on someone else's network can be a router.

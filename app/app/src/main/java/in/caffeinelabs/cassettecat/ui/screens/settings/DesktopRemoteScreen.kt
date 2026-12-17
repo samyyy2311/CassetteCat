@@ -217,6 +217,7 @@ private fun DesktopPairingForm(
                         target != null && approval == ApprovalResult.NOT_ALLOWED ->
                             stringResource(AppR.string.desktop_remote_not_allowed, target.name)
                         target != null && approval == ApprovalResult.UNREACHABLE -> stringResource(AppR.string.desktop_remote_unreachable)
+                        target != null && approval == ApprovalResult.NOT_SAVED -> stringResource(AppR.string.desktop_remote_not_saved)
                         target != null && target.name == previousName ->
                             stringResource(AppR.string.desktop_remote_code_changed, target.name)
                         target != null -> stringResource(AppR.string.desktop_remote_code_hint, target.name)
@@ -299,6 +300,7 @@ private fun pairingError(result: PairingResult?): Int? = when (result) {
     PairingResult.WRONG_CODE -> AppR.string.desktop_remote_wrong_code
     PairingResult.UNREACHABLE -> AppR.string.desktop_remote_unreachable
     PairingResult.OTHER_COMPUTER -> AppR.string.desktop_remote_other_computer
+    PairingResult.NOT_SAVED -> AppR.string.desktop_remote_not_saved
     PairingResult.PAIRED, PairingResult.UNCHECKED, null -> null
 }
 

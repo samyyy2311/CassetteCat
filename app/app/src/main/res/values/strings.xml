@@ -350,6 +350,7 @@
     <string name="desktop_remote_unchecked_confirm">Connect anyway</string>
     <string name="desktop_remote_wrong_code">That code doesn’t match the one on the computer.</string>
     <string name="desktop_remote_unreachable">Couldn’t reach the computer. Check it’s on the same Wi-Fi, or wait a minute after several wrong codes.</string>
+    <string name="desktop_remote_not_saved">Couldn’t save the pairing on this phone. Try again.</string>
     <string name="desktop_remote_forget">Forget this computer</string>
     <string name="desktop_remote_forget_description">Pair again with a new address or code</string>
     <string name="desktop_remote_forget_title">Forget this computer?</string>

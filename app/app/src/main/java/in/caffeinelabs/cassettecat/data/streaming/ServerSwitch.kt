@@ -91,6 +91,8 @@ internal class ServerSongMatch(private val prefix: String, oldSongs: List<Backup
 
     fun isInLibrary(id: String) = id in byId
 
+    fun isSameSong(id: String) = old[id]?.let { song -> byId[id]?.let { songMatchKey(it.title, it.artist) == songMatchKey(song.title, song.artist) } } == true
+
     /** A song set aside earlier that this server has goes to its id here; every other id stays as it is. */
     fun foundAgain(id: String) = if (id.startsWith(setAside)) newId(id) else id
 
@@ -147,9 +149,10 @@ internal class ServerSwitch private constructor(
             ServerSwitch(context, protocol, server, emptyList(), match, total = 0, found = 0, downloads = 0).apply()
         }
 
-        /** A restore leaves a server before the next one's songs are known, so they're looked for once its [library] first loads. */
+        /** A restore leaves a server before the next one's songs are known, so they're looked for whenever its [library] brings new ones. */
         suspend fun findSetAside(context: Context, protocol: StreamingProtocol, library: List<Song>) {
-            if (ServerSongs.load(context, protocol)?.songs?.isEmpty() != true) return
+            val known = ServerSongs.load(context, protocol)?.songs?.mapTo(HashSet()) { it.id } ?: return
+            if (library.all { it.id in known }) return
             val match = ServerSongMatch("${protocol.name.lowercase()}:", emptyList(), library)
             SongMetadataOverridesRepository.getInstance(context).changeSongIds(match::foundAgain)
             PlaylistRepository(context).changeSongIds(match::foundAgain)
@@ -170,7 +173,13 @@ internal class ServerSwitch private constructor(
             val prefix = "${protocol.name.lowercase()}:"
             val songs = library()
             val match = ServerSongMatch(prefix, saved?.takeIf { it.server.isSameAccountAs(last) }?.songs.orEmpty(), songs)
-            if (match.sameSongs && last.username.equals(server.username, ignoreCase = true)) return@withContext null
+            if (match.sameSongs && last.username.equals(server.username, ignoreCase = true)) {
+                // An id that names another song on this server would otherwise download it under the old song.
+                val downloads = SongDownloadRepository.getInstance(context)
+                val unsure: (String) -> Boolean = { match.isFrom(it) && !match.isSameSong(it) }
+                if (downloads.downloads.value.keys.any(unsure)) downloads.removeFromOldServer(unsure)
+                return@withContext null
+            }
 
             val likes = FavoritesRepository(context).favoriteIds.first()
             val inPlaylists = PlaylistRepository(context).playlists.first().flatMap { it.songIds }

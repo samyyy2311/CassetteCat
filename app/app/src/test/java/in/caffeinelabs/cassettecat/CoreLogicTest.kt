@@ -825,6 +825,8 @@ class CoreLogicTest {
         val match = serverMatch(old, old.drop(2) + serverSong(2, "Renamed") + serverSong(30, "New"))
         assertTrue(match.sameSongs)
         (old.map { it.id }).forEach { assertEquals(it, match.newId(it)) }
+        // Only a download that's still the same song is kept.
+        assertEquals(listOf(true, false, false), listOf("subsonic:3", "subsonic:2", "subsonic:1").map(match::isSameSong))
         val aside = serverMatch(listOf(serverSong(50, "New")), listOf(serverSong(50, "Other"))).newId("subsonic:50")
         assertEquals("subsonic:30", match.newId(aside))
         val home = StreamingServerConfig(serverUrl = "http://192.168.1.5:4533", username = "Sam", awayUrl = "https://music.example.com/")
@@ -1976,6 +1978,11 @@ class CoreLogicTest {
         assertEquals(ServerAddresses.Picked(away, false), pick("a", home to "b"))
         assertEquals(ServerAddresses.Picked(home, true), pick(null, home to "a"))
         assertNull(pick("a"))
+        // The server signed in to wins over whatever the other address calls itself.
+        assertEquals(ServerAddresses.Picked(home, true), pick("a", home to "a", away to "b"))
+        assertEquals(ServerAddresses.Picked(away, false), pick("a", home to "c", away to "b"))
+        assertEquals(ServerAddresses.Picked(away, true), pick("a", home to "c", away to "a"))
+        assertNull(ServerAddresses.pickAddress(listOf("http://10.0.0.2:4533", home), "a", mapOf(home to "b")::get))
         // HTTPS already says whose address it is, and one address has nothing to be compared with.
         assertEquals(ServerAddresses.Picked(away, true), ServerAddresses.pickAddress(listOf(away, home), null, mapOf(away to "a", home to "b")::get))
         assertEquals(ServerAddresses.Picked(home, true), ServerAddresses.pickAddress(listOf(home), "a", mapOf(home to "b")::get))
@@ -2083,9 +2090,13 @@ class CoreLogicTest {
             DESKTOP_ADDRESS to "192.168.1.20:47800#ABC234", DESKTOP_HISTORY_SENT_TO to "ABC234",
             DESKTOP_IMPORTS_FETCHED to "ABC234:7", DESKTOP_TOTALS_SENT_TO to "OLDER2"
         )
-        // Nothing is lost while the phone can't encrypt, and it's tried again.
-        val kept = EncryptPairingCode { it }.migrate(old)
-        assertTrue(EncryptPairingCode { it }.shouldMigrate(kept))
+        // Nothing changes while the phone can't encrypt, and it's tried again.
+        assertEquals(old, EncryptPairingCode { null }.migrate(old))
+        assertTrue(EncryptPairingCode { null }.shouldMigrate(old))
+        val kept = old.toMutablePreferences().apply {
+            this[DESKTOP_ADDRESS] = "192.168.1.20:47800"
+            this[DESKTOP_CODE] = "ABC234"
+        }
         val migration = EncryptPairingCode { "iv:" + it.reversed() }
         for (saved in listOf(old, kept)) {
             assertTrue(migration.shouldMigrate(saved))

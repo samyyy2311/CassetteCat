@@ -70,7 +70,7 @@ import java.time.ZoneId
 private val Context.desktopRemoteDataStore by preferencesDataStore(
     name = "desktop_remote",
     corruptionHandler = resetWhenDamaged,
-    produceMigrations = { context -> listOf(EncryptPairingCode(CredentialStore(context)::encryptOrKeep)) }
+    produceMigrations = { context -> listOf(EncryptPairingCode(CredentialStore(context)::encryptOrNull)) }
 )
 internal val DESKTOP_ADDRESS = stringPreferencesKey("address")
 // Encrypted, and different for every pairing, so it also says which pairing something was sent to.
@@ -142,18 +142,18 @@ internal suspend fun movedDesktop(
     return sameName.firstOrNull { isPaired(it) }
 }
 
-// A phone that can't encrypt right now stays paired, and the next start tries again.
-private fun CredentialStore.encryptOrKeep(code: String): String = runCatching { encrypt(code) }.getOrDefault(code)
+private fun CredentialStore.encryptOrNull(code: String): String? = runCatching { encrypt(code) }.getOrNull()
 
 /** Up to 1.12.0 the pairing code was saved as it is, at the end of the address and as the mark of what was sent to it. */
-internal class EncryptPairingCode(private val encrypt: (String) -> String) : DataMigration<Preferences> {
+internal class EncryptPairingCode(private val encrypt: (String) -> String?) : DataMigration<Preferences> {
     override suspend fun shouldMigrate(currentData: Preferences): Boolean =
         currentData[DESKTOP_ADDRESS]?.contains('#') == true || currentData[DESKTOP_CODE]?.contains(':') == false
 
     override suspend fun migrate(currentData: Preferences): Preferences {
         val address = currentData[DESKTOP_ADDRESS] ?: return currentData
         val code = currentData[DESKTOP_CODE] ?: parseDesktopAddress(address)?.code ?: return currentData
-        val encrypted = encrypt(code)
+        // Left as it is until the phone can encrypt, and tried again at the next start.
+        val encrypted = encrypt(code) ?: return currentData
         return currentData.toMutablePreferences().also { prefs ->
             prefs[DESKTOP_ADDRESS] = address.substringBefore('#')
             prefs[DESKTOP_CODE] = encrypted
@@ -230,9 +230,9 @@ internal fun findAllInLibrary(tracks: List<HandoffTrack>, library: List<Song>): 
  * [OTHER_COMPUTER] when the code doesn't go with the computer that answered. [UNCHECKED] when the code has no check,
  * as an older computer's doesn't, so nothing was sent and the person has to agree to go without.
  */
-enum class PairingResult { PAIRED, INVALID_ADDRESS, WRONG_CODE, OTHER_COMPUTER, UNCHECKED, UNREACHABLE }
+enum class PairingResult { PAIRED, INVALID_ADDRESS, WRONG_CODE, OTHER_COMPUTER, UNCHECKED, UNREACHABLE, NOT_SAVED }
 
-enum class ApprovalResult { PAIRED, NOT_ALLOWED, UNREACHABLE, UNSUPPORTED }
+enum class ApprovalResult { PAIRED, NOT_ALLOWED, UNREACHABLE, UNSUPPORTED, NOT_SAVED }
 
 data class DesktopRemoteState(
     val loaded: Boolean = false,
@@ -454,13 +454,19 @@ class DesktopRemoteRepository private constructor(context: Context) {
         _found.value = desktops
         val current = state.value
         val address = current.address ?: return
+        val fingerprint = dataStore.data.first()[DESKTOP_CERTIFICATE]
         val moved = movedDesktop(desktops.filter { it.name == current.name }, address) { desktop ->
-            val fingerprint = dataStore.data.first()[DESKTOP_CERTIFICATE]
             fingerprint == null || apiClient.hasCertificate(desktop.host, desktop.port, fingerprint)
         } ?: return
-        // It could be unpaired, or another one paired, while this one was looked for.
-        if (state.value.address != address) return
-        save("${moved.host}:${moved.port}#${address.code}", moved.name)
+        // It could be forgotten, or another one paired, while this one was looked for.
+        scope.launch {
+            dataStore.edit {
+                if (it.desktopAddress() == address && it[DESKTOP_CERTIFICATE] == fingerprint) {
+                    it[DESKTOP_ADDRESS] = "${moved.host}:${moved.port}"
+                    it[DESKTOP_NAME] = moved.name
+                }
+            }
+        }.join()
     }
 
     private fun refindSoon() {
@@ -493,6 +499,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         when (pairAddress("${desktop.host}:${desktop.port}#${status.code.orEmpty()}", desktop.name) { it == fingerprint }) {
             PairingResult.PAIRED -> ApprovalResult.PAIRED
             PairingResult.UNREACHABLE -> ApprovalResult.UNREACHABLE
+            PairingResult.NOT_SAVED -> ApprovalResult.NOT_SAVED
             else -> ApprovalResult.NOT_ALLOWED
         }
     }
@@ -528,9 +535,9 @@ class DesktopRemoteRepository private constructor(context: Context) {
     private suspend fun pairAddress(text: String, name: String?, isRightComputer: (String) -> Boolean): PairingResult {
         val address = parseDesktopAddress(text) ?: return PairingResult.INVALID_ADDRESS
         return when (val answer = apiClient.acceptsPairingCode(address.host, address.port, address.code, isRightComputer)) {
-            is CodeAnswer.Accepted -> PairingResult.PAIRED.also {
-                save(text, name, controlling = true, certificate = pairingCertificateAt(address.host, answer.fingerprint))
-            }
+            is CodeAnswer.Accepted ->
+                if (save(text, name, controlling = true, certificate = pairingCertificateAt(address.host, answer.fingerprint))) PairingResult.PAIRED
+                else PairingResult.NOT_SAVED
             CodeAnswer.Refused -> PairingResult.WRONG_CODE
             CodeAnswer.OtherComputer -> PairingResult.OTHER_COMPUTER
             null -> PairingResult.UNREACHABLE
@@ -561,9 +568,9 @@ class DesktopRemoteRepository private constructor(context: Context) {
     }
 
     // Waited for, so the certificate met while pairing isn't forgotten before the saved one takes over.
-    private suspend fun save(address: String, name: String?, controlling: Boolean? = null, certificate: DesktopCertificate? = null) {
-        val (host, port, code) = parseDesktopAddress(address) ?: return
-        val encrypted = withContext(Dispatchers.IO) { credentials.encryptOrKeep(code) }
+    private suspend fun save(address: String, name: String?, controlling: Boolean? = null, certificate: DesktopCertificate? = null): Boolean {
+        val (host, port, code) = parseDesktopAddress(address) ?: return false
+        val encrypted = withContext(Dispatchers.IO) { credentials.encryptOrNull(code) } ?: return false
         scope.launch {
             dataStore.edit {
                 if (it.desktopAddress()?.code != code) {
@@ -582,6 +589,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
                 if (certificate != null) it[DESKTOP_CERTIFICATE] = certificate.fingerprint
             }
         }.join()
+        return true
     }
 
     fun requestTransfer(toDesktop: Boolean) {
