@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import android.net.Uri
 import android.util.Base64
 import `in`.caffeinelabs.cassettecat.data.download.DownloadSettingsRepository
+import `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryFolderRepository
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
@@ -167,15 +168,20 @@ class BackupRepository(private val context: Context) {
             val bundle = saved.withSongIdsOf(localSongs(), anotherInstall = saved.installId != installId())
             // The covers are the most there is to write, so a full disk stops this before anything has changed.
             val playlists = bundle.playlists.map { it.withSavedCover() }
+            val startedAt = System.currentTimeMillis()
             val previous = currentData()
             val previousPlaylists = playlistRepository.playlists.first()
             val previousServerSongs = StreamingProtocol.entries.associateWith { ServerSongs.load(context, it) }
             val edits = SongMetadataOverridesRepository.getInstance(context)
             val previousEdits = edits.overrides.value
+            val leaving = otherServers(bundle)
+            val downloaded = SongDownloadRepository.getInstance(context).downloads.value.keys
+            var left = false
             applyOrPutBack(
                 apply = {
                     // Before the backup's own playlists and likes, whose songs are on its server.
-                    otherServers(bundle).forEach { (protocol, server) -> ServerSwitch.leaveLastServer(context, protocol, server) }
+                    leaving.forEach { (protocol, server) -> ServerSwitch.leaveLastServer(context, protocol, server) }
+                    left = true
                     applySettings(bundle, puttingBack = false)
                     statsRepository.restore(bundle.listeningLog, bundle.listeningStatsMonthly, bundle.listeningMilestones)
                     playlistRepository.restore(playlists)
@@ -188,8 +194,9 @@ class BackupRepository(private val context: Context) {
                     previousServerSongs.forEach { (protocol, songs) -> if (songs != null) ServerSongs.save(context, protocol, songs) }
                     playlists.forEach { if (it.coverType == PlaylistCoverType.IMAGE) it.coverValue?.let(coverStorage::delete) }
                     // The most there is to write, so last: if a full disk stops it, the rest is back already.
-                    statsRepository.replaceAll(previous.listeningLog, previous.listeningStatsMonthly, previous.listeningMilestones)
-                }
+                    statsRepository.replaceAll(previous.listeningLog, previous.listeningStatsMonthly, previous.listeningMilestones, keepSince = startedAt)
+                },
+                downloadsGone = { left && leaving.keys.any { protocol -> downloaded.any { it.startsWith(protocol.name.lowercase() + ":") } } }
             )
             previous.serviceSettings.offlineBlackoutMode && !bundle.serviceSettings.offlineBlackoutMode
         }

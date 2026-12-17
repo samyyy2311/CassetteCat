@@ -252,6 +252,7 @@
     <string name="backup_restore_needs_music">This backup has songs from your phone. Allow access to your music, then restore it again, so your likes and playlists find the right songs.</string>
     <string name="backup_restore_other_server">This backup uses a different music server. Songs downloaded from your current one will be removed.</string>
     <string name="backup_restore_put_back">Restore failed. Your previous data was put back.</string>
+    <string name="backup_restore_put_back_without_downloads">Restore failed. Your previous data was put back, but songs downloaded from your last server need downloading again.</string>
     <string name="backup_restore_not_put_back">Restore failed, and some of your previous data couldn’t be put back. Check that your phone has free space, then restore the backup again.</string>
     <string name="backup_restore_failed">Restore failed: the file may not be a valid CassetteCat backup.</string>
     <string name="backup_listening_section">LISTENING RECORD</string>

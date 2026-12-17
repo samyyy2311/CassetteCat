@@ -276,9 +276,11 @@ class ListeningStatsRepository(private val context: Context) {
         BackupManager(context).dataChanged()
     }
 
-    suspend fun replaceAll(listens: List<Listen>, earlierMonthly: Map<String, MonthlyStats>, milestones: List<Milestone>) {
-        val unique = listens.distinctBy { it.identity }
+    /** Listens made from [keepSince] on stay, as playback goes on meanwhile. */
+    suspend fun replaceAll(listens: List<Listen>, earlierMonthly: Map<String, MonthlyStats>, milestones: List<Milestone>, keepSince: Long? = null) {
         ListeningLog.lock.withLock {
+            val newer = keepSince?.let { since -> loaded().filter { it.at >= since } }.orEmpty()
+            val unique = (listens + newer).distinctBy { it.identity }
             withContext(Dispatchers.IO + NonCancellable) {
                 writeLog(unique)
                 ListeningLog.listens.value = unique
