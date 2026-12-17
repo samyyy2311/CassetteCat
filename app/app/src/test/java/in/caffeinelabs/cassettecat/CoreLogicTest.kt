@@ -2020,6 +2020,9 @@ class CoreLogicTest {
         assertThrows(Exception::class.java) { import((play("A") + "\n{\"listened_at\":17").byteInputStream()) }
         assertThrows(Exception::class.java) { import((play("A") + "\n17\n" + play("B")).byteInputStream()) }
         assertThrows(HistoryTooLargeException::class.java) { csvRows(java.io.StringReader("\"" + "\"\"".repeat(70_000))).toList() }
+        assertThrows(HistoryTooLargeException::class.java) { csvRows(java.io.StringReader("a".repeat(64 * 1024 + 1))).toList() }
+        assertThrows(HistoryTooLargeException::class.java) { csvRows(java.io.StringReader("\"" + "\"\"".repeat(64 * 1024 + 1))).toList() }
+        assertEquals(64 * 1024, csvRows(java.io.StringReader("a".repeat(64 * 1024))).single().single().length)
 
         // As from a zip that unpacks without end.
         fun endless(start: String) = SequenceInputStream(start.byteInputStream(), object : InputStream() {

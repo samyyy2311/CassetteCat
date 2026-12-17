@@ -539,6 +539,7 @@ internal fun csvRows(reader: Reader): Sequence<List<String>> = sequence {
         }
         c = next
     }
+    if (field.length > MAX_CSV_FIELD) throw HistoryTooLargeException()
     row += field.toString()
     if (row.any { it.isNotEmpty() }) yield(row)
 }
