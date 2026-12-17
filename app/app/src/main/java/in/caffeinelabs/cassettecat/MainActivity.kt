@@ -1,5 +1,9 @@
 package `in`.caffeinelabs.cassettecat
 
+import kotlinx.coroutines.flow.first
+import `in`.caffeinelabs.cassettecat.data.OnboardingRepository
+import androidx.compose.runtime.produceState
+import android.os.SystemClock
 import android.app.Activity
 import android.app.SearchManager
 import android.content.Intent
@@ -57,6 +61,7 @@ object AppShortcutAction {
 }
 
 private const val REQUEST_WAITING = "request_waiting"
+private const val SPLASH_TIMEOUT_MS = 3_000L
 
 class MainActivity : ComponentActivity() {
     private val shortcutAction = mutableStateOf<String?>(null)
@@ -101,9 +106,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val context = LocalContext.current
             val appPreferencesRepository = remember { AppPreferencesRepository(context) }
+            // Read once, as finishing setup moves on to the app by itself.
+            val onboardingCompleted by produceState<Boolean?>(null) { value = OnboardingRepository(context).onboardingCompleted.first() }
             // Waits for the saved preferences, so a Light theme doesn't open on a frame of the default Dark one.
             val preferences = appPreferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = null).value
                 ?: return@setContent
+            val completed = onboardingCompleted ?: return@setContent
             SideEffect { preferencesLoaded = true }
             val theme = preferences.shownTheme(isSystemInDarkTheme())
             val lightTheme = theme == AppTheme.LIGHT
@@ -132,6 +140,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         CassetteCatNavHost(
+                            onboardingCompleted = completed,
                             shortcutAction = shortcutAction.value,
                             shortcutQuery = shortcutQuery.value,
                             shortcutMediaType = shortcutMediaType.value,
@@ -162,10 +171,11 @@ class MainActivity : ComponentActivity() {
 
     // Keeps the splash up until the saved theme is known, so it hands straight over to the page in its own colours.
     private fun holdSplashUntilPreferencesLoad() {
+        val giveUpAt = SystemClock.elapsedRealtime() + SPLASH_TIMEOUT_MS
         val content = findViewById<View>(android.R.id.content)
         content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
-                if (!preferencesLoaded) return false
+                if (!preferencesLoaded && SystemClock.elapsedRealtime() < giveUpAt) return false
                 content.viewTreeObserver.removeOnPreDrawListener(this)
                 return true
             }

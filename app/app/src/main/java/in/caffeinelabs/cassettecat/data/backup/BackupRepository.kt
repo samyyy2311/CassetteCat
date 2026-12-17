@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import android.net.Uri
-import android.util.Log
 import android.util.Base64
 import `in`.caffeinelabs.cassettecat.data.download.DownloadSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
@@ -111,15 +110,10 @@ class BackupRepository(private val context: Context) {
         return ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
     }
 
-    // Empty without access to the phone's music, which some Android versions report as an error.
+    // Empty without access to the phone's music.
     private suspend fun localSongs(): List<Song> {
         LocalLibraryRepository.invalidateCache()
-        return try {
-            LocalLibraryRepository(context).allSongs()
-        } catch (e: SecurityException) {
-            Log.w("BackupRepository", "The phone's songs can't be read", e)
-            emptyList()
-        }
+        return LocalLibraryRepository(context).allSongs()
     }
 
     // Null when the file can't be opened or is too large to be a backup.

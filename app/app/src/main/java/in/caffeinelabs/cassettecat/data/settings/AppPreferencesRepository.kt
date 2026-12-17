@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.settings
 
+import `in`.caffeinelabs.cassettecat.data.ResetSettings
 import android.content.Context
 import android.os.Build
 import androidx.datastore.preferences.core.MutablePreferences
@@ -29,7 +30,7 @@ private val LISTENING_STATS_ENABLED = booleanPreferencesKey("listening_stats_ena
 
 // Whether listening was recorded is lost with a damaged file, so it stays off until the person turns it on again.
 private val Context.appPreferencesDataStore by preferencesDataStore(
-    name = "app_preferences", corruptionHandler = resetWhenDamagedTo(LISTENING_STATS_ENABLED to false)
+    name = ResetSettings.PREFERENCES, corruptionHandler = resetWhenDamagedTo(ResetSettings.PREFERENCES, LISTENING_STATS_ENABLED to false)
 )
 
 private val THEME_ACCENT = stringPreferencesKey("theme_accent")

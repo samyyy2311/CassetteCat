@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.navigation
 
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -72,7 +73,8 @@ fun BottomNavBar(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = margin)
-                .alpha(contentAlpha),
+                .alpha(contentAlpha)
+                .selectableGroup(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.map { it.item() }.forEach { item ->
@@ -104,7 +106,8 @@ fun NavRail(
             .alpha(contentAlpha)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
             // A short window can't fit every tab, so the rail scrolls rather than cutting the last ones off.
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .selectableGroup(),
         verticalArrangement = Arrangement.Center
     ) {
         tabs.map { it.item() }.forEach { item ->

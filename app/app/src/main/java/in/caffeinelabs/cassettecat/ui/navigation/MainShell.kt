@@ -2,6 +2,9 @@
 
 package `in`.caffeinelabs.cassettecat.ui.navigation
 
+import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
+import `in`.caffeinelabs.cassettecat.data.ResetSettings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.core.net.toUri
@@ -439,6 +442,7 @@ fun MainShell(
     var updatePrompt by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
     var whatsNew by remember { mutableStateOf(emptyList<ReleaseSection>()) }
     var discordInvite by remember { mutableStateOf(false) }
+    var resetSettings by remember { mutableStateOf(emptySet<String>()) }
     // On New Year's Eve the year's Rewind is offered once, if there's any listening in it.
     var rewindOffer by rememberSaveable { mutableStateOf<Int?>(null) }
     var rewindToOpen by rememberSaveable { mutableStateOf<String?>(null) }
@@ -460,6 +464,9 @@ fun MainShell(
         }
     }
     LaunchedEffect(Unit) {
+        // Read first, as a damaged file is only found by reading it.
+        FavoritesRepository(context).favoriteIds.first()
+        resetSettings = withContext(Dispatchers.IO) { ResetSettings.read() }
         whatsNew = unseenReleaseNotes(context, BuildConfig.VERSION_NAME)
         if (BuildConfig.UPDATE_CHECKS && ServiceSettingsRepository(context).settings.first().isEnabled(ExternalService.GITHUB_UPDATES)) {
             // Kept when the check fails, so a sheet a notification just opened stays.
@@ -468,7 +475,7 @@ fun MainShell(
         // Never stacked on another launch sheet, and only once the app has been in use for a few days.
         val installedAt = context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
         val now = System.currentTimeMillis()
-        if (whatsNew.isEmpty() && updatePrompt == null && rewindOffer == null &&
+        if (resetSettings.isEmpty() && whatsNew.isEmpty() && updatePrompt == null && rewindOffer == null &&
             appPreferencesRepository.discordInviteDue(installedAt + DISCORD_INVITE_DELAY_MS, now)
         ) {
             discordInvite = true
@@ -1135,8 +1142,9 @@ fun MainShell(
                         PrivacyScreen(viewModel = viewModel(), onBack = { navController.popBackStack() }, listBottomPadding = contentPadding.calculateBottomPadding())
                     }
                     composable(MainRoute.STATS) {
-                        // As the start tab it's the first page; opened from Settings, Settings is behind it.
-                        val openedAsTab = currentTab == MainRoute.STATS && navController.previousBackStackEntry == null
+                        // Opened from Settings, Settings is behind it; as a tab, nothing is or the start tab is.
+                        val openedAsTab = currentTab == MainRoute.STATS &&
+                            (startTab == MainRoute.SETTINGS || navController.previousBackStackEntry?.destination?.route != MainRoute.SETTINGS)
                         StatsScreen(
                             libraryViewModel = libraryViewModel,
                             playlistViewModel = playlistViewModel,
@@ -1267,6 +1275,30 @@ fun MainShell(
                 },
                 // Shown again on the next daily check, until it's downloaded.
                 onDismiss = { updatePrompt = null }
+            )
+        }
+
+        if (resetSettings.isNotEmpty()) {
+            fun dismiss() {
+                resetSettings = emptySet()
+                scope.launch(Dispatchers.IO) { ResetSettings.clear() }
+            }
+            val blackoutOn = ResetSettings.SERVICES in resetSettings
+            AppDialog(
+                title = stringResource(AppR.string.settings_reset_title),
+                message = listOfNotNull(
+                    stringResource(AppR.string.settings_reset_message),
+                    stringResource(AppR.string.settings_reset_services).takeIf { blackoutOn },
+                    stringResource(AppR.string.settings_reset_preferences).takeIf { ResetSettings.PREFERENCES in resetSettings },
+                    stringResource(AppR.string.settings_reset_likes).takeIf { ResetSettings.LIKES in resetSettings }
+                ).joinToString("\n\n"),
+                onDismiss = ::dismiss,
+                dismissLabel = stringResource(AppR.string.action_ok).takeIf { blackoutOn },
+                confirmLabel = stringResource(if (blackoutOn) AppR.string.settings_reset_open_services else AppR.string.action_ok),
+                onConfirm = {
+                    dismiss()
+                    if (blackoutOn) navController.navigate(MainRoute.EXTERNAL_SERVICES) { launchSingleTop = true }
+                }
             )
         }
 

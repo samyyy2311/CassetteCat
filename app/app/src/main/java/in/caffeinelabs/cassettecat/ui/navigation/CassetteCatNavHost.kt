@@ -1,13 +1,10 @@
 package `in`.caffeinelabs.cassettecat.ui.navigation
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -33,7 +30,6 @@ import `in`.caffeinelabs.cassettecat.ui.screens.onboarding.RestoreBackupScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.onboarding.SetupCustomizationScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.onboarding.WelcomeScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.ConnectServerScreen
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private object Graph {
@@ -54,6 +50,7 @@ private object OnboardingRoute {
 
 @Composable
 fun CassetteCatNavHost(
+    onboardingCompleted: Boolean,
     shortcutAction: String? = null,
     shortcutQuery: String? = null,
     shortcutMediaType: String? = null,
@@ -64,16 +61,6 @@ fun CassetteCatNavHost(
     val context = LocalContext.current
     val repository = remember { OnboardingRepository(context.applicationContext) }
     val scope = rememberCoroutineScope()
-    val onboardingCompleted by produceState<Boolean?>(initialValue = null, repository) {
-        value = repository.onboardingCompleted.first()
-    }
-
-    val completed = onboardingCompleted
-    if (completed == null) {
-        Box(modifier = modifier.fillMaxSize())
-        return
-    }
-
     val navController = rememberNavController()
     val onOnboardingFinished: () -> Unit = {
         scope.launch {
@@ -89,7 +76,7 @@ fun CassetteCatNavHost(
 
     NavHost(
         navController = navController,
-        startDestination = if (completed) Graph.MAIN else Graph.ONBOARDING,
+        startDestination = if (onboardingCompleted) Graph.MAIN else Graph.ONBOARDING,
         modifier = modifier.fillMaxSize(),
         enterTransition = mechanicalEnter,
         exitTransition = mechanicalExit,

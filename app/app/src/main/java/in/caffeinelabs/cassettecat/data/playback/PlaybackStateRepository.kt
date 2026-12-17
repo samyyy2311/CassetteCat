@@ -1,5 +1,8 @@
 package `in`.caffeinelabs.cassettecat.data.playback
 
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.builtins.MapSerializer
+import `in`.caffeinelabs.cassettecat.data.SavedJson
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -12,7 +15,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 
 private val Context.playbackStateDataStore by preferencesDataStore(name = "playback_state", corruptionHandler = resetWhenDamaged)
 private val PLAYBACK_STATE_KEY = stringPreferencesKey("playback_state_json")
-private val RESUME_POSITIONS_KEY = stringPreferencesKey("resume_positions_json")
+private val RESUME_POSITIONS = SavedJson("resume_positions_json", MapSerializer(String.serializer(), Long.serializer()), emptyMap()) { old, new -> old + new }
 
 // Tracks longer than this, such as mixes and audiobooks, pick up where they were left.
 internal const val LONG_TRACK_MS = 20 * 60_000L
@@ -60,12 +63,10 @@ class PlaybackStateRepository(private val context: Context) {
         this[PLAYBACK_STATE_KEY]?.let { runCatching { sharedJson.decodeFromString<SavedPlaybackState>(it) }.getOrNull() }
 
     suspend fun saveResumePositions(positions: Map<String, Long>) {
-        context.playbackStateDataStore.edit { prefs -> prefs[RESUME_POSITIONS_KEY] = sharedJson.encodeToString(positions) }
+        context.playbackStateDataStore.edit { prefs -> RESUME_POSITIONS.write(prefs, positions) }
     }
 
-    /** Null when the saved places can't be read, so they aren't written over with none. */
+    /** Null when the storage can't be read, so the places in it aren't written over with none. */
     suspend fun loadResumePositions(): Map<String, Long>? =
-        runCatching { context.playbackStateDataStore.data.first() }.getOrNull()?.let { prefs ->
-            prefs[RESUME_POSITIONS_KEY]?.let { runCatching { sharedJson.decodeFromString<Map<String, Long>>(it) }.getOrNull() }.orEmpty()
-        }
+        runCatching { context.playbackStateDataStore.data.first() }.getOrNull()?.let(RESUME_POSITIONS::read)
 }

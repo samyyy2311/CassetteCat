@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.onboarding
 
+import androidx.compose.ui.semantics.Role
+import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -186,7 +188,7 @@ private fun ScanModeOption(title: String, description: String, selected: Boolean
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .tapScale(onClick)
+            .tapScaleChoice(selected, Role.RadioButton, onClick = onClick)
             .padding(vertical = 14.dp),
         verticalAlignment = Alignment.Top
     ) {

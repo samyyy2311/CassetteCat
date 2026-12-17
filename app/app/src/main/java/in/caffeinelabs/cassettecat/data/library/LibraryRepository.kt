@@ -1,7 +1,11 @@
 package `in`.caffeinelabs.cassettecat.data.library
 
+/** What a library loaded, and how many of its albums it couldn't. */
+class LibraryLoad(val songs: List<Song>, val missingAlbums: Int = 0)
+
 interface LibraryRepository {
     suspend fun getSongs(): List<Song>
+    suspend fun load(): LibraryLoad = LibraryLoad(getSongs())
     suspend fun setFavorite(songId: String, favorite: Boolean)
 
     suspend fun lyrics(songId: String): String? = null

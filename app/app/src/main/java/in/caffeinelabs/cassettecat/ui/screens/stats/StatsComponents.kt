@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
+import androidx.compose.ui.semantics.Role
+import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
@@ -273,7 +275,7 @@ private fun MonthTab(label: String, selected: Boolean, iconRes: Int? = null, onC
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
-        modifier = Modifier.tapScale(onClick).heightIn(min = 48.dp)
+        modifier = Modifier.tapScaleChoice(selected, Role.Tab, onClick = onClick).heightIn(min = 48.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (iconRes != null) {

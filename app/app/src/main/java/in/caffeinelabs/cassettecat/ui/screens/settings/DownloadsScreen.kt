@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import androidx.compose.ui.semantics.Role
+import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -374,7 +376,7 @@ fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modi
                                 else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
                                 RoundedCornerShape(16.dp)
                             )
-                            .tapScale {
+                            .tapScaleChoice(selected, Role.RadioButton) {
                                 scope.launch { downloadSettingsRepository.setMaxCacheBytes(limit) }
                                 showStorageLimitPicker = false
                             }

@@ -42,7 +42,7 @@ internal fun biquadFor(filter: EqFilter, sampleRate: Int): DoubleArray {
         return doubleArrayOf(gain, 0.0, 0.0, 0.0, 0.0)
     }
     val a = 10.0.pow(filter.gainDb / 40.0)
-    val w = 2 * PI * filter.hz.toDouble().coerceIn(10.0, highest) / sampleRate
+    val w = 2 * PI * filter.hz.toDouble().coerceAtLeast(10.0) / sampleRate
     val cosW = cos(w)
     val alpha = sin(w) / (2 * filter.q)
     val c = when (filter.type) {

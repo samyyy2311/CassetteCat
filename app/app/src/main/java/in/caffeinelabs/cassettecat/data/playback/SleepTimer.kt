@@ -22,6 +22,8 @@ object SleepTimer {
     private var setFade: (Float) -> Unit = {}
 
     private val _endMs = MutableStateFlow<Long?>(null)
+
+    /** When the music pauses, or -1 for the end of the song playing. Null while the timer is off. */
     val endMs: StateFlow<Long?> = _endMs.asStateFlow()
 
     fun attach(player: Player, setFade: (Float) -> Unit) {
@@ -44,7 +46,7 @@ object SleepTimer {
     fun start(durationMs: Long, finishTrack: Boolean, fadeOut: Boolean, fadeSeconds: Int) {
         cancel()
         val effectiveDurationMs = if (durationMs == -1L) leftInSongMs() else durationMs
-        _endMs.value = SystemClock.elapsedRealtime() + effectiveDurationMs
+        _endMs.value = if (durationMs == -1L) -1L else SystemClock.elapsedRealtime() + effectiveDurationMs
         val setFade = setFade
         job = scope.launch {
             var fadeStarted = false

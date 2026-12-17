@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.library
 
+import androidx.compose.ui.semantics.Role
+import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
 import `in`.caffeinelabs.cassettecat.ui.util.shareSongs
@@ -173,7 +175,7 @@ internal fun <T : SortOption> LibraryRefineSheet(
                             .clip(RoundedCornerShape(14.dp))
                             .background(bg)
                             .border(1.dp, border, RoundedCornerShape(14.dp))
-                            .tapScale { onFilterSelect(option) }
+                            .tapScaleChoice(isSelected, Role.RadioButton) { onFilterSelect(option) }
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -292,7 +294,7 @@ internal fun SortOptionCard(
             .clip(RoundedCornerShape(16.dp))
             .background(bg)
             .border(1.dp, border, RoundedCornerShape(16.dp))
-            .tapScale(onClick)
+            .tapScaleChoice(selected, Role.RadioButton, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
