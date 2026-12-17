@@ -113,8 +113,8 @@
 
     <string name="onboarding_welcome_headline">Make your library feel like yours.</string>
     <string name="onboarding_welcome_body">Play, organize, and own your music, no subscription.</string>
-    <string name="onboarding_private_label">PRIVATE BY DEFAULT</string>
-    <string name="onboarding_private_body">Your listening record stays on this device. Covers, lyrics and artist details are looked up online, and you can turn that off in Settings.</string>
+    <string name="onboarding_private_label">WHAT STAYS ON YOUR PHONE</string>
+    <string name="onboarding_private_body">Your listening record stays on this device. Covers, lyrics and artist details are looked up online, and you can turn that off during setup.</string>
     <string name="onboarding_setup_library">Set up my library</string>
 
     <string name="onboarding_permissions_title">Let CassetteCat find your music</string>
@@ -140,6 +140,8 @@
 
     <string name="onboarding_history_title">Keep your listening history</string>
     <string name="onboarding_history_subtitle">See what you play most over the year, here and on your computer.</string>
+    <string name="onboarding_lookups_title">Online lookups</string>
+    <string name="onboarding_lookups_body">Covers, lyrics and artist details are looked up on Deezer, TheAudioDB, LrcLib, MusicBrainz and Wikipedia. You can turn each one off later in Settings, under External Services.</string>
     <string name="onboarding_scrobbling_label">Scrobbling</string>
     <string name="onboarding_scrobbling_body">To send what you play to Last.fm, ListenBrainz or Libre.fm, connect them later in Settings, under Scrobbling.</string>
 
