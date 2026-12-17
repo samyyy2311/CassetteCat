@@ -158,13 +158,14 @@ class BackupRepository(private val context: Context) {
 
     /**
      * Carries on if the screen is left, so it's never half restored. Fails with a [SecurityException] when the backup
-     * names songs on the phone and the app may not read them.
+     * names songs on the phone and the app may not read them. True when Offline Blackout Mode stays on, though the
+     * backup had it off.
      */
-    suspend fun restoreBackup(content: String): Result<Unit> = withContext(Dispatchers.IO + NonCancellable) {
+    suspend fun restoreBackup(content: String): Result<Boolean> = withContext(Dispatchers.IO + NonCancellable) {
         restoreLock.withLock { restore(content) }
     }
 
-    private suspend fun restore(content: String): Result<Unit> =
+    private suspend fun restore(content: String): Result<Boolean> =
         runCatching {
             val saved = sharedJson.decodeFromString<BackupBundle>(content)
             // Without the phone's songs to match, the likes and playlists would end up on whichever songs have those ids.
@@ -196,6 +197,7 @@ class BackupRepository(private val context: Context) {
                     statsRepository.replaceAll(previous.listeningLog, previous.listeningStatsMonthly, previous.listeningMilestones)
                 }
             )
+            previous.serviceSettings.offlineBlackoutMode && !bundle.serviceSettings.offlineBlackoutMode
         }
 
     /** Whether restoring [content] changes the music server, which removes the songs downloaded from the current one. */

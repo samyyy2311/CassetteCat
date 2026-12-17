@@ -239,6 +239,7 @@
     <string name="backup_created">Backup created.</string>
     <string name="backup_create_failed">Backup failed: couldn’t open the destination file.</string>
     <string name="backup_restore_success">Backup restored.</string>
+    <string name="backup_restore_blackout_kept">Backup restored. Offline Blackout Mode is still on, so nothing goes online until you turn it off.</string>
     <string name="backup_restore_needs_music">This backup has songs from your phone. Allow access to your music, then restore it again, so your likes and playlists find the right songs.</string>
     <string name="backup_restore_other_server">This backup uses a different music server. Songs downloaded from your current one will be removed.</string>
     <string name="backup_restore_put_back">Restore failed. Your previous data was put back.</string>
