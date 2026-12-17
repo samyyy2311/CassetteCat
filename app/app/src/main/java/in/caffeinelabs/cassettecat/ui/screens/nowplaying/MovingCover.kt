@@ -87,6 +87,7 @@ private fun AnimatedCover(uri: Uri, moving: Boolean, modifier: Modifier) {
     LaunchedEffect(uri) {
         drawable = withContext(Dispatchers.IO) {
             runCatching { ImageDecoder.decodeDrawable(ImageDecoder.createSource(context.contentResolver, uri)) }.getOrNull()
+                ?.also { (it as? AnimatedImageDrawable)?.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE }
         }
     }
     val loaded = drawable ?: return
