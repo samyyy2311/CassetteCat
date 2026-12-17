@@ -1,10 +1,12 @@
 package `in`.caffeinelabs.cassettecat.data.streaming
 
 import android.content.Context
+import android.net.Uri
 import `in`.caffeinelabs.cassettecat.data.backup.BackupSong
 import `in`.caffeinelabs.cassettecat.data.backup.closestTo
 import `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
+import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistRepository
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.SongMetadataOverridesRepository
@@ -47,6 +49,11 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
             }
     }
 }
+
+/** The saved songs, if they are still from the account signed in now. They have no address to play from yet. */
+internal fun ServerSongs?.ofAccount(current: StreamingServerConfig, source: MusicSource, noAddress: Uri): List<Song> =
+    if (this == null || !current.connected || !server.isSameAccountAs(current)) emptyList()
+    else songs.map { Song(it.id, it.title, it.artist, it.album, it.album, it.durationMs, noAddress, source) }
 
 internal fun StreamingServerConfig.isSameAccountAs(other: StreamingServerConfig): Boolean {
     fun StreamingServerConfig.places() = listOf(serverUrl, awayUrl).filter { it.isNotBlank() }
