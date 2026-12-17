@@ -16,5 +16,5 @@ interface LibraryRepository {
     suspend fun streamUrl(songId: String): String? = null
 
     /** Songs saved at the last load, with links signed in with the account as it is now. */
-    internal suspend fun fromSaved(saved: List<SavedSong>): List<Song> = emptyList()
+    suspend fun fromSaved(saved: List<SavedSong>): List<Song> = emptyList()
 }

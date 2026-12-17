@@ -64,7 +64,7 @@ internal fun ServerSongs?.ofAccount(current: StreamingServerConfig, source: Musi
 
 /** A server song as last loaded, without the signed-in links, which are made again from the account when it's read. */
 @Serializable
-internal data class SavedSong(
+data class SavedSong(
     val id: String,
     val title: String,
     val artist: String,
@@ -77,7 +77,7 @@ internal data class SavedSong(
     val releaseYear: Int? = null,
     val filePath: String? = null
 ) {
-    fun toSong(source: MusicSource, contentUri: Uri, artUri: Uri?) =
+    internal fun toSong(source: MusicSource, contentUri: Uri, artUri: Uri?) =
         Song(id, title, artist, album, albumId, durationMs, contentUri, source, artUri, isFavorite, genres, releaseYear, filePath = filePath)
 }
 
