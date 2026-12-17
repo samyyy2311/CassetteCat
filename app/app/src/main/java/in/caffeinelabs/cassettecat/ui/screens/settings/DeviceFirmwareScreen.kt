@@ -47,6 +47,8 @@ import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import com.composables.icons.lucide.R
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import `in`.caffeinelabs.cassettecat.data.update.isNewer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -62,6 +64,24 @@ private sealed interface UpdateCheckState {
 
 // Every program for the ESP32 chip in the player starts with this byte.
 private const val ESP32_IMAGE_START = 0xE9
+// The chip has at most 16 MB of storage and keeps two programs, so one that's larger than half of it can't fit.
+internal const val MAX_FIRMWARE_BYTES = 8 * 1024 * 1024
+
+/** Copies a program for the player to [output]. False for anything else, which is copied no further than it takes to tell. */
+internal fun InputStream.copyFirmwareTo(output: OutputStream): Boolean {
+    val start = read()
+    if (start != ESP32_IMAGE_START) return false
+    output.write(start)
+    var copied = 1
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    while (true) {
+        val count = read(buffer)
+        if (count < 0) return true
+        copied += count
+        if (copied > MAX_FIRMWARE_BYTES) return false
+        output.write(buffer, 0, count)
+    }
+}
 
 @Composable
 fun DeviceFirmwareScreen(
@@ -119,21 +139,22 @@ fun DeviceFirmwareScreen(
             // Removed unless it's handed to the dialog, including when the screen is left during the copy.
             var kept = false
             try {
-                val copied = cacheFile != null && withContext(Dispatchers.IO) {
+                val isFirmware = withContext(Dispatchers.IO) {
                     runCatching {
                         context.contentResolver.openInputStream(uri)?.use { stream ->
-                            cacheFile.outputStream().use { output -> stream.copyTo(output) }
-                        } != null
-                    }.getOrDefault(false)
+                            cacheFile?.outputStream()?.use { output -> stream.copyFirmwareTo(output) }
+                        }
+                    }.getOrNull()
                 }
-                val isFirmware = copied && withContext(Dispatchers.IO) { cacheFile.inputStream().use { it.read() } == ESP32_IMAGE_START }
-                if (copied && !isFirmware && pick == latestPick) {
-                    resultMessage = notFirmwareMessage
-                } else if (copied && pick == latestPick) {
-                    pendingLocalFile = cacheFile
-                    kept = true
-                } else if (!copied && pick == latestPick) {
-                    resultMessage = updateFailedMessage
+                if (pick == latestPick) {
+                    when (isFirmware) {
+                        true -> {
+                            pendingLocalFile = cacheFile
+                            kept = true
+                        }
+                        false -> resultMessage = notFirmwareMessage
+                        null -> resultMessage = updateFailedMessage
+                    }
                 }
             } finally {
                 if (!kept) cacheFile?.delete()

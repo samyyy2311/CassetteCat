@@ -50,12 +50,20 @@ import `in`.caffeinelabs.cassettecat.data.device.sha256
 import `in`.caffeinelabs.cassettecat.data.device.toHex
 import `in`.caffeinelabs.cassettecat.ui.playback.matchRoomTracks
 import `in`.caffeinelabs.cassettecat.data.listeningroom.HostClock
+import `in`.caffeinelabs.cassettecat.data.listeningroom.MAX_WRONG_ROOM_CODES
 import `in`.caffeinelabs.cassettecat.data.listeningroom.RoomTrack
+import `in`.caffeinelabs.cassettecat.data.listeningroom.WrongRoomCodes
 import `in`.caffeinelabs.cassettecat.data.listeningroom.closingAfter
 import `in`.caffeinelabs.cassettecat.data.listeningroom.readLineBounded
+import `in`.caffeinelabs.cassettecat.data.listeningroom.roomAddress
 import `in`.caffeinelabs.cassettecat.data.listeningroom.roomCatchUp
 import `in`.caffeinelabs.cassettecat.data.listeningroom.isInvalidLocalRange
 import `in`.caffeinelabs.cassettecat.data.listeningroom.skipFully
+import `in`.caffeinelabs.cassettecat.data.device.DESKTOP_ADDRESS
+import `in`.caffeinelabs.cassettecat.data.device.DESKTOP_CODE
+import `in`.caffeinelabs.cassettecat.data.device.DESKTOP_HISTORY_SENT_TO
+import `in`.caffeinelabs.cassettecat.data.device.DESKTOP_IMPORTS_FETCHED
+import `in`.caffeinelabs.cassettecat.data.device.DESKTOP_TOTALS_SENT_TO
 import `in`.caffeinelabs.cassettecat.data.device.DiscoveredDesktop
 import `in`.caffeinelabs.cassettecat.data.settings.ComputerLook
 import `in`.caffeinelabs.cassettecat.data.device.newerThan
@@ -107,6 +115,8 @@ import `in`.caffeinelabs.cassettecat.data.playback.onOutput
 import `in`.caffeinelabs.cassettecat.data.playback.reset
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import `in`.caffeinelabs.cassettecat.data.settings.DefaultLibraryTab
@@ -137,11 +147,13 @@ import `in`.caffeinelabs.cassettecat.data.streaming.pictureBytes
 import `in`.caffeinelabs.cassettecat.data.streaming.pinsWithout
 import okhttp3.ResponseBody.Companion.asResponseBody
 import `in`.caffeinelabs.cassettecat.data.device.DesktopAddress
+import `in`.caffeinelabs.cassettecat.data.device.EncryptPairingCode
 import `in`.caffeinelabs.cassettecat.data.device.FirmwareUpdateInfo
 import `in`.caffeinelabs.cassettecat.data.device.newestFirmware
 import `in`.caffeinelabs.cassettecat.data.device.HandoffTrack
 import `in`.caffeinelabs.cassettecat.data.device.findAllInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.matchInLibrary
+import `in`.caffeinelabs.cassettecat.data.device.movedDesktop
 import `in`.caffeinelabs.cassettecat.data.device.planLikesSync
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.playback.spectrumBands
@@ -164,12 +176,15 @@ import `in`.caffeinelabs.cassettecat.ui.screens.stats.periodRecord
 import `in`.caffeinelabs.cassettecat.data.stats.withListens
 import `in`.caffeinelabs.cassettecat.data.stats.withMilestones
 import `in`.caffeinelabs.cassettecat.data.device.parseDesktopAddress
+import `in`.caffeinelabs.cassettecat.ui.screens.settings.MAX_FIRMWARE_BYTES
+import `in`.caffeinelabs.cassettecat.ui.screens.settings.copyFirmwareTo
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.findDuplicateGroups
 import `in`.caffeinelabs.cassettecat.ui.widget.nextRepeatMode
 import androidx.media3.common.Player
 import android.net.Uri
 import java.io.BufferedReader
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.StringReader
 import kotlin.random.Random
@@ -207,6 +222,7 @@ import `in`.caffeinelabs.cassettecat.data.playback.lyricsFromId3
 import `in`.caffeinelabs.cassettecat.data.playback.parseGainDb
 import `in`.caffeinelabs.cassettecat.data.library.isSameArtistAs
 import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.preferencesOf
 import `in`.caffeinelabs.cassettecat.data.library.LIKES_STARTED_OVER
 import `in`.caffeinelabs.cassettecat.data.library.recoverLikesFromDesktop
 import `in`.caffeinelabs.cassettecat.data.library.savedLikes
@@ -2023,5 +2039,69 @@ class CoreLogicTest {
         assertEquals(0f, sleepFade(leftMs = 0, fadeMs = 10_000))
         assertEquals(1f, sleepFade(leftMs = 0, fadeMs = 0))
         assertEquals(1f, sleepFade(leftMs = null, fadeMs = 10_000))
+    }
+
+    @Test
+    fun aPairingSavedByAnOlderVersionKeepsItsComputerWithTheCodeEncrypted() = runBlocking {
+        val old = preferencesOf(
+            DESKTOP_ADDRESS to "192.168.1.20:47800#ABC234", DESKTOP_HISTORY_SENT_TO to "ABC234",
+            DESKTOP_IMPORTS_FETCHED to "ABC234:7", DESKTOP_TOTALS_SENT_TO to "OLDER2"
+        )
+        // Nothing is lost while the phone can't encrypt, and it's tried again.
+        val kept = EncryptPairingCode { it }.migrate(old)
+        assertTrue(EncryptPairingCode { it }.shouldMigrate(kept))
+        val migration = EncryptPairingCode { "iv:" + it.reversed() }
+        for (saved in listOf(old, kept)) {
+            assertTrue(migration.shouldMigrate(saved))
+            val new = migration.migrate(saved)
+            assertEquals("192.168.1.20:47800", new[DESKTOP_ADDRESS])
+            assertEquals(listOf("iv:432CBA", "iv:432CBA", "iv:432CBA:7"), listOf(DESKTOP_CODE, DESKTOP_HISTORY_SENT_TO, DESKTOP_IMPORTS_FETCHED).map { new[it] })
+            assertNull(new[DESKTOP_TOTALS_SENT_TO])
+            assertFalse(migration.shouldMigrate(new))
+        }
+        assertFalse(migration.shouldMigrate(preferencesOf()))
+    }
+
+    @Test
+    fun aPairedComputerIsFollowedOnlyWhenItIsTheSameOne() = runBlocking {
+        val home = DesktopAddress("192.168.1.20", 47800, "ABC234")
+        val namesake = DiscoveredDesktop("Desk", "192.168.1.30", 47800)
+        val moved = DiscoveredDesktop("Desk", "192.168.1.31", 47800)
+        assertEquals(moved, movedDesktop(listOf(namesake, moved), home) { it == moved })
+        assertNull(movedDesktop(listOf(namesake), home) { false })
+        assertNull(movedDesktop(listOf(moved, DiscoveredDesktop("Desk", home.host, home.port)), home) { true })
+    }
+
+    @Test
+    fun onlyAProgramThatFitsThePlayerIsSentToIt() {
+        fun copied(bytes: ByteArray) = ByteArrayOutputStream().let { bytes.inputStream().copyFirmwareTo(it) to it.toByteArray() }
+        val program = ByteArray(20_000).also { it[0] = 0xE9.toByte(); it[19_999] = 7 }
+        val (accepted, sent) = copied(program)
+        assertTrue(accepted)
+        assertTrue(program.contentEquals(sent))
+        assertFalse(copied(byteArrayOf(0xFF.toByte(), 0xD8.toByte())).first)
+        assertFalse(copied(ByteArray(0)).first)
+        assertTrue(copied(program.copyOf(MAX_FIRMWARE_BYTES)).first)
+        assertFalse(copied(program.copyOf(MAX_FIRMWARE_BYTES + 1)).first)
+    }
+
+    @Test
+    fun aRoomOnThePhonesOwnHotspotShowsTheHotspotsAddress() {
+        fun address(network: String, ip: String) = network to InetAddress.getByName(ip) as Inet4Address
+        val mobile = listOf(address("rmnet_data0", "10.20.30.40"), address("v4-rmnet_data1", "192.0.0.4"), address("tun0", "10.8.0.2"))
+        assertEquals("192.168.43.1", roomAddress(mobile + address("rndis0", "192.168.42.1") + address("ap0", "192.168.43.1"))?.hostAddress)
+        assertEquals("192.168.42.1", roomAddress(mobile + address("rndis0", "192.168.42.1"))?.hostAddress)
+        assertNull(roomAddress(mobile))
+    }
+
+    @Test
+    fun anAddressThatKeepsGuessingRoomCodesIsTurnedAway() {
+        val (guesser, guest) = listOf("192.168.1.8", "192.168.1.9").map(InetAddress::getByName)
+        val wrongCodes = WrongRoomCodes()
+        repeat(MAX_WRONG_ROOM_CODES - 1) { wrongCodes.add(guesser) }
+        assertFalse(wrongCodes.tooManyFrom(guesser))
+        wrongCodes.add(guesser)
+        assertTrue(wrongCodes.tooManyFrom(guesser))
+        assertFalse(wrongCodes.tooManyFrom(guest))
     }
 }
