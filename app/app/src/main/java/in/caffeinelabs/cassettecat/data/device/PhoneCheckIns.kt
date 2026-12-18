@@ -18,6 +18,7 @@ import `in`.caffeinelabs.cassettecat.ui.components.loadSongArtwork
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,9 +108,12 @@ internal class PhoneCheckIns(
         val (song, isPlaying) = nowPlaying() ?: return
         val upNext = (player.currentMediaItemIndex + 1 until player.mediaItemCount).take(HANDOFF_QUEUE_LIMIT)
             .map { edited(player.getMediaItemAt(it).toSessionSong()) }
-        if (!desktop.handOff(listOf(song) + upNext, player.currentPosition, isPlaying)) return
-        player.pause()
-        desktop.setControlling(true)
+        // Not cancelled by the next song's check-in, so a song the computer took is always let go of here.
+        withContext(NonCancellable) {
+            if (!desktop.handOff(listOf(song) + upNext, player.currentPosition, isPlaying)) return@withContext
+            player.pause()
+            desktop.setControlling(true)
+        }
     }
 
     private fun run(command: String) {

@@ -807,6 +807,8 @@ class PlaybackService : MediaLibraryService() {
         ) return
         autoplayJob?.cancel()
         // Stopping the player by hand let its notification come back for the stopped song after it was taken down.
+        // The computer's session is taken out first, so closing the app doesn't pause the computer too.
+        desktopSession?.let(::removeSession)
         pauseAllPlayersAndStopSelf()
     }
 

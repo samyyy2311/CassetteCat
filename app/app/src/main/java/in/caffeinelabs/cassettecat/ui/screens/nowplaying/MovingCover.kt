@@ -1,7 +1,9 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.nowplaying
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
@@ -25,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,8 +75,16 @@ internal fun MovingCover(albumId: String, playing: Boolean, modifier: Modifier =
     val covers by remember { MovingCovers.all(context) }.collectAsStateWithLifecycle()
     val uri = covers[albumId]?.toUri() ?: return
     val powerManager = remember { context.getSystemService(PowerManager::class.java) }
-    val still = LocalEffectsLevel.current == EffectsLevel.LITE || rememberSystemAnimationsOff() ||
-        remember(playing) { powerManager.isPowerSaveMode }
+    var powerSaving by remember { mutableStateOf(powerManager.isPowerSaveMode) }
+    DisposableEffect(Unit) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) { powerSaving = powerManager.isPowerSaveMode }
+        }
+        val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    val still = LocalEffectsLevel.current == EffectsLevel.LITE || rememberSystemAnimationsOff() || powerSaving
     val moving = playing && !still
     val video = remember(uri) { context.contentResolver.getType(uri)?.startsWith("video/") == true }
     if (video) VideoCover(uri, moving, modifier) else AnimatedCover(uri, moving, modifier)

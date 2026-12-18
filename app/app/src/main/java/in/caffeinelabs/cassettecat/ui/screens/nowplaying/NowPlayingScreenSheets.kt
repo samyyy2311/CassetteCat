@@ -2,6 +2,7 @@ package `in`.caffeinelabs.cassettecat.ui.screens.nowplaying
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
@@ -78,9 +80,10 @@ internal fun NowPlayingScreenSheetsHost(
 ) {
     val scope = rememberCoroutineScope()
     val movingCovers by remember { MovingCovers.all(context) }.collectAsStateWithLifecycle()
-    var movingCoverAlbum by remember { mutableStateOf<String?>(null) }
+    var movingCoverAlbum by rememberSaveable { mutableStateOf<String?>(null) }
     val pickMovingCover = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val album = movingCoverAlbum
+        movingCoverAlbum = null
         if (uri != null && album != null) MovingCovers.set(context, album, uri)
     }
 
@@ -113,7 +116,9 @@ internal fun NowPlayingScreenSheetsHost(
                 hasMovingCover = currentSong.albumId in movingCovers,
                 onPickMovingCover = {
                     movingCoverAlbum = currentSong.albumId
-                    pickMovingCover.launch(arrayOf("video/mp4", "image/gif", "image/webp"))
+                    // Moving GIF and WebP need Android 9's image decoder.
+                    val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) arrayOf("video/mp4", "image/gif", "image/webp") else arrayOf("video/mp4")
+                    pickMovingCover.launch(types)
                 },
                 onRemoveMovingCover = { MovingCovers.remove(context, currentSong.albumId) },
                 onDismiss = { sheetState.showMenu = false }

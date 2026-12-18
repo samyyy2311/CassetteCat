@@ -276,10 +276,17 @@ class ListeningStatsRepository(private val context: Context) {
         BackupManager(context).dataChanged()
     }
 
-    /** Listens made from [keepSince] on stay, as playback goes on meanwhile. */
-    suspend fun replaceAll(listens: List<Listen>, earlierMonthly: Map<String, MonthlyStats>, milestones: List<Milestone>, keepSince: Long? = null) {
+    /** Listens made from [keepSince] on stay, as playback goes on meanwhile, except those that came from [notKept]. */
+    suspend fun replaceAll(
+        listens: List<Listen>,
+        earlierMonthly: Map<String, MonthlyStats>,
+        milestones: List<Milestone>,
+        keepSince: Long? = null,
+        notKept: List<Listen> = emptyList()
+    ) {
         ListeningLog.lock.withLock {
-            val newer = keepSince?.let { since -> loaded().filter { it.at >= since } }.orEmpty()
+            val restored = notKept.mapTo(HashSet()) { it.identity }
+            val newer = keepSince?.let { since -> loaded().filter { it.at >= since && it.identity !in restored } }.orEmpty()
             val unique = (listens + newer).distinctBy { it.identity }
             withContext(Dispatchers.IO + NonCancellable) {
                 writeLog(unique)

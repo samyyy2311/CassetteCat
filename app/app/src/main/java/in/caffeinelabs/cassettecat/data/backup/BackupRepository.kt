@@ -173,8 +173,8 @@ class BackupRepository(private val context: Context) {
             applyOrPutBack(
                 apply = {
                     // Before the backup's own playlists and likes, whose songs are on its server.
-                    leaving.forEach { (protocol, server) -> ServerSwitch.leaveLastServer(context, protocol, server) }
-                    left = true
+                    // Set first, as a leave can fail after its downloads were already asked to go.
+                    leaving.forEach { (protocol, server) -> left = true; ServerSwitch.leaveLastServer(context, protocol, server) }
                     applySettings(bundle, puttingBack = false)
                     statsRepository.restore(bundle.listeningLog, bundle.listeningStatsMonthly, bundle.listeningMilestones)
                     playlistRepository.restore(playlists)
@@ -187,7 +187,7 @@ class BackupRepository(private val context: Context) {
                     previousServerSongs.forEach { (protocol, songs) -> if (songs != null) ServerSongs.save(context, protocol, songs) }
                     playlists.forEach { if (it.coverType == PlaylistCoverType.IMAGE) it.coverValue?.let(coverStorage::delete) }
                     // The most there is to write, so last: if a full disk stops it, the rest is back already.
-                    statsRepository.replaceAll(previous.listeningLog, previous.listeningStatsMonthly, previous.listeningMilestones, keepSince = startedAt)
+                    statsRepository.replaceAll(previous.listeningLog, previous.listeningStatsMonthly, previous.listeningMilestones, keepSince = startedAt, notKept = bundle.listeningLog)
                 },
                 downloadsGone = { left && leaving.keys.any { protocol -> downloaded.any { it.startsWith(protocol.name.lowercase() + ":") } } }
             )

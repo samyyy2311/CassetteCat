@@ -373,23 +373,25 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         val activeSources = if (offline) sources.filter { it.label == "Local" } else sources
 
         val servers = StreamingProtocol.entries.associateWith { serverRepository.config(it).first() }
-        if (loadedSongs.isEmpty()) {
-            // The songs saved at the last load show while the server is asked again.
-            val saved = activeSources.flatMap { source ->
-                val protocol = source.server ?: return@flatMap emptyList()
-                val server = servers.getValue(protocol)
-                val songs = ServerSongs.load(getApplication(), protocol)?.takeIf { server.connected && it.server.isSameAccountAs(server) }
-                    ?.library?.let { runCatching { source.repository.fromSaved(it) }.getOrNull() }.orEmpty()
-                if (songs.isNotEmpty()) songsFrom[protocol] = server
-                songs
-            }
-            if (saved.isEmpty()) {
-                _uiState.value = LibraryUiState.Loading
-            } else {
-                rawSongs = saved
-                loadedSongs = metadataOverridesRepo.applyTo(saved)
-                publishLoadedSongs()
-            }
+        // The songs saved at the last load show while each server not shown yet is asked again.
+        val shown = rawSongs.mapTo(HashSet()) { it.source }
+        val saved = activeSources.flatMap { source ->
+            val protocol = source.server ?: return@flatMap emptyList()
+            if ((if (protocol == StreamingProtocol.SUBSONIC) MusicSource.Subsonic else MusicSource.Jellyfin) in shown) return@flatMap emptyList()
+            val server = servers.getValue(protocol)
+            val songs = ServerSongs.load(getApplication(), protocol)?.takeIf { server.connected && it.server.isSameAccountAs(server) }
+                ?.library?.let { library ->
+                    runCatching { source.repository.fromSaved(library) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                }.orEmpty()
+            if (songs.isNotEmpty()) songsFrom[protocol] = server
+            songs
+        }
+        if (saved.isNotEmpty()) {
+            rawSongs = rawSongs + saved
+            loadedSongs = metadataOverridesRepo.applyTo(rawSongs)
+            publishLoadedSongs()
+        } else if (loadedSongs.isEmpty()) {
+            _uiState.value = LibraryUiState.Loading
         }
         // Read first, as one added on the server while its library loads is missing from that load.
         val likesToAdd = favoritesRepository.likesToAddOnServer()

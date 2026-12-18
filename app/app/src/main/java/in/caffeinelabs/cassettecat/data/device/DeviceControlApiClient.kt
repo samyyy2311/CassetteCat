@@ -688,8 +688,9 @@ internal var installId = ""
 
 internal fun giveThisInstallItsId(context: Context) {
     val file = File(context.noBackupFilesDir, "install_id")
+    // A full phone keeps a new ID for this run only, rather than not opening.
     installId = runCatching { file.readText() }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-        ?: UUID.randomUUID().toString().also { file.writeText(it) }
+        ?: UUID.randomUUID().toString().also { runCatching { file.writeText(it) } }
 }
 
 private fun Request.Builder.withInstallId(): Request.Builder = if (installId.isEmpty()) this else header("X-Install-Id", installId)
