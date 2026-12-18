@@ -442,20 +442,19 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching {
                     val ids = songs.mapTo(HashSet()) { it.id }
                     val onServer = songs.filter { it.isFavorite }.mapTo(HashSet()) { it.id }
+                    // Songs missing from the list couldn't be found again after a change of server. Looked for first,
+                    // so likes found again are sent now rather than taken back as not liked on the server.
+                    val foundAgain = if (songs.isNotEmpty()) ServerSwitch.findSetAside(getApplication(), source.server, songs) else emptySet()
                     // Likes changed in the server's own app become loves and unloves too.
                     // Saved before they're queued, so Sync Likes never reads likes older than a queued change.
                     val before = favoritesRepository.favoriteIds.first()
-                    val toAdd = likesToAdd intersect ids intersect before
+                    val toAdd = (likesToAdd + foundAgain) intersect ids intersect before
                     val liked = onServer + toAdd
                     favoritesRepository.mirror(ids, liked)
                     scrobbleManager.love(songs.filter { it.id in liked && it.id !in before }, loved = true)
                     scrobbleManager.love(songs.filter { it.id !in liked && it.id in before }, loved = false)
                     if (toAdd.isNotEmpty()) addLikesOnServer(source, server, toAdd, onServer)
-                    // Songs missing from the list couldn't be found again after a change of server.
-                    if (songs.isNotEmpty()) {
-                        ServerSwitch.findSetAside(getApplication(), source.server, songs)
-                        ServerSongs.save(getApplication(), source.server, server, songs, partial = load.missingAlbums > 0)
-                    }
+                    if (songs.isNotEmpty()) ServerSongs.save(getApplication(), source.server, server, songs, partial = load.missingAlbums > 0)
                 }.onFailure {
                     if (it is CancellationException) throw it
                     Log.w("LibraryViewModel", "Couldn't save $label likes", it)
