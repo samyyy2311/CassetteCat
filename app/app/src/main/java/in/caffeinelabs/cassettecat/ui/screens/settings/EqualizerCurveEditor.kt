@@ -73,21 +73,20 @@ import kotlin.math.roundToInt
 private val CURVE_RANGE_DB = EQ_FILTER_GAIN_DB.endInclusive
 private const val CURVE_POINTS = 120
 
-/** Where frequencies and gains sit on the curve: 20 Hz to 20 kHz across, and a filter's full gain range up and down. */
 private class CurveGeometry(private val width: Float, height: Float, density: Density) {
     private val inset = with(density) { 14.dp.toPx() }
     private val labelArea = with(density) { 24.dp.toPx() }
     private val middle = (height - labelArea) / 2
     val plotHeight = height - labelArea
 
-    // Inset like the gains, so a point at 20 Hz or 20 kHz isn't cut in half by the rounded edge.
+    // Inset so edge points aren't cut by the rounded corner.
     fun x(hz: Double) = inset + (ln(hz / 20) / ln(1000.0)).toFloat() * (width - 2 * inset)
     fun y(db: Double) = middle - (db.coerceIn(-CURVE_RANGE_DB.toDouble(), CURVE_RANGE_DB.toDouble()) / CURVE_RANGE_DB).toFloat() * (middle - inset)
     fun hz(x: Float) = 20f * 1000f.pow(((x - inset) / (width - 2 * inset)).coerceIn(0f, 1f))
     fun db(y: Float) = ((middle - y) / (middle - inset) * CURVE_RANGE_DB).coerceIn(-CURVE_RANGE_DB, CURVE_RANGE_DB)
 }
 
-// Below 100 Hz the slider's steps are under a hertz apart, so tenths keep each step its own frequency.
+// Below 100 Hz steps are under a hertz apart.
 private fun roundHz(hz: Float) = when {
     hz < 100 -> (hz * 10).roundToInt() / 10f
     hz < 1000 -> hz.roundToInt().toFloat()
@@ -97,13 +96,12 @@ private fun roundHz(hz: Float) = when {
 @Composable
 internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewModel: EqualizerViewModel) {
     var selected by rememberSaveable { mutableIntStateOf(0) }
-    // Held while a point or slider is dragged, so the curve follows before anything is saved.
+    // The curve follows the drag before anything is saved.
     var dragged by remember { mutableStateOf<List<EqFilter>?>(null) }
     val filters = dragged ?: levels.filters
-    // Turning the equalizer off, or moving to another output, cancels a drag before it's let go, so the curve goes back
-    // to what was saved.
+    // Turning off or switching output cancels the drag.
     LaunchedEffect(enabled, levels.output) { dragged = null }
-    // Leaving mid-drag drops the unsaved sound too, as long as the drag's output is still the one playing.
+    // Leaving mid-drag drops the unsaved sound too.
     val output by rememberUpdatedState(levels.output)
     DisposableEffect(Unit) { onDispose { if (dragged != null) viewModel.dropPreview(output) } }
     val shown = selected.coerceIn(0, (filters.size - 1).coerceAtLeast(0))
@@ -267,7 +265,7 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
 
 private const val SLIDER_STEPS = 1000
 
-// Frequency and width are spread on a log scale, as each step up the slider should sound like the same change.
+// Log scale, so each step sounds like the same change.
 private fun sliderStep(value: Float, range: ClosedFloatingPointRange<Float>): Int =
     (ln(value / range.start) / ln(range.endInclusive / range.start) * SLIDER_STEPS).roundToInt()
 
@@ -315,10 +313,10 @@ private fun EqualizerCurve(
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
             .semantics {
                 contentDescription = description
-                // Without a pointer, each filter is picked from the accessibility actions instead of by its point.
+                // Without a pointer, filters are picked through accessibility actions.
                 customActions = selectLabels.mapIndexed { i, label -> CustomAccessibilityAction(label) { onSelect(i); true } }
             }
-            // A new output cancels a drag under way, so the curve it started on isn't saved to the new one.
+            // A new output cancels the drag, so it isn't saved there.
             .pointerInput(enabled, output) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
@@ -332,13 +330,13 @@ private fun EqualizerCurve(
                         .filter { it.second <= reach }
                         .sortedBy { it.second }
                     val closest = near.firstOrNull()?.second ?: return@awaitEachGesture
-                    // Points on top of each other are picked in turn by tapping again.
+                    // Stacked points are picked in turn by tapping again.
                     val stacked = near.filter { it.second <= closest + 1f }.map { it.first }.sorted()
                     val hit = stacked.getOrNull(stacked.indexOf(currentSelected) + 1) ?: stacked.first()
                     onSelect(hit)
                     down.consume()
                     var working = start
-                    // The point keeps its distance from the finger, so it doesn't jump to where the finger landed.
+                    // Keeps its offset from the finger.
                     var grab = pointOf(start[hit]) - down.position
                     var startSpan: Float? = null
                     var startQ = 0f
@@ -349,12 +347,12 @@ private fun EqualizerCurve(
                         event.changes.forEach { it.consume() }
                         val filter = working[hit]
                         val moved = if (pressed.size >= 2) {
-                            // Spreading two fingers widens the filter, the way a pinch zooms out.
+                            // Spreading widens the filter.
                             val span = (pressed[0].position - pressed[1].position).getDistance().coerceAtLeast(1f)
                             val first = startSpan ?: span.also { startSpan = it; startQ = filter.q }
                             filter.copy(q = (startQ * first / span).coerceIn(EQ_FILTER_Q))
                         } else {
-                            // The finger left after a pinch moves the point again, and a second pinch starts from here.
+                            // After a pinch, the remaining finger moves the point.
                             if (startSpan != null) grab = pointOf(filter) - pressed[0].position
                             startSpan = null
                             val at = pressed[0].position + grab
@@ -383,7 +381,7 @@ private fun EqualizerCurve(
             drawText(measured, topLeft = Offset(x - measured.size.width / 2f, size.height - measured.size.height - 4.dp.toPx()))
         }
 
-        // Drawn without the preamp, so each point sits on the part of the curve it shapes.
+        // Without the preamp, so points sit on the part they shape.
         val line = Path()
         for (i in 0 until CURVE_POINTS) {
             val hz = 20.0 * 1000.0.pow(i / (CURVE_POINTS - 1.0))

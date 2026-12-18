@@ -89,7 +89,7 @@ import kotlin.math.sin
 
 private const val SEEK_HAPTIC_TICK_INTERVAL_MS = 250L
 private const val POSITION_JUMP_MS = 1_000f
-// How quickly the bar closes the gap to where the song really is; longer is gentler.
+// Longer is gentler.
 private const val POSITION_CATCH_UP_MS = 400f
 
 internal fun isSeekablePlayback(durationMs: Long): Boolean = durationMs > 0L
@@ -270,15 +270,14 @@ internal fun ScrubberControl(
         }
     }
     LaunchedEffect(pendingSeekMs) {
-        // A seek that never lands, such as when the song changes, must not hold the bar there.
+        // A seek that never lands must not hold the bar.
         if (pendingSeekMs != null) {
             delay(3_000)
             pendingSeekMs = null
         }
     }
 
-    // A new song's length can arrive a frame before its position. Until a fresh position comes in,
-    // the old song's one is ignored, so the bar starts the new song at zero instead of flicking to the end.
+    // A new song's length can arrive a frame before its position, so the old position is ignored.
     var knownDurationMs by remember { mutableLongStateOf(durationMs) }
     var stalePositionMs by remember { mutableStateOf<Long?>(null) }
     if (durationMs != knownDurationMs) {
@@ -287,8 +286,7 @@ internal fun ScrubberControl(
     } else if (stalePositionMs != null && positionMs != stalePositionMs) {
         stalePositionMs = null
     }
-    // Out of sight the player's position is held still, and both of these wait on a fresh one to clear, so they start
-    // afresh as it shows again and live positions come back.
+    // Both clear on a fresh position, so they restart when shown again.
     val shown = LocalNowPlayingShown.current
     LaunchedEffect(shown) {
         if (shown) {
@@ -303,7 +301,7 @@ internal fun ScrubberControl(
     val safeDuration = durationMs.coerceAtLeast(0L).toFloat()
 
     val targetSliderValue = effectivePositionMs.toFloat().coerceIn(0f, safeDuration.coerceAtLeast(1f))
-    // While the bar is held or a seek is on its way, it shows that place, and the time held isn't counted as playing.
+    // Time held isn't counted as playing.
     var shownPositionMs by rememberFramePosition(targetSliderValue, isPlaying && shown, safeDuration, held = isDragging || pendingSeekMs != null)
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -324,7 +322,7 @@ internal fun ScrubberControl(
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
                 if (target != null) {
-                    // A seek, however short, puts the bar where it was let go, rather than easing there.
+                    // A seek jumps rather than easing.
                     shownPositionMs = target.toFloat()
                     pendingSeekMs = target
                     onSeek(target)
@@ -482,7 +480,7 @@ private fun LineTrack(sliderState: SliderState, isActive: Boolean) {
 private fun WavyTrack(sliderState: SliderState, isActive: Boolean, isPlaying: Boolean) {
     val fraction = sliderFraction(sliderState)
     val amplitude by animateDpAsState(if (isPlaying && !isActive) 3.dp else 0.dp, tween(400), label = "wavyAmplitude")
-    // The wave only moves while it shows, as it lies flat once paused.
+    // It lies flat once paused.
     val phase = if (isPlaying && LocalNowPlayingShown.current && LocalEffectsLevel.current == EffectsLevel.FULL) {
         rememberInfiniteTransition(label = "wavyPhase").animateFloat(
             initialValue = 0f,
@@ -507,7 +505,7 @@ private fun WavyTrack(sliderState: SliderState, isActive: Boolean, isPlaying: Bo
                 moveTo(0f, mid)
                 var x = 0f
                 while (x < waveEnd) {
-                    // The wave eases in over its first half-length, so it doesn't start with a jolt.
+                    // Eases in over its first half-length.
                     val ease = (x / (wavelength / 2f)).coerceAtMost(1f)
                     lineTo(x, mid + amplitude.toPx() * ease * sin(x / wavelength * 2f * PI.toFloat() - phase))
                     x += 1.5f
@@ -563,7 +561,7 @@ internal fun rememberWaveform(song: Song?): FloatArray? {
     }.value
 }
 
-// Shown only while dragging, as on the desktop. Its width stays fixed, as the slider insets the track by it.
+// Fixed width, as the slider insets the track by it.
 @Composable
 private fun LineThumb(isActive: Boolean) {
     val alpha by animateFloatAsState(if (isActive) 1f else 0f, tween(100), label = "lineThumbAlpha")
@@ -612,15 +610,12 @@ private fun formatTime(ms: Long): String {
     return "%d:%02d".format(minutes, seconds)
 }
 
-// Position updates come every quarter second, a little early or late, so what follows the song isn't moved to each one.
-// Every frame it works out where the song is now, from the last update and the time since, and eases towards that, so
-// corrections are spread over a few frames instead of showing as steps. A seek, a new song or a pause puts it at the
-// reported position at once.
+// Updates come every quarter second with jitter, so it predicts each frame and eases toward that.
 @Composable
 internal fun rememberFramePosition(targetMs: Float, running: Boolean, durationMs: Float, held: Boolean = false): MutableFloatState {
     val shownPositionMs = remember { mutableFloatStateOf(targetMs) }
     val latestTarget by rememberUpdatedState(targetMs)
-    // The next song can start without a pause, so the loop reads its length afresh rather than keeping the old one.
+    // Songs can change without a pause.
     val latestDuration by rememberUpdatedState(durationMs)
     val latestHeld by rememberUpdatedState(held)
     LaunchedEffect(running) {
@@ -647,8 +642,7 @@ internal fun rememberFramePosition(targetMs: Float, running: Boolean, durationMs
                 val elapsedMs = (frameMs - lastFrameMs).toFloat()
                 lastFrameMs = frameMs
                 val expectedMs = (reported + (frameMs - reportedAtMs)).coerceAtMost(latestDuration.coerceAtLeast(1f))
-                // The gap is measured from where it would be after this frame, so time that both it and the report have
-                // moved on by isn't counted twice after a late frame.
+                // Measured after this frame, so a late frame's time isn't counted twice.
                 val predictedMs = shownPositionMs.floatValue + elapsedMs
                 val errorMs = expectedMs - predictedMs
                 shownPositionMs.floatValue = if (abs(errorMs) > POSITION_JUMP_MS) {

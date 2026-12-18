@@ -13,7 +13,6 @@ import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 
-/** The eye at the end of a password field, showing or hiding what's been typed. */
 @Composable
 fun PasswordVisibilityToggle(visible: Boolean, onToggle: () -> Unit) {
     IconButton(onClick = hapticClick(onToggle)) {

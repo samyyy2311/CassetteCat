@@ -25,7 +25,7 @@ private const val HIGH_HZ = 16_000.0
 private const val MIN_UPDATE_MS = 33L
 private const val FALL = 0.82f
 
-// The same bands and levels as the desktop app's visualizer, so both look alike on the same song.
+// Same bands and levels as the desktop visualizer.
 internal fun spectrumBands(samples: FloatArray, sampleRate: Int): FloatArray {
     val n = samples.size
     val re = DoubleArray(n)
@@ -41,8 +41,7 @@ internal fun spectrumBands(samples: FloatArray, sampleRate: Int): FloatArray {
     return FloatArray(SPECTRUM_BANDS) { band ->
         val from = LOW_HZ * (HIGH_HZ / LOW_HZ).pow(band.toDouble() / SPECTRUM_BANDS)
         val to = LOW_HZ * (HIGH_HZ / LOW_HZ).pow((band + 1.0) / SPECTRUM_BANDS)
-        // The lowest bands are narrower than one bin, so each band looks at least at the bin it starts in. At high
-        // sample rates a bin is wider than the lowest band's start, which would land on bin 0, the steady offset.
+        // At high sample rates the lowest band would land on bin 0, the DC offset.
         val first = (from / binHz).toInt().coerceAtLeast(1)
         val last = max(first, (to / binHz).toInt() - 1).coerceAtMost(n / 2)
         var peak = 0.0
@@ -90,24 +89,22 @@ private fun fft(re: DoubleArray, im: DoubleArray) {
     }
 }
 
-/** Reads the decoded audio on its way to the speaker, so the visualizer needs no microphone access. */
+/** Taps decoded audio, so no microphone permission is needed. */
 object AudioSpectrum : TeeAudioProcessor.AudioBufferSink {
     private val levels = MutableStateFlow(FloatArray(SPECTRUM_BANDS))
     val bars: StateFlow<FloatArray> = levels
 
-    // Only analysed while the bars are on screen; otherwise each buffer is passed on untouched.
     @Volatile
     var listening = false
         set(value) {
             if (value && !field) restart = true
-            // With the audio thread's update, so a frame it worked out just before can't put the bars back.
+            // Under the audio thread's lock, so a stale frame can't bring the bars back.
             synchronized(this) {
                 field = value
                 if (!value) levels.value = FloatArray(SPECTRUM_BANDS)
             }
         }
 
-    // Cleared on the audio thread, so bars shown again wait for a whole window of new audio.
     @Volatile
     private var restart = false
 

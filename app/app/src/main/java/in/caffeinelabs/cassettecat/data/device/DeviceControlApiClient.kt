@@ -40,7 +40,6 @@ data class DevicePlaybackStatus(
     val disconnectRequested: Boolean = false,
     val deviceName: String? = null,
     val syncRequested: Boolean = false,
-    // Changes whenever the computer's queue does; older computers leave it at 0.
     val queueRevision: Int = 0
 )
 
@@ -56,7 +55,7 @@ data class DesktopQueueTrack(
 @Serializable
 private data class DesktopQueue(val tracks: List<DesktopQueueTrack>)
 
-/** A song in the paired computer's library. [id] is stable and doesn't reveal the file's path. */
+/** [id] doesn't reveal the file's path. */
 @Serializable
 data class DesktopLibraryTrack(
     val id: String,
@@ -102,7 +101,6 @@ data class PhoneCheckIn(
     val look: SharedLook? = null
 )
 
-// Theme and accent as both apps name them. An accent the other app lacks, such as the phone's wallpaper one, is left out.
 @Serializable
 data class SharedLook(val theme: String, val accent: String? = null, val customColor: String? = null, val changedAt: Long)
 
@@ -127,7 +125,6 @@ private data class LikesChange(val like: List<String>, val unlike: List<String>)
 @Serializable
 data class DesktopListens(
     val listens: List<Listen>,
-    // Changes each time the computer imports history, whose plays are older than any sync and so are fetched afresh.
     val imports: Long? = null
 )
 
@@ -138,7 +135,6 @@ private data class PairingRequest(val name: String, val guest: Boolean = false, 
 private data class PairingReveal(val id: String, val reveal: String)
 
 sealed interface PairingAsk {
-    /** [nonce] is the computer's part of the number to compare, which older ones don't send. */
     data class Sent(val id: String, val nonce: String? = null, val fingerprint: String? = null) : PairingAsk
     data object PartyOff : PairingAsk
     data object Busy : PairingAsk
@@ -176,11 +172,9 @@ private data class PairingTicket(val id: String, val nonce: String? = null)
 @Serializable
 data class PairingStatus(val status: String, val code: String? = null)
 
-/** A pairing code the computer took, answering over a connection that showed [fingerprint], or one it refused. */
 sealed interface CodeAnswer {
     data class Accepted(val fingerprint: String?) : CodeAnswer
     data object Refused : CodeAnswer
-    /** The code wasn't sent, as the computer that answered isn't the one that showed it. */
     data object OtherComputer : CodeAnswer
 }
 
@@ -223,17 +217,13 @@ private data class SetTimeRequest(val epochMs: Long)
 @Serializable
 private data class OkResponse(val ok: Boolean)
 
-/**
- * [onCodeRejected] hears of pairing codes the desktop app refused, so a phone left with an old one stops using it.
- * [onUnreachable] hears when the desktop app did not answer at all, so the phone can look for it again.
- */
 class DeviceControlApiClient(
     private val onCodeRejected: ((String) -> Unit)? = null,
     private val onCertificateUntrusted: ((String) -> Unit)? = null,
     private val onUnreachable: (() -> Unit)? = null,
     private val trustPairingCertificate: ((DesktopCertificate) -> Unit)? = null
 ) {
-    // The computer is always reached with its pairing code and over TLS; the hardware player has neither.
+    // The hardware player has no code and no TLS.
     private fun baseUrl(host: String, port: Int, token: String?) = "${if (token != null) "https" else "http"}://$host:$port"
 
     private fun client(network: Network?): OkHttpClient {
@@ -275,7 +265,6 @@ class DeviceControlApiClient(
             } ?: PairingAsk.Unreachable
         }
 
-    /** Sends this phone's part of the number, after which the computer shows it, only to the computer that was asked. */
     suspend fun revealPairing(host: String, port: Int, id: String, reveal: String, fingerprint: String): Boolean =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -300,7 +289,6 @@ class DeviceControlApiClient(
             }.getOrNull()
         }
 
-    /** Null when the computer couldn't be reached or answered with neither a yes nor a no, such as a server error. */
     suspend fun acceptsPairingCode(host: String, port: Int, token: String, isRightComputer: (String) -> Boolean): CodeAnswer? =
         withContext(Dispatchers.IO) {
             val answer = runCatching { pinOnFirstContact(host, isRightComputer) { client ->
@@ -316,7 +304,7 @@ class DeviceControlApiClient(
             if (answer.exceptionOrNull() is OtherComputerException) CodeAnswer.OtherComputer else answer.getOrNull()
         }
 
-    /** Only the certificate is looked at: the pairing code isn't sent, and nothing new is trusted. */
+    /** Only checks the certificate; the code isn't sent and nothing new is trusted. */
     suspend fun hasCertificate(host: String, port: Int, fingerprint: String): Boolean = withContext(Dispatchers.IO) {
         runCatching { onlyTo { it == fingerprint }.newCall(Request.Builder().url("https://$host:$port/").build()).execute().close() }
             .fold({ true }, { it.findUntrustedCertificateCause()?.fingerprint == fingerprint })
@@ -326,7 +314,6 @@ class DeviceControlApiClient(
 
     private fun Handshake?.fingerprint(): String? = (this?.peerCertificates?.firstOrNull() as? X509Certificate)?.sha256Fingerprint()
 
-    // Checked once the computer has shown its certificate and before anything, such as the code, is sent to it.
     private fun onlyTo(isRightComputer: (String) -> Boolean): OkHttpClient =
         deviceHttpClient(null).newBuilder().addNetworkInterceptor { chain ->
             val fingerprint = chain.connection()?.handshake().fingerprint()
@@ -334,10 +321,7 @@ class DeviceControlApiClient(
             chain.proceed(chain.request())
         }.build()
 
-    /**
-     * Runs a pairing request, trusting the self-signed certificate the computer at [host] presents for the rest of the
-     * pairing. It is saved only once pairing succeeds. Throws when [isRightComputer] turns its fingerprint down.
-     */
+    /** Trusts the computer's self-signed certificate for this pairing only; it's saved once pairing succeeds. */
     private fun <T> pinOnFirstContact(host: String, isRightComputer: ((String) -> Boolean)? = null, request: (OkHttpClient) -> T): T? {
         val client = if (isRightComputer != null) onlyTo(isRightComputer) else deviceHttpClient(null)
         val first = runCatching { request(client) }
@@ -418,7 +402,7 @@ class DeviceControlApiClient(
         )
     }
 
-    // The computer answers 401 or 403 once it removed this guest or ended the party.
+    // 401 or 403 means this guest was removed or the party ended.
     private suspend fun partyCall(request: Request): PartyReply =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -427,7 +411,6 @@ class DeviceControlApiClient(
                         200 -> PartyReply.Shown(sharedJson.decodeFromString<PartyView>(it.body.string()))
                         401, 403 -> PartyReply.Ended
                         409 -> PartyReply.Queued
-                        // A phone locked out for wrong codes is also turned away with 429, but with no reason given.
                         429 -> if (runCatching { sharedJson.decodeFromString<PartyError>(it.body.string()).error }.getOrNull() == "limit") {
                             PartyReply.Limit
                         } else {
@@ -678,8 +661,7 @@ class DeviceControlApiClient(
         }
 }
 
-// The hardware player has no pairing code; the desktop app requires one.
-// Headers must be ASCII, so the model name shown on the desktop is reduced to it.
+// Headers must be ASCII.
 internal val deviceName = Build.MODEL.filter { it in ' '..'~' }.ifBlank { "Android phone" }
 
 /** Made once per install and kept out of Android's own backups, so a phone set up from another one isn't taken for it. */

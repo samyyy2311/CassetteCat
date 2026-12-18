@@ -119,7 +119,7 @@ fun SettingsScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchShown by remember { mutableStateOf(false) }
     val revealDistance = with(LocalDensity.current) { 56.dp.toPx() }
-    // Revealed by pulling down past the top of the page, as most visits don't search.
+    // Pulled down to reveal, as most visits don't search.
     val revealSearch = remember(revealDistance) {
         object : NestedScrollConnection {
             var pulled = 0f
@@ -131,7 +131,7 @@ fun SettingsScreen(
             }
         }
     }
-    // Read again on resume, as it's switched in the system settings.
+    // Read again on resume, as it's switched in system settings.
     var notificationsOn by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
         notificationsOn = NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -538,7 +538,7 @@ private fun serverStatus(
 
     if (warning != null) {
         val message = warning.substringAfter(':').trim()
-        // The server answered, with only some of its albums.
+        // The server answered with only some albums.
         if (loaded.songs.any { it.source == source }) return message
         return if (checkedAt != null) {
             stringResource(AppR.string.settings_server_unavailable_checked, message, checkedAt)

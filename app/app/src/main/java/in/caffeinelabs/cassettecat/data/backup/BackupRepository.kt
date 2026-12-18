@@ -40,13 +40,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-// A backup with years of plays and playlist covers runs to a few megabytes. The cap stops a wrongly picked
-// video or disk image from being read into memory whole.
+// Stops a wrongly picked large file from being read whole.
 private const val MAX_BACKUP_BYTES = 64 * 1024 * 1024
 
 private val restoreLock = Mutex()
 
-// Excludes hardware-backed Keystore credentials (undecryptable across installs) and transient session state.
+// Keystore credentials can't be decrypted on another install, so they're left out.
 class BackupRepository(private val context: Context) {
     private val appPreferencesRepository = AppPreferencesRepository(context)
     private val serviceSettingsRepository = ServiceSettingsRepository(context)
@@ -59,7 +58,6 @@ class BackupRepository(private val context: Context) {
     private val downloadSettingsRepository = DownloadSettingsRepository(context)
     private val coverStorage = PlaylistCoverStorage(context)
 
-    // Waits for a restore under way, so it never saves half of one.
     suspend fun createBackup(): String = restoreLock.withLock { collectBackup() }
 
     private suspend fun collectBackup(): String = withContext(Dispatchers.IO) {
@@ -121,13 +119,11 @@ class BackupRepository(private val context: Context) {
         return ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
     }
 
-    // Empty without access to the phone's music.
     private suspend fun localSongs(): List<Song> {
         LocalLibraryRepository.invalidateCache()
         return LocalLibraryRepository(context).allSongs()
     }
 
-    // Null when the file can't be opened or is too large to be a backup.
     suspend fun readBackup(uri: Uri): String? = withContext(Dispatchers.IO) {
         runCatching {
             context.contentResolver.openInputStream(uri)?.use { input ->
@@ -145,9 +141,8 @@ class BackupRepository(private val context: Context) {
     }
 
     /**
-     * Carries on if the screen is left, so it's never half restored. Fails with a [SecurityException] when the backup
-     * names songs on the phone and the app may not read them. True when Offline Blackout Mode stays on, though the
-     * backup had it off.
+     * Fails with SecurityException without music access when the backup names phone songs.
+     * True when Offline Blackout Mode stays on though the backup had it off.
      */
     suspend fun restoreBackup(content: String): Result<Boolean> = withContext(Dispatchers.IO + NonCancellable) {
         restoreLock.withLock { restore(content) }
@@ -156,7 +151,7 @@ class BackupRepository(private val context: Context) {
     private suspend fun restore(content: String): Result<Boolean> =
         runCatching {
             val saved = sharedJson.decodeFromString<BackupBundle>(content)
-            // Without the phone's songs to match, the likes and playlists would end up on whichever songs have those ids.
+            // Without the songs to match, likes would land on whichever songs have those ids.
             if (saved.localSongIds().isNotEmpty() && !canReadMusic()) throw SecurityException("No access to the phone's music")
             val bundle = saved.withSongIdsOf(localSongs(), anotherInstall = saved.installId != installId)
             // The covers are the most there is to write, so a full disk stops this before anything has changed.
@@ -194,7 +189,6 @@ class BackupRepository(private val context: Context) {
             previous.serviceSettings.offlineBlackoutMode && !bundle.serviceSettings.offlineBlackoutMode
         }
 
-    /** Whether restoring [content] changes the music server, which removes the songs downloaded from the current one. */
     suspend fun changesServer(content: String): Boolean = withContext(Dispatchers.Default) {
         runCatching { otherServers(sharedJson.decodeFromString<BackupBundle>(content)).isNotEmpty() }.getOrDefault(false)
     }
@@ -210,7 +204,7 @@ class BackupRepository(private val context: Context) {
         bundle.appPreferences?.let { appPreferencesRepository.restoreFromBackup(it) }
         bundle.downloadRules?.let { downloadSettingsRepository.setRules(it.validated()) }
 
-        // Blackout mode reads as every service being off, so each service's own choice is read without it.
+        // Blackout reads every service as off, so each choice is read without it.
         if (puttingBack || bundle.serviceSettings.offlineBlackoutMode) {
             serviceSettingsRepository.setOfflineBlackoutMode(bundle.serviceSettings.offlineBlackoutMode)
         }

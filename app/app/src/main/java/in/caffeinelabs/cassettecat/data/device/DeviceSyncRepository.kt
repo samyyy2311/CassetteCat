@@ -37,7 +37,6 @@ class DeviceSyncRepository {
         _remoteManifest.value = apiClient.getLibraryManifest(host, port, network)
     }
 
-    // No manifest fetched yet: treat everything as pending rather than nothing.
     suspend fun pendingSongs(localSongs: List<Song>): List<Song> = withContext(Dispatchers.IO) {
         val remoteByPath = _remoteManifest.value?.associateBy { it.path } ?: return@withContext localSongs
         localSongs.filter { song ->

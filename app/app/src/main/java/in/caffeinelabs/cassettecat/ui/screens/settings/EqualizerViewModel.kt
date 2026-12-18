@@ -57,7 +57,7 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.setEnabled(enabled) }
     }
 
-    // While a slider moves only the sound changes; the setting is saved once it's let go.
+    // Saved once let go.
     fun setBandLevelLive(band: Int, levelMb: Int) {
         EqualizerEngine.curve = levels.value.copy(bandLevelsMb = bandsWith(band, levelMb)).curve()
     }
@@ -77,10 +77,9 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.setPreampGainMb(gainMb) }
     }
 
-    /** A message about the last import or export, shown under the filter buttons. */
     val fileMessage = MutableStateFlow<Int?>(null)
 
-    // Advanced mode first opens on the sliders' curve, so switching doesn't change the sound.
+    // Starts from the sliders' curve, so switching doesn't change the sound.
     fun setAdvanced(advanced: Boolean) {
         val current = levels.value
         if (advanced && current.filters.isEmpty()) {
@@ -91,17 +90,17 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // While a point is dragged only the sound changes; the filter is saved once it's let go.
+    // Saved once let go.
     fun setFiltersLive(filters: List<EqFilter>) {
         EqualizerEngine.curve = levels.value.copy(filters = normalizedFilters(filters)).curve()
     }
 
-    /** Puts back the saved sound after an unsaved preview for [output], unless another output is playing by now. */
+    /** Unless another output is playing by now. */
     fun dropPreview(output: String?) {
         if (levels.value.output == output) EqualizerEngine.curve = levels.value.curve()
     }
 
-    /** [output] is where the change was made, such as where a drag began, in case another output is in use by now. */
+    /** [output] is where the change began. */
     fun setFilters(filters: List<EqFilter>, output: String? = levels.value.output) =
         saveAdvanced(levels.value.copy(filters = normalizedFilters(filters), output = output))
 
@@ -122,7 +121,7 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setAdvancedPreamp(db: Float) = saveAdvanced(levels.value.copy(advancedPreampDb = db.coerceIn(EQ_ADVANCED_PREAMP_DB)))
 
-    /** Lowers the preamp by the curve's largest boost, rounded up to a tenth of a dB, as far as the preamp goes. */
+    /** Rounded up to a tenth of a dB. */
     fun preventClipping() {
         val cut = -(ceil(largestBoostDb(levels.value.filters) * 10) / 10).toFloat()
         fileMessage.value = if (cut < EQ_ADVANCED_PREAMP_DB.start) R.string.equalizer_clipping_beyond_preamp else null
@@ -130,19 +129,17 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun largestBoostDb(filters: List<EqFilter>): Double {
-        // A narrow peak can fall between the points spread across the range, so each filter's own frequency is checked too.
-        // A resonant shelf peaks away from its own frequency, even below 20 Hz, so everything the audio can hold is
-        // searched closely enough to find it.
+        // Each filter's frequency is checked too; resonant shelves can peak outside their own.
         val frequencies = (0..CLIPPING_SEARCH_POINTS).map { Math.pow(CLIPPING_SEARCH_TOP_HZ, it.toDouble() / CLIPPING_SEARCH_POINTS) } +
             filters.map { it.hz.toDouble() }
         return frequencies.maxOf { responseDb(filters, it) }.coerceAtLeast(0.0)
     }
 
     fun importFilters(uri: Uri) {
-        // Saved to the output in use when the file was picked, even if another is connected while it's read.
+        // The output in use when the file was picked.
         val output = levels.value.output
         viewModelScope.launch {
-            // Only read up to a size no filter file comes near, so a large file picked by mistake can't fill memory.
+            // Size-capped, so a wrong file can't fill memory.
             val bytes = withContext(Dispatchers.IO) {
                 runCatching {
                     getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readNBytesCompat(IMPORT_MAX_BYTES + 1) }
@@ -176,8 +173,7 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // The sound follows once saved: the playback service plays whichever output's equalizer is in use, so a change
-    // saved for another output can't reach the one playing.
+    // The service plays the output in use, so another output's change can't reach it.
     private fun saveAdvanced(updated: EqualizerLevels) {
         viewModelScope.launch { repository.setAdvanced(updated.output, updated.advanced, updated.advancedPreampDb, updated.filters) }
     }
@@ -207,7 +203,7 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
     fun applyPreset(preset: EqPreset) = applyCurve(preset.bandsDb.map { it * 100 }, presetIndex = preset.ordinal)
 
     fun applyCustomPreset(preset: CustomEqualizerPreset) {
-        // Like saveAdvanced, the sound and effects follow once saved.
+        // The sound follows once saved.
         val bands = List(EQ_BAND_HZ.size) { preset.bandLevelsMb.getOrElse(it) { 0 } }
         val output = levels.value.output
         viewModelScope.launch { repository.applyCustomPreset(output, preset, bands) }
@@ -246,8 +242,7 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.resetLevels() }
     }
 
-    // A boost would clip loud songs, so a whole new curve lowers the preamp by its largest boost, where neighbouring
-    // bands add up.
+    // Neighbouring bands add up, so the preamp drops by the largest boost.
     private fun applyCurve(bandsMb: List<Int>, presetIndex: Int) {
         val boostMb = ceil(largestBoostDb(levels.value.copy(bandLevelsMb = bandsMb).curve().filters) * 100).toInt()
         val preamp = -boostMb.coerceAtMost(EQ_LIMIT_MB)
@@ -255,7 +250,7 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.setBandLevels(bandsMb, presetIndex = presetIndex, preampGainMb = preamp) }
     }
 
-    // Read from the curve playing, so a band let go a moment ago keeps its level while its save is on the way.
+    // From the playing curve, so a band just let go keeps its level while saving.
     private fun bands(): List<Int> {
         val playing = EqualizerEngine.curve.filters
         if (!levels.value.advanced && playing.size == EQ_BAND_HZ.size) return playing.map { (it.gainDb * 100).roundToInt() }
@@ -270,7 +265,7 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
 }
 
 private const val IMPORT_MAX_BYTES = 64 * 1024
-// About a third of a percent apart, well inside the narrowest peak or shelf bump the filters allow.
+// Well inside the narrowest bump the filters allow.
 private const val CLIPPING_SEARCH_POINTS = 3000
-// Just under half the 48 kHz rate the curve is worked out at.
+// Just under Nyquist at 48 kHz.
 private const val CLIPPING_SEARCH_TOP_HZ = 23_999.0

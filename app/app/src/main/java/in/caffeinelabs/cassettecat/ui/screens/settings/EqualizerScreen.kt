@@ -111,7 +111,7 @@ fun EqualizerScreen(
 
     var showAutoEqPicker by remember { mutableStateOf(false) }
     var selectedAutoEqName by remember { mutableStateOf<String?>(null) }
-    // Another output brings its own curve, which isn't the calibration picked here.
+    // Another output brings its own curve.
     LaunchedEffect(levels.output) { selectedAutoEqName = null }
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var deletingPreset by remember { mutableStateOf<CustomEqualizerPreset?>(null) }
@@ -387,7 +387,7 @@ fun EqualizerScreen(
                 }
             }
 
-            // Normalization runs on the phone's loudness effect, which some phones have without bass boost or virtualizer.
+            // Some phones have the loudness effect without bass boost or virtualizer.
             if (isLoudnessEnhancerSupported) {
                 Spacer(Modifier.height(20.dp))
 
@@ -582,7 +582,7 @@ private fun presetLabel(preset: EqPreset): String = stringResource(
 internal fun formatFreqLabel(hz: Int): String =
     if (hz >= 1000) String.format(Locale.US, "%.1f kHz", hz / 1000f) else "$hz Hz"
 
-// A saved preset also gets a delete button, so its chip sits a little tighter.
+// Saved presets get a delete button, so the chip is tighter.
 @Composable
 private fun PresetChip(
     name: String,
@@ -657,7 +657,7 @@ internal fun BipolarEqualizerBandSlider(
     onValueCommit: (Int) -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
-    // The output these values belong to: another one coming in drops a drag under way, so it's never saved there.
+    // A new output drops the drag, so it's never saved there.
     var dragValueMb by remember(output) { mutableStateOf<Float?>(null) }
     var previousSign by remember { mutableStateOf(if (valueMb >= 0) 1 else -1) }
     val displayedValueMb = dragValueMb ?: valueMb.toFloat()
@@ -795,7 +795,7 @@ private fun BipolarEqTrack(sliderState: SliderState) {
 
     val range = (sliderState.valueRange.endInclusive - sliderState.valueRange.start).coerceAtLeast(1f)
     val fraction = ((sliderState.value - sliderState.valueRange.start) / range).coerceIn(0f, 1f)
-    // Where 0 dB sits, which is off centre on a range that cuts further than it boosts.
+    // Off centre when the range cuts further than it boosts.
     val centerFraction = (-sliderState.valueRange.start / range).coerceIn(0f, 1f)
 
     Box(

@@ -62,12 +62,12 @@ private sealed interface UpdateCheckState {
     data object CheckFailed : UpdateCheckState
 }
 
-// Every program for the ESP32 chip in the player starts with this byte.
+// ESP32 images start with this byte.
 private const val ESP32_IMAGE_START = 0xE9
-// The chip has at most 16 MB of storage and keeps two programs, so one that's larger than half of it can't fit.
+// 16 MB flash holding two programs.
 internal const val MAX_FIRMWARE_BYTES = 8 * 1024 * 1024
 
-/** Copies a program for the player to [output]. False for anything else, which is copied no further than it takes to tell. */
+/** Stops copying as soon as the file isn't firmware. */
 internal fun InputStream.copyFirmwareTo(output: OutputStream): Boolean {
     val start = read()
     if (start != ESP32_IMAGE_START) return false
@@ -97,7 +97,7 @@ fun DeviceFirmwareScreen(
     var checkState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Checking) }
     var pendingRemoteUpdate by remember { mutableStateOf<FirmwareUpdateInfo?>(null) }
     var pendingLocalFile by remember { mutableStateOf<File?>(null) }
-    // Only the latest pick reaches the dialog, if two copies are running.
+    // Only the latest pick reaches the dialog.
     var latestPick by remember { mutableIntStateOf(0) }
     var isBusy by remember { mutableStateOf(false) }
     var resultMessage by remember { mutableStateOf<String?>(null) }
@@ -123,7 +123,7 @@ fun DeviceFirmwareScreen(
 
     LaunchedEffect(Unit) { runCheck() }
 
-    // A file picked but not confirmed goes when the screen does; confirming hands it to the upload first.
+    // An unconfirmed file is deleted with the screen.
     DisposableEffect(Unit) { onDispose { pendingLocalFile?.delete() } }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -132,11 +132,11 @@ fun DeviceFirmwareScreen(
         pendingLocalFile?.delete()
         pendingLocalFile = null
         scope.launch {
-            // A file of its own, so a second pick made while this one copies can't write into it.
+            // Its own file, so a second pick can't write into it.
             val cacheFile = withContext(Dispatchers.IO) {
                 runCatching { File.createTempFile("ota_upload", ".bin", context.cacheDir) }.getOrNull()
             }
-            // Removed unless it's handed to the dialog, including when the screen is left during the copy.
+            // Removed unless handed to the dialog.
             var kept = false
             try {
                 val isFirmware = withContext(Dispatchers.IO) {
@@ -298,7 +298,7 @@ fun DeviceFirmwareScreen(
             onDismiss = { pendingRemoteUpdate = null },
             dismissLabel = stringResource(AppR.string.action_cancel),
             confirmLabel = stringResource(AppR.string.action_update),
-            // One update at a time: the other one may have started while this dialog was open.
+            // The other update may have started while this was open.
             confirmEnabled = !isBusy,
             onConfirm = {
                 pendingRemoteUpdate = null

@@ -94,7 +94,7 @@ internal fun decodeLocalArtwork(context: Context, uri: Uri, maxDimension: Int): 
     } else null
 }
 
-// Closeable only from API 29+; this keeps `use { }` working uniformly down to minSdk 26.
+// Closeable only from API 29; keeps use { } working down to minSdk 26.
 internal inline fun <T> MediaMetadataRetriever.use(block: (MediaMetadataRetriever) -> T): T {
     try {
         return block(this)

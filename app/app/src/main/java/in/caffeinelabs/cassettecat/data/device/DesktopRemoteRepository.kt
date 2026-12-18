@@ -74,7 +74,7 @@ private val Context.desktopRemoteDataStore by preferencesDataStore(
     produceMigrations = { context -> listOf(EncryptPairingCode(CredentialStore(context)::encryptOrNull)) }
 )
 internal val DESKTOP_ADDRESS = stringPreferencesKey("address")
-// Encrypted, and different for every pairing, so it also says which pairing something was sent to.
+// Encrypted and unique per pairing, so it also marks which pairing data was sent to.
 internal val DESKTOP_CODE = stringPreferencesKey("code")
 private val DESKTOP_NAME = stringPreferencesKey("name")
 private val DESKTOP_ACTIVE = booleanPreferencesKey("active")
@@ -85,10 +85,8 @@ private val DESKTOP_AGREED_LIKES = stringSetPreferencesKey("agreed_likes")
 private val DESKTOP_PENDING_LISTENS = stringPreferencesKey("pending_listens")
 private val DESKTOP_LISTENS_SINCE = longPreferencesKey("listens_since")
 internal val DESKTOP_IMPORTS_FETCHED = stringPreferencesKey("listen_imports_fetched")
-// The pairing with the computer that has this phone's whole listening history.
 internal val DESKTOP_HISTORY_SENT_TO = stringPreferencesKey("listen_history_sent_to")
-// The pairing with the computer that has the monthly totals from before single listens were kept: the played songs'
-// under the first key, and since 1.11.0 the time of songs never played through under the second.
+// Before 1.11.0 only played totals were sent; the second key covers unplayed time.
 internal val DESKTOP_PLAYED_TOTALS_SENT_TO = stringPreferencesKey("listen_totals_sent_to")
 internal val DESKTOP_TOTALS_SENT_TO = stringPreferencesKey("listen_totals_all_time_sent_to")
 internal const val COMPUTER_SONG_PREFIX = "computer:"
@@ -104,7 +102,7 @@ private const val APPROVAL_WAIT_MS = 65_000L
 private const val APPROVAL_POLL_MS = 1_000L
 private const val APPROVAL_MAX_MISSED_CHECKS = 5
 
-/** Waits for the person at the computer to answer: "allowed" or "denied", or null when the computer stopped answering. */
+/** "allowed", "denied", or null when the computer stops answering. */
 internal suspend fun DeviceControlApiClient.awaitPairingAnswer(desktop: DiscoveredDesktop, id: String): PairingStatus? {
     val deadline = SystemClock.elapsedRealtime() + APPROVAL_WAIT_MS
     var missedChecks = 0
@@ -133,7 +131,7 @@ internal fun parseDesktopAddress(text: String): DesktopAddress? {
     return DesktopAddress(host, port, code)
 }
 
-/** Where the computer paired at [address] is now, if it isn't there any more. Any computer can have its name, so [isPaired] has the last word. */
+/** Any computer can take the name, so [isPaired] decides. */
 internal suspend fun movedDesktop(
     sameName: List<DiscoveredDesktop>,
     address: DesktopAddress,
@@ -212,7 +210,6 @@ internal fun AppPreferences.sharedLook(): SharedLook {
     return SharedLook(SHARED_THEMES.getValue(appTheme), accent, customColor, lookChangedAt)
 }
 
-/** The computer's look when it was changed after the phone's, or null when the phone's is the newer one. */
 internal fun SharedLook.newerThan(phoneChangedAt: Long): ComputerLook? {
     if (changedAt <= phoneChangedAt) return null
     var accent = SHARED_ACCENTS.entries.firstOrNull { it.value == this.accent }?.key
@@ -244,7 +241,6 @@ data class DesktopRemoteState(
     val address: DesktopAddress? = null,
     val name: String? = null,
     val active: Boolean = false,
-    // Still paired, but neither device sees or controls the other, so each plays its own music.
     val disconnected: Boolean = false,
     val offlineBlackout: Boolean = false,
     val lastBackupAtMs: Long? = null
@@ -292,11 +288,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
 
     private val upNext = MutableStateFlow<List<DesktopQueueTrack>>(emptyList())
     private val _transferRequest = MutableStateFlow<Boolean?>(null)
-    /**
-     * Where playback is being moved: true for the computer, false for this phone, null once the move is done. The
-     * device sheet, Android's output switcher and the computer itself ask here, and one place in the app carries it
-     * out; a request made before the app is ready waits, and a newer one replaces it.
-     */
+    /** true for the computer, false for this phone, null once done. A newer request replaces a waiting one. */
     val transferRequest: StateFlow<Boolean?> = _transferRequest.asStateFlow()
     private val _found = MutableStateFlow<List<DiscoveredDesktop>>(emptyList())
     val found: StateFlow<List<DiscoveredDesktop>> = _found.asStateFlow()
@@ -319,14 +311,11 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    // Status arrives every couple of seconds; the position advances locally in between.
     private val _positionMs = MutableStateFlow(0L)
     val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
 
-    // The player and the device sheet can both be polling; the last one out stops it.
     private var pollers = 0
 
-    // With the app on screen the computer's changes show at once; the notification alone can wait a little.
     private val _inFront = MutableStateFlow(false)
     val isInFront: Boolean get() = _inFront.value
 
@@ -335,7 +324,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
         if (inFront) refindSoon()
     }
 
-    // A new Wi-Fi network usually gives the computer a new address, so look for it again once the phone has one.
     private val networkChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     init {
@@ -378,7 +366,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
         scope.launch {
             status.filterNotNull().collect { if (it.disconnectRequested && !state.value.disconnected) disconnect() }
         }
-        // The computer's Sync button reaches a phone that is controlling it through its status.
         scope.launch {
             status.filterNotNull().collect { if (it.syncRequested) syncWithDesktop() }
         }
@@ -388,7 +375,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
             }
         }
         scope.launch {
-            // A volume change alone keeps the clock running from the last poll instead of restarting it there.
             status.distinctUntilChanged { old, new ->
                 old?.positionMs == new?.positionMs && old?.isPlaying == new?.isPlaying && old?.durationMs == new?.durationMs
             }.collectLatest { current ->
@@ -411,7 +397,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         return parseDesktopAddress("${this[DESKTOP_ADDRESS]}#${code ?: return null}")
     }
 
-    // The cover URL carries the pairing code because image loaders cannot send headers; the key changes with the cover.
+    // Image loaders can't send headers, so the URL carries the code.
     private fun artworkUri(key: String?): Uri? {
         val desktop = connectedDesktop() ?: return null
         if (key.isNullOrEmpty()) return null
@@ -485,7 +471,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
     suspend fun pair(text: String, unchecked: Boolean = false): PairingResult =
         pairing { pairTyped(text.trim(), name = null, unchecked) }
 
-    /** [onNumber] hears the number the computer should be showing too, or an empty one when it's too old to show any. */
     suspend fun pairWithApproval(desktop: DiscoveredDesktop, onNumber: (String) -> Unit): ApprovalResult = pairing {
         val random = ByteArray(16).also(SecureRandom()::nextBytes)
         val ask = apiClient.requestPairing(desktop.host, desktop.port, commit = sha256(random).toHex()) as? PairingAsk.Sent
@@ -502,7 +487,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
         val status = apiClient.awaitPairingAnswer(desktop, ask.id) ?: return@pairing ApprovalResult.UNREACHABLE
         if (status.status != "allowed") return@pairing ApprovalResult.NOT_ALLOWED
-        // Only the computer that showed the number gets the code, whoever answers at its address by now.
+        // Only the computer that showed the number gets the code.
         when (pairAddress("${desktop.host}:${desktop.port}#${status.code.orEmpty()}", desktop.name) { it == fingerprint }) {
             PairingResult.PAIRED -> ApprovalResult.PAIRED
             PairingResult.UNREACHABLE -> ApprovalResult.UNREACHABLE
@@ -511,7 +496,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
     }
 
-    // The computer's copy button gives the whole address, so a pasted one contributes just its code.
     suspend fun pair(desktop: DiscoveredDesktop, code: String, unchecked: Boolean = false): PairingResult = pairing {
         pairTyped("${desktop.host}:${desktop.port}#${code.substringAfterLast('#').trim()}", desktop.name, unchecked)
     }
@@ -525,8 +509,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
     }
 
-    // A certificate trusted while pairing is forgotten when pairing ends; a successful pairing has saved it by then.
-    // One given up for another computer leaves that one's alone.
+    // A certificate trusted while pairing is forgotten when pairing ends, unless it was saved.
     private inline fun <T> pairing(block: () -> T): T {
         val attempt = ++pairingAttempt
         return try {
@@ -538,7 +521,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
 
     private var pairingAttempt = 0
 
-    // The code is checked first, so a mistyped one is caught here instead of failing quietly afterwards.
     private suspend fun pairAddress(text: String, name: String?, isRightComputer: (String) -> Boolean): PairingResult {
         val address = parseDesktopAddress(text) ?: return PairingResult.INVALID_ADDRESS
         return when (val answer = apiClient.acceptsPairingCode(address.host, address.port, address.code, isRightComputer)) {
@@ -551,8 +533,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
     }
 
-    // A computer given a new code refuses the old one. Dropping it stops the retries, which would otherwise lock
-    // everyone out, and the kept name lets the pairing screen ask for the new code.
+    // A computer with a new code refuses the old one; dropping it stops retries that would lock everyone out.
     private fun codeRejected(code: String) {
         scope.launch {
             dataStore.edit {
@@ -566,8 +547,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
     }
 
-    // A computer paired before the connection was encrypted has no saved certificate, so it has to be paired again. One
-    // with a saved certificate stays paired: a different certificate may just be another device on the network.
+    // Computers paired before encryption have no saved certificate and must pair again.
     private fun certificateUntrusted(code: String) {
         scope.launch {
             if (dataStore.data.first()[DESKTOP_CERTIFICATE] == null) codeRejected(code) else refindSoon()
@@ -591,7 +571,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
                 }
                 it[DESKTOP_ADDRESS] = "$host:$port"
                 if (name != null) it[DESKTOP_NAME] = name else it.remove(DESKTOP_NAME)
-                // Pairing again, which passes controlling, connects a computer that was disconnected, as setControlling does.
                 if (controlling != null) {
                     it[DESKTOP_ACTIVE] = controlling
                     it.remove(DESKTOP_DISCONNECTED)
@@ -629,7 +608,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
                 it[DESKTOP_ACTIVE] = false
                 it[DESKTOP_DISCONNECTED] = true
             }
-            // A check-in without a song takes this phone off the computer at once, instead of after its timeout.
             if (desktop != null) apiClient.checkIn(desktop.host, desktop.port, desktop.code, PhoneCheckIn("", "", isPlaying = false))
         }
     }
@@ -651,7 +629,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
 
     private fun pollCurrentDesktop() {
         val desktop = connectedDesktop() ?: return
-        // A LAN round trip is cheap, and the desktop's own controls should show up here quickly.
         val intervalMs = if (isInFront) 1_000L else 3_000L
         playbackRepository.startPolling(desktop.host, desktop.port, null, desktop.code, intervalMs)
     }
@@ -723,7 +700,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
         return apiClient.handOff(desktop.host, desktop.port, desktop.code, tracks, positionMs, playing)
     }
 
-    // The computer is settled first, as another one could be paired while the backup is made.
     suspend fun backUp(createBackup: suspend () -> String): Boolean {
         val desktop = connectedDesktop() ?: return false
         if (!apiClient.uploadBackup(desktop.host, desktop.port, desktop.code, createBackup())) return false
@@ -758,7 +734,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
     }
 
-    /** Sends the whole record to the computer again, as after an import adds listens that were never queued for it. */
     fun resendHistory() {
         if (state.value.address == null) return
         scope.launch {
@@ -789,8 +764,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val desktop = connectedDesktop() ?: return false
         val pairing = dataStore.data.first().takeIf { it.desktopAddress()?.code == desktop.code }?.get(DESKTOP_CODE) ?: return false
         var uploaded = true
-        // Listens from before pairing were never queued, so a newly paired computer gets the whole history once. The
-        // computer skips listens it already has, including its own that this phone was sent.
+        // Listens from before pairing were never queued, so a new computer gets the whole history once.
         if (dataStore.data.first()[DESKTOP_HISTORY_SENT_TO] != pairing) {
             if (sendListens(desktop, statsRepository.listens.first())) {
                 dataStore.edit { it[DESKTOP_HISTORY_SENT_TO] = pairing }
@@ -799,8 +773,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
             }
         }
         if (dataStore.data.first()[DESKTOP_TOTALS_SENT_TO] != pairing) {
-            // The computer keeps the first copy of a total, so the played ones aren't sent again: a song removed since
-            // would come back untitled and count twice.
+            // The computer keeps the first copy of a total, so played totals aren't sent again.
             val playedSent = dataStore.data.first()[DESKTOP_PLAYED_TOTALS_SENT_TO] == pairing
             val totals = earlierTotals().filter { !playedSent || !it.counted }
             if (totals.isEmpty() || sendListens(desktop, totals)) {
@@ -821,39 +794,31 @@ class DesktopRemoteRepository private constructor(context: Context) {
         if (!appPreferences.preferences.first().listeningStatsEnabled) return uploaded
         val since = dataStore.data.first()[DESKTOP_LISTENS_SINCE] ?: 0L
         val reply = apiClient.getListens(desktop.host, desktop.port, desktop.code, since) ?: return false
-        // History the computer imported is older than any sync, so after an import the whole record is fetched once.
         val imports = reply.imports?.let { "$pairing:$it" }
         val fetched = if (imports != null && imports != dataStore.data.first()[DESKTOP_IMPORTS_FETCHED]) {
             apiClient.getListens(desktop.host, desktop.port, desktop.code, since = 0L)?.listens ?: return false
         } else {
             reply.listens
         }
-        // A month kept only as its total is in this phone's own totals already, so it isn't taken as a single listen.
         val listens = fetched.filter { it.plays == null }
         if (listens.isNotEmpty()) {
             val songsByKey = localLibrary.getSongs().associateBy { songMatchKey(it.title, it.artist) }
             val matched = listens.map { it.copy(songId = songsByKey[songMatchKey(it.title, it.artist)]?.id) }
-            // The log skips listens it already has, so a computer's history fetched again isn't counted twice. The same plays
-            // can also be here as imports timed apart, so its plays are checked against imports and its imports go through
-            // the import's own check.
             val (fromImports, played) = matched.partition { it.imported }
             statsRepository.addPlayedElsewhere(played)
             statsRepository.addImported(fromImports)
         }
         dataStore.edit { prefs ->
-            // Only listens played on the computer move the mark; an import can hold plays newer than ones not yet fetched.
             listens.filterNot { it.imported }.maxOfOrNull { it.at }?.let { latest -> prefs[DESKTOP_LISTENS_SINCE] = maxOf(since, latest) }
             if (imports != null) prefs[DESKTOP_IMPORTS_FETCHED] = imports
         }
         return uploaded
     }
 
-    // In batches, as the computer takes at most 16 MB a request and a long imported history can be more. One that fails
-    // stops the rest, and the whole lot is sent again next time; the computer skips the listens it already has.
+    // Batched, as the computer takes at most 16 MB a request.
     private suspend fun sendListens(desktop: DesktopAddress, listens: List<Listen>): Boolean =
         listens.chunked(LISTENS_PER_REQUEST).all { apiClient.sendListens(desktop.host, desktop.port, desktop.code, it) }
 
-    // Each song's total for a month from before single listens were kept, dated the first of that month.
     private suspend fun earlierTotals(): List<Listen> {
         val songsById = localLibrary.getSongs().associateBy { it.id }
         return statsRepository.earlierMonthlyStats.first().flatMap { (month, stats) ->
@@ -879,8 +844,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
                     plays = plays
                 )
             }
-            // Songs since removed from the phone still count in its Stats without being listed, so they go as untitled
-            // totals for the month. The second is a millisecond later, as a computer tells listens apart by time and title.
+            // A millisecond apart, as the computer tells listens apart by time and title.
             val (played, unplayed) = removed.partition { it.value > 0 }
             fun total(entries: List<Map.Entry<String, Int>>, at: Long, counted: Boolean) =
                 entries.takeIf { it.isNotEmpty() }?.let {
@@ -897,7 +861,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
     }
 
-    /** Forgets listens still waiting to reach the computer, as when the listening record is deleted. */
     suspend fun dropPendingListens() {
         dataStore.edit { it.remove(DESKTOP_PENDING_LISTENS) }
     }
@@ -921,7 +884,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         scope.launch { onResult(apiClient.playLibrary(desktop.host, desktop.port, desktop.code, tracks.map { it.id }, index)) }
     }
 
-    /** [tracks] as songs this phone streams from the computer. The URLs carry the code, as the player can't send headers. */
+    /** The URLs carry the code, as the player can't send headers. */
     fun computerSongs(tracks: List<DesktopLibraryTrack>): List<Song> {
         val desktop = connectedDesktop() ?: return emptyList()
         val base = "https://${desktop.host}:${desktop.port}/api"

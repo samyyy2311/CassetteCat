@@ -73,8 +73,7 @@ fun SortDirection.flipped(): SortDirection =
 
 private val LEADING_ARTICLE_REGEX = Regex("""^(the|an|a)\s+""", RegexOption.IGNORE_CASE)
 
-// Sorting asks for the same names' keys thousands of times, so each is worked out once.
-// Bounded so names from an old library don't pile up; it's room for every name in a large one.
+// Sorting asks for the same keys thousands of times; sized for a large library.
 private val sortKeys = LruCache<String, String>(8_192)
 
 fun String.sortKey(): String = sortKeys.get(this) ?: run {
@@ -301,7 +300,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 LibraryFolderRepository(app).folderFilterConfig.distinctUntilChanged().drop(1),
                 appPreferencesRepository.preferences.map { it.ignoreShortAudioClips }.distinctUntilChanged().drop(1)
             )
-                // Copying an album on sends a change for every file.
+                // Copying an album sends a change per file.
                 .debounce(2_000)
                 .collect { reloadPhoneSongs() }
         }
@@ -360,7 +359,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         val phoneSongs = runCatching { sources.first { it.label == "Local" }.repository.getSongs() }
             .onFailure { if (it is CancellationException) throw it }
             .getOrNull() ?: return
-        // A refresh started meanwhile has newer songs, unless it couldn't read the phone's.
+        // A newer refresh wins, unless it couldn't read the phone's songs.
         if (refreshJob !== refresh) return reloadPhoneSongs()
         loadedWarnings = loadedWarnings.filterNot { it.startsWith("Local: ") }
         rawSongs = phoneSongs + rawSongs.filter { it.source != MusicSource.Local }
@@ -395,7 +394,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Read first, as one added on the server while its library loads is missing from that load.
         val likesToAdd = favoritesRepository.likesToAddOnServer()
-        // per-source, so one dead server doesn't blank out the others
+        // Per source, so one dead server doesn't blank the others.
         val results = coroutineScope {
             activeSources.map { source -> async {
                 source.label to runCatching { source.repository.load() }
@@ -438,7 +437,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         activeSources.zip(results) { source, (label, result) ->
             val load = result.getOrNull()
             val songs = load?.songs
-            // A library loaded from a server that has been changed since would put its likes on the new one's songs.
+            // A stale library would put its likes on the new server's songs.
             val server = source.server?.let(servers::get)
             if (server != null && songs != null && serverRepository.config(source.server).first() == server) {
                 runCatching {
@@ -469,11 +468,11 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         val protocol = source.server ?: return
         viewModelScope.launch {
             songIds.forEach { id ->
-                // The server can change, or the like be taken back, while this is going on.
+                // The server or the like can change meanwhile.
                 if (serverRepository.config(protocol).first() != server) return@launch
                 if (id !in favoritesRepository.likesToAddOnServer()) return@forEach
                 runCatching { if (id !in onServer) source.repository.setFavorite(id, true) }
-                    // Signed out meanwhile, nothing was sent, so it's still to be added.
+                    // Signed out meanwhile, nothing was sent.
                     .onSuccess { if (serverRepository.config(protocol).first() == server) favoritesRepository.likeAddedOnServer(id) }
                     .onFailure { if (it is CancellationException) throw it else if (it is IOException) return@launch }
             }

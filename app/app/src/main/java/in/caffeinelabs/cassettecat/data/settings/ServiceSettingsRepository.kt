@@ -12,7 +12,7 @@ import kotlinx.serialization.Serializable
 
 private val OFFLINE_BLACKOUT_MODE = booleanPreferencesKey("offline_blackout_mode")
 
-// What was turned off is lost with a damaged file, so nothing goes online until the person turns Blackout off again.
+// A damaged file loses what was turned off, so nothing goes online until Blackout is turned off.
 private val Context.serviceSettingsDataStore by preferencesDataStore(
     name = ResetSettings.SERVICES, corruptionHandler = resetWhenDamagedTo(ResetSettings.SERVICES, OFFLINE_BLACKOUT_MODE to true)
 )

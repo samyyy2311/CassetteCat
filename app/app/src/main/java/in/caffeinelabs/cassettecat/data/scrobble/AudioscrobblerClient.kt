@@ -18,7 +18,7 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 
-// Libre.fm and Last.fm speak the same Audioscrobbler 2.0 API.
+// Libre.fm and Last.fm share the Audioscrobbler 2.0 API.
 class AudioscrobblerClient private constructor(
     private val apiUrl: String,
     private val apiKey: String,
@@ -52,8 +52,7 @@ class AudioscrobblerClient private constructor(
 
     enum class Outcome { DONE, TRY_LATER, SIGN_IN_AGAIN }
 
-    // A request the service turned down for good, such as a song it doesn't know, is finished with rather than
-    // sent again for weeks.
+    // A permanent refusal is finished with rather than resent for weeks.
     private fun outcome(method: String, reply: Reply?): Outcome {
         if (reply?.error != null && !isTemporaryError(reply.error)) {
             Log.w("Audioscrobbler", "$apiUrl turned down $method with error ${reply.error}")
@@ -66,11 +65,11 @@ class AudioscrobblerClient private constructor(
         }
     }
 
-    /** The account's session key, or null when the sign-in is refused. Throws when the service gives no answer. */
+    /** Null when refused; throws when there's no answer. */
     suspend fun authenticate(username: String, password: String): String? {
         if (username.isBlank() || password.isBlank()) return null
         val user = username.trim()
-        // Libre.fm takes a token made from the password, Last.fm the password itself over HTTPS.
+        // Libre.fm takes a password token, Last.fm the password over HTTPS.
         val credential = if (signsInWithToken) {
             "authToken" to md5(user.lowercase() + md5(password))
         } else {
@@ -138,16 +137,12 @@ class AudioscrobblerClient private constructor(
             }.getOrNull()
         }
 
-        /**
-         * Whether asking again later can succeed: a backend failure (8), a service that's down (11, 16), the rate
-         * limit (29), a session key that needs signing in again (9), after which the queue goes out, or the app's own key
-         * being refused (10, 13, 26), which says nothing about the song.
-         */
+        /** 8, 11, 16 and 29 are temporary; 9 needs signing in again; 10, 13 and 26 are the app's key, not the song. */
         internal fun isTemporaryError(code: Int): Boolean = code in setOf(8, INVALID_SESSION, 10, 11, 13, 16, 26, 29)
 
         internal fun lovedPage(body: String): Pair<Set<String>, Int>? {
             val loved = sharedJson.parseToJsonElement(body).jsonObject["lovedtracks"]?.jsonObject ?: return null
-            // A page holding a single song gives it as an object rather than a list of one.
+            // A single song comes as an object, not a list.
             val tracks = when (val track = loved["track"]) {
                 is JsonArray -> track.map { it.jsonObject }
                 is JsonObject -> listOf(track)

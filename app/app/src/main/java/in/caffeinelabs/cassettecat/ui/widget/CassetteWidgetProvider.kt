@@ -42,16 +42,15 @@ class CassetteWidgetProvider : AppWidgetProvider() {
         val isFavorite: Boolean = false
     )
 
-    // Android asks for a redraw when a widget is added, after a reboot or when the launcher restarts. The player only
-    // reports changes, so the widget shows the song it last reported instead of going blank.
+    // Android asks for a redraw on add, reboot or launcher restart; the player only reports changes.
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         val state = current ?: savedState(context)
         for (appWidgetId in appWidgetIds) {
             updateAppWidget(context, appWidgetManager, appWidgetId, state)
         }
-        // A running player redraws with the current cover, which is only looked up while widgets exist.
+        // The cover is only looked up while widgets exist.
         onWidgetsAdded?.invoke()
-        // The app also passes the accent on whenever it changes, but a widget can be added before the app is opened.
+        // A widget can be added before the app is opened.
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -63,7 +62,7 @@ class CassetteWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        // Matches the player while the app is running; after the app has been closed the saved song shows as paused.
+        // After the app closes the saved song shows as paused.
         @Volatile private var current: WidgetState? = null
         private var appliedGeneration = 0L
 
@@ -112,12 +111,12 @@ class CassetteWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        /** Called by the app whenever its accent changes; the widget keeps it for after a reboot. */
+        /** Kept for after a reboot. */
         fun setAccent(context: Context, color: Int) {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             if (prefs.contains(KEY_ACCENT) && prefs.getInt(KEY_ACCENT, 0) == color) return
             prefs.edit { putInt(KEY_ACCENT, color) }
-            // Shares the lock with player updates, so a song that arrives meanwhile isn't drawn over with the last one.
+            // Shares the player's lock, so a newer song isn't drawn over.
             synchronized(this) { show(context, current ?: savedState(context)) }
         }
 
@@ -129,7 +128,7 @@ class CassetteWidgetProvider : AppWidgetProvider() {
         }.getOrDefault(false)
 
         fun updateAllWidgets(context: Context, generation: Long, state: WidgetState) {
-            // Cover lookups can finish out of order; an older song must not replace a newer one.
+            // Cover lookups can finish out of order.
             synchronized(this) {
                 if (generation < appliedGeneration) return
                 appliedGeneration = generation
@@ -160,7 +159,7 @@ class CassetteWidgetProvider : AppWidgetProvider() {
             runCatching {
                 val cover = state.art?.takeIf { !it.isRecycled }?.let(::roundedBitmap)
                 fun views(layout: Int) = buildViews(context, layout, state, cover)
-                // Android 12+ switches between the layouts itself as the widget is resized; earlier versions keep the row.
+                // Android 12+ switches layouts on resize; earlier versions keep the row.
                 val remoteViews = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     RemoteViews(
                         mapOf(
@@ -251,8 +250,7 @@ class CassetteWidgetProvider : AppWidgetProvider() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Play is a media button: Android lets it start the player from the background, and the player then resumes
-        // the queue the app saved. Media3 only accepts play this way, so the other buttons go through the receiver.
+        // Play goes as a media button, which can start the player from the background; Media3 only accepts play this way.
         private fun mediaButtonIntent(context: Context, keyCode: Int): PendingIntent = PendingIntent.getBroadcast(
             context,
             keyCode,

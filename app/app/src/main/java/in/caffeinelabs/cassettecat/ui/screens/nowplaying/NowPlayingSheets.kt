@@ -623,7 +623,7 @@ internal fun PlaybackSpeedSheet(
 @Composable
 private fun RoomSoundTiming(offsetMs: Int, onChange: (Int) -> Unit) {
     var value by remember(offsetMs) { mutableStateOf(offsetMs.toFloat()) }
-    // Read when it's needed, as a tap finishes before the new value is drawn.
+    // A tap finishes before the new value is drawn.
     fun rounded() = (value / 10).roundToInt() * 10
     val title = stringResource(AppR.string.listening_room_sound_timing)
     Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
@@ -663,7 +663,7 @@ internal fun ListeningRoomSheet(
     onLeave: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    // Joining stops the search, so it starts again when that fails.
+    // Joining stops the search, so it restarts on failure.
     LaunchedEffect(state.role, state.notice) {
         if (state.role == ListeningRoomRole.NONE) onFindNearby()
     }

@@ -60,10 +60,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 enum class NowPlayingView { PLAYER, QUEUE, LYRICS }
 
-/**
- * Whether the player can be seen. It stays composed behind the mini player so it opens at once, but its animations rest
- * while it's out of sight, so they don't keep the screen redrawing all through playback.
- */
+/** Stays composed behind the mini player, but its animations rest while hidden. */
 val LocalNowPlayingShown = compositionLocalOf { true }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -89,7 +86,7 @@ fun NowPlayingContent(
 ) {
     val preferences = LocalAppPreferences.current
     val state by playbackViewModel.playbackState.collectAsStateWithLifecycle()
-    // Out of sight it keeps the place it last showed, so playback's ticks don't rebuild it several times a second.
+    // Holds its last state while hidden, so ticks don't rebuild it.
     val shown = LocalNowPlayingShown.current
     val positionFlow = remember(shown) { if (shown) playbackViewModel.positionMs else MutableStateFlow(playbackViewModel.positionMs.value) }
     val positionMs by positionFlow.collectAsStateWithLifecycle()
@@ -180,7 +177,7 @@ fun NowPlayingContent(
                     .background(MaterialTheme.colorScheme.artScrim.copy(alpha = lyricsScrimAlpha))
             )
         }
-        // Upright on a tablet, the player keeps a phone's width; sideways it lays out across the window.
+        // Upright on a tablet it keeps a phone's width.
         val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         Column(
             modifier = Modifier

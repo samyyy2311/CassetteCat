@@ -19,23 +19,16 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/** The route category the app asks Android's output switcher to list; only the paired computer carries it. */
 const val DESKTOP_ROUTE_CATEGORY = "in.caffeinelabs.cassettecat.CATEGORY_DESKTOP"
 private const val DESKTOP_ROUTE_ID = "desktop"
 
-/**
- * Asks Android's output switcher to list the computer for this app, and clears it there once control is back on the
- * phone. The app never selects the route itself: a session this app opens on its own route gets no reply from the
- * framework and stays pending.
- */
+/** Never selects the route itself: a session opened on its own route gets no reply and stays pending. */
 fun listDesktopInOutputSwitcher(context: Context) {
     val router = MediaRouter.getInstance(context)
     router.setRouterParams(MediaRouterParams.Builder().setOutputSwitcherEnabled(true).setTransferToLocalEnabled(true).build())
     val selector = MediaRouteSelector.Builder().addControlCategory(DESKTOP_ROUTE_CATEGORY).build()
     val desktop = DesktopRemoteRepository.getInstance(context)
     router.addCallback(selector, object : MediaRouter.Callback() {}, MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY)
-    // Checked once a move has settled, so a computer that refused the songs puts the switcher back on the phone.
-    // Unselecting only the computer leaves a Bluetooth route picked in the switcher as it is.
     MainScope().launch {
         combine(desktop.state.map { it.controlling }, desktop.transferRequest) { controlling, pending ->
             pending == null && !controlling
@@ -60,8 +53,7 @@ private class DesktopRouteProvider(context: Context, scope: CoroutineScope) : Me
     private val desktop = DesktopRemoteRepository.getInstance(context)
     private val fallbackName = context.getString(R.string.desktop_remote_your_computer)
 
-    // Re-selecting the route opens a new session before the old one closes, so playback only leaves the computer
-    // when the last selection ends.
+    // Re-selecting opens a new session before the old one closes.
     private var selections = 0
 
     init {
@@ -77,7 +69,6 @@ private class DesktopRouteProvider(context: Context, scope: CoroutineScope) : Me
                     .setVolumeHandling(MediaRouter.RouteInfo.PLAYBACK_VOLUME_VARIABLE)
                     .setVolumeMax(100)
                     .setVolume(status?.volumePercent ?: 0)
-                    // Only this app's own output switcher lists the computer.
                     .setVisibilityRestricted(setOf(context.packageName))
                     .build()
             }.collect { route ->
@@ -96,7 +87,7 @@ private class DesktopRouteProvider(context: Context, scope: CoroutineScope) : Me
 
         override fun onUnselect(reason: Int) {
             selections = (selections - 1).coerceAtLeast(0)
-            // A route change or a stop moves playback back to the phone; a disconnect leaves the computer playing.
+            // A disconnect leaves the computer playing.
             if (selections == 0 && reason != MediaRouter.UNSELECT_REASON_DISCONNECTED) desktop.requestTransfer(toDesktop = false)
         }
 

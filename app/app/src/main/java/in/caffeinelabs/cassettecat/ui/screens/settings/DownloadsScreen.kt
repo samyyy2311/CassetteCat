@@ -89,7 +89,7 @@ fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modi
         if (libraryState is LibraryUiState.Loading) emptyList()
         else downloads.values.map { download ->
             val id = download.request.id
-            // One whose song left the library still takes up space, so it's listed by the title it was saved with.
+            // Listed by its saved title once its song left the library.
             val song = songsById[id] ?: Song(
                 id = id,
                 title = String(download.request.data).ifEmpty { id },

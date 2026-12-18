@@ -29,7 +29,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicApiClient
 class CassetteCatApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        // Before any settings are read, as that is when a damaged file is found.
+        // Must run before any settings file is read.
         ResetSettings.file = java.io.File(noBackupFilesDir, "reset_settings")
         SubsonicApiClient.nameThisInstall(this)
         giveThisInstallItsId(this)
@@ -37,7 +37,7 @@ class CassetteCatApplication : Application() {
         HttpsURLConnection.setDefaultSSLSocketFactory(tofuSslSocketFactory)
         HttpsURLConnection.setDefaultHostnameVerifier(pinnedHostnameVerifier)
         runBlocking { CertificatePinRepository(this@CassetteCatApplication).loadIntoMemory() }
-        // Read before anything can make a request, then kept in step with the setting.
+        // Read before any request is made.
         val blackout = ServiceSettingsRepository(this).settings.map { it.offlineBlackoutMode }
         blackoutActive = runBlocking { blackout.first() }
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {

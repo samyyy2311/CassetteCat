@@ -61,7 +61,7 @@ fun resolveFolderPath(context: Context, treeUri: Uri): String? {
 
     val storageVolume = context.getSystemService(StorageManager::class.java)?.storageVolumes?.firstOrNull { it.uuid == volume }
         ?: return null
-    // Before Android 11 a volume doesn't say where it is, but SD cards are always under /storage.
+    // Before Android 11 a volume has no path, but SD cards are always under /storage.
     val volumePath = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) storageVolume.directory?.absolutePath else "/storage/$volume"
     return volumePath?.let { "$it/$relativePath" }
 }

@@ -5,8 +5,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 
-// One file per weight: the variable fonts were drawn at their default weight, Light for Space Grotesk, so bold
-// text came out thin.
+// One file per weight: the variable fonts default to Light, so bold came out thin.
 val SpaceGroteskFontFamily = FontFamily(
     Font(resId = R.font.space_grotesk_light, weight = FontWeight.Light),
     Font(resId = R.font.space_grotesk_regular, weight = FontWeight.Normal),

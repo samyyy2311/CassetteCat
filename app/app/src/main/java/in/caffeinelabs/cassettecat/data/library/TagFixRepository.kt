@@ -47,7 +47,6 @@ data class TagFixState(
     val checked: Int = 0,
     val fixes: List<TagFix> = emptyList(),
     val skipped: Set<String> = emptySet(),
-    // Every song checked so far, so a new check of the whole library starts with the others.
     val checkedBefore: Set<String> = emptySet(),
     val running: Boolean = false,
     val problem: TagFixProblem? = null
@@ -56,10 +55,7 @@ data class TagFixState(
     val accepted: List<TagFix> get() = fixes.filter { it.song.id !in skipped }
 }
 
-/**
- * Checks songs against MusicBrainz one at a time, as fast as its rate limit allows, and collects the details that
- * would change. It outlives the screen, and saves its state so a check survives closing the app.
- */
+/** Outlives the screen and saves its state, so a check survives closing the app. */
 class TagFixRepository private constructor(context: Context) {
     private val file = AtomicFile(File(context.filesDir, "tag_fixes.json"))
     private val serviceSettings = ServiceSettingsRepository(context)
@@ -69,7 +65,6 @@ class TagFixRepository private constructor(context: Context) {
     private val _state = MutableStateFlow(load())
     val state: StateFlow<TagFixState> = _state.asStateFlow()
 
-    /** Checks the songs not checked before; songs picked on purpose go through [check] instead. */
     fun checkLibrary(songs: List<Song>) {
         begin(songs.filter { checkable(it) && it.id !in _state.value.checkedBefore })
     }
@@ -102,7 +97,7 @@ class TagFixRepository private constructor(context: Context) {
 
     suspend fun apply(songs: List<Song>, overrides: SongMetadataOverridesRepository): List<Song> {
         val byId = songs.associateBy { it.id }
-        // A check can still be running, so only the fixes reviewed here leave the list; new ones stay.
+        // A check may still be running, so only the fixes reviewed here leave the list.
         val shown = _state.value
         val reviewed = shown.fixes.map { it.song.id }.toSet()
         val results = shown.accepted.mapNotNull { fix ->
@@ -129,8 +124,7 @@ class TagFixRepository private constructor(context: Context) {
 
     private suspend fun run() {
         var busyInARow = 0
-        // A lookup doesn't stop for a cancel, so by the time it answers a new check may have taken over the state;
-        // what this run learnt is then dropped rather than counted against the new check's songs.
+        // A lookup ignores cancel, so a late answer from an old run is dropped.
         val queue = _state.value.queue
         fun record(change: (TagFixState) -> TagFixState) = update { if (it.queue === queue) change(it) else it }
         while (true) {
@@ -146,7 +140,7 @@ class TagFixRepository private constructor(context: Context) {
             if (answer == null) {
                 busyInARow += 1
                 if (busyInARow >= BUSY_LIMIT) {
-                    // Continue starts again from the first song refused in this run, so none of them is missed.
+                    // Continue restarts from the first song refused in this run.
                     record { it.copy(checked = it.checked - (busyInARow - 1), running = false, problem = TagFixProblem.BUSY) }
                     return
                 }
@@ -166,10 +160,7 @@ class TagFixRepository private constructor(context: Context) {
         record { it.copy(running = false) }
     }
 
-    /**
-     * The match for [song], an empty result without a confident one, or null when MusicBrainz kept refusing. It
-     * answers busy when asked too often, so a refused lookup is tried again a few times, further apart.
-     */
+    /** MusicBrainz answers busy when asked too often, so retry a few times, further apart. */
     private suspend fun lookUp(song: TagFixSong): Result<MusicBrainzTags?>? {
         repeat(BUSY_LIMIT + 1) { attempt ->
             try {
@@ -184,8 +175,7 @@ class TagFixRepository private constructor(context: Context) {
         return null
     }
 
-    // The check and the screen both update, so saves take turns, each writing the latest state whole to a new file
-    // that's swapped in, and a crash mid-write keeps the previous copy.
+    // The check and the screen both save, so writes take turns and swap in a new file.
     private fun update(transform: (TagFixState) -> TagFixState) {
         _state.update(transform)
         scope.launch { save() }

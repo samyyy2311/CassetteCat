@@ -19,10 +19,6 @@ import kotlinx.coroutines.flow.combine
 
 private const val VOLUME_STEPS = 20
 
-/**
- * The computer this phone controls, as a player for its own media session: the notification, lock screen,
- * headset buttons and volume keys then act on the computer. [onCommand] runs after each command is sent.
- */
 @UnstableApi
 internal class DesktopSessionPlayer(
     private val context: Context,
@@ -46,8 +42,7 @@ internal class DesktopSessionPlayer(
         Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS
     ).build()
 
-    // Android names the output after the routing controller playing to the computer; without one, the media
-    // controls only say "Other device".
+    // Without a routing controller, media controls only say "Other device".
     private fun deviceInfo() = DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE)
         .setMaxVolume(VOLUME_STEPS)
         .setRoutingControllerId(desktopRoutingControllerId())

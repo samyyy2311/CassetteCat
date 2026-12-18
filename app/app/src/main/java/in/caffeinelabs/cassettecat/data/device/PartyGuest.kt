@@ -29,12 +29,9 @@ data class PartyGuestState(
     val notice: PartyNotice? = null
 )
 
-/**
- * This phone as a guest at a computer's party. The guest code is kept apart from the paired computer's code, and only
- * in memory: a guest who leaves, or whose party ends, has to be let in again.
- */
+/** The guest code lives only in memory; a guest who leaves must be let in again. */
 object PartyGuest {
-    // Only the computer being joined is trusted, so a request still finishing for one the guest left can't replace it.
+    // Only the computer being joined is trusted, so a late reply from one the guest left can't replace it.
     private val apiClient = DeviceControlApiClient(trustPairingCertificate = { certificate ->
         if (_state.value.desktop?.host == certificate.host) trustPartyCertificate(certificate)
     })
@@ -42,12 +39,11 @@ object PartyGuest {
     private val _state = MutableStateFlow(PartyGuestState())
     val state: StateFlow<PartyGuestState> = _state.asStateFlow()
     private val _answers = MutableStateFlow(0)
-    /** Counts the party's answers to a look, so a search that failed knows when to try again. */
     val answers: StateFlow<Int> = _answers.asStateFlow()
     private var joining: Job? = null
-    // Counts views taken from an add, so a poll sent before one can't put back the view from before it.
+    // So a poll sent before an add can't bring back the older view.
     private val addedViews = AtomicInteger()
-    // One add at a time, so an earlier add's reply can't replace the queue a later one returned.
+    // One at a time, so an earlier reply can't replace the queue a later one returned.
     private val adding = Mutex()
 
     fun join(desktop: DiscoveredDesktop) {
@@ -68,13 +64,11 @@ object PartyGuest {
             }
             val status = apiClient.awaitPairingAnswer(desktop, ask.id) ?: return@launch stop(desktop, PartyNotice.UNREACHABLE)
             val code = status.code.takeIf { status.status == "allowed" } ?: return@launch stop(desktop, PartyNotice.NOT_LET_IN)
-            // Leaving can land just as the answer does, so it's only taken while still waiting at this computer.
-            // The party sheet starts following the party once it's joined, so it takes the first view.
+            // Leaving can race the answer, so it's only taken while still waiting at this computer.
             stillIn(desktop, null) { PartyGuestState(desktop = desktop, code = code) }
         }
     }
 
-    /** Keeps the party view current while the party screen is open. */
     suspend fun follow() {
         while (_state.value.code != null) {
             refresh()
@@ -89,7 +83,6 @@ object PartyGuest {
             is PartyReply.Shown -> if (stillIn(desktop, code) {
                 if (addedViews.get() != sentAfter) return@stillIn it
                 val view = reply.view
-                // A queued or gone song's notice is news from the last add, which the next view moves past.
                 val settled = it.notice in PASSING_NOTICES || (it.notice == PartyNotice.LIMIT && view.waiting < view.limit)
                 it.copy(view = view, notice = it.notice.takeUnless { settled })
             }) _answers.update { answers -> answers + 1 }
@@ -99,7 +92,7 @@ object PartyGuest {
         }
     }
 
-    /** Null when the computer didn't answer, which is shown as a notice rather than as no songs found, or when not at a party. */
+    /** Null when the computer didn't answer, shown as a notice rather than no results. */
     suspend fun search(query: String): List<DesktopLibraryTrack>? {
         val (desktop, code) = joined() ?: return null
         val result = apiClient.getLibrary(desktop.host, desktop.port, code, query, offset = 0, limit = PARTY_SEARCH_LIMIT)
@@ -111,8 +104,6 @@ object PartyGuest {
     fun add(track: DesktopLibraryTrack) {
         val (desktop, code) = joined() ?: return
         scope.launch {
-            // An add still waiting when the guest left isn't sent to that computer. Each reply is shown before the next
-            // add goes, so an older queue can't replace a newer one.
             adding.withLock {
                 val reply = if (joined() == desktop to code) apiClient.addToParty(desktop.host, desktop.port, code, track.id) else null
                 when (reply) {
@@ -140,8 +131,7 @@ object PartyGuest {
         state.desktop?.let { desktop -> state.code?.let { desktop to it } }
     }
 
-    // A reply that arrives after the guest left, or joined again, belongs to a party this phone is no longer at.
-    /** True when the change was made, so the phone is still at that party. */
+    // A reply after the guest left or rejoined belongs to a party this phone has left.
     private fun stillIn(desktop: DiscoveredDesktop, code: String?, change: (PartyGuestState) -> PartyGuestState): Boolean {
         var applied = false
         _state.update {

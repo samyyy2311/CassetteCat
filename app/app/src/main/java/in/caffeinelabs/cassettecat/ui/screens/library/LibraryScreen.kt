@@ -165,7 +165,7 @@ fun LibraryScreen(
     val playlistListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val viewMode = visibleModes.getOrElse(pagerState.currentPage) { visibleModes.first() }
     LaunchedEffect(viewMode, hasSyncedDefaultPage, preferencesLoaded) {
-        // Before that, the first tab is only showing until the one to open is known.
+        // Until then the first tab only shows until the right one is known.
         if (hasSyncedDefaultPage && preferencesLoaded) {
             appPreferencesRepository.setLastLibraryTab(DefaultLibraryTab.valueOf(viewMode.name))
         }
@@ -235,8 +235,7 @@ fun LibraryScreen(
         }
     }
 
-    // Grouped only once a tab shows them, so opening the library doesn't group every song four ways.
-    // Favourites on the Artists tab also lists the liked artists, with all their songs.
+    // Grouped only when shown, so opening the library doesn't group every song four ways.
     val groupedArtists by remember(filteredSongs, songFilter, likedArtists, sourceFilteredSongs) {
         lazy {
             val fromSongs = filteredSongs.groupedByArtist()

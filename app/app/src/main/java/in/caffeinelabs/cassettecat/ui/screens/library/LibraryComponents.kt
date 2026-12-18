@@ -430,18 +430,17 @@ fun SongRow(
     onClick = onClick
 )
 
-/** Swiping a song right plays it next, and left adds it to the end of the queue; the row then springs back. */
+/** Right plays next, left adds to the end; the row springs back. */
 @Composable
 fun QueueSwipeBox(song: Song, playbackViewModel: PlaybackViewModel, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    // Offered only for this phone's own queue while it plays, not a computer it controls or a room it follows,
-    // and for a song that can be played right now.
+    // Only for this phone's own queue and songs playable now.
     val playing = playbackViewModel.playbackState.collectAsStateWithLifecycle().value.currentSong != null
     val controllingDesktop = playbackViewModel.controlledDesktop.collectAsStateWithLifecycle().value != null
     val roomGuest = playbackViewModel.listeningRoom.collectAsStateWithLifecycle().value.role == ListeningRoomRole.GUEST
     val queueable = playing && !controllingDesktop && !roomGuest && !isSongUnavailable(song)
-    // The swipe state keeps its first callback, so it reads the song as the row shows it now.
+    // The swipe state keeps its first callback.
     val currentSong by rememberUpdatedState(song)
     val haptics = LocalHapticFeedback.current
     val playNextLabel = stringResource(AppR.string.library_play_next)
@@ -455,7 +454,7 @@ fun QueueSwipeBox(song: Song, playbackViewModel: PlaybackViewModel, content: @Co
     }
     @Suppress("DEPRECATION")
     val state = rememberSwipeToDismissBoxState(positionalThreshold = { distance -> distance * 0.35f })
-    // Queued once the row has come to rest past the threshold, so a swipe dragged back before release does nothing.
+    // Queued only once at rest past the threshold.
     LaunchedEffect(state.settledValue) {
         val value = state.settledValue
         if (value == SwipeToDismissBoxValue.Settled) return@LaunchedEffect
@@ -1403,7 +1402,7 @@ fun SourceFilterRow(
 
 private const val UNAVAILABLE_ALPHA = 0.4f
 
-// Column settings are for a phone held upright; wider windows add columns of the same size instead of stretching them.
+// Wider windows add columns rather than stretching them.
 @Composable
 internal fun adaptiveColumns(phoneColumns: Int): Int =
     maxOf(phoneColumns, phoneColumns * LocalConfiguration.current.screenWidthDp / UPRIGHT_PHONE_WIDTH_DP)

@@ -113,7 +113,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                     if (_countries.value.isEmpty()) {
                         val countries = apiClient.countries()
                         _countries.value = countries.keys.sorted()
-                        // Some countries go by another name there, such as "The United States Of America".
+                        // Some go by another name there, like "The United States Of America".
                         val device = Locale.getDefault()
                         if (countries.isNotEmpty() && _selectedCountry.value.let { it != null && it !in countries && it == device.getDisplayCountry(Locale.ENGLISH) }) {
                             setCountry(countries.entries.firstOrNull { it.value.equals(device.country, ignoreCase = true) }?.key)
@@ -227,7 +227,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         if (query.isBlank()) {
             _searchResults.value = emptyList()
             _isSearching.value = false
-            // The filters may have changed during the search, so the top stations are fetched again.
+            // Filters may have changed during the search.
             if (wasSearching) refresh()
             return
         }
