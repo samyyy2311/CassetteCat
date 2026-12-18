@@ -281,7 +281,17 @@ CassetteCat is free, with no ads and no tracking. If it's useful to you, you can
 | [Space Grotesk](https://github.com/floriankarsten/space-grotesk) | Display font by Florian Karsten (OFL 1.1) |
 
 ---
+## Star History
 
+<a href="https://www.star-history.com/?repos=samyyy2311%2Fcassettecat&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=samyyy2311/cassettecat&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=samyyy2311/cassettecat&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=samyyy2311/cassettecat&type=date&legend=top-left" />
+ </picture>
+</a>
+
+---
 ## Acknowledgements
 
 <p align="center">
