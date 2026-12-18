@@ -109,7 +109,7 @@ class PlaybackRepository(private val context: Context) {
                 }
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) {
+                if (playbackState == Player.STATE_ENDED && !SleepTimer.stoppedAtSongEnd) {
                     val c = controller
                     val currentIndex = c?.currentMediaItemIndex ?: C.INDEX_UNSET
                     when {
@@ -675,7 +675,11 @@ class PlaybackRepository(private val context: Context) {
         if (items.map { it.mediaId } == currentQueue.map { it.id }) return
         val known = (currentQueue + originalQueue + history).associateBy { it.id }
         val songs = items.map { known[it.mediaId] ?: it.toSessionSong() }
-        if (songs.map { it.id }.sorted() != originalQueue.map { it.id }.sorted()) originalQueue = songs
+        if (songs.map { it.id }.sorted() != originalQueue.map { it.id }.sorted()) {
+            // Songs only added, such as by the computer, leave the order that shuffle off goes back to as it was.
+            val added = songs.filterNot { song -> originalQueue.any { it.id == song.id } }
+            originalQueue = if (shuffleEnabled && originalQueue.size + added.size == songs.size) originalQueue + added else songs
+        }
         currentQueue = songs
         updateState()
     }

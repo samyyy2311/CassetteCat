@@ -1,10 +1,13 @@
 package `in`.caffeinelabs.cassettecat.data.playback
 
 import android.content.Context
+import android.net.Uri
+import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import `in`.caffeinelabs.cassettecat.R
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
+import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistRepository
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.songsIn
@@ -13,6 +16,13 @@ import `in`.caffeinelabs.cassettecat.data.radio.RadioBrowserApiClient
 import `in`.caffeinelabs.cassettecat.data.radio.RadioFavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.radio.toSong
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.ofAccount
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicLibraryRepository
 import kotlinx.coroutines.flow.first
 
 private const val ROOT_ID = "root"
@@ -40,6 +50,13 @@ class MediaLibraryTree(private val context: Context) {
     private val radioFavoritesRepository = RadioFavoritesRepository(context)
     private val radioBrowserApiClient = RadioBrowserApiClient()
     private val autoplayPicker = AutoplayPicker(ListeningStatsRepository(context))
+    private val servers = StreamingServerRepository(context)
+    private val serverLibraries = CredentialStore(context).let { credentials ->
+        mapOf(
+            StreamingProtocol.SUBSONIC to SubsonicLibraryRepository(servers, credentials),
+            StreamingProtocol.JELLYFIN to JellyfinLibraryRepository(servers, credentials)
+        )
+    }
 
     // Caches recent browsing batches to resolve unfavorited stations on Android Auto.
     @Volatile private var cachedRadioResults: Map<String, Song> = emptyMap()
@@ -74,7 +91,20 @@ class MediaLibraryTree(private val context: Context) {
 
         mediaId.startsWith(ARTIST_PREFIX) -> folderItem(mediaId, mediaId.removePrefix(ARTIST_PREFIX))
 
-        else -> localLibrary.getSongs().firstOrNull { it.id == mediaId }?.toMediaItem(context)
+        else -> localLibrary.getSongs().firstOrNull { it.id == mediaId }?.toMediaItem(context) ?: serverSongItem(mediaId)
+    }
+
+    // The songs the server library saved when it last loaded, so the car doesn't wait for the server.
+    private suspend fun serverSongs(): List<Song> = StreamingProtocol.entries.flatMap { protocol ->
+        val source = if (protocol == StreamingProtocol.SUBSONIC) MusicSource.Subsonic else MusicSource.Jellyfin
+        ServerSongs.load(context, protocol).ofAccount(servers.config(protocol).first(), source, Uri.EMPTY)
+    }
+
+    private suspend fun serverSongItem(mediaId: String): MediaItem? {
+        val song = serverSongs().firstOrNull { it.id == mediaId } ?: return null
+        val protocol = if (song.source == MusicSource.Subsonic) StreamingProtocol.SUBSONIC else StreamingProtocol.JELLYFIN
+        val address = runCatching { serverLibraries.getValue(protocol).streamUrl(mediaId) }.getOrNull() ?: return null
+        return song.copy(contentUri = address.toUri()).toMediaItem(context)
     }
 
     suspend fun localSongItems(ids: Collection<String>): Map<String, MediaItem> {
@@ -94,8 +124,9 @@ class MediaLibraryTree(private val context: Context) {
         return when {
             // Playlists and stations don't need songs on the phone.
             parentId == ROOT_ID -> if (songs.isEmpty()) {
-                listOf(
+                listOfNotNull(
                     messageItem(),
+                    folderItem(LIKED_SONGS_ID, context.getString(R.string.auto_liked_songs)).takeIf { serverSongs().isNotEmpty() },
                     folderItem(PLAYLISTS_ID, context.getString(R.string.auto_playlists)),
                     folderItem(RADIO_ID, context.getString(R.string.auto_radio))
                 )
@@ -129,7 +160,7 @@ class MediaLibraryTree(private val context: Context) {
 
             parentId == LIKED_SONGS_ID -> {
                 val liked = favoritesRepository.favoriteIds.first()
-                songs.filter { it.id in liked }.map { it.toMediaItem(context) }
+                (songs + serverSongs()).filter { it.id in liked }.map { it.toMediaItem(context) }
             }
 
             parentId == ALL_SONGS_ID -> songs.map { it.toMediaItem(context) }
@@ -140,7 +171,7 @@ class MediaLibraryTree(private val context: Context) {
             parentId.startsWith(PLAYLIST_PREFIX) -> {
                 val playlist = playlistRepository.playlists.first()
                 .firstOrNull { it.id == parentId.removePrefix(PLAYLIST_PREFIX) } ?: return emptyList()
-                playlist.songsIn(songs, favoritesRepository.favoriteIds.first()).map { it.toMediaItem(context) }
+                playlist.songsIn(songs + serverSongs(), favoritesRepository.favoriteIds.first()).map { it.toMediaItem(context) }
             }
 
             parentId == ALBUMS_ID -> songs.groupBy { it.albumId }

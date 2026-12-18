@@ -113,8 +113,8 @@
 
     <string name="onboarding_welcome_headline">Make your library feel like yours.</string>
     <string name="onboarding_welcome_body">Play, organize, and own your music, no subscription.</string>
-    <string name="onboarding_private_label">PRIVATE BY DEFAULT</string>
-    <string name="onboarding_private_body">Your listening record stays on this device. Covers, lyrics and artist details are looked up online, and you can turn that off in Settings.</string>
+    <string name="onboarding_private_label">WHAT STAYS ON YOUR PHONE</string>
+    <string name="onboarding_private_body">Your listening record stays on this device. Covers, lyrics and artist details are looked up online, and you can turn that off during setup.</string>
     <string name="onboarding_setup_library">Set up my library</string>
 
     <string name="onboarding_permissions_title">Let CassetteCat find your music</string>
@@ -140,6 +140,8 @@
 
     <string name="onboarding_history_title">Keep your listening history</string>
     <string name="onboarding_history_subtitle">See what you play most over the year, here and on your computer.</string>
+    <string name="onboarding_lookups_title">Online lookups</string>
+    <string name="onboarding_lookups_body">Covers, lyrics and artist details are looked up on Deezer, TheAudioDB, LrcLib, MusicBrainz and Wikipedia. You can turn each one off later in Settings, under External Services.</string>
     <string name="onboarding_scrobbling_label">Scrobbling</string>
     <string name="onboarding_scrobbling_body">To send what you play to Last.fm, ListenBrainz or Libre.fm, connect them later in Settings, under Scrobbling.</string>
 
@@ -246,7 +248,11 @@
     <string name="backup_created">Backup created.</string>
     <string name="backup_create_failed">Backup failed: couldn’t open the destination file.</string>
     <string name="backup_restore_success">Backup restored.</string>
+    <string name="backup_restore_blackout_kept">Backup restored. Offline Blackout Mode is still on, so nothing goes online until you turn it off.</string>
     <string name="backup_restore_needs_music">This backup has songs from your phone. Allow access to your music, then restore it again, so your likes and playlists find the right songs.</string>
+    <string name="backup_restore_other_server">This backup uses a different music server. Songs downloaded from your current one will be removed.</string>
+    <string name="backup_restore_put_back">Restore failed. Your previous data was put back.</string>
+    <string name="backup_restore_not_put_back">Restore failed, and some of your previous data couldn’t be put back. Check that your phone has free space, then restore the backup again.</string>
     <string name="backup_restore_failed">Restore failed: the file may not be a valid CassetteCat backup.</string>
     <string name="backup_listening_section">LISTENING RECORD</string>
     <string name="backup_export_csv_title">Export as CSV</string>
@@ -300,6 +306,10 @@
     <string name="server_use_password">Sign in with a password</string>
     <string name="server_app_key">App key</string>
     <string name="server_app_key_description">Make a key for this phone in your server’s settings. The app keeps the key, never your password, and you can revoke it there at any time.</string>
+    <string name="server_away_no_answer">The away address didn’t answer. CassetteCat will try it when you’re away.</string>
+    <string name="server_away_untrusted_title">Away address certificate not trusted</string>
+    <string name="server_away_untrusted_subtitle">CassetteCat can’t use %1$s until you trust its certificate.</string>
+    <string name="server_trust">Trust</string>
     <string name="server_untrusted_certificate_title">Untrusted certificate</string>
     <string name="server_untrusted_certificate_message">This server’s certificate isn’t signed by a recognized authority, common for self-hosted servers. Only continue if you trust this server and recognize its fingerprint:\n\n%1$s</string>
     <string name="server_trust_and_connect">Trust &amp; Connect</string>
@@ -340,6 +350,7 @@
     <string name="desktop_remote_unchecked_confirm">Connect anyway</string>
     <string name="desktop_remote_wrong_code">That code doesn’t match the one on the computer.</string>
     <string name="desktop_remote_unreachable">Couldn’t reach the computer. Check it’s on the same Wi-Fi, or wait a minute after several wrong codes.</string>
+    <string name="desktop_remote_not_saved">Couldn’t save the pairing on this phone. Try again.</string>
     <string name="desktop_remote_forget">Forget this computer</string>
     <string name="desktop_remote_forget_description">Pair again with a new address or code</string>
     <string name="desktop_remote_forget_title">Forget this computer?</string>

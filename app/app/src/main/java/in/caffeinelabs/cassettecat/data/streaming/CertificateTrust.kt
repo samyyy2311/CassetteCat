@@ -1,5 +1,9 @@
 package `in`.caffeinelabs.cassettecat.data.streaming
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import android.content.Context
 import androidx.datastore.preferences.core.edit
@@ -45,6 +49,8 @@ private object CertificatePinStore {
     // Each a server's host and its certificate's fingerprint. A fingerprint saved on its own, before pins named their
     // server, is still trusted at any address, so servers trusted then keep working.
     @Volatile var pinned: Set<String> = emptySet()
+    // TODO(1.14): stop trusting fingerprints saved on their own, as by then the ones in use name their server.
+    @Volatile var nameServer: (host: String, fingerprint: String) -> Unit = { _, _ -> }
     @Volatile var desktop: DesktopCertificate? = null
     // Trusted in memory while a computer is being paired, and saved only once pairing succeeds.
     @Volatile var pairingDesktop: DesktopCertificate? = null
@@ -119,7 +125,9 @@ internal class TofuTrustManager(private val systemDefault: X509TrustManager) : X
         } catch (systemFailure: CertificateException) {
             val leaf = chain.firstOrNull() ?: throw systemFailure
             val fingerprint = leaf.sha256Fingerprint()
-            val pinned = fingerprint in CertificatePinStore.pinned || (host != null && isPinnedAt(host, fingerprint))
+            val pinnedHere = host != null && isPinnedAt(host, fingerprint)
+            val pinned = pinnedHere || fingerprint in CertificatePinStore.pinned
+            if (pinned && !pinnedHere && host != null) CertificatePinStore.nameServer(host, fingerprint)
             // A computer's certificate is trusted only at its own address, so it can't stand in for a site it names.
             if (!pinned && desktopCertificates().none { it.fingerprint == fingerprint && it.host.equals(host, ignoreCase = true) }) {
                 throw UntrustedCertificateException(fingerprint, host, systemFailure)
@@ -168,6 +176,8 @@ class CertificatePinRepository(private val context: Context) {
     suspend fun loadIntoMemory() {
         CertificatePinStore.pinned =
             context.certificatePinDataStore.data.map { it[PINNED_FINGERPRINTS] ?: emptySet() }.first()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        CertificatePinStore.nameServer = { host, fingerprint -> scope.launch { runCatching { pin(host, fingerprint) } } }
     }
 
     suspend fun pin(host: String, fingerprint: String) {

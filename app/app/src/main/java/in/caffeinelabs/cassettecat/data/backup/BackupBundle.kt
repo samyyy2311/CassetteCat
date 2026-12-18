@@ -21,6 +21,8 @@ import kotlin.math.abs
 @Serializable
 data class BackupBundle(
     val version: Int = 2,
+    // The install it was made on. Null in backups from before this was kept, which count as another install's.
+    val installId: String? = null,
     val createdAt: Long,
     val serviceSettings: ServiceSettings,
     val equalizer: EqualizerLevels,
@@ -68,12 +70,15 @@ internal fun BackupBundle.localSongIds(): Set<String> = buildSet {
  * The backup with its local songs under the ids [library] gives them, matched by title and artist, then album and
  * length. A song that isn't there and whose id now belongs to another song gets one that matches nothing, so the other
  * song isn't liked or added in its place. Backups from before songs were described go by the titles in their listens.
+ * From [anotherInstall], an id that finds no song means nothing here and could later be given to any song.
  */
-internal fun BackupBundle.withSongIdsOf(library: List<Song>): BackupBundle {
+internal fun BackupBundle.withSongIdsOf(library: List<Song>, anotherInstall: Boolean = false): BackupBundle {
     val byId = library.associateBy { it.id }
     val byKey = library.groupBy { songMatchKey(it.title, it.artist) }
     val listened = listeningLog.mapNotNull { listen -> listen.songId?.let { BackupSong(it, listen.title, listen.artist, listen.album) } }
-    val newIds = (listened + localSongs).filter { it.id.startsWith("local:") }.associateBy { it.id }.mapNotNull { (id, song) ->
+    val described = (listened + localSongs).filter { it.id.startsWith("local:") }.associateBy { it.id }
+    val undescribed = if (anotherInstall) (localSongIds() - described.keys).associateWith { "song:$it" } else emptyMap()
+    val newIds = undescribed + described.mapNotNull { (id, song) ->
         val key = songMatchKey(song.title, song.artist)
         val found = byKey[key].orEmpty()
         val there = byId[id]
@@ -81,7 +86,7 @@ internal fun BackupBundle.withSongIdsOf(library: List<Song>): BackupBundle {
             found.isNotEmpty() -> found.closestTo(song)!!.id
             // The same file on the same phone, with its tags changed since; two songs are hardly ever as long to the millisecond.
             there != null && there.durationMs == song.durationMs -> id
-            there != null -> "song:$key"
+            there != null || anotherInstall -> "song:$key"
             else -> id
         }
         if (newId == id) null else id to newId
@@ -94,6 +99,18 @@ internal fun BackupBundle.withSongIdsOf(library: List<Song>): BackupBundle {
         listeningLog = listeningLog.map { listen -> listen.copy(songId = listen.songId?.let(::new)) },
         listeningStatsMonthly = listeningStatsMonthly.mapValues { (_, month) -> month.withSongIds(::new) }
     )
+}
+
+/** A restore that stopped partway, with the data from before it back in place, or only some of it when not [complete]. */
+internal class RestorePutBackException(cause: Throwable, val complete: Boolean = true) : Exception(cause)
+
+internal suspend fun applyOrPutBack(apply: suspend () -> Unit, putBack: suspend () -> Unit) {
+    try {
+        apply()
+    } catch (failure: Throwable) {
+        runCatching { putBack() }.onFailure { failure.addSuppressed(it); throw RestorePutBackException(failure, complete = false) }
+        throw RestorePutBackException(failure)
+    }
 }
 
 @Serializable

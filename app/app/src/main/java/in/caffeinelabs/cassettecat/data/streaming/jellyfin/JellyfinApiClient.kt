@@ -173,13 +173,13 @@ class JellyfinApiClient(serverUrl: String, private val deviceId: String) {
             // High enough that lossless files are sent as they are rather than converted to fit.
             .addQueryParameter("maxStreamingBitrate", "140000000")
             .addQueryParameter("deviceId", deviceId)
-            .addQueryParameter("api_key", accessToken)
+            .addQueryParameter("ApiKey", accessToken)
             .build()
             .toString()
 
     fun imageUrl(itemId: String, accessToken: String): String =
         "$baseUrl/Items/$itemId/Images/Primary".toHttpUrl().newBuilder()
-            .addQueryParameter("api_key", accessToken)
+            .addQueryParameter("ApiKey", accessToken)
             .build()
             .toString()
 

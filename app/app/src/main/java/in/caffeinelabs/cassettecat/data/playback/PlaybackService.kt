@@ -2,6 +2,8 @@
 
 package `in`.caffeinelabs.cassettecat.data.playback
 
+import `in`.caffeinelabs.cassettecat.data.library.local.LocalLibraryRepository
+import `in`.caffeinelabs.cassettecat.data.device.PhoneCheckIns
 import androidx.media3.session.SessionError
 import android.annotation.SuppressLint
 import android.util.Log
@@ -516,7 +518,7 @@ class PlaybackService : MediaLibraryService() {
             }
         })
 
-        SleepTimer.attach(navigationPlayer, navigationPlayer::fadeForSleep)
+        SleepTimer.attach(navigationPlayer, navigationPlayer::fadeForSleep) { player.pauseAtEndOfMediaItems = it }
 
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
@@ -622,6 +624,10 @@ class PlaybackService : MediaLibraryService() {
         notificationProvider.setSmallIcon(R.drawable.ic_notification_small)
         setMediaNotificationProvider(notificationProvider)
         serviceScope.launch { presentControlledDesktop(sessionActivity, bitmapLoader) }
+        val checkIns = PhoneCheckIns(this, navigationPlayer, SongMetadataOverridesRepository.getInstance(this)::applyTo) {
+            listOf(LocalLibraryRepository(this)) + streamingLibraries.values
+        }
+        serviceScope.launch { checkIns.run() }
     }
 
     // While this phone controls the computer, the computer takes the phone's place in the notification, lock screen
@@ -883,8 +889,10 @@ class PlaybackService : MediaLibraryService() {
             val result = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(availableSessionCommands)
             // Apps Android hides from this one, such as floating players working through notification access, count
-            // as untrusted and may only read by default. They still need to play, pause, skip and seek.
+            // as untrusted and may only read by default. They still need to play, pause, skip and seek, but not to
+            // browse the library or change likes.
             if (!controller.isTrusted) {
+                result.setAvailableSessionCommands(SessionCommands.Builder().add(SessionCommand(ACTION_CUSTOM_SHUFFLE, Bundle.EMPTY)).build())
                 result.setAvailablePlayerCommands(
                     MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_PLAYER_COMMANDS.buildUpon().addAll(
                         Player.COMMAND_PLAY_PAUSE,

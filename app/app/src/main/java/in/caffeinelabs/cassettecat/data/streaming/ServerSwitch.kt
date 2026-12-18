@@ -1,10 +1,12 @@
 package `in`.caffeinelabs.cassettecat.data.streaming
 
 import android.content.Context
+import android.net.Uri
 import `in`.caffeinelabs.cassettecat.data.backup.BackupSong
 import `in`.caffeinelabs.cassettecat.data.backup.closestTo
 import `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
+import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistRepository
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.SongMetadataOverridesRepository
@@ -39,7 +41,11 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
             withContext(Dispatchers.IO) {
                 val loaded = songs.map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) }
                 val known = if (partial) load(context, protocol)?.takeIf { it.server.isSameAccountAs(server) }?.songs.orEmpty() else emptyList()
-                val named = ServerSongs(server, withMissingNames(loaded, known))
+                save(context, protocol, ServerSongs(server, withMissingNames(loaded, known)))
+            }
+
+        suspend fun save(context: Context, protocol: StreamingProtocol, named: ServerSongs) =
+            withContext(Dispatchers.IO) {
                 val file = file(context, protocol)
                 val next = File(file.path + ".new")
                 saving.withLock {
@@ -50,6 +56,11 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
     }
 }
 
+/** The saved songs, if they are still from the account signed in now. They have no address to play from yet. */
+internal fun ServerSongs?.ofAccount(current: StreamingServerConfig, source: MusicSource, noAddress: Uri): List<Song> =
+    if (this == null || !current.connected || !server.isSameAccountAs(current)) emptyList()
+    else songs.map { Song(it.id, it.title, it.artist, it.album, it.album, it.durationMs, noAddress, source) }
+
 /** The names just [loaded], and those [known] before for songs that were left out this time. */
 internal fun withMissingNames(loaded: List<BackupSong>, known: List<BackupSong>): List<BackupSong> {
     val ids = loaded.mapTo(HashSet()) { it.id }
@@ -59,7 +70,8 @@ internal fun withMissingNames(loaded: List<BackupSong>, known: List<BackupSong>)
 internal fun StreamingServerConfig.isSameAccountAs(other: StreamingServerConfig): Boolean {
     fun StreamingServerConfig.places() = listOf(serverUrl, awayUrl).filter { it.isNotBlank() }
         .map { address -> address.trimEnd('/').let { it.toHttpUrlOrNull()?.toString() ?: it } }
-    return username.equals(other.username, ignoreCase = true) && places().any { it in other.places() }
+    return username.equals(other.username, ignoreCase = true) && places().any { it in other.places() } &&
+        (serverId == null || other.serverId == null || serverId == other.serverId)
 }
 
 /** Finds the songs of a server in the [library] of the one taking its place. Ids start with [prefix] on both. */
@@ -79,6 +91,23 @@ internal class ServerSongMatch(private val prefix: String, oldSongs: List<Backup
     fun isFrom(id: String) = id.startsWith(prefix) || id.startsWith(setAside)
 
     fun isInLibrary(id: String) = id in byId
+
+    fun isSetAside(id: String) = id.startsWith(setAside)
+
+    /** Whether [id] still names the same song. One missing from the saved names is checked by the title its download kept. */
+    fun isSameSong(id: String, downloadedTitle: String? = null): Boolean {
+        val now = byId[id] ?: return false
+        val was = old[id] ?: return downloadedTitle != null && downloadedTitle.trim().equals(now.title.trim(), ignoreCase = true)
+        return songMatchKey(now.title, now.artist) == songMatchKey(was.title, was.artist)
+    }
+
+    /** Downloads that have to go: all of the old server's, or at the same server only those whose id now names another song. */
+    fun leavingDownloads(downloadedTitle: (String) -> String?): (String) -> Boolean = { id ->
+        isFrom(id) && !(sameSongs && isSameSong(id, downloadedTitle(id)))
+    }
+
+    /** A song set aside earlier that this server has goes to its id here; every other id stays as it is. */
+    fun foundAgain(id: String) = if (id.startsWith(setAside)) newId(id) else id
 
     /**
      * The song's id on the new server. One that isn't there is set aside under its title and artist, which match
@@ -111,7 +140,9 @@ internal class ServerSwitch private constructor(
 ) {
     suspend fun apply() {
         // First, as it can be refused, and nothing else has changed yet.
-        if (!match.sameSongs) SongDownloadRepository.getInstance(context).removeFromOldServer(match::isFrom)
+        val downloads = SongDownloadRepository.getInstance(context)
+        val leaving = match.leavingDownloads(downloads::savedTitle)
+        if (downloads.downloads.value.keys.any(leaving)) downloads.removeFromOldServer(leaving)
         SongMetadataOverridesRepository.getInstance(context).changeSongIds(match::newId)
         PlaylistRepository(context).changeSongIds(match::newId)
         ListeningStatsRepository(context).changeSongIds(
@@ -123,6 +154,27 @@ internal class ServerSwitch private constructor(
     }
 
     companion object {
+        suspend fun lastServer(context: Context, protocol: StreamingProtocol): StreamingServerConfig? =
+            StreamingServerRepository(context).config(protocol).first().takeIf { it.serverUrl.isNotBlank() }
+                ?: ServerSongs.load(context, protocol)?.server
+
+        /** Moves to [server] before it's signed in to, so every song of the last one is set aside. */
+        suspend fun leaveLastServer(context: Context, protocol: StreamingProtocol, server: StreamingServerConfig) {
+            val match = ServerSongMatch("${protocol.name.lowercase()}:", ServerSongs.load(context, protocol)?.songs.orEmpty(), emptyList())
+            ServerSwitch(context, protocol, server, emptyList(), match, total = 0, found = 0, downloads = 0).apply()
+        }
+
+        /** A restore leaves a server before the next one's songs are known, so they're looked for whenever its [library] brings new ones. */
+        suspend fun findSetAside(context: Context, protocol: StreamingProtocol, library: List<Song>) {
+            val known = ServerSongs.load(context, protocol)?.songs?.associate { it.id to songMatchKey(it.title, it.artist) } ?: return
+            if (library.all { known[it.id] == songMatchKey(it.title, it.artist) }) return
+            val match = ServerSongMatch("${protocol.name.lowercase()}:", emptyList(), library)
+            SongMetadataOverridesRepository.getInstance(context).changeSongIds(match::foundAgain)
+            PlaylistRepository(context).changeSongIds(match::foundAgain)
+            ListeningStatsRepository(context).changeSongIds(ofListen = { it.songId?.let(match::foundAgain) }, ofTotal = match::foundAgain)
+            FavoritesRepository(context).moveToServer(match::isSetAside, match::foundAgain, match::isInLibrary)
+        }
+
         /** Null when there's nothing to ask: the same server, or nothing here belongs to the last one. */
         suspend fun prepare(
             context: Context,
@@ -131,14 +183,19 @@ internal class ServerSwitch private constructor(
             library: suspend () -> List<Song>
         ): ServerSwitch? = withContext(Dispatchers.Default) {
             val saved = ServerSongs.load(context, protocol)
-            val last = StreamingServerRepository(context).config(protocol).first().takeIf { it.serverUrl.isNotBlank() }
-                ?: saved?.server ?: return@withContext null
+            val last = lastServer(context, protocol) ?: return@withContext null
             if (last.isSameAccountAs(server)) return@withContext null
 
             val prefix = "${protocol.name.lowercase()}:"
             val songs = library()
             val match = ServerSongMatch(prefix, saved?.takeIf { it.server.isSameAccountAs(last) }?.songs.orEmpty(), songs)
-            if (match.sameSongs && last.username.equals(server.username, ignoreCase = true)) return@withContext null
+            if (match.sameSongs && last.username.equals(server.username, ignoreCase = true)) {
+                // An id that names another song on this server would otherwise download it under the old song.
+                val downloads = SongDownloadRepository.getInstance(context)
+                val leaving = match.leavingDownloads(downloads::savedTitle)
+                if (downloads.downloads.value.keys.any(leaving)) downloads.removeFromOldServer(leaving)
+                return@withContext null
+            }
 
             val likes = FavoritesRepository(context).favoriteIds.first()
             val inPlaylists = PlaylistRepository(context).playlists.first().flatMap { it.songIds }
@@ -147,7 +204,7 @@ internal class ServerSwitch private constructor(
                 stats.earlierMonthlyStats.first().values.any { month -> month.songPlayCounts.keys.any(match::isFrom) }
             val named = (likes + inPlaylists).filter(match::isFrom)
             val edited = SongMetadataOverridesRepository.getInstance(context).overrides.value.keys.any(match::isFrom)
-            val downloads = if (match.sameSongs) 0 else SongDownloadRepository.getInstance(context).downloads.value.keys.count(match::isFrom)
+            val downloads = SongDownloadRepository.getInstance(context).let { it.downloads.value.keys.count(match.leavingDownloads(it::savedTitle)) }
             if (named.isEmpty() && downloads == 0 && !played && !edited) return@withContext null
             ServerSwitch(context, protocol, server, songs, match, named.size, named.count { match.isInLibrary(match.newId(it)) }, downloads)
         }

@@ -1,5 +1,13 @@
 package `in`.caffeinelabs.cassettecat
 
+import `in`.caffeinelabs.cassettecat.data.playback.sleepFade
+import `in`.caffeinelabs.cassettecat.data.device.checkInDelayMs
+import `in`.caffeinelabs.cassettecat.data.backup.RestorePutBackException
+import `in`.caffeinelabs.cassettecat.data.backup.applyOrPutBack
+import `in`.caffeinelabs.cassettecat.data.scrobble.renewedFor
+import `in`.caffeinelabs.cassettecat.data.scrobble.withinPlayLimit
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
+import `in`.caffeinelabs.cassettecat.data.streaming.trimOldest
 import `in`.caffeinelabs.cassettecat.data.streaming.withMissingNames
 import `in`.caffeinelabs.cassettecat.data.playback.normalized
 import java.io.SequenceInputStream
@@ -53,6 +61,8 @@ import `in`.caffeinelabs.cassettecat.data.library.musicBrainzTagsFrom
 import `in`.caffeinelabs.cassettecat.data.library.tagChanges
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongMatch
 import `in`.caffeinelabs.cassettecat.data.streaming.isSameAccountAs
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
+import `in`.caffeinelabs.cassettecat.data.streaming.ofAccount
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.stats.withSongIds
 import `in`.caffeinelabs.cassettecat.data.device.TypedCode
@@ -63,12 +73,20 @@ import `in`.caffeinelabs.cassettecat.data.device.sha256
 import `in`.caffeinelabs.cassettecat.data.device.toHex
 import `in`.caffeinelabs.cassettecat.ui.playback.matchRoomTracks
 import `in`.caffeinelabs.cassettecat.data.listeningroom.HostClock
+import `in`.caffeinelabs.cassettecat.data.listeningroom.MAX_WRONG_ROOM_CODES
 import `in`.caffeinelabs.cassettecat.data.listeningroom.RoomTrack
+import `in`.caffeinelabs.cassettecat.data.listeningroom.WrongRoomCodes
 import `in`.caffeinelabs.cassettecat.data.listeningroom.closingAfter
 import `in`.caffeinelabs.cassettecat.data.listeningroom.readLineBounded
+import `in`.caffeinelabs.cassettecat.data.listeningroom.roomAddress
 import `in`.caffeinelabs.cassettecat.data.listeningroom.roomCatchUp
 import `in`.caffeinelabs.cassettecat.data.listeningroom.isInvalidLocalRange
 import `in`.caffeinelabs.cassettecat.data.listeningroom.skipFully
+import `in`.caffeinelabs.cassettecat.data.device.DESKTOP_ADDRESS
+import `in`.caffeinelabs.cassettecat.data.device.DESKTOP_CODE
+import `in`.caffeinelabs.cassettecat.data.device.DESKTOP_HISTORY_SENT_TO
+import `in`.caffeinelabs.cassettecat.data.device.DESKTOP_IMPORTS_FETCHED
+import `in`.caffeinelabs.cassettecat.data.device.DESKTOP_TOTALS_SENT_TO
 import `in`.caffeinelabs.cassettecat.data.device.DiscoveredDesktop
 import `in`.caffeinelabs.cassettecat.data.settings.ComputerLook
 import `in`.caffeinelabs.cassettecat.data.device.newerThan
@@ -120,6 +138,8 @@ import `in`.caffeinelabs.cassettecat.data.playback.onOutput
 import `in`.caffeinelabs.cassettecat.data.playback.reset
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import `in`.caffeinelabs.cassettecat.data.settings.DefaultLibraryTab
@@ -150,11 +170,13 @@ import `in`.caffeinelabs.cassettecat.data.streaming.pictureBytes
 import `in`.caffeinelabs.cassettecat.data.streaming.pinsWithout
 import okhttp3.ResponseBody.Companion.asResponseBody
 import `in`.caffeinelabs.cassettecat.data.device.DesktopAddress
+import `in`.caffeinelabs.cassettecat.data.device.EncryptPairingCode
 import `in`.caffeinelabs.cassettecat.data.device.FirmwareUpdateInfo
 import `in`.caffeinelabs.cassettecat.data.device.newestFirmware
 import `in`.caffeinelabs.cassettecat.data.device.HandoffTrack
 import `in`.caffeinelabs.cassettecat.data.device.findAllInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.matchInLibrary
+import `in`.caffeinelabs.cassettecat.data.device.movedDesktop
 import `in`.caffeinelabs.cassettecat.data.device.planLikesSync
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.playback.spectrumBands
@@ -177,12 +199,15 @@ import `in`.caffeinelabs.cassettecat.ui.screens.stats.periodRecord
 import `in`.caffeinelabs.cassettecat.data.stats.withListens
 import `in`.caffeinelabs.cassettecat.data.stats.withMilestones
 import `in`.caffeinelabs.cassettecat.data.device.parseDesktopAddress
+import `in`.caffeinelabs.cassettecat.ui.screens.settings.MAX_FIRMWARE_BYTES
+import `in`.caffeinelabs.cassettecat.ui.screens.settings.copyFirmwareTo
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.findDuplicateGroups
 import `in`.caffeinelabs.cassettecat.ui.widget.nextRepeatMode
 import androidx.media3.common.Player
 import android.net.Uri
 import java.io.BufferedReader
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.StringReader
 import kotlin.random.Random
@@ -220,6 +245,7 @@ import `in`.caffeinelabs.cassettecat.data.playback.lyricsFromId3
 import `in`.caffeinelabs.cassettecat.data.playback.parseGainDb
 import `in`.caffeinelabs.cassettecat.data.library.isSameArtistAs
 import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.preferencesOf
 import `in`.caffeinelabs.cassettecat.data.library.LIKES_STARTED_OVER
 import `in`.caffeinelabs.cassettecat.data.library.recoverLikesFromDesktop
 import `in`.caffeinelabs.cassettecat.data.library.savedLikes
@@ -494,6 +520,7 @@ class CoreLogicTest {
             RemoteAlbumArtLoader.withoutSignIn("http://192.168.1.5:4533/rest/getCoverArt.view?id=al-1&u=me&t=aa&s=11&v=1&c=app&f=json")
         )
         assertEquals("http://nas:8096/Items/1/Images/Primary", RemoteAlbumArtLoader.withoutSignIn("http://nas:8096/Items/1/Images/Primary?api_key=k"))
+        assertEquals("http://nas:8096/Items/1/Images/Primary", RemoteAlbumArtLoader.withoutSignIn("http://nas:8096/Items/1/Images/Primary?ApiKey=k"))
         assertEquals("http://192.168.1.9:47800/artwork?id=7", RemoteAlbumArtLoader.withoutSignIn("http://192.168.1.9:47800/artwork?id=7&code=123456"))
         assertEquals("https://music.example/cover", RemoteAlbumArtLoader.withoutSignIn("https://user:secret@music.example/cover"))
     }
@@ -768,6 +795,10 @@ class CoreLogicTest {
         assertTrue(match.isFrom(aside) && !match.isInLibrary(aside))
         assertEquals("subsonic:40", serverMatch(emptyList(), listOf(serverSong(40, "Taken over"))).newId(aside))
         assertEquals(aside, match.newId(aside))
+        // After a restore only what was set aside is looked for, as the backup's own ids are already the new server's.
+        val restored = serverMatch(emptyList(), listOf(serverSong(40, "Taken over"), serverSong(41, "From the backup")))
+        assertEquals(listOf("subsonic:40", "subsonic:41", "local:1"), listOf(aside, "subsonic:41", "local:1").map(restored::foundAgain))
+        assertEquals(listOf(true, false), listOf(aside, "subsonic:41").map(restored::isSetAside))
         // Back on the server it came from, only its title and artist are left to find it by.
         val gone = match.newId("subsonic:900")
         assertEquals("subsonic:900", serverMatch(listOf(serverSong(7, "Found")), old).newId(gone))
@@ -795,14 +826,37 @@ class CoreLogicTest {
         val match = serverMatch(old, old.drop(2) + serverSong(2, "Renamed") + serverSong(30, "New"))
         assertTrue(match.sameSongs)
         (old.map { it.id }).forEach { assertEquals(it, match.newId(it)) }
+        // Only a download that's still the same song is kept.
+        assertEquals(listOf(true, false, false), listOf("subsonic:3", "subsonic:2", "subsonic:1").map(match::isSameSong))
+        // A song the saved names never had is checked by the title its download kept.
+        val titles = mapOf("subsonic:30" to "New")
+        assertFalse(match.leavingDownloads(titles::get)("subsonic:30"))
+        assertTrue(match.leavingDownloads(mapOf("subsonic:30" to "Other")::get)("subsonic:30"))
+        assertTrue(match.leavingDownloads { null }("subsonic:30"))
+        assertTrue(serverMatch(old, (21..40).map { serverSong(it, "Other $it") }).leavingDownloads(titles::get)("subsonic:3"))
         val aside = serverMatch(listOf(serverSong(50, "New")), listOf(serverSong(50, "Other"))).newId("subsonic:50")
         assertEquals("subsonic:30", match.newId(aside))
         val home = StreamingServerConfig(serverUrl = "http://192.168.1.5:4533", username = "Sam", awayUrl = "https://music.example.com/")
         assertTrue(home.isSameAccountAs(StreamingServerConfig(serverUrl = "https://music.example.com", username = "sam")))
         assertFalse(home.isSameAccountAs(home.copy(username = "Alex")))
+        assertFalse(home.copy(serverId = "a").isSameAccountAs(home.copy(serverId = "b")))
+        assertTrue(home.copy(serverId = "a").isSameAccountAs(home))
         assertTrue(home.isSameAccountAs(StreamingServerConfig(serverUrl = "HTTPS://Music.example.com/", username = "Sam")))
         assertFalse(home.copy(serverUrl = "https://example.com/Music").isSameAccountAs(StreamingServerConfig(serverUrl = "https://example.com/music", username = "Sam")))
         assertFalse(home.isSameAccountAs(StreamingServerConfig(serverUrl = "http://192.168.1.6:4533", username = "Sam")))
+    }
+
+    @Test
+    fun theCarOnlyUsesSavedSongsOfTheAccountSignedInNow() {
+        val noAddress = org.mockito.Mockito.mock(Uri::class.java)
+        val home = StreamingServerConfig(serverUrl = "http://192.168.1.5:4533", username = "Sam", connected = true)
+        val saved = ServerSongs(home, listOf(BackupSong("subsonic:7", "Song", "Artist", "Album", 1_000L)))
+        val songs = saved.ofAccount(home, MusicSource.Subsonic, noAddress)
+        assertEquals(listOf("subsonic:7"), songs.map { it.id })
+        assertEquals(MusicSource.Subsonic, songs.single().source)
+        assertTrue(saved.ofAccount(home.copy(connected = false), MusicSource.Subsonic, noAddress).isEmpty())
+        assertTrue(saved.ofAccount(home.copy(username = "Alex"), MusicSource.Subsonic, noAddress).isEmpty())
+        assertTrue(null.ofAccount(home, MusicSource.Subsonic, noAddress).isEmpty())
     }
 
     @Test
@@ -1917,6 +1971,202 @@ class CoreLogicTest {
         assertEquals(-7.5f, parseGainDb("-7.5 dB"))
         assertFalse(isNewer("2.1.0", "2.1.0-debug"))
         assertTrue(isNewer("2.1.1", "2.1.0-debug"))
+    }
+
+    @Test
+    fun aHomeAddressIsUsedOnlyWhenItIsTheSameServer() {
+        val home = "http://192.168.1.5:4533"
+        val away = "https://music.example.com"
+        fun pick(known: String? = null, vararg ids: Pair<String, String>) =
+            ServerAddresses.pickAddress(listOf(home, away), known, ids.toMap()::get)
+        assertEquals(ServerAddresses.Picked(home, true), pick(null, home to "a", away to "a"))
+        assertEquals(ServerAddresses.Picked(away, true), pick(null, home to "b", away to "a"))
+        assertEquals(ServerAddresses.Picked(away, true), pick(null, away to "a"))
+        // With the away address out of reach, the server signed in to is what counts.
+        assertEquals(ServerAddresses.Picked(home, true), pick("a", home to "a"))
+        assertEquals(ServerAddresses.Picked(away, false), pick("a", home to "b"))
+        assertEquals(ServerAddresses.Picked(home, true), pick(null, home to "a"))
+        assertNull(pick("a"))
+        // The server signed in to wins over whatever the other address calls itself.
+        assertEquals(ServerAddresses.Picked(home, true), pick("a", home to "a", away to "b"))
+        assertEquals(ServerAddresses.Picked(null, false), pick("a", home to "c", away to "b"))
+        assertEquals(ServerAddresses.Picked(away, true), pick("a", home to "c", away to "a"))
+        assertEquals(ServerAddresses.Picked("http://10.0.0.2:4533", false), ServerAddresses.pickAddress(listOf("http://10.0.0.2:4533", home), "a", mapOf(home to "b")::get))
+        assertEquals(ServerAddresses.Picked(null, false), ServerAddresses.pickAddress(listOf(away), "a", mapOf(away to "b")::get))
+        // With no server known yet, HTTPS already says whose address it is, and one address has nothing to compare.
+        assertEquals(ServerAddresses.Picked(away, true), ServerAddresses.pickAddress(listOf(away, home), null, mapOf(away to "a", home to "b")::get))
+        assertEquals(ServerAddresses.Picked(null, false), ServerAddresses.pickAddress(listOf(home), "a", mapOf(home to "b")::get))
+        assertEquals(ServerAddresses.Picked(home, true), ServerAddresses.pickAddress(listOf(home), null, mapOf(home to "b")::get))
+        // Once turned away, only an address answering as the right server is used again.
+        assertNull(ServerAddresses.nextActive(ServerAddresses.Picked(away, false), true, null, home))
+        assertNull(ServerAddresses.nextActive(null, true, null, home))
+        assertEquals(away, ServerAddresses.nextActive(ServerAddresses.Picked(away, true), true, null, home))
+        assertEquals(away, ServerAddresses.nextActive(ServerAddresses.Picked(away, false), true, home, home))
+        assertEquals(home, ServerAddresses.nextActive(null, false, null, home))
+    }
+
+    @Test
+    fun aServerIsToldByWhatItCallsItself() {
+        val jellyfin = StreamingProtocol.JELLYFIN
+        assertEquals("abc", ServerAddresses.serverIdentity(jellyfin, """{"LocalAddress":"x","ServerName":"Home","Id": "abc"}"""))
+        assertNull(ServerAddresses.serverIdentity(jellyfin, "<html>Router</html>"))
+        val ping = """<subsonic-response xmlns="x" status="failed" type="navidrome" serverVersion="0.5">"""
+        assertEquals(ping, ServerAddresses.serverIdentity(StreamingProtocol.SUBSONIC, "$ping<error code=\"10\"/></subsonic-response>"))
+        assertNull(ServerAddresses.serverIdentity(StreamingProtocol.SUBSONIC, "<html>Router</html>"))
+    }
+
+    @Test
+    fun theOldestSavedCoversGoFirst() {
+        val dir = java.nio.file.Files.createTempDirectory("covers").toFile()
+        listOf("old" to 1_000L, "middle" to 2_000L, "new" to 3_000L).forEach { (name, time) ->
+            java.io.File(dir, name).apply { writeBytes(ByteArray(10)); setLastModified(time) }
+        }
+        trimOldest(dir, 20)
+        assertEquals(setOf("middle", "new"), dir.list()!!.toSet())
+        trimOldest(dir, 20)
+        assertEquals(2, dir.list()!!.size)
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun theSessionKeyIsReadHoweverTheAnswerIsSpaced() {
+        assertEquals("k1", AudioscrobblerClient.sessionKey("""{"session":{"name":"me","key":"k1"}}"""))
+        assertEquals("k1", AudioscrobblerClient.sessionKey("{ \"session\" : {\n \"key\" : \"k1\" } }"))
+        assertEquals("k1", AudioscrobblerClient.sessionKey("<lfm><session><key>k1</key></session></lfm>"))
+        assertNull(AudioscrobblerClient.sessionKey("<html>"))
+    }
+
+    @Test
+    fun waitingPlaysAreLimitedAndOnlyWhatAnAccountStillNeedsIsRenewed() {
+        fun item(id: Long, kind: OutboxItem.Kind = OutboxItem.Kind.SCROBBLE, delivered: Set<String> = emptySet()) =
+            OutboxItem(id, kind, "A", "T$id", "", delivered = delivered, addedAtMs = 1L, nextTryAtMs = 9L)
+        val items = listOf(item(3), item(1), item(0, OutboxItem.Kind.LOVE), item(2))
+        assertEquals(listOf(3L, 0L, 2L), withinPlayLimit(items, 2).map { it.id })
+        assertEquals(items, withinPlayLimit(items, 3))
+        val account = ScrobbleAccount.entries.first()
+        val renewed = renewedFor(listOf(item(1), item(2, delivered = setOf(account.id))), setOf(account), now = 50L)
+        assertEquals(listOf(50L, 1L), renewed.map { it.addedAtMs })
+        assertEquals(listOf(0L, 9L), renewed.map { it.nextTryAtMs })
+    }
+
+    @Test
+    fun aRestoreThatFailsPartwayPutsThePreviousDataBack() = runBlocking {
+        var first = "old"
+        var second = "old"
+        suspend fun apply(value: String, fails: Boolean) = applyOrPutBack(
+            apply = {
+                first = value
+                if (fails) throw IOException("full")
+                second = value
+            },
+            putBack = { first = "old"; second = "old" }
+        )
+        assertTrue(runCatching { apply("new", fails = true) }.exceptionOrNull() is RestorePutBackException)
+        assertEquals("old" to "old", first to second)
+        val notPutBack = runCatching { applyOrPutBack(apply = { throw IOException("full") }, putBack = { throw IOException("still full") }) }
+        assertFalse((notPutBack.exceptionOrNull() as RestorePutBackException).complete)
+        apply("new", fails = false)
+        assertEquals("new" to "new", first to second)
+    }
+
+    @Test
+    fun aBackupFromAnotherInstallSetsAsideSongsItCannotFind() {
+        val backup = BackupBundle(
+            createdAt = 0, serviceSettings = ServiceSettings(), equalizer = EqualizerLevels(),
+            favoriteIds = setOf("local:1", "local:2", "local:3", "subsonic:1"), folderFilter = FolderFilterConfig(), playlists = emptyList(),
+            listeningStatsMonthly = emptyMap(), listeningMilestones = emptyList(), streamingServers = emptyMap(),
+            localSongs = listOf(BackupSong("local:1", "Here", "A"), BackupSong("local:2", "Gone", "A"))
+        )
+        val library = listOf(testSong("local:9", artist = "A", title = "Here"), testSong("local:3", artist = "B", title = "Someone else's"))
+        assertEquals(setOf("local:9", "local:2", "local:3", "subsonic:1"), backup.withSongIdsOf(library).favoriteIds)
+        val moved = backup.withSongIdsOf(library, anotherInstall = true).favoriteIds
+        assertEquals(setOf("local:9", "subsonic:1"), moved.filterTo(mutableSetOf()) { !it.startsWith("song:") })
+        assertEquals(4, moved.size)
+    }
+
+    @Test
+    fun checkInsWithTheComputerSlowDownAfterALongPause() {
+        assertEquals(1_500L, checkInDelayMs(pausedForMs = 0, inFront = true))
+        // The computer stops showing the phone after six seconds without one.
+        assertTrue(checkInDelayMs(pausedForMs = 0, inFront = false) < 6_000)
+        assertEquals(30_000L, checkInDelayMs(pausedForMs = 10 * 60 * 1000L, inFront = true))
+    }
+
+    @Test
+    fun theSleepTimerFadesOverTheEndOfTheSong() {
+        assertEquals(1f, sleepFade(leftMs = 30_000, fadeMs = 10_000))
+        assertEquals(0.5f, sleepFade(leftMs = 5_000, fadeMs = 10_000))
+        assertEquals(0f, sleepFade(leftMs = 0, fadeMs = 10_000))
+        assertEquals(1f, sleepFade(leftMs = 0, fadeMs = 0))
+        assertEquals(1f, sleepFade(leftMs = null, fadeMs = 10_000))
+    }
+
+    @Test
+    fun aPairingSavedByAnOlderVersionKeepsItsComputerWithTheCodeEncrypted() = runBlocking {
+        val old = preferencesOf(
+            DESKTOP_ADDRESS to "192.168.1.20:47800#ABC234", DESKTOP_HISTORY_SENT_TO to "ABC234",
+            DESKTOP_IMPORTS_FETCHED to "ABC234:7", DESKTOP_TOTALS_SENT_TO to "OLDER2"
+        )
+        // Nothing changes while the phone can't encrypt, and it's tried again.
+        assertEquals(old, EncryptPairingCode { null }.migrate(old))
+        assertTrue(EncryptPairingCode { null }.shouldMigrate(old))
+        val kept = old.toMutablePreferences().apply {
+            this[DESKTOP_ADDRESS] = "192.168.1.20:47800"
+            this[DESKTOP_CODE] = "ABC234"
+        }
+        val migration = EncryptPairingCode { "iv:" + it.reversed() }
+        for (saved in listOf(old, kept)) {
+            assertTrue(migration.shouldMigrate(saved))
+            val new = migration.migrate(saved)
+            assertEquals("192.168.1.20:47800", new[DESKTOP_ADDRESS])
+            assertEquals(listOf("iv:432CBA", "iv:432CBA", "iv:432CBA:7"), listOf(DESKTOP_CODE, DESKTOP_HISTORY_SENT_TO, DESKTOP_IMPORTS_FETCHED).map { new[it] })
+            assertNull(new[DESKTOP_TOTALS_SENT_TO])
+            assertFalse(migration.shouldMigrate(new))
+        }
+        assertFalse(migration.shouldMigrate(preferencesOf()))
+    }
+
+    @Test
+    fun aPairedComputerIsFollowedOnlyWhenItIsTheSameOne() = runBlocking {
+        val home = DesktopAddress("192.168.1.20", 47800, "ABC234")
+        val namesake = DiscoveredDesktop("Desk", "192.168.1.30", 47800)
+        val moved = DiscoveredDesktop("Desk", "192.168.1.31", 47800)
+        assertEquals(moved, movedDesktop(listOf(namesake, moved), home) { it == moved })
+        assertNull(movedDesktop(listOf(namesake), home) { false })
+        assertNull(movedDesktop(listOf(moved, DiscoveredDesktop("Desk", home.host, home.port)), home) { true })
+    }
+
+    @Test
+    fun onlyAProgramThatFitsThePlayerIsSentToIt() {
+        fun copied(bytes: ByteArray) = ByteArrayOutputStream().let { bytes.inputStream().copyFirmwareTo(it) to it.toByteArray() }
+        val program = ByteArray(20_000).also { it[0] = 0xE9.toByte(); it[19_999] = 7 }
+        val (accepted, sent) = copied(program)
+        assertTrue(accepted)
+        assertTrue(program.contentEquals(sent))
+        assertFalse(copied(byteArrayOf(0xFF.toByte(), 0xD8.toByte())).first)
+        assertFalse(copied(ByteArray(0)).first)
+        assertTrue(copied(program.copyOf(MAX_FIRMWARE_BYTES)).first)
+        assertFalse(copied(program.copyOf(MAX_FIRMWARE_BYTES + 1)).first)
+    }
+
+    @Test
+    fun aRoomOnThePhonesOwnHotspotShowsTheHotspotsAddress() {
+        fun address(network: String, ip: String) = network to InetAddress.getByName(ip) as Inet4Address
+        val mobile = listOf(address("rmnet_data0", "10.20.30.40"), address("v4-rmnet_data1", "192.0.0.4"), address("tun0", "10.8.0.2"))
+        assertEquals("192.168.43.1", roomAddress(mobile + address("rndis0", "192.168.42.1") + address("ap0", "192.168.43.1"))?.hostAddress)
+        assertEquals("192.168.42.1", roomAddress(mobile + address("rndis0", "192.168.42.1"))?.hostAddress)
+        assertNull(roomAddress(mobile))
+    }
+
+    @Test
+    fun anAddressThatKeepsGuessingRoomCodesIsTurnedAway() {
+        val (guesser, guest) = listOf("192.168.1.8", "192.168.1.9").map(InetAddress::getByName)
+        val wrongCodes = WrongRoomCodes()
+        repeat(MAX_WRONG_ROOM_CODES - 1) { wrongCodes.add(guesser) }
+        assertFalse(wrongCodes.tooManyFrom(guesser))
+        wrongCodes.add(guesser)
+        assertTrue(wrongCodes.tooManyFrom(guesser))
+        assertFalse(wrongCodes.tooManyFrom(guest))
     }
 
     @Test

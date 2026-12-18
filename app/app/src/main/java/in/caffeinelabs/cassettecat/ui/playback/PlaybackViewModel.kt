@@ -5,9 +5,6 @@ package `in`.caffeinelabs.cassettecat.ui.playback
 import android.app.Application
 import android.widget.Toast
 import `in`.caffeinelabs.cassettecat.R
-import android.graphics.Bitmap
-import android.media.AudioManager
-import android.util.Base64
 import android.os.SystemClock
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
@@ -22,8 +19,6 @@ import `in`.caffeinelabs.cassettecat.data.library.isFromAnotherDevice
 import `in`.caffeinelabs.cassettecat.data.library.local.LocalLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteState
-import `in`.caffeinelabs.cassettecat.data.device.HandoffTrack
-import `in`.caffeinelabs.cassettecat.data.device.findAllInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.matchInLibrary
 import `in`.caffeinelabs.cassettecat.data.listeningroom.ListeningRoomRole
 import `in`.caffeinelabs.cassettecat.data.listeningroom.ListeningRoomState
@@ -57,7 +52,6 @@ import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicLibraryRepository
-import `in`.caffeinelabs.cassettecat.ui.components.loadSongArtwork
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -95,13 +89,6 @@ private data class LyricsRequest(val song: Song?, val embeddedLyrics: String?, v
 private const val HANDOFF_QUEUE_LIMIT = 100
 // Guests leave a room whose messages are too long for them, which a queue of several hundred songs would be.
 private const val ROOM_QUEUE_LIMIT = 100
-private const val DESKTOP_CHECK_IN_MS = 1_500L
-// Kept under the six seconds after which the computer stops showing the phone.
-private const val DESKTOP_BACKGROUND_CHECK_IN_MS = 4_000L
-private const val DESKTOP_PAUSED_CHECK_IN_MS = 10 * 60 * 1000L
-private const val DESKTOP_IDLE_CHECK_IN_MS = 30_000L
-// The computer accepts check-ins up to 64 KB.
-private const val DESKTOP_ARTWORK_MAX_CHARS = 48_000
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
@@ -219,33 +206,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             desktop.state.map { it.controlling }.distinctUntilChanged().collect { controlling ->
                 if (controlling && localState.value.isPlaying) repository.pause()
-            }
-        }
-        // While this phone plays and a computer is paired, the computer sees it and can send it commands.
-        viewModelScope.launch {
-            combine(desktop.state, localState) { state, local ->
-                local.currentSong?.takeIf { state.address != null && !state.controlling && !state.disconnected && !state.offlineBlackout && !it.isFromAnotherDevice }
-                    ?.let { it to local.isPlaying }
-            }.distinctUntilChanged().collectLatest { playing ->
-                val (song, isPlaying) = playing ?: return@collectLatest
-                // After a long pause the check-ins slow down to save battery; the computer keeps showing the phone.
-                val idleAt = if (isPlaying) Long.MAX_VALUE else SystemClock.elapsedRealtime() + DESKTOP_PAUSED_CHECK_IN_MS
-                // The first check-in goes out at once; the cover follows only when the computer asks for it.
-                var sendArtwork = false
-                while (true) {
-                    val artwork = if (sendArtwork) desktopArtwork(song) else null
-                    val reply = desktop.checkIn(song, isPlaying, repository.currentPositionMs(), mediaVolumePercent(), artwork)
-                    sendArtwork = reply.needsArtwork
-                    reply.commands.forEach(::runDesktopCommand)
-                    if (reply.playNext.isNotEmpty()) launch { playNextFromDesktop(reply.playNext) }
-                    delay(
-                        when {
-                            SystemClock.elapsedRealtime() >= idleAt -> DESKTOP_IDLE_CHECK_IN_MS
-                            desktop.isInFront -> DESKTOP_CHECK_IN_MS
-                            else -> DESKTOP_BACKGROUND_CHECK_IN_MS
-                        }
-                    )
-                }
             }
         }
         viewModelScope.launch {
@@ -633,64 +593,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repository.playQueue(matched, startIndex = 0, startPositionMs = positionMs, playWhenReady = playing)
         }
-    }
-
-    private suspend fun playNextFromDesktop(tracks: List<HandoffTrack>) {
-        val library = librariesBySource.values.flatMap { library -> runCatching { library.getSongs() }.getOrDefault(emptyList()) }
-        val songs = findAllInLibrary(tracks, library)
-        if (songs.isNotEmpty()) addToUpNext(songs)
-    }
-
-    private fun runDesktopCommand(command: String) {
-        when (command) {
-            "play" -> repository.play()
-            "pause" -> repository.pause()
-            "next" -> repository.skipNext()
-            "previous" -> repository.skipPrevious()
-            "handoff" -> desktop.requestTransfer(toDesktop = true)
-            "disconnect" -> desktop.disconnect()
-            "sync" -> viewModelScope.launch { desktop.syncWithDesktop() }
-            else -> when {
-                command.startsWith("seek:") -> command.removePrefix("seek:").toLongOrNull()?.let(repository::seekTo)
-                command.startsWith("volume:") -> command.removePrefix("volume:").toIntOrNull()?.let(::setMediaVolumePercent)
-            }
-        }
-    }
-
-    private val audioManager get() = getApplication<Application>().getSystemService(AudioManager::class.java)
-
-    private fun mediaVolumePercent(): Int {
-        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        return audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max
-    }
-
-    private fun setMediaVolumePercent(percent: Int) {
-        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (percent.coerceIn(0, 100) * max + 50) / 100, 0)
-    }
-
-    // Kept for the current song, so pausing and resuming doesn't load and encode the cover again.
-    private var desktopArtworkFor: Pair<String, String?>? = null
-
-    // A cover that can't be loaded, or is too large for the computer to accept, is left out rather than failing
-    // the check-in.
-    private suspend fun desktopArtwork(song: Song): String? {
-        desktopArtworkFor?.takeIf { it.first == song.id }?.let { return it.second }
-        val encoded = runCatching {
-            loadSongArtwork(getApplication(), song, thumbnail = true)?.let { cover ->
-                withContext(Dispatchers.Default) {
-                    val bytes = java.io.ByteArrayOutputStream()
-                        .also { cover.compress(Bitmap.CompressFormat.JPEG, 75, it) }
-                        .toByteArray()
-                    Base64.encodeToString(bytes, Base64.NO_WRAP).takeIf { it.length <= DESKTOP_ARTWORK_MAX_CHARS }
-                }
-            }
-        }.getOrElse {
-            if (it is CancellationException) throw it
-            null
-        }
-        desktopArtworkFor = song.id to encoded
-        return encoded
     }
 
     private fun sentToDesktop(action: String): Boolean {
@@ -1121,4 +1023,4 @@ private const val QUEUE_SAVE_INTERVAL_MS = 30_000L
 
 // The song's id with its server and, for a Subsonic or Jellyfin song, the account it streams from.
 private fun Song.checkedAs() = "$id ${contentUri.authority} " +
-    (contentUri.getQueryParameter("u") ?: contentUri.getQueryParameter("apiKey") ?: contentUri.getQueryParameter("api_key"))
+    (contentUri.getQueryParameter("u") ?: contentUri.getQueryParameter("apiKey") ?: contentUri.getQueryParameter("ApiKey") ?: contentUri.getQueryParameter("api_key"))

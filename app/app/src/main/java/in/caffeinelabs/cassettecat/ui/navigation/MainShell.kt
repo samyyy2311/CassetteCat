@@ -381,31 +381,6 @@ fun MainShell(
     }
     val visibleTabRoutes = remember(visibleNavTabs) { visibleNavTabs.map { it.route() } }
     var initialTabHandled by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (!initialTabHandled) {
-            // The composition starts with default preferences, so read the saved ones.
-            val saved = appPreferencesRepository.preferences.first()
-            val wantedRoute = when (saved.defaultStartScreen) {
-                DefaultStartScreen.HOME -> MainRoute.HOME
-                DefaultStartScreen.LIBRARY -> MainRoute.LIBRARY
-                DefaultStartScreen.LAST_OPENED -> saved.lastOpenedRoute
-                    .takeIf { it in MainRoute.BOTTOM_TABS } ?: MainRoute.LIBRARY
-            }
-            val visible = saved.navTabOrder.filterNot { it in saved.hiddenNavTabs }.map { it.route() }
-            val targetRoute = wantedRoute.takeIf { it in visible } ?: MainRoute.LIBRARY
-            startTab = targetRoute
-            if (targetRoute != MainRoute.LIBRARY) {
-                navController.navigate(targetRoute) {
-                    popUpTo(MainRoute.LIBRARY) {
-                        inclusive = true
-                    }
-                    launchSingleTop = true
-                }
-            }
-            // Only once the tab is picked, so a shell rebuilt while the settings were read picks it again.
-            initialTabHandled = true
-        }
-    }
     val libraryViewModel: LibraryViewModel = viewModel()
     val playlistViewModel: PlaylistViewModel = viewModel()
     val pairingViewModel: PairingViewModel = viewModel()
@@ -1175,6 +1150,32 @@ fun MainShell(
                             onCancel = { navController.popBackStack() },
                             listBottomPadding = contentPadding.calculateBottomPadding()
                         )
+                    }
+                }
+                // Here, as only the NavHost above makes the tabs, and it's composed later than the rest of the shell.
+                LaunchedEffect(Unit) {
+                    if (!initialTabHandled) {
+                        // The composition starts with default preferences, so read the saved ones.
+                        val saved = appPreferencesRepository.preferences.first()
+                        val wantedRoute = when (saved.defaultStartScreen) {
+                            DefaultStartScreen.HOME -> MainRoute.HOME
+                            DefaultStartScreen.LIBRARY -> MainRoute.LIBRARY
+                            DefaultStartScreen.LAST_OPENED -> saved.lastOpenedRoute
+                                .takeIf { it in MainRoute.BOTTOM_TABS } ?: MainRoute.LIBRARY
+                        }
+                        val visible = saved.navTabOrder.filterNot { it in saved.hiddenNavTabs }.map { it.route() }
+                        val targetRoute = wantedRoute.takeIf { it in visible } ?: MainRoute.LIBRARY
+                        startTab = targetRoute
+                        if (targetRoute != MainRoute.LIBRARY) {
+                            navController.navigate(targetRoute) {
+                                popUpTo(MainRoute.LIBRARY) {
+                                    inclusive = true
+                                }
+                                launchSingleTop = true
+                            }
+                        }
+                        // Only once the tab is picked, so a shell rebuilt while the settings were read picks it again.
+                        initialTabHandled = true
                     }
                 }
             }

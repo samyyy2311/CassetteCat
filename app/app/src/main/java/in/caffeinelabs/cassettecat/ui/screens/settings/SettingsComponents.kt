@@ -1,5 +1,12 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import `in`.caffeinelabs.cassettecat.data.streaming.CertificatePinRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerAddresses
 import androidx.compose.ui.semantics.Role
 import `in`.caffeinelabs.cassettecat.ui.util.tapScaleToggle
 import androidx.compose.runtime.getValue
@@ -199,6 +206,39 @@ fun ActionRow(
     ) {
         SettingLabel(iconRes, iconTint, title, subtitle)
         trailing()
+    }
+}
+
+/** Shown while the server's away address can't be used, as its certificate isn't trusted yet. */
+@Composable
+fun UntrustedAwayRow(protocol: StreamingProtocol) {
+    val untrusted = ServerAddresses.untrustedAway.collectAsStateWithLifecycle().value[protocol] ?: return
+    val host = untrusted.host ?: return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf(false) }
+    ActionRow(
+        title = stringResource(AppR.string.server_away_untrusted_title),
+        subtitle = stringResource(AppR.string.server_away_untrusted_subtitle, host),
+        iconRes = R.drawable.lucide_ic_shield_alert,
+        onClick = { asking = true },
+        iconTint = MaterialTheme.colorScheme.error
+    )
+    if (asking) {
+        AppDialog(
+            title = stringResource(AppR.string.server_untrusted_certificate_title),
+            message = stringResource(AppR.string.server_untrusted_certificate_message, untrusted.fingerprint),
+            onDismiss = { asking = false },
+            dismissLabel = stringResource(AppR.string.action_cancel),
+            confirmLabel = stringResource(AppR.string.server_trust),
+            onConfirm = {
+                asking = false
+                scope.launch {
+                    CertificatePinRepository(context).pin(host, untrusted.fingerprint)
+                    ServerAddresses.awayCertificateTrusted(protocol)
+                }
+            }
+        )
     }
 }
 

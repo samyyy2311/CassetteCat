@@ -6,7 +6,7 @@ import java.io.File
 import okhttp3.ResponseBody
 
 // Cap decoded dimensions at 1440px to balance display resolution with memory usage.
-private const val MAX_PICTURE_BYTES = 40L * 1024 * 1024
+private const val MAX_PICTURE_BYTES = 15L * 1024 * 1024
 
 /** The picture's bytes, or null when it was cut short or is far larger than any cover, which would run the app out of memory. */
 internal fun ResponseBody.pictureBytes(): ByteArray? {
@@ -53,6 +53,16 @@ private fun sampledOptions(bounds: BitmapFactory.Options, maxDimension: Int, con
 internal fun decodeSavedBitmap(file: File, maxDimension: Int): Bitmap? {
     if (!file.exists()) return null
     return decodeSampledBitmap(file, maxDimension).also { if (it == null) file.delete() }
+}
+
+/** Removes the files saved longest ago until the rest fit in [limit] bytes. */
+internal fun trimOldest(dir: File, limit: Long) {
+    val files = dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }
+    var total = 0L
+    files.forEach { file ->
+        total += file.length()
+        if (total > limit) file.delete()
+    }
 }
 
 // Written to a file beside it first, so a picture cut off part way is never kept.

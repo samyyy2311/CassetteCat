@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import android.widget.Toast
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinApiException
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicApiException
@@ -160,8 +161,12 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
     // Only the home address is used to connect, so the away one's certificate is asked about here or it'd fail unseen later.
     private fun startAttempt(awayUrl: String, connect: suspend () -> ConnectionState) {
         val attempt: suspend () -> ConnectionState = {
-            if (awayUrl.isNotBlank()) ServerAddresses.checkCertificate(awayUrl)
-            connect()
+            val awayAnswered = awayUrl.isBlank() || ServerAddresses.checkCertificate(awayUrl)
+            connect().also {
+                if (!awayAnswered && it is ConnectionState.Connected) {
+                    Toast.makeText(getApplication(), AppR.string.server_away_no_answer, Toast.LENGTH_LONG).show()
+                }
+            }
         }
         pendingAttempt = attempt
         runAttempt(attempt)
@@ -239,7 +244,8 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
                 username = result.User.Name,
                 userId = result.User.Id,
                 connected = true,
-                awayUrl = awayUrl
+                awayUrl = awayUrl,
+                serverId = result.ServerId
             ),
             library = { client.allSongs(result.User.Id, result.AccessToken) },
             decline = { client.logout(result.AccessToken) }

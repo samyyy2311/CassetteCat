@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.scrobble
 
+import kotlinx.coroutines.SupervisorJob
 import android.content.Context
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
@@ -10,7 +11,7 @@ import kotlinx.coroutines.launch
 
 class ScrobbleManager(
     private val context: Context,
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO)
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) {
     private val repository = ScrobbleSettingsRepository(context)
     private val serviceSettingsRepository = ServiceSettingsRepository(context)

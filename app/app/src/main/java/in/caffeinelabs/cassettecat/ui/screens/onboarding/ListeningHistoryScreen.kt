@@ -24,6 +24,9 @@ import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
+import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
+import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettings
+import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.SettingsDivider
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.ToggleRow
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
@@ -37,6 +40,8 @@ fun ListeningHistoryScreen(onContinue: () -> Unit, modifier: Modifier = Modifier
     val scope = rememberCoroutineScope()
     val preferencesRepository = remember { AppPreferencesRepository(context) }
     val preferences by preferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = AppPreferences())
+    val serviceSettingsRepository = remember { ServiceSettingsRepository(context) }
+    val services by serviceSettingsRepository.settings.collectAsStateWithLifecycle(initialValue = ServiceSettings())
     val pendingSaves = remember { mutableListOf<Job>() }
     fun save(block: suspend () -> Unit) {
         pendingSaves += scope.launch { block() }
@@ -64,6 +69,14 @@ fun ListeningHistoryScreen(onContinue: () -> Unit, modifier: Modifier = Modifier
                 iconRes = R.drawable.lucide_ic_disc_3
             )
             SettingsDivider(startPadding = 0.dp, endPadding = 0.dp)
+            ToggleRow(
+                title = stringResource(AppR.string.onboarding_lookups_title),
+                subtitle = stringResource(AppR.string.onboarding_lookups_body),
+                checked = ONLINE_LOOKUPS.all(services::isEnabled),
+                onCheckedChange = { enabled -> save { ONLINE_LOOKUPS.forEach { serviceSettingsRepository.setEnabled(it, enabled) } } },
+                iconRes = R.drawable.lucide_ic_globe
+            )
+            SettingsDivider(startPadding = 0.dp, endPadding = 0.dp)
 
             Spacer(Modifier.height(24.dp))
             Text(stringResource(AppR.string.onboarding_scrobbling_label), style = MaterialTheme.typography.bodyMedium)
@@ -80,3 +93,11 @@ fun ListeningHistoryScreen(onContinue: () -> Unit, modifier: Modifier = Modifier
         }
     }
 }
+
+private val ONLINE_LOOKUPS = listOf(
+    ExternalService.DEEZER,
+    ExternalService.AUDIODB,
+    ExternalService.LRCLIB,
+    ExternalService.COVER_ART_ARCHIVE,
+    ExternalService.WIKIPEDIA
+)

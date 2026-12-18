@@ -48,6 +48,7 @@ class CassetteCatApplication : Application() {
         scheduleListeningNotifications(this)
         ServerAddresses.start(this)
         RemoteAlbumArtLoader.diskDir = java.io.File(cacheDir, "server_covers")
+        CoroutineScope(Dispatchers.IO).launch { RemoteAlbumArtLoader.trimSaved() }
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { runCatching { PlaylistRepository(this@CassetteCatApplication).deleteUnusedCovers() } }
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             AppPreferencesRepository(this@CassetteCatApplication).preferences.collect {

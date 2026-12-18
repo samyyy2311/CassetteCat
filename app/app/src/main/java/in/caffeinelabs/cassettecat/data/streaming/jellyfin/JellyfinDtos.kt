@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 data class JellyfinAuthRequest(val Username: String, val Pw: String)
 
 @Serializable
-data class JellyfinAuthResult(val User: JellyfinUser, val AccessToken: String)
+data class JellyfinAuthResult(val User: JellyfinUser, val AccessToken: String, val ServerId: String? = null)
 
 @Serializable
 data class JellyfinUser(val Id: String, val Name: String = "")

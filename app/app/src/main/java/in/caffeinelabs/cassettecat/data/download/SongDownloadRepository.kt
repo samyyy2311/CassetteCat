@@ -2,6 +2,7 @@
 
 package `in`.caffeinelabs.cassettecat.data.download
 
+import kotlinx.coroutines.withContext
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -69,15 +70,14 @@ class SongDownloadRepository private constructor(private val context: Context) {
         DownloadCache.database(context),
         DownloadCache.get(context),
         ResolvingDataSource.Factory(DefaultHttpDataSource.Factory(), object : ResolvingDataSource.Resolver {
-            // Saved downloads keep no sign-in, so it's added here from the account as it is now, and only for the
-            // server the download was queued from.
+            // Saved downloads keep no sign-in, so it's added here from the account as it is now. The address is the
+            // account's too, as it can have changed since; switching servers removes the last one's downloads.
             override fun resolveDataSpec(spec: DataSpec): DataSpec {
                 if (blackoutActive) throw IOException("Blackout mode is on")
                 val songId = spec.key.orEmpty()
                 val requested = spec.uri.buildUpon().fragment(null).build()
                 val signed = serverLibraries.entries.firstOrNull { songId.startsWith(it.key) }
                     ?.let { runBlocking { it.value.streamUrl(songId) } }
-                    ?.takeIf { it.toUri().withoutQuery() == requested.withoutQuery() }
                 val url = signed ?: requested.toString()
                 // A download resumed later carries on at the quality it began with, so its bytes are all one file.
                 val kbps = spec.uri.fragment?.removePrefix(KBPS_FRAGMENT)?.toIntOrNull() ?: downloadKbps
@@ -135,17 +135,23 @@ class SongDownloadRepository private constructor(private val context: Context) {
             }
         })
         repositoryScope.launch {
+            var offlineSince = Long.MAX_VALUE
             serviceSettingsRepository.settings
                 .map { it.offlineBlackoutMode }
                 .distinctUntilChanged()
                 .collect { offline ->
-                    // Starting the service is refused while the app is in the background, as in download() and remove().
-                    runCatching {
-                        if (offline) {
-                            DownloadService.sendPauseDownloads(context, SongDownloadService::class.java, false)
-                        } else {
-                            DownloadService.sendResumeDownloads(context, SongDownloadService::class.java, false)
-                        }
+                    if (offline) {
+                        offlineSince = System.currentTimeMillis()
+                        // Straight away rather than through the service, which can't be started in the background, so
+                        // songs under way wait instead of failing.
+                        withContext(Dispatchers.Main) { downloadManager.pauseDownloads() }
+                    } else {
+                        // Starting the service is refused while the app is in the background, as in download() and remove().
+                        runCatching { DownloadService.sendResumeDownloads(context, SongDownloadService::class.java, false) }
+                        // A song cut off by it before it could be paused starts again.
+                        _downloads.value.values.filter { it.state == Download.STATE_FAILED && it.updateTimeMs >= offlineSince }
+                            .forEach { runCatching { DownloadService.sendAddDownload(context, SongDownloadService::class.java, it.request, false) } }
+                        offlineSince = Long.MAX_VALUE
                     }
                 }
         }
@@ -153,7 +159,7 @@ class SongDownloadRepository private constructor(private val context: Context) {
 
     /** The library as last loaded; the rules plan from its server songs. */
     fun useLibrary(songs: List<Song>) {
-        serverSongs.value = songs.filter { it.source != MusicSource.Local }
+        serverSongs.value = songs.filter { it.source == MusicSource.Subsonic || it.source == MusicSource.Jellyfin }
     }
 
     private suspend fun plan(input: PlanInput) {
@@ -264,6 +270,8 @@ class SongDownloadRepository private constructor(private val context: Context) {
     }.isSuccess
 
     /** Its songs' ids can belong to other songs on the new server, which would then play these files. */
+    fun savedTitle(songId: String): String? = _downloads.value[songId]?.request?.data?.takeIf { it.isNotEmpty() }?.decodeToString()
+
     suspend fun removeFromOldServer(isFrom: (String) -> Boolean) {
         // The rules plan again once the new library loads.
         useLibrary(emptyList())

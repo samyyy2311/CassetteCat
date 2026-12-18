@@ -312,6 +312,12 @@ class DeviceControlApiClient(
             if (answer.exceptionOrNull() is OtherComputerException) CodeAnswer.OtherComputer else answer.getOrNull()
         }
 
+    /** Only the certificate is looked at: the pairing code isn't sent, and nothing new is trusted. */
+    suspend fun hasCertificate(host: String, port: Int, fingerprint: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching { onlyTo { it == fingerprint }.newCall(Request.Builder().url("https://$host:$port/").build()).execute().close() }
+            .fold({ true }, { it.findUntrustedCertificateCause()?.fingerprint == fingerprint })
+    }
+
     private class OtherComputerException : IOException()
 
     private fun Handshake?.fingerprint(): String? = (this?.peerCertificates?.firstOrNull() as? X509Certificate)?.sha256Fingerprint()

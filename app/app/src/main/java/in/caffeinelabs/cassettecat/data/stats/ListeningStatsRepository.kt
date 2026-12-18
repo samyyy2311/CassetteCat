@@ -276,7 +276,7 @@ class ListeningStatsRepository(private val context: Context) {
         BackupManager(context).dataChanged()
     }
 
-    private suspend fun replaceAll(listens: List<Listen>, earlierMonthly: Map<String, MonthlyStats>, milestones: List<Milestone>) {
+    suspend fun replaceAll(listens: List<Listen>, earlierMonthly: Map<String, MonthlyStats>, milestones: List<Milestone>) {
         val unique = listens.distinctBy { it.identity }
         ListeningLog.lock.withLock {
             withContext(Dispatchers.IO + NonCancellable) {

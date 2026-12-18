@@ -2,6 +2,7 @@
 
 package `in`.caffeinelabs.cassettecat.data.download
 
+import androidx.media3.exoplayer.scheduler.PlatformScheduler
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -18,6 +19,8 @@ import `in`.caffeinelabs.cassettecat.data.streaming.blackoutActive
 
 private const val NOTIFICATION_ID = 2
 private const val SUMMARY_NOTIFICATION_ID = 3
+// Away from the ids other background work in the app counts up from zero.
+private const val SCHEDULER_JOB_ID = 1_000_000
 private const val CHANNEL_ID = "cassettecat_downloads"
 
 class SongDownloadService : DownloadService(
@@ -77,7 +80,9 @@ class SongDownloadService : DownloadService(
 
     override fun getDownloadManager(): DownloadManager = SongDownloadRepository.getInstance(this).downloadManager
 
-    override fun getScheduler(): Scheduler? = null
+    // Starts downloads waiting for a network again once the app is gone. Only asked for before Android 12, which doesn't
+    // let a service start from the background.
+    override fun getScheduler(): Scheduler = PlatformScheduler(this, SCHEDULER_JOB_ID)
 
     override fun getForegroundNotification(downloads: MutableList<Download>, notMetRequirements: Int): Notification =
         notificationHelper.buildProgressNotification(
