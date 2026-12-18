@@ -125,6 +125,7 @@ internal fun AlbumArtCarousel(
                 expandFraction = if (isCurrentSong) expandFraction else 1f,
                 onSwipeUp = if (isCurrentSong) onSwipeUp else null,
                 isPlaying = isPlaying,
+                showsMovingCover = isCurrentSong,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -138,7 +139,8 @@ internal fun AlbumArtCard(
     collapsedArtRect: State<Rect?>? = null,
     expandFraction: Float = 1f,
     onSwipeUp: (() -> Unit)? = null,
-    isPlaying: Boolean = true
+    isPlaying: Boolean = true,
+    showsMovingCover: Boolean = false
 ) {
     val context = LocalContext.current
     val preferences = LocalAppPreferences.current
@@ -233,6 +235,7 @@ internal fun AlbumArtCard(
                 }
             } else {
                 AlbumArt(song = song, modifier = Modifier.fillMaxSize(), thumbnail = false)
+                if (showsMovingCover) MovingCover(song.albumId, isPlaying && LocalNowPlayingShown.current, Modifier.fillMaxSize())
             }
         }
     }

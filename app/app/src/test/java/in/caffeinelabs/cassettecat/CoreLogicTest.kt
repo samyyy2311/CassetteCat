@@ -20,6 +20,8 @@ import `in`.caffeinelabs.cassettecat.data.library.unusedCovers
 import `in`.caffeinelabs.cassettecat.data.savedCovers
 import kotlinx.coroutines.CancellationException
 import `in`.caffeinelabs.cassettecat.ui.screens.library.showsPhoneSongs
+import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
+import `in`.caffeinelabs.cassettecat.data.streaming.coverId
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibrarySourceFilter
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.loadEach
 import androidx.datastore.core.CorruptionException
@@ -601,6 +603,21 @@ class CoreLogicTest {
         // A song known only from a listen has no length, and isn't taken for the song that has its id here.
         val older = backup.copy(localSongs = emptyList()).withSongIdsOf(listOf(localSong("local:1", "Other", 50_000)))
         assertEquals(setOf("song:" + songMatchKey("One", "Artist"), "local:3", "subsonic:x"), older.favoriteIds)
+    }
+
+    @Test
+    fun aSavedSongKeepsItsCoverWithoutTheSignIn() {
+        assertEquals("al-9", coverId("https://music.example.com/rest/getCoverArt.view?u=sam&t=abc&id=al-9"))
+        assertEquals("f00d", coverId("https://jf.example.com/Items/f00d/Images/Primary?ApiKey=secret"))
+        assertNull(coverId("content://media/external/audio/albumart/4"))
+        assertNull(coverId(null))
+    }
+
+    @Test
+    fun aSlashInsideANameKeepsItOneArtist() {
+        assertEquals(listOf("AC/DC"), "AC/DC".splitArtists())
+        assertEquals(listOf("A", "B"), "A / B".splitArtists())
+        assertEquals(listOf("AC/DC", "Bon Scott"), "AC/DC feat. Bon Scott".splitArtists())
     }
 
     @Test

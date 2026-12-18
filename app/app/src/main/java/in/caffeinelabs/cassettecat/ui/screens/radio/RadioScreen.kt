@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +69,7 @@ import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import `in`.caffeinelabs.cassettecat.data.radio.RadioSortOrder
 import `in`.caffeinelabs.cassettecat.data.radio.RadioStation
 import `in`.caffeinelabs.cassettecat.data.radio.toSong
+import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettings
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.R as AppR
@@ -83,6 +85,7 @@ import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
 import `in`.caffeinelabs.cassettecat.ui.util.tapScaleSelectable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val SEARCH_DEBOUNCE_MS = 400L
 private val QUICK_RADIO_TAGS = listOf("ALL", "pop", "rock", "electronic", "jazz", "lofi", "classical", "news", "ambient")
@@ -98,6 +101,9 @@ fun RadioScreen(
     val context = LocalContext.current
     val radioArtist = stringResource(AppR.string.source_radio)
     val preferences = LocalAppPreferences.current
+    val asList = preferences.radioLayout == "LIST"
+    val scope = rememberCoroutineScope()
+    val appPreferences = remember { AppPreferencesRepository(context) }
     val serviceSettingsRepository = remember { ServiceSettingsRepository(context) }
     val serviceSettings by serviceSettingsRepository.settings.collectAsStateWithLifecycle(initialValue = ServiceSettings())
     val playbackState by playbackViewModel.playbackState.collectAsStateWithLifecycle()
@@ -174,6 +180,11 @@ fun RadioScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                PressDepthIconButton(
+                    iconRes = if (asList) R.drawable.lucide_ic_layout_grid else R.drawable.lucide_ic_layout_list,
+                    contentDescription = stringResource(if (asList) AppR.string.library_use_artwork_layout else AppR.string.library_use_list_layout),
+                    onClick = { scope.launch { appPreferences.setRadioLayout(if (asList) "GRID" else "LIST") } }
+                )
                 PressDepthIconButton(
                     iconRes = R.drawable.lucide_ic_refresh_cw,
                     contentDescription = stringResource(AppR.string.radio_refresh_stations),
@@ -375,11 +386,11 @@ fun RadioScreen(
             )
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(adaptiveColumns(preferences.gridColumnCount)),
+                columns = GridCells.Fixed(if (asList) 1 else adaptiveColumns(preferences.gridColumnCount)),
                 modifier = Modifier.fillMaxSize().weight(1f),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = listBottomPadding + 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                verticalArrangement = Arrangement.spacedBy(if (asList) 12.dp else 20.dp)
             ) {
                 if (!showingSearch && favorites.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
@@ -391,6 +402,7 @@ fun RadioScreen(
                             station = station,
                             isCurrent = isCurrent,
                             isPlaying = isCurrent && isPlaying,
+                        asList = asList,
                             onClick = { play(station, favorites) },
                             onLongClick = { share(station) }
                         )
@@ -406,6 +418,7 @@ fun RadioScreen(
                             station = station,
                             isCurrent = isCurrent,
                             isPlaying = isCurrent && isPlaying,
+                        asList = asList,
                             onClick = { play(station, recentStations) },
                             onLongClick = { share(station) }
                         )
@@ -420,6 +433,7 @@ fun RadioScreen(
                         station = station,
                         isCurrent = isCurrent,
                         isPlaying = isCurrent && isPlaying,
+                        asList = asList,
                         onClick = { play(station, stations) },
                         onLongClick = { share(station) }
                     )
@@ -489,29 +503,23 @@ private fun RadioStationCard(
     station: RadioStation,
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
+    asList: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
     val fallbackArtist = stringResource(AppR.string.source_radio)
     val song = remember(station.uuid) { station.toSong(fallbackArtist) }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .tapScaleSelectable(onClick = onClick, onLongClick = onLongClick)
-    ) {
+    val corner = RoundedCornerShape(if (asList) 10.dp else 16.dp)
+    val art: @Composable (Modifier) -> Unit = { artModifier ->
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
+            modifier = artModifier
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(corner)
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .then(
-                    if (isCurrent) Modifier.border(2.dp, MaterialTheme.colorScheme.tertiary, RoundedCornerShape(16.dp))
-                    else Modifier
-                )
+                .then(if (isCurrent) Modifier.border(2.dp, MaterialTheme.colorScheme.tertiary, corner) else Modifier)
         ) {
             AlbumArt(song = song, modifier = Modifier.fillMaxSize())
-            if (isCurrent) {
+            if (isCurrent && !asList) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -530,42 +538,68 @@ private fun RadioStationCard(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            station.name,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (isCurrent) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
-            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(top = 2.dp)
-        ) {
+    }
+    val details: @Composable (Modifier) -> Unit = { detailsModifier ->
+        Column(detailsModifier) {
             Text(
-                text = if (song.artist.isNotBlank()) song.artist else station.country.ifEmpty { stringResource(AppR.string.radio_title) },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
+                station.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (isCurrent) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = if (asList) 2 else 1,
+                overflow = TextOverflow.Ellipsis
             )
-            if (station.bitrate > 0) {
-                Spacer(Modifier.width(6.dp))
-                val isHd = station.bitrate >= 192
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = if (isHd) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh
-                ) {
-                    Text(
-                        text = "${station.bitrate}k",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isHd) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                    )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 2.dp)
+            ) {
+                Text(
+                    text = if (song.artist.isNotBlank()) song.artist else station.country.ifEmpty { stringResource(AppR.string.radio_title) },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (station.bitrate > 0) {
+                    Spacer(Modifier.width(6.dp))
+                    val isHd = station.bitrate >= 192
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = if (isHd) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        Text(
+                            text = "${station.bitrate}k",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isHd) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                    }
                 }
             }
+        }
+    }
+    val tappable = Modifier.fillMaxWidth().tapScaleSelectable(onClick = onClick, onLongClick = onLongClick)
+    if (asList) {
+        Row(tappable, verticalAlignment = Alignment.CenterVertically) {
+            art(Modifier.size(56.dp))
+            Spacer(Modifier.width(14.dp))
+            details(Modifier.weight(1f))
+            if (isCurrent) {
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    painter = painterResource(if (isPlaying) R.drawable.lucide_ic_pause else R.drawable.lucide_ic_play),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    } else {
+        Column(tappable) {
+            art(Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            details(Modifier)
         }
     }
 }

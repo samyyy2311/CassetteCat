@@ -102,14 +102,15 @@ internal fun BackupBundle.withSongIdsOf(library: List<Song>, anotherInstall: Boo
 }
 
 /** A restore that stopped partway, with the data from before it back in place, or only some of it when not [complete]. */
-internal class RestorePutBackException(cause: Throwable, val complete: Boolean = true) : Exception(cause)
+internal class RestorePutBackException(cause: Throwable, val complete: Boolean = true, val downloadsGone: Boolean = false) : Exception(cause)
 
-internal suspend fun applyOrPutBack(apply: suspend () -> Unit, putBack: suspend () -> Unit) {
+/** [downloadsGone] says whether downloads were removed by then, which putting back can't bring back. */
+internal suspend fun applyOrPutBack(apply: suspend () -> Unit, putBack: suspend () -> Unit, downloadsGone: () -> Boolean = { false }) {
     try {
         apply()
     } catch (failure: Throwable) {
         runCatching { putBack() }.onFailure { failure.addSuppressed(it); throw RestorePutBackException(failure, complete = false) }
-        throw RestorePutBackException(failure)
+        throw RestorePutBackException(failure, downloadsGone = downloadsGone())
     }
 }
 
@@ -148,6 +149,7 @@ data class BackupAppPreferences(
     val shownOptionalNavTabs: Set<String>? = null,
     val librarySortDirection: String = "ASCENDING",
     val libraryCollectionLayout: String = "GRID",
+    val radioLayout: String = "GRID",
     val librarySongFilter: String = "ALL",
     val librarySourceFilter: String = "ALL",
     val libraryArtistSortOrder: String = "NAME",

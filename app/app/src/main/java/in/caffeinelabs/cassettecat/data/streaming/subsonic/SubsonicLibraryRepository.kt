@@ -7,6 +7,7 @@ import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
+import `in`.caffeinelabs.cassettecat.data.streaming.SavedSong
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import androidx.core.net.toUri
@@ -67,6 +68,13 @@ class SubsonicLibraryRepository(
         }
 
     override suspend fun streamUrl(songId: String): String? = client()?.streamUrl(songId.removePrefix("subsonic:"))
+
+    override suspend fun fromSaved(saved: List<SavedSong>): List<Song> {
+        val client = client() ?: return emptyList()
+        return saved.map { song ->
+            song.toSong(MusicSource.Subsonic, client.streamUrl(song.id.removePrefix("subsonic:")).toUri(), song.artId?.let { client.coverArtUrl(it).toUri() })
+        }
+    }
 
     private suspend fun client(): SubsonicApiClient? {
         val config = serverRepository.config(StreamingProtocol.SUBSONIC).first()

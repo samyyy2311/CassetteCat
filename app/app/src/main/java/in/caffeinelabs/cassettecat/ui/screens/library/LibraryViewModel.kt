@@ -22,6 +22,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.DefaultSortMetric
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
+import `in`.caffeinelabs.cassettecat.data.streaming.isSameAccountAs
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
@@ -112,7 +113,8 @@ data class FolderGroup(
 )
 
 // Known limitation: splits band names containing delimiters (e.g. "Simon & Garfunkel").
-private val ARTIST_SPLIT_REGEX = Regex("""\s*(?:,|&|;|/|(?:\b(?:feat|ft)\b\.?)|\bfeaturing\b)\s*""", RegexOption.IGNORE_CASE)
+// A slash splits only with a space beside it, so "AC/DC" stays one artist.
+private val ARTIST_SPLIT_REGEX = Regex("""\s*(?:,|&|;|(?:\b(?:feat|ft)\b\.?)|\bfeaturing\b)\s*|\s+/\s*|\s*/\s+""", RegexOption.IGNORE_CASE)
 
 fun String.splitArtists(): List<String> =
     ARTIST_SPLIT_REGEX.split(this).map { it.trim() }.filter { it.isNotEmpty() }
@@ -184,6 +186,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     private var rawSongs: List<Song> = emptyList()
+    // The account each server's songs in rawSongs came from.
+    private val songsFrom = mutableMapOf<StreamingProtocol, StreamingServerConfig>()
     private var loadedSongs: List<Song> = emptyList()
     private var loadedWarnings: List<String> = emptyList()
 
@@ -365,13 +369,30 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun loadSongs() {
-        if (loadedSongs.isEmpty()) {
-            _uiState.value = LibraryUiState.Loading
-        }
         val offline = isOfflineMode.value
         val activeSources = if (offline) sources.filter { it.label == "Local" } else sources
 
         val servers = StreamingProtocol.entries.associateWith { serverRepository.config(it).first() }
+        // The songs saved at the last load show while each server not shown yet is asked again.
+        val shown = rawSongs.mapTo(HashSet()) { it.source }
+        val saved = activeSources.flatMap { source ->
+            val protocol = source.server ?: return@flatMap emptyList()
+            if ((if (protocol == StreamingProtocol.SUBSONIC) MusicSource.Subsonic else MusicSource.Jellyfin) in shown) return@flatMap emptyList()
+            val server = servers.getValue(protocol)
+            val songs = ServerSongs.load(getApplication(), protocol)?.takeIf { server.connected && it.server.isSameAccountAs(server) }
+                ?.library?.let { library ->
+                    runCatching { source.repository.fromSaved(library) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                }.orEmpty()
+            if (songs.isNotEmpty()) songsFrom[protocol] = server
+            songs
+        }
+        if (saved.isNotEmpty()) {
+            rawSongs = rawSongs + saved
+            loadedSongs = metadataOverridesRepo.applyTo(rawSongs)
+            publishLoadedSongs()
+        } else if (loadedSongs.isEmpty()) {
+            _uiState.value = LibraryUiState.Loading
+        }
         // Read first, as one added on the server while its library loads is missing from that load.
         val likesToAdd = favoritesRepository.likesToAddOnServer()
         // per-source, so one dead server doesn't blank out the others
@@ -383,14 +404,30 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 .map { it.await() }
         }
 
-        val allRaw = results.flatMap { (_, result) -> result.getOrNull()?.songs.orEmpty() }
+        val resources = getApplication<Application>().resources
+        // A server that can't be reached keeps the songs it had, if they're still from the same account.
+        val kept = activeSources.zip(results).associate { (source, labeled) ->
+            val protocol = source.server
+            val keep = protocol != null && labeled.second.isFailure && songsFrom[protocol]?.isSameAccountAs(servers.getValue(protocol)) == true
+            val type = if (protocol == StreamingProtocol.SUBSONIC) MusicSource.Subsonic else MusicSource.Jellyfin
+            source.label to if (keep) rawSongs.filter { it.source == type } else emptyList()
+        }
+        activeSources.zip(results).forEach { (source, labeled) ->
+            val protocol = source.server ?: return@forEach
+            if (labeled.second.isSuccess) songsFrom[protocol] = servers.getValue(protocol) else if (kept[source.label].isNullOrEmpty()) songsFrom.remove(protocol)
+        }
+        val allRaw = results.flatMap { (label, result) -> result.getOrNull()?.songs ?: kept[label].orEmpty() }
         rawSongs = allRaw
         loadedSongs = metadataOverridesRepo.applyTo(allRaw)
         loadedWarnings = results.mapNotNull { (label, result) ->
             val missing = result.getOrNull()?.missingAlbums ?: 0
-            result.exceptionOrNull()?.let { "$label: ${it.message ?: it::class.simpleName ?: "couldn't connect"}" }
+            result.exceptionOrNull()?.let {
+                val reason = if (label == "Local") it.message ?: it::class.simpleName ?: "couldn't connect"
+                    else resources.getString(if (kept[label].isNullOrEmpty()) R.string.library_server_unreachable else R.string.library_server_unreachable_kept)
+                "$label: $reason"
+            }
                 ?: if (missing > 0) {
-                    "$label: ${getApplication<Application>().resources.getQuantityString(R.plurals.library_albums_missing, missing, missing)}"
+                    "$label: ${resources.getQuantityString(R.plurals.library_albums_missing, missing, missing)}"
                 } else {
                     null
                 }
@@ -407,20 +444,19 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching {
                     val ids = songs.mapTo(HashSet()) { it.id }
                     val onServer = songs.filter { it.isFavorite }.mapTo(HashSet()) { it.id }
+                    // Songs missing from the list couldn't be found again after a change of server. Looked for first,
+                    // so likes found again are sent now rather than taken back as not liked on the server.
+                    val foundAgain = if (songs.isNotEmpty()) ServerSwitch.findSetAside(getApplication(), source.server, songs) else emptySet()
                     // Likes changed in the server's own app become loves and unloves too.
                     // Saved before they're queued, so Sync Likes never reads likes older than a queued change.
                     val before = favoritesRepository.favoriteIds.first()
-                    val toAdd = likesToAdd intersect ids intersect before
+                    val toAdd = (likesToAdd + foundAgain) intersect ids intersect before
                     val liked = onServer + toAdd
                     favoritesRepository.mirror(ids, liked)
                     scrobbleManager.love(songs.filter { it.id in liked && it.id !in before }, loved = true)
                     scrobbleManager.love(songs.filter { it.id !in liked && it.id in before }, loved = false)
                     if (toAdd.isNotEmpty()) addLikesOnServer(source, server, toAdd, onServer)
-                    // Songs missing from the list couldn't be found again after a change of server.
-                    if (songs.isNotEmpty()) {
-                        ServerSwitch.findSetAside(getApplication(), source.server, songs)
-                        ServerSongs.save(getApplication(), source.server, server, songs, partial = load.missingAlbums > 0)
-                    }
+                    if (songs.isNotEmpty()) ServerSongs.save(getApplication(), source.server, server, songs, partial = load.missingAlbums > 0)
                 }.onFailure {
                     if (it is CancellationException) throw it
                     Log.w("LibraryViewModel", "Couldn't save $label likes", it)

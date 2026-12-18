@@ -84,6 +84,19 @@ class FavoritesRepository(private val context: Context) {
         }
     }
 
+    /** Likes set aside after a change of server whose songs are back: moved to them, queued for the server, and returned. */
+    internal suspend fun findAgain(isSetAside: (String) -> Boolean, foundAgain: (String) -> String): Set<String> {
+        var back = emptyMap<String, String>()
+        context.favoritesDataStore.edit { prefs ->
+            val liked = prefs[FAVORITE_IDS].orEmpty()
+            back = liked.filter(isSetAside).associateWith(foundAgain).filter { (old, new) -> old != new }
+            if (back.isEmpty()) return@edit
+            prefs[FAVORITE_IDS] = liked - back.keys + back.values
+            prefs[LIKES_TO_ADD_ON_SERVER] = prefs[LIKES_TO_ADD_ON_SERVER].orEmpty() + back.values
+        }
+        return back.values.toSet()
+    }
+
     suspend fun mirror(sourceSongIds: Set<String>, likedIds: Set<String>) {
         context.favoritesDataStore.edit { prefs ->
             prefs[FAVORITE_IDS] = (prefs[FAVORITE_IDS] ?: emptySet()) - sourceSongIds + likedIds

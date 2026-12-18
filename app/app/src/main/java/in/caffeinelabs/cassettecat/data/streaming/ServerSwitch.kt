@@ -27,7 +27,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * hold a song's id on its server, which says nothing once another server takes its place.
  */
 @Serializable
-internal data class ServerSongs(val server: StreamingServerConfig, val songs: List<BackupSong>) {
+internal data class ServerSongs(val server: StreamingServerConfig, val songs: List<BackupSong>, val library: List<SavedSong> = emptyList()) {
     companion object {
         private val saving = Mutex()
 
@@ -40,8 +40,9 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
         suspend fun save(context: Context, protocol: StreamingProtocol, server: StreamingServerConfig, songs: List<Song>, partial: Boolean = false) =
             withContext(Dispatchers.IO) {
                 val loaded = songs.map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) }
-                val known = if (partial) load(context, protocol)?.takeIf { it.server.isSameAccountAs(server) }?.songs.orEmpty() else emptyList()
-                save(context, protocol, ServerSongs(server, withMissingNames(loaded, known)))
+                val before = if (partial) load(context, protocol)?.takeIf { it.server.isSameAccountAs(server) } else null
+                val library = songs.map(Song::saved).let { saved -> saved + before?.library.orEmpty().filterNot { old -> saved.any { it.id == old.id } } }
+                save(context, protocol, ServerSongs(server, withMissingNames(loaded, before?.songs.orEmpty()), library))
             }
 
         suspend fun save(context: Context, protocol: StreamingProtocol, named: ServerSongs) =
@@ -60,6 +61,34 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
 internal fun ServerSongs?.ofAccount(current: StreamingServerConfig, source: MusicSource, noAddress: Uri): List<Song> =
     if (this == null || !current.connected || !server.isSameAccountAs(current)) emptyList()
     else songs.map { Song(it.id, it.title, it.artist, it.album, it.album, it.durationMs, noAddress, source) }
+
+/** A server song as last loaded, without the signed-in links, which are made again from the account when it's read. */
+@Serializable
+data class SavedSong(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val albumId: String,
+    val durationMs: Long,
+    val artId: String? = null,
+    val isFavorite: Boolean = false,
+    val genres: List<String> = emptyList(),
+    val releaseYear: Int? = null,
+    val filePath: String? = null
+) {
+    internal fun toSong(source: MusicSource, contentUri: Uri, artUri: Uri?) =
+        Song(id, title, artist, album, albumId, durationMs, contentUri, source, artUri, isFavorite, genres, releaseYear, filePath = filePath)
+}
+
+internal fun Song.saved() = SavedSong(id, title, artist, album, albumId, durationMs, coverId(artUri?.toString()), isFavorite, genres, releaseYear, filePath)
+
+// Subsonic names the cover by its id parameter, Jellyfin by the item in its path.
+internal fun coverId(link: String?): String? {
+    val url = link?.toHttpUrlOrNull() ?: return null
+    val items = url.pathSegments.indexOf("Items")
+    return url.queryParameter("id") ?: url.pathSegments.getOrNull(items + 1)?.takeIf { items >= 0 }
+}
 
 /** The names just [loaded], and those [known] before for songs that were left out this time. */
 internal fun withMissingNames(loaded: List<BackupSong>, known: List<BackupSong>): List<BackupSong> {
@@ -164,15 +193,20 @@ internal class ServerSwitch private constructor(
             ServerSwitch(context, protocol, server, emptyList(), match, total = 0, found = 0, downloads = 0).apply()
         }
 
-        /** A restore leaves a server before the next one's songs are known, so they're looked for whenever its [library] brings new ones. */
-        suspend fun findSetAside(context: Context, protocol: StreamingProtocol, library: List<Song>) {
-            val known = ServerSongs.load(context, protocol)?.songs?.associate { it.id to songMatchKey(it.title, it.artist) } ?: return
-            if (library.all { known[it.id] == songMatchKey(it.title, it.artist) }) return
+        /**
+         * A restore leaves a server before the next one's songs are known, so they're looked for whenever its [library]
+         * brings new ones. Returns the likes found again, which still have to be sent to the server.
+         */
+        suspend fun findSetAside(context: Context, protocol: StreamingProtocol, library: List<Song>): Set<String> {
             val match = ServerSongMatch("${protocol.name.lowercase()}:", emptyList(), library)
+            // On every load, not only when the library changed, so a like set aside earlier still comes back.
+            val liked = FavoritesRepository(context).findAgain(match::isSetAside, match::foundAgain)
+            val known = ServerSongs.load(context, protocol)?.songs?.associate { it.id to songMatchKey(it.title, it.artist) } ?: return liked
+            if (library.all { known[it.id] == songMatchKey(it.title, it.artist) }) return liked
             SongMetadataOverridesRepository.getInstance(context).changeSongIds(match::foundAgain)
             PlaylistRepository(context).changeSongIds(match::foundAgain)
             ListeningStatsRepository(context).changeSongIds(ofListen = { it.songId?.let(match::foundAgain) }, ofTotal = match::foundAgain)
-            FavoritesRepository(context).moveToServer(match::isSetAside, match::foundAgain, match::isInLibrary)
+            return liked
         }
 
         /** Null when there's nothing to ask: the same server, or nothing here belongs to the last one. */

@@ -18,6 +18,7 @@ import `in`.caffeinelabs.cassettecat.ui.components.loadSongArtwork
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +35,7 @@ private const val IDLE_CHECK_IN_MS = 30_000L
 private const val IDLE_AFTER_MS = 10 * 60 * 1000L
 // The computer accepts check-ins up to 64 KB.
 private const val ARTWORK_MAX_CHARS = 48_000
+private const val HANDOFF_QUEUE_LIMIT = 100
 
 /** After a long pause the check-ins slow down to save battery; the computer keeps showing the phone. */
 internal fun checkInDelayMs(pausedForMs: Long, inFront: Boolean): Long = when {
@@ -84,7 +86,10 @@ internal class PhoneCheckIns(
             val cover = if (sendArtwork) artwork(song) else null
             val reply = desktop.checkIn(song, isPlaying, player.currentPosition, volumePercent(), cover)
             sendArtwork = reply.needsArtwork
-            reply.commands.forEach(::run)
+            reply.commands.forEach { command ->
+                // With the app closed no screen takes the request, so the song goes over from here.
+                if (command == "handoff" && !desktop.handlesTransfers) launch { handOffHere() } else run(command)
+            }
             if (reply.playNext.isNotEmpty()) launch { playNext(reply.playNext) }
             delay(checkInDelayMs(if (isPlaying) 0 else SystemClock.elapsedRealtime() - since, desktop.isInFront))
         }
@@ -95,6 +100,19 @@ internal class PhoneCheckIns(
         val songs = findAllInLibrary(tracks, library)
         if (songs.isNotEmpty() && player.currentMediaItem != null) {
             player.addMediaItems(player.currentMediaItemIndex + 1, songs.map { it.toMediaItem(context) })
+        }
+    }
+
+    // Control moves only once the computer has taken the song, as from the app.
+    private suspend fun handOffHere() {
+        val (song, isPlaying) = nowPlaying() ?: return
+        val upNext = (player.currentMediaItemIndex + 1 until player.mediaItemCount).take(HANDOFF_QUEUE_LIMIT)
+            .map { edited(player.getMediaItemAt(it).toSessionSong()) }
+        // Not cancelled by the next song's check-in, so a song the computer took is always let go of here.
+        withContext(NonCancellable) {
+            if (!desktop.handOff(listOf(song) + upNext, player.currentPosition, isPlaying)) return@withContext
+            player.pause()
+            desktop.setControlling(true)
         }
     }
 

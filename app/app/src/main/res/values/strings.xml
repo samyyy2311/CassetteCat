@@ -252,6 +252,7 @@
     <string name="backup_restore_needs_music">This backup has songs from your phone. Allow access to your music, then restore it again, so your likes and playlists find the right songs.</string>
     <string name="backup_restore_other_server">This backup uses a different music server. Songs downloaded from your current one will be removed.</string>
     <string name="backup_restore_put_back">Restore failed. Your previous data was put back.</string>
+    <string name="backup_restore_put_back_without_downloads">Restore failed. Your previous data was put back, but songs downloaded from your last server need downloading again.</string>
     <string name="backup_restore_not_put_back">Restore failed, and some of your previous data couldn’t be put back. Check that your phone has free space, then restore the backup again.</string>
     <string name="backup_restore_failed">Restore failed: the file may not be a valid CassetteCat backup.</string>
     <string name="backup_listening_section">LISTENING RECORD</string>
@@ -1247,6 +1248,8 @@
     <string name="library_imported_playlist_name">Imported Playlist</string>
     <string name="library_no_music_title">No music found</string>
     <string name="library_no_music_message">Pull down to rescan, or check your library scan folders.</string>
+    <string name="library_server_unreachable">Couldn’t reach the server. Check your connection and refresh.</string>
+    <string name="library_server_unreachable_kept">Couldn’t reach the server, so these are its songs from the last time it answered.</string>
     <plurals name="library_albums_missing">
         <item quantity="one">%1$d album couldn’t be loaded</item>
         <item quantity="other">%1$d albums couldn’t be loaded</item>
@@ -1484,6 +1487,9 @@
     <string name="now_playing_search_cover">Search Album Cover Online</string>
     <string name="now_playing_search_cover_short">Search Cover Online</string>
     <string name="now_playing_search_cover_description">Find and apply high-resolution artwork</string>
+    <string name="now_playing_moving_cover">Add Moving Cover</string>
+    <string name="now_playing_moving_cover_description">Pick a video, GIF or WebP from your phone for this album</string>
+    <string name="now_playing_remove_moving_cover">Remove Moving Cover</string>
     <string name="now_playing_audio_output">Audio output</string>
     <string name="now_playing_eq_badge" translatable="false">EQ</string>
     <string name="now_playing_playback_speed">Playback Speed</string>
