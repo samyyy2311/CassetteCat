@@ -92,6 +92,8 @@ internal class ServerSongMatch(private val prefix: String, oldSongs: List<Backup
 
     fun isInLibrary(id: String) = id in byId
 
+    fun isSetAside(id: String) = id.startsWith(setAside)
+
     /** Whether [id] still names the same song. One missing from the saved names is checked by the title its download kept. */
     fun isSameSong(id: String, downloadedTitle: String? = null): Boolean {
         val now = byId[id] ?: return false
@@ -164,12 +166,13 @@ internal class ServerSwitch private constructor(
 
         /** A restore leaves a server before the next one's songs are known, so they're looked for whenever its [library] brings new ones. */
         suspend fun findSetAside(context: Context, protocol: StreamingProtocol, library: List<Song>) {
-            val known = ServerSongs.load(context, protocol)?.songs?.mapTo(HashSet()) { it.id } ?: return
-            if (library.all { it.id in known }) return
+            val known = ServerSongs.load(context, protocol)?.songs?.associate { it.id to songMatchKey(it.title, it.artist) } ?: return
+            if (library.all { known[it.id] == songMatchKey(it.title, it.artist) }) return
             val match = ServerSongMatch("${protocol.name.lowercase()}:", emptyList(), library)
             SongMetadataOverridesRepository.getInstance(context).changeSongIds(match::foundAgain)
             PlaylistRepository(context).changeSongIds(match::foundAgain)
             ListeningStatsRepository(context).changeSongIds(ofListen = { it.songId?.let(match::foundAgain) }, ofTotal = match::foundAgain)
+            FavoritesRepository(context).moveToServer(match::isSetAside, match::foundAgain, match::isInLibrary)
         }
 
         /** Null when there's nothing to ask: the same server, or nothing here belongs to the last one. */
