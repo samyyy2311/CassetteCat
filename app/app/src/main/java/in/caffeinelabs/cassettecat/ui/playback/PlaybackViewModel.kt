@@ -19,6 +19,7 @@ import `in`.caffeinelabs.cassettecat.data.library.isFromAnotherDevice
 import `in`.caffeinelabs.cassettecat.data.library.local.LocalLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteState
+import `in`.caffeinelabs.cassettecat.data.device.PhoneCopies
 import `in`.caffeinelabs.cassettecat.data.device.matchInLibrary
 import `in`.caffeinelabs.cassettecat.data.listeningroom.ListeningRoomRole
 import `in`.caffeinelabs.cassettecat.data.listeningroom.ListeningRoomState
@@ -50,10 +51,12 @@ import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicLibraryRepository
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -129,9 +132,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private val _isCurrentSongFavorite = MutableStateFlow(false)
     val isCurrentSongFavorite: StateFlow<Boolean> = _isCurrentSongFavorite.asStateFlow()
     // A song playing on the computer is liked through the phone's copies of it, keyed by the song's id.
-    private val phoneCopies = MutableStateFlow<Pair<String, List<Song>>?>(null)
+    private val phoneCopies = MutableStateFlow<Pair<String, PhoneCopies>?>(null)
     val canLikeCurrentSong: StateFlow<Boolean> = combine(playbackState.map { it.currentSong }.distinctUntilChanged(), phoneCopies) { song, copies ->
-        song != null && (song.source != MusicSource.Desktop || copies?.takeIf { it.first == song.id }?.second.orEmpty().isNotEmpty())
+        song != null && (song.source != MusicSource.Desktop || copies?.takeIf { it.first == song.id }?.second?.songs.orEmpty().isNotEmpty())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     private val lrcLibClient = LrcLibClient(app)
@@ -252,7 +255,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                 when (song?.source) {
                     null -> false
                     MusicSource.Radio -> stations.any { it.uuid == song.id.removePrefix("radio:") }
-                    MusicSource.Desktop -> copies?.takeIf { it.first == song.id }?.second.orEmpty().any { it.id in favoriteIds }
+                    MusicSource.Desktop -> copies?.takeIf { it.first == song.id }?.second?.songs.orEmpty().any { it.id in favoriteIds }
                     else -> song.id in favoriteIds
                 }
             }.collect { _isCurrentSongFavorite.value = it }
@@ -408,7 +411,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun saveLike(song: Song, liked: Boolean) {
+    private suspend fun saveLike(song: Song, liked: Boolean, account: StreamingServerConfig? = null) {
         when (song.source) {
             // The computer keeps its own likes.
             MusicSource.Desktop -> return
@@ -419,7 +422,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             }
             else -> {
                 // The server's likes replace the phone's on refresh, so it takes the like first.
-                librariesBySource[song.source]?.setFavorite(song.id, liked)
+                val sent = librariesBySource[song.source]?.setFavorite(song.id, liked, account)
+                if (account != null && sent != true) throw IOException("No longer signed in to this song's account")
                 likeEdits.withLock {
                     favoritesRepository.setFavorite(song.id, liked)
                     scrobbleManager.love(listOf(song), liked)
@@ -700,12 +704,12 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleFavoriteForCurrentSong() {
         val song = playbackState.value.currentSong ?: return
-        val songs = if (song.source != MusicSource.Desktop) listOf(song)
-        else phoneCopies.value?.takeIf { it.first == song.id }?.second?.takeIf { it.isNotEmpty() } ?: return
+        val copies = phoneCopies.value?.takeIf { it.first == song.id }?.second
+        val songs = if (song.source != MusicSource.Desktop) listOf(song) else copies?.songs?.takeIf { it.isNotEmpty() } ?: return
         val newValue = !_isCurrentSongFavorite.value
         _isCurrentSongFavorite.value = newValue
         viewModelScope.launch {
-            runCatching { songs.forEach { saveLike(it, newValue) } }.onFailure {
+            runCatching { songs.forEach { saveLike(it, newValue, copies?.accounts?.get(it.source)) } }.onFailure {
                 // Some copies may have saved before the failure.
                 if (playbackState.value.currentSong?.id == song.id) _isCurrentSongFavorite.value =
                     if (song.source == MusicSource.Desktop) favoritesRepository.favoriteIds.first().let { ids -> songs.any { it.id in ids } } else !newValue

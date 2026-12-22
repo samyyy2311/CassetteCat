@@ -37,6 +37,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.DesktopCertificate
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.savedServerSongs
@@ -223,6 +224,9 @@ internal fun phoneCopiesOf(title: String, artist: String, songs: List<Song>): Li
     val key = songMatchKey(title, artist)
     return songs.filter { songMatchKey(it.title, it.artist) == key }
 }
+
+/** Songs on the phone matching one on the computer, and the server [accounts] their ids belong to. */
+data class PhoneCopies(val songs: List<Song>, val accounts: Map<MusicSource, StreamingServerConfig>)
 
 internal data class LikesSync(val plan: LikesSyncPlan, val toLike: List<Song>, val toUnlike: List<Song>, val agreedCopies: Map<String, String>, val settledIds: Set<String>)
 
@@ -754,7 +758,16 @@ class DesktopRemoteRepository private constructor(context: Context) {
         return reply
     }
 
-    suspend fun phoneCopies(title: String, artist: String): List<Song> = phoneCopiesOf(title, artist, localLibrary.getSongs() + serverSongs())
+    suspend fun phoneCopies(title: String, artist: String): PhoneCopies {
+        val accounts = serverAccounts()
+        return PhoneCopies(phoneCopiesOf(title, artist, localLibrary.getSongs() + serverSongs()), accounts)
+    }
+
+    // Read before the songs, so their likes never go to an account switched to meanwhile.
+    private suspend fun serverAccounts() = mapOf(
+        MusicSource.Subsonic to servers.config(StreamingProtocol.SUBSONIC).first(),
+        MusicSource.Jellyfin to servers.config(StreamingProtocol.JELLYFIN).first()
+    )
 
     private fun likesRevisionSeen(revision: Int) {
         likesRevisionSeenAtMs = SystemClock.elapsedRealtime()
@@ -777,11 +790,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val remote = apiClient.getLikes(desktop.host, desktop.port, desktop.code) ?: return false
         val desktopLiked = remote.liked.toSet()
         if (onlyIfChanged && !likesSyncWanted(remote.revision, syncedLikesRevision, likesRetryDue(), desktopLiked, syncedLiked)) return true
-        // Read before the songs, so their likes never go to an account switched to meanwhile.
-        val accounts = mapOf(
-            MusicSource.Subsonic to servers.config(StreamingProtocol.SUBSONIC).first(),
-            MusicSource.Jellyfin to servers.config(StreamingProtocol.JELLYFIN).first()
-        )
+        val accounts = serverAccounts()
         val songsByKey = (localLibrary.getSongs() + serverSongs()).groupBy { songMatchKey(it.title, it.artist) }
         val saved = favoritesRepository.savedLikes()
         val desktopLibrary = remote.library.toSet()
