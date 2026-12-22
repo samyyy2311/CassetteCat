@@ -65,6 +65,11 @@ internal fun withinPlayLimit(items: List<OutboxItem>, limit: Int = MOST_PLAYS_WA
 internal fun renewedFor(items: List<OutboxItem>, accounts: Set<ScrobbleAccount>, now: Long): List<OutboxItem> =
     items.map { item -> if (accounts.any { it.id !in item.delivered }) item.copy(nextTryAtMs = 0L, addedAtMs = now) else item }
 
+/** Last.fm takes only plays from this app now, so loves go to the other services. */
+internal fun servicesFor(kind: OutboxItem.Kind, services: Set<String>): Set<String> {
+    return if (kind == OutboxItem.Kind.LOVE) services - ScrobbleAccount.LAST_FM.id else services
+}
+
 @Serializable
 internal data class OutboxItem(
     val id: Long,
@@ -98,10 +103,6 @@ internal data class OutboxItem(
 internal data class LovedSong(val artist: String, val title: String, val album: String)
 
 // Kept in a file, so plays and loves survive blackout, no connection, or the app closing.
-// Last.fm takes only plays from this app now, so loves go to the other services.
-internal fun servicesFor(kind: OutboxItem.Kind, services: Set<String>): Set<String> =
-    if (kind == OutboxItem.Kind.LOVE) services - ScrobbleAccount.LAST_FM.id else services
-
 internal object ScrobbleOutbox {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
