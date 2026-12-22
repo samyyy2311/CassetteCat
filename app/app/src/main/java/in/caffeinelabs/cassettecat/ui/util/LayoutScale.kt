@@ -16,7 +16,8 @@ internal fun layoutScale(defaultWidthDp: Float): Float =
 
 /** From the phone's default display size, so choosing a larger one still makes the app larger. */
 internal fun Context.layoutScale(): Float {
-    val display = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY) ?: return 1f
+    // An activity being created has no context of its own to ask yet.
+    val display = applicationContext.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY) ?: return 1f
     // The default density belongs to the sharpest mode, even when a lower resolution is chosen.
     val widthPx = display.supportedModes.maxOfOrNull { minOf(it.physicalWidth, it.physicalHeight) } ?: return 1f
     return layoutScale(widthPx * DisplayMetrics.DENSITY_DEFAULT.toFloat() / DisplayMetrics.DENSITY_DEVICE_STABLE)
