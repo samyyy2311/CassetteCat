@@ -8,11 +8,12 @@ import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.withCoverMovedTo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
+import org.mockito.Mockito
 
 class MovingCoverTest {
     private fun song(albumId: String, album: String, source: MusicSource) = Song(
         id = "id", title = "Song", artist = "Artist", album = album, albumId = albumId,
-        durationMs = 1_000L, contentUri = Uri.EMPTY, source = source
+        durationMs = 1_000L, contentUri = Mockito.mock(Uri::class.java), source = source
     )
 
     @Test
