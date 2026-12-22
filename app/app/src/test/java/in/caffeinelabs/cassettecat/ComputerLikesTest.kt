@@ -2,6 +2,7 @@ package `in`.caffeinelabs.cassettecat
 
 import android.net.Uri
 import `in`.caffeinelabs.cassettecat.data.device.DevicePlaybackStatus
+import `in`.caffeinelabs.cassettecat.data.device.likesRetryAt
 import `in`.caffeinelabs.cassettecat.data.device.likesSyncWanted
 import `in`.caffeinelabs.cassettecat.data.device.phoneCopiesOf
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
@@ -29,6 +30,22 @@ class ComputerLikesTest {
         assertTrue(likesSyncWanted(revision = 5, synced = 4, retryDue = false))
         assertFalse(likesSyncWanted(revision = 4, synced = 4, retryDue = false))
         assertTrue(likesSyncWanted(revision = 4, synced = 4, retryDue = true))
+    }
+
+    @Test
+    fun aLikesSyncThatDidNotFinishIsWantedAgainAtTheNextCheck() {
+        val retryAt = likesRetryAt(finished = false, quietServer = false, nowMs = 1_000)!!
+        assertEquals(16_000L, retryAt)
+        val retryDue = 16_000L >= retryAt
+        assertTrue(likesSyncWanted(revision = 4, synced = 4, retryDue = retryDue))
+        assertEquals(301_000L, likesRetryAt(finished = true, quietServer = true, nowMs = 1_000))
+        assertNull(likesRetryAt(finished = true, quietServer = false, nowMs = 1_000))
+    }
+
+    @Test
+    fun aRestartedComputerWithTheSameRevisionIsSyncedWhenItsLikesDiffer() {
+        assertTrue(likesSyncWanted(revision = 2, synced = 2, retryDue = false, liked = setOf("a"), syncedLiked = setOf("a", "b")))
+        assertFalse(likesSyncWanted(revision = 2, synced = 2, retryDue = false, liked = setOf("a"), syncedLiked = setOf("a")))
     }
 
     @Test
