@@ -56,4 +56,7 @@ val albumOrder: Comparator<Song> = compareBy<Song> { it.trackNumber == null }
 
 fun List<Song>.inAlbumOrder(): List<Song> = sortedWith(albumOrder)
 
+/** Each album's songs together and in track order, albums as they first appear. */
+fun List<Song>.byAlbumInOrder(): List<Song> = groupBy { it.albumId }.values.flatMap { it.inAlbumOrder() }
+
 fun songMatchKey(title: String, artist: String): String = title.trim().lowercase() + "\u001f" + artist.trim().lowercase()

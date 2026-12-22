@@ -3,6 +3,7 @@ package `in`.caffeinelabs.cassettecat
 import android.net.Uri
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.library.byAlbumInOrder
 import `in`.caffeinelabs.cassettecat.data.library.inAlbumOrder
 import `in`.caffeinelabs.cassettecat.data.library.leadingNumber
 import `in`.caffeinelabs.cassettecat.data.library.trackAndDisc
@@ -50,6 +51,12 @@ class AlbumOrderTest {
     fun albumGroupsListTheirSongsInTrackOrder() {
         val group = listOf(song("Third", 3), song("First", 1), song("Second", 2)).groupedByAlbum().single()
         assertEquals(listOf("First", "Second", "Third"), group.songs.map { it.title })
+    }
+
+    @Test
+    fun aVoiceRequestMatchingSeveralAlbumsKeepsEachTogetherInTrackOrder() {
+        val songs = listOf(song("x2", 2, album = "x"), song("y1", 1, album = "y"), song("x1", 1, album = "x"), song("y2", 2, album = "y"))
+        assertEquals(listOf("x1", "x2", "y1", "y2"), songs.byAlbumInOrder().map { it.title })
     }
 
     private fun album(name: String, year: Int?, addedMs: Long, durationMs: Long) = AlbumGroup(

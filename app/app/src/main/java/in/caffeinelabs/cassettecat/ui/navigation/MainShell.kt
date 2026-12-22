@@ -3,6 +3,7 @@
 package `in`.caffeinelabs.cassettecat.ui.navigation
 
 import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import `in`.caffeinelabs.cassettecat.data.library.byAlbumInOrder
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.ResetSettings
 import androidx.compose.material3.AlertDialog
@@ -306,14 +307,14 @@ private fun resolvePlayMediaQueue(
     when (mediaType?.uppercase()) {
         "PLAYLIST" -> return resolvePlaylistMatch(q, songs, playlists).orEmpty()
         "ARTIST" -> return songs.filter { it.artist.contains(q, ignoreCase = true) }
-        "ALBUM" -> return songs.filter { it.album.contains(q, ignoreCase = true) }
+        "ALBUM" -> return songs.filter { it.album.contains(q, ignoreCase = true) }.byAlbumInOrder()
         "SONG", "TRACK" -> return songs.filter {
             it.title.contains(q, ignoreCase = true) && (artist == null || it.artist.contains(artist, ignoreCase = true))
         }
     }
     resolvePlaylistMatch(q, songs, playlists)?.let { return it }
     songs.filter { it.artist.contains(q, ignoreCase = true) }.takeIf { it.isNotEmpty() }?.let { return it }
-    songs.filter { it.album.contains(q, ignoreCase = true) }.takeIf { it.isNotEmpty() }?.let { return it }
+    songs.filter { it.album.contains(q, ignoreCase = true) }.takeIf { it.isNotEmpty() }?.let { return it.byAlbumInOrder() }
     return songs.filter { it.title.contains(q, ignoreCase = true) }
 }
 
