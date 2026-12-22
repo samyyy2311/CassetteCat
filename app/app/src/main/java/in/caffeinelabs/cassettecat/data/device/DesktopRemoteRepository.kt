@@ -800,9 +800,13 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val lastAgreed = if (saved.lostForDesktop) null else prefs[DESKTOP_AGREED_LIKES]
         val agreedCopies = if (saved.lostForDesktop) null else prefs[DESKTOP_AGREED_LIKE_COPIES]?.associate { it.substringBefore('\n') to it.substringAfter('\n') }
         val planned = likesSyncFor(songsByKey, saved.ids, desktopLibrary, desktopLiked, lastAgreed, agreedCopies, saved.edited)
-        if ((planned.plan.likeOnDesktop.isNotEmpty() || planned.plan.unlikeOnDesktop.isNotEmpty()) &&
-            !apiClient.changeLikes(desktop.host, desktop.port, desktop.code, planned.plan.likeOnDesktop, planned.plan.unlikeOnDesktop)
-        ) return false
+        if (planned.plan.likeOnDesktop.isNotEmpty() || planned.plan.unlikeOnDesktop.isNotEmpty()) {
+            val sent = serverLikes.withLock {
+                serverAccounts() == accounts &&
+                    apiClient.changeLikes(desktop.host, desktop.port, desktop.code, planned.plan.likeOnDesktop, planned.plan.unlikeOnDesktop)
+            }
+            if (!sent) return false
+        }
         // The server's likes replace the phone's on refresh, so it's told first; songs it didn't take wait for the next sync.
         val quiet = HashSet<MusicSource>()
         val unsent = (planned.toLike + planned.toUnlike).filterNot { song ->
