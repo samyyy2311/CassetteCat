@@ -36,6 +36,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.DesktopCertificate
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.savedServerSongs
@@ -769,6 +770,11 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val remote = apiClient.getLikes(desktop.host, desktop.port, desktop.code) ?: return false
         val desktopLiked = remote.liked.toSet()
         if (onlyIfChanged && !likesSyncWanted(remote.revision, syncedLikesRevision, likesRetryDue(), desktopLiked, syncedLiked)) return true
+        // Read before the songs, so their likes never go to an account switched to meanwhile.
+        val accounts = mapOf(
+            MusicSource.Subsonic to servers.config(StreamingProtocol.SUBSONIC).first(),
+            MusicSource.Jellyfin to servers.config(StreamingProtocol.JELLYFIN).first()
+        )
         val songsByKey = (localLibrary.getSongs() + serverSongs()).groupBy { songMatchKey(it.title, it.artist) }
         val saved = favoritesRepository.savedLikes()
         val desktopLibrary = remote.library.toSet()
@@ -784,7 +790,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val unsent = (planned.toLike + planned.toUnlike).filterNot { song ->
             val server = serverLibraries[song.source] ?: return@filterNot true
             if (song.source in quiet) return@filterNot false
-            runCatching { server.setFavorite(song.id, song in planned.toLike).also { sent -> if (!sent) quiet += song.source } }
+            runCatching { server.setFavorite(song.id, song in planned.toLike, accounts[song.source]).also { sent -> if (!sent) quiet += song.source } }
                 .onFailure { if (it is CancellationException) throw it else if (it is IOException) quiet += song.source }
                 .getOrDefault(false)
         }.mapTo(HashSet()) { songMatchKey(it.title, it.artist) }

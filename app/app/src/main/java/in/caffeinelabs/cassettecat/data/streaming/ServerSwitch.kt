@@ -107,6 +107,10 @@ internal fun StreamingServerConfig.isSameAccountAs(other: StreamingServerConfig)
         (serverId == null || other.serverId == null || serverId == other.serverId)
 }
 
+/** Any account when [account] is null. */
+internal fun StreamingServerConfig.isSignedInAs(account: StreamingServerConfig?) =
+    connected && serverUrl.isNotBlank() && (account == null || isSameAccountAs(account))
+
 /** Ids start with [prefix] on both. */
 internal class ServerSongMatch(private val prefix: String, oldSongs: List<BackupSong>, library: List<Song>) {
     private val old = oldSongs.associateBy { it.id }

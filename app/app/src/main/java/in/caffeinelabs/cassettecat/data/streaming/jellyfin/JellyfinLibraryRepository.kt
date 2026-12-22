@@ -6,7 +6,9 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.SavedSong
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.isSignedInAs
 import androidx.core.net.toUri
 import kotlinx.coroutines.flow.first
 
@@ -22,8 +24,8 @@ class JellyfinLibraryRepository(
         return session.client.allSongs(session.userId, session.accessToken)
     }
 
-    override suspend fun setFavorite(songId: String, favorite: Boolean): Boolean {
-        val session = session() ?: return false
+    override suspend fun setFavorite(songId: String, favorite: Boolean, account: StreamingServerConfig?): Boolean {
+        val session = session(account) ?: return false
         val rawId = songId.removePrefix("jellyfin:")
         session.client.setFavorite(session.userId, rawId, session.accessToken, favorite)
         return true
@@ -44,11 +46,11 @@ class JellyfinLibraryRepository(
         }
     }
 
-    private suspend fun session(): JellyfinSession? {
+    private suspend fun session(account: StreamingServerConfig? = null): JellyfinSession? {
         val config = serverRepository.config(StreamingProtocol.JELLYFIN).first()
         val accessToken = credentialStore.getJellyfinAccessToken()
         val userId = config.userId
-        if (!config.connected || config.serverUrl.isBlank() || accessToken == null || userId == null) {
+        if (!config.isSignedInAs(account) || accessToken == null || userId == null) {
             return null
         }
         val client = JellyfinApiClient(config.serverUrl, serverRepository.deviceId())

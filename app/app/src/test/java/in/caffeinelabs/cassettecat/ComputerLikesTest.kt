@@ -12,6 +12,8 @@ import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleAccount
 import `in`.caffeinelabs.cassettecat.data.scrobble.pauseAfterSending
 import `in`.caffeinelabs.cassettecat.data.scrobble.servicesFor
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerBusyException
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
+import `in`.caffeinelabs.cassettecat.data.streaming.isSignedInAs
 import `in`.caffeinelabs.cassettecat.data.streaming.serverBusy
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicApiException
@@ -86,6 +88,16 @@ class ComputerLikesTest {
         assertTrue(answer(200, failed(0)) is SubsonicApiException)
         assertTrue(answer(503, "<html>") is ServerBusyException)
         assertNull(answer(200, """{"subsonic-response":{"status":"ok"}}"""))
+    }
+
+    @Test
+    fun aSyncsLikesOnlyGoToTheAccountItStartedWith() {
+        val ann = StreamingServerConfig(serverUrl = "http://192.168.1.5:8096", username = "ann", connected = true)
+        assertTrue(ann.isSignedInAs(ann))
+        assertTrue(ann.isSignedInAs(null))
+        assertFalse(ann.copy(username = "bo").isSignedInAs(ann))
+        assertFalse(ann.copy(serverUrl = "http://192.168.1.6:8096").isSignedInAs(ann))
+        assertFalse(StreamingServerConfig().isSignedInAs(ann))
     }
 
     @Test
