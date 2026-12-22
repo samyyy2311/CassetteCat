@@ -70,6 +70,9 @@ internal fun servicesFor(kind: OutboxItem.Kind, services: Set<String>): Set<Stri
     return if (kind == OutboxItem.Kind.LOVE) services - ScrobbleAccount.LAST_FM.id else services
 }
 
+// A like with nowhere to go is dropped at once, so it doesn't hold up the plays behind it.
+internal fun pauseAfterSending(targets: Set<String>): Long = if (targets.isEmpty()) 0L else SEND_INTERVAL_MS
+
 @Serializable
 internal data class OutboxItem(
     val id: Long,
@@ -304,7 +307,8 @@ internal object ScrobbleOutbox {
                 withTimeoutOrNull(due?.minus(now) ?: Long.MAX_VALUE) { wake.receive() }
                 continue
             }
-            val taken = (servicesFor(next.kind, services) - next.delivered).filterTo(mutableSetOf()) { service ->
+            val targets = servicesFor(next.kind, services) - next.delivered
+            val taken = targets.filterTo(mutableSetOf()) { service ->
                 deliver(service, next, settings, settingsRepository, listenBrainz)
             }
             mutex.withLock {
@@ -345,7 +349,7 @@ internal object ScrobbleOutbox {
                     }
                 }
             }
-            delay(SEND_INTERVAL_MS)
+            delay(pauseAfterSending(targets))
         }
     }
 

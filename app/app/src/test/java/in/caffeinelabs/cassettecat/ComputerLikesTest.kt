@@ -9,6 +9,7 @@ import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.scrobble.OutboxItem
 import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleAccount
+import `in`.caffeinelabs.cassettecat.data.scrobble.pauseAfterSending
 import `in`.caffeinelabs.cassettecat.data.scrobble.servicesFor
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerBusyException
 import `in`.caffeinelabs.cassettecat.data.streaming.serverBusy
@@ -79,5 +80,13 @@ class ComputerLikesTest {
         assertEquals(setOf(ScrobbleAccount.LIBRE_FM.id, "listenbrainz"), servicesFor(OutboxItem.Kind.LOVE, services))
         assertEquals(services, servicesFor(OutboxItem.Kind.SCROBBLE, services))
         assertTrue(servicesFor(OutboxItem.Kind.LOVE, setOf(ScrobbleAccount.LAST_FM.id)).isEmpty())
+    }
+
+    @Test
+    fun likesWithNowhereToGoDoNotHoldUpPlays() {
+        val onlyLastFm = setOf(ScrobbleAccount.LAST_FM.id)
+        assertEquals(0L, pauseAfterSending(servicesFor(OutboxItem.Kind.LOVE, onlyLastFm)))
+        assertEquals(1_000L, pauseAfterSending(servicesFor(OutboxItem.Kind.SCROBBLE, onlyLastFm)))
+        assertEquals(1_000L, pauseAfterSending(servicesFor(OutboxItem.Kind.LOVE, onlyLastFm + "listenbrainz")))
     }
 }
