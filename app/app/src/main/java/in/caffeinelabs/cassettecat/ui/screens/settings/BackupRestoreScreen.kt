@@ -353,6 +353,7 @@ private fun autoBackupStatus(auto: AutoBackupSettings): String = when (auto.prob
     AutoBackupProblem.PLACE_GONE -> stringResource(AppR.string.backup_auto_place_gone)
     AutoBackupProblem.NO_MUSIC -> stringResource(AppR.string.backup_auto_no_music)
     AutoBackupProblem.OFFLINE -> stringResource(AppR.string.backup_auto_offline)
+    AutoBackupProblem.NOTHING_YET -> stringResource(AppR.string.backup_auto_nothing_yet)
     null -> auto.lastAtMs?.let {
         stringResource(AppR.string.backup_auto_last, DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)))
     } ?: stringResource(AppR.string.backup_auto_never)

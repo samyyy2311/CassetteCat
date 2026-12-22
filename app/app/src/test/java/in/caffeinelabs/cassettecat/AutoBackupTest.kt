@@ -26,9 +26,9 @@ class AutoBackupTest {
     private val zone = ZoneOffset.UTC
     private fun at(date: String) = LocalDate.parse(date).atTime(23, 0).toInstant(zone).toEpochMilli()
 
-    private fun backup(createdAt: Long, localSongs: List<BackupSong> = listOf(BackupSong("local:1", "One", "Artist"))) = sharedJson.encodeToString(
+    private fun backup(createdAt: Long, localSongs: List<BackupSong> = listOf(BackupSong("local:1", "One", "Artist")), likes: Set<String> = setOf("local:1")) = sharedJson.encodeToString(
         BackupBundle(
-            createdAt = createdAt, serviceSettings = ServiceSettings(), equalizer = EqualizerLevels(), favoriteIds = setOf("local:1"),
+            createdAt = createdAt, serviceSettings = ServiceSettings(), equalizer = EqualizerLevels(), favoriteIds = likes,
             folderFilter = FolderFilterConfig(), playlists = emptyList(), listeningStatsMonthly = emptyMap(),
             listeningMilestones = emptyList(), streamingServers = emptyMap(), localSongs = localSongs
         )
@@ -66,6 +66,26 @@ class AutoBackupTest {
         assertEquals(AutoBackupProblem.FAILED, saveAutoBackup("{", copies, { place = it }, { place }))
         assertEquals(backup(2), String(place))
         assertEquals(backup(2), File(copies, "latest.json").readText())
+        copies.deleteRecursively()
+    }
+
+    @Test
+    fun emptyLibraryDoesNotReplaceABackupAlreadyThere() {
+        val copies = Files.createTempDirectory("auto").toFile()
+        val empty = backup(2, likes = emptySet())
+        var place = backup(1).toByteArray()
+
+        assertEquals(AutoBackupProblem.NOTHING_YET, saveAutoBackup(empty, copies, { place = it }, { place }))
+        assertEquals(backup(1), String(place))
+        assertEquals(AutoBackupProblem.PLACE_GONE, saveAutoBackup(empty, copies, { place = it }, { throw IOException() }))
+        assertEquals(backup(1), String(place))
+
+        place = byteArrayOf()
+        assertNull(saveAutoBackup(empty, copies, { place = it }, { place }))
+        assertNull(saveAutoBackup(backup(3), copies, { place = it }, { place }))
+        place = byteArrayOf()
+        assertEquals(AutoBackupProblem.NOTHING_YET, saveAutoBackup(empty, copies, { place = it }, { place }))
+        assertEquals(backup(3), File(copies, "latest.json").readText())
         copies.deleteRecursively()
     }
 

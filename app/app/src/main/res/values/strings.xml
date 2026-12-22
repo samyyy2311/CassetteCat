@@ -290,6 +290,7 @@
     <string name="backup_auto_place_gone">Can’t reach the chosen file. Choose it again. The last backup is kept on this phone.</string>
     <string name="backup_auto_no_music">Couldn’t read your music, so the last backup was kept.</string>
     <string name="backup_auto_offline">Kept on this phone only while Offline Blackout Mode is on.</string>
+    <string name="backup_auto_nothing_yet">Nothing to back up yet, so the earlier backup was kept.</string>
     <string name="backup_auto_restore_title">Restore the copy on this phone</string>
     <string name="backup_auto_restore_subtitle">Your newest automatic backup</string>
     <string name="backup_computer_last">Last backup: %1$s</string>

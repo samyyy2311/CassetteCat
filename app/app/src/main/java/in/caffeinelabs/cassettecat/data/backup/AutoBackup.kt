@@ -39,7 +39,7 @@ import kotlinx.coroutines.withContext
 
 enum class AutoBackupEvery { OFF, DAILY, WEEKLY, MONTHLY, CUSTOM }
 
-enum class AutoBackupProblem { FAILED, PLACE_GONE, NO_MUSIC, OFFLINE }
+enum class AutoBackupProblem { FAILED, PLACE_GONE, NO_MUSIC, OFFLINE, NOTHING_YET }
 
 data class AutoBackupSettings(
     val every: AutoBackupEvery = AutoBackupEvery.OFF,
@@ -75,15 +75,27 @@ internal fun autoBackupDue(lastAtMs: Long?, every: AutoBackupEvery, everyDays: I
     return !today.isBefore(next)
 }
 
+private fun BackupBundle.isEmpty() =
+    favoriteIds.isEmpty() && likedArtists.isNullOrEmpty() && playlists.isEmpty() && listeningLog.isEmpty() && listeningStatsMonthly.isEmpty()
+
+private fun holdsBackup(bytes: ByteArray?): Boolean =
+    bytes != null && runCatching { sharedJson.decodeFromString<BackupBundle>(String(bytes)) }.getOrNull()?.isEmpty() == false
+
 /** The new backup is checked and kept on the phone, with the one before it, before the chosen file is overwritten. */
 internal fun saveAutoBackup(json: String, copies: File, write: ((ByteArray) -> Unit)?, read: () -> ByteArray?): AutoBackupProblem? {
     val bundle = runCatching { sharedJson.decodeFromString<BackupBundle>(json) }.getOrNull() ?: return AutoBackupProblem.FAILED
     if (bundle.localSongIds().isNotEmpty() && bundle.localSongs.isEmpty()) return AutoBackupProblem.NO_MUSIC
-    copies.mkdirs()
     val latest = File(copies, "latest.json")
+    if (bundle.isEmpty()) {
+        // After a reinstall, the chosen file can hold the only backup there is.
+        val there = if (write == null) null else runCatching(read).getOrElse { return AutoBackupProblem.PLACE_GONE }
+        if (holdsBackup(there) || holdsBackup(latest.takeIf { it.exists() }?.readBytes())) return AutoBackupProblem.NOTHING_YET
+    }
+    copies.mkdirs()
     val next = File(copies, "latest.json.new")
     next.writeText(json)
-    if (latest.exists()) Files.move(latest.toPath(), File(copies, "previous.json").toPath(), StandardCopyOption.REPLACE_EXISTING)
+    // Copied, so the latest is there even if the app is closed partway.
+    if (latest.exists()) Files.copy(latest.toPath(), File(copies, "previous.json").toPath(), StandardCopyOption.REPLACE_EXISTING)
     Files.move(next.toPath(), latest.toPath(), StandardCopyOption.REPLACE_EXISTING)
     if (write == null) return AutoBackupProblem.OFFLINE
     val bytes = json.toByteArray()
@@ -135,7 +147,14 @@ class AutoBackupRepository(private val context: Context) {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         context.contentResolver.takePersistableUriPermission(uri, flags)
         val old = settings.first().place
-        context.autoBackupDataStore.edit { it[PLACE] = uri.toString() }
+        context.autoBackupDataStore.edit {
+            // The last backup was made elsewhere, so one is due here even if the app closes first.
+            if (it[PLACE] != uri.toString()) {
+                it.remove(LAST_AT)
+                it.remove(PROBLEM)
+            }
+            it[PLACE] = uri.toString()
+        }
         if (old != null && old != uri.toString()) runCatching { context.contentResolver.releasePersistableUriPermission(old.toUri(), flags) }
         return backUpNow()
     }
