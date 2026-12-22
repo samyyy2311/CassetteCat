@@ -55,12 +55,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -360,121 +362,123 @@ fun LibraryScreen(
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
                     )
                 } else {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(AppR.string.library_title), style = MaterialTheme.typography.headlineSmall)
-                        if (loadedState != null || viewMode == LibraryViewMode.PLAYLISTS) {
-                            val count = when (viewMode) {
-                                LibraryViewMode.SONGS -> filteredSongs.size
-                                LibraryViewMode.ARTISTS -> groupedArtists.size
-                                LibraryViewMode.ALBUMS -> groupedAlbums.size
-                                LibraryViewMode.GENRES -> groupedGenres.size
-                                LibraryViewMode.FOLDERS -> groupedFolders.size
-                                LibraryViewMode.PLAYLISTS -> playlists.size + 1 + SmartPlaylistType.entries.size
+                    TitleBesideActions(Modifier.weight(1f)) {
+                        Column {
+                            Text(stringResource(AppR.string.library_title), style = MaterialTheme.typography.headlineSmall)
+                            if (loadedState != null || viewMode == LibraryViewMode.PLAYLISTS) {
+                                val count = when (viewMode) {
+                                    LibraryViewMode.SONGS -> filteredSongs.size
+                                    LibraryViewMode.ARTISTS -> groupedArtists.size
+                                    LibraryViewMode.ALBUMS -> groupedAlbums.size
+                                    LibraryViewMode.GENRES -> groupedGenres.size
+                                    LibraryViewMode.FOLDERS -> groupedFolders.size
+                                    LibraryViewMode.PLAYLISTS -> playlists.size + 1 + SmartPlaylistType.entries.size
+                                }
+                                val baseCountText = when (viewMode) {
+                                    LibraryViewMode.SONGS -> pluralStringResource(AppR.plurals.library_songs, count, count)
+                                    LibraryViewMode.ARTISTS -> pluralStringResource(AppR.plurals.library_artists, count, count)
+                                    LibraryViewMode.ALBUMS -> pluralStringResource(AppR.plurals.library_albums, count, count)
+                                    LibraryViewMode.GENRES -> pluralStringResource(AppR.plurals.library_genres, count, count)
+                                    LibraryViewMode.FOLDERS -> pluralStringResource(AppR.plurals.library_folders, count, count)
+                                    LibraryViewMode.PLAYLISTS -> pluralStringResource(AppR.plurals.library_collections, count, count)
+                                }
+                                val isOffline by viewModel.isOfflineMode.collectAsStateWithLifecycle()
+                                val offlineText = stringResource(AppR.string.library_offline)
+                                val subtitleText = when {
+                                    isOffline -> "$baseCountText · $offlineText"
+                                    sourceFilter != LibrarySourceFilter.ALL -> "$baseCountText · ${sourceFilter.displayName()}"
+                                    else -> baseCountText
+                                }
+                                Text(
+                                    subtitleText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (isOffline) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
                             }
-                            val baseCountText = when (viewMode) {
-                                LibraryViewMode.SONGS -> pluralStringResource(AppR.plurals.library_songs, count, count)
-                                LibraryViewMode.ARTISTS -> pluralStringResource(AppR.plurals.library_artists, count, count)
-                                LibraryViewMode.ALBUMS -> pluralStringResource(AppR.plurals.library_albums, count, count)
-                                LibraryViewMode.GENRES -> pluralStringResource(AppR.plurals.library_genres, count, count)
-                                LibraryViewMode.FOLDERS -> pluralStringResource(AppR.plurals.library_folders, count, count)
-                                LibraryViewMode.PLAYLISTS -> pluralStringResource(AppR.plurals.library_collections, count, count)
-                            }
-                            val isOffline by viewModel.isOfflineMode.collectAsStateWithLifecycle()
-                            val offlineText = stringResource(AppR.string.library_offline)
-                            val subtitleText = when {
-                                isOffline -> "$baseCountText · $offlineText"
-                                sourceFilter != LibrarySourceFilter.ALL -> "$baseCountText · ${sourceFilter.displayName()}"
-                                else -> baseCountText
-                            }
-                            Text(
-                                subtitleText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (isOffline) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
                         }
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (viewMode == LibraryViewMode.PLAYLISTS) {
-                            if (desktopState.address != null && !desktopState.offlineBlackout) {
-                                PressDepthIconButton(
-                                    iconRes = R.drawable.lucide_ic_monitor,
-                                    contentDescription = stringResource(AppR.string.library_get_from_computer),
-                                    onClick = {
-                                        computerPlaylists = null
-                                        showComputerPlaylists = true
-                                        pagerScope.launch {
-                                            val found = desktop.computerPlaylists()
-                                            if (found != null) {
-                                                computerPlaylists = found
-                                            } else {
-                                                showComputerPlaylists = false
-                                                Toast.makeText(context, AppR.string.toast_computer_unreachable, Toast.LENGTH_SHORT).show()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (viewMode == LibraryViewMode.PLAYLISTS) {
+                                if (desktopState.address != null && !desktopState.offlineBlackout) {
+                                    PressDepthIconButton(
+                                        iconRes = R.drawable.lucide_ic_monitor,
+                                        contentDescription = stringResource(AppR.string.library_get_from_computer),
+                                        onClick = {
+                                            computerPlaylists = null
+                                            showComputerPlaylists = true
+                                            pagerScope.launch {
+                                                val found = desktop.computerPlaylists()
+                                                if (found != null) {
+                                                    computerPlaylists = found
+                                                } else {
+                                                    showComputerPlaylists = false
+                                                    Toast.makeText(context, AppR.string.toast_computer_unreachable, Toast.LENGTH_SHORT).show()
+                                                }
                                             }
                                         }
-                                    }
-                                )
-                            }
-                            PressDepthIconButton(
-                                iconRes = R.drawable.lucide_ic_import,
-                                contentDescription = stringResource(AppR.string.library_import_playlist),
-                                onClick = { importLauncher.launch(arrayOf("*/*")) }
-                            )
-                            PressDepthIconButton(
-                                iconRes = R.drawable.lucide_ic_plus,
-                                contentDescription = stringResource(AppR.string.library_new_playlist),
-                                onClick = { showNewPlaylistSheet = true }
-                            )
-                        } else {
-                            if (desktopState.address != null && !desktopState.offlineBlackout) {
+                                    )
+                                }
                                 PressDepthIconButton(
-                                    iconRes = R.drawable.lucide_ic_monitor,
-                                    contentDescription = stringResource(AppR.string.library_browse_computer),
-                                    onClick = onBrowseComputer
-                                )
-                            }
-                            if (loadedState != null && filteredSongs.isNotEmpty()) {
-                                PressDepthIconButton(
-                                    iconRes = R.drawable.lucide_ic_play,
-                                    contentDescription = stringResource(AppR.string.library_play_all),
-                                    onClick = {
-                                        playbackViewModel.play(filteredSongs, 0, shuffle = false, onFirstPlay = onNavigateToNowPlaying)
-                                    }
+                                    iconRes = R.drawable.lucide_ic_import,
+                                    contentDescription = stringResource(AppR.string.library_import_playlist),
+                                    onClick = { importLauncher.launch(arrayOf("*/*")) }
                                 )
                                 PressDepthIconButton(
-                                    iconRes = R.drawable.lucide_ic_shuffle,
-                                    contentDescription = stringResource(AppR.string.library_shuffle_all),
-                                    onClick = {
-                                        playbackViewModel.play(filteredSongs, shuffle = true, onFirstPlay = onNavigateToNowPlaying)
-                                    }
+                                    iconRes = R.drawable.lucide_ic_plus,
+                                    contentDescription = stringResource(AppR.string.library_new_playlist),
+                                    onClick = { showNewPlaylistSheet = true }
                                 )
-                            }
-                        }
-                        PressDepthIconButton(
-                            iconRes = if (collectionLayout == CollectionLayout.GRID) R.drawable.lucide_ic_layout_list else R.drawable.lucide_ic_layout_grid,
-                            contentDescription = if (collectionLayout == CollectionLayout.GRID) {
-                                stringResource(AppR.string.library_use_list_layout)
                             } else {
-                                stringResource(AppR.string.library_use_artwork_layout)
-                            },
-                            onClick = {
-                                viewModel.setCollectionLayout(if (collectionLayout == CollectionLayout.GRID) CollectionLayout.LIST else CollectionLayout.GRID)
+                                if (desktopState.address != null && !desktopState.offlineBlackout) {
+                                    PressDepthIconButton(
+                                        iconRes = R.drawable.lucide_ic_monitor,
+                                        contentDescription = stringResource(AppR.string.library_browse_computer),
+                                        onClick = onBrowseComputer
+                                    )
+                                }
+                                if (loadedState != null && filteredSongs.isNotEmpty()) {
+                                    PressDepthIconButton(
+                                        iconRes = R.drawable.lucide_ic_play,
+                                        contentDescription = stringResource(AppR.string.library_play_all),
+                                        onClick = {
+                                            playbackViewModel.play(filteredSongs, 0, shuffle = false, onFirstPlay = onNavigateToNowPlaying)
+                                        }
+                                    )
+                                    PressDepthIconButton(
+                                        iconRes = R.drawable.lucide_ic_shuffle,
+                                        contentDescription = stringResource(AppR.string.library_shuffle_all),
+                                        onClick = {
+                                            playbackViewModel.play(filteredSongs, shuffle = true, onFirstPlay = onNavigateToNowPlaying)
+                                        }
+                                    )
+                                }
                             }
-                        )
-                        if (viewMode != LibraryViewMode.PLAYLISTS && loadedState != null) {
                             PressDepthIconButton(
-                                iconRes = R.drawable.lucide_ic_sliders_horizontal,
-                                contentDescription = stringResource(AppR.string.library_refine),
-                                tint = if (songFilter == SongFilter.ALL && sourceFilter == LibrarySourceFilter.ALL) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                iconRes = if (collectionLayout == CollectionLayout.GRID) R.drawable.lucide_ic_layout_list else R.drawable.lucide_ic_layout_grid,
+                                contentDescription = if (collectionLayout == CollectionLayout.GRID) {
+                                    stringResource(AppR.string.library_use_list_layout)
                                 } else {
-                                    MaterialTheme.colorScheme.tertiary
+                                    stringResource(AppR.string.library_use_artwork_layout)
                                 },
-                                onClick = { showRefineSheet = true }
+                                onClick = {
+                                    viewModel.setCollectionLayout(if (collectionLayout == CollectionLayout.GRID) CollectionLayout.LIST else CollectionLayout.GRID)
+                                }
                             )
+                            if (viewMode != LibraryViewMode.PLAYLISTS && loadedState != null) {
+                                PressDepthIconButton(
+                                    iconRes = R.drawable.lucide_ic_sliders_horizontal,
+                                    contentDescription = stringResource(AppR.string.library_refine),
+                                    tint = if (songFilter == SongFilter.ALL && sourceFilter == LibrarySourceFilter.ALL) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.tertiary
+                                    },
+                                    onClick = { showRefineSheet = true }
+                                )
+                            }
                         }
                     }
                 }
@@ -1043,5 +1047,30 @@ private fun SelectionActionChip(iconRes: Int, label: String, onClick: () -> Unit
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface
         )
+    }
+}
+
+// Title on its own line above the buttons when a word of it would otherwise break.
+@Composable
+private fun TitleBesideActions(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val (title, actions) = measurables
+        val width = constraints.maxWidth
+        val actionsPlaceable = actions.measure(Constraints(maxWidth = width))
+        val besideWidth = width - actionsPlaceable.width
+        if (besideWidth >= title.minIntrinsicWidth(Constraints.Infinity)) {
+            val titlePlaceable = title.measure(Constraints(maxWidth = besideWidth))
+            val height = maxOf(titlePlaceable.height, actionsPlaceable.height)
+            layout(width, height) {
+                titlePlaceable.place(0, (height - titlePlaceable.height) / 2)
+                actionsPlaceable.place(besideWidth, (height - actionsPlaceable.height) / 2)
+            }
+        } else {
+            val titlePlaceable = title.measure(Constraints(maxWidth = width))
+            layout(width, titlePlaceable.height + actionsPlaceable.height) {
+                titlePlaceable.place(0, 0)
+                actionsPlaceable.place(width - actionsPlaceable.width, titlePlaceable.height)
+            }
+        }
     }
 }
