@@ -1,6 +1,5 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.nowplaying
 
-import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -11,23 +10,20 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -35,8 +31,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
@@ -47,13 +41,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -61,15 +49,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import `in`.caffeinelabs.cassettecat.data.library.MusicSource
+import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.Song
-import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
-import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.NowPlayingBackdropStyle
 import `in`.caffeinelabs.cassettecat.ui.components.rememberSongSwipePager
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
@@ -81,9 +69,11 @@ import `in`.caffeinelabs.cassettecat.ui.theme.extractArtworkAtmospherePalette
 import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
+import `in`.caffeinelabs.cassettecat.ui.util.rememberSystemAnimationsOff
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 private const val CAROUSEL_SNAP_MS = 380
 private const val SWIPE_UP_TRIGGER_DISTANCE = 80f
@@ -125,6 +115,7 @@ internal fun AlbumArtCarousel(
                 expandFraction = if (isCurrentSong) expandFraction else 1f,
                 onSwipeUp = if (isCurrentSong) onSwipeUp else null,
                 isPlaying = isPlaying,
+                isCurrentSong = isCurrentSong,
                 showsMovingCover = isCurrentSong,
                 modifier = Modifier.fillMaxSize()
             )
@@ -140,9 +131,9 @@ internal fun AlbumArtCard(
     expandFraction: Float = 1f,
     onSwipeUp: (() -> Unit)? = null,
     isPlaying: Boolean = true,
+    isCurrentSong: Boolean = true,
     showsMovingCover: Boolean = false
 ) {
-    val context = LocalContext.current
     val preferences = LocalAppPreferences.current
     val cornerRadius = preferences.albumArtCornerRadiusDp.dp
     val cardElevation = 20.dp
@@ -213,318 +204,65 @@ internal fun AlbumArtCard(
                 )
                 .clip(RoundedCornerShape(cornerRadius))
         ) {
-            if (song.source == MusicSource.Radio) {
-                var artwork by remember(song.id) { mutableStateOf<Bitmap?>(null) }
-                var loading by remember(song.id) { mutableStateOf(true) }
-                LaunchedEffect(song.id) {
-                    artwork = loadSongArtwork(context, song)
-                    loading = false
-                }
-                val loadedArtwork = artwork
-                if (loading) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh))
-                } else if (loadedArtwork != null) {
-                    Image(
-                        bitmap = loadedArtwork.asImageBitmap(),
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    RotatingVinylPlaceholder(isPlaying = isPlaying, modifier = Modifier.fillMaxSize())
-                }
-            } else {
-                AlbumArt(song = song, modifier = Modifier.fillMaxSize(), thumbnail = false)
-                if (showsMovingCover) MovingCover(song, isPlaying && LocalNowPlayingShown.current, Modifier.fillMaxSize())
+            AlbumArt(song = song, modifier = Modifier.fillMaxSize(), thumbnail = false) {
+                TurningRecord(isPlaying = isPlaying, isCurrentSong = isCurrentSong)
             }
+            if (showsMovingCover) MovingCover(song, isPlaying && LocalNowPlayingShown.current, Modifier.fillMaxSize())
         }
     }
 }
 
 private const val VINYL_ROTATION_MS = 6000
 
+private const val TONEARM_PLAYING_DEGREES = 12.6f
+
+/** Only the label turns, so the light on the grooves stays put. */
 @Composable
-private fun RotatingVinylPlaceholder(isPlaying: Boolean, modifier: Modifier = Modifier) {
+private fun TurningRecord(isPlaying: Boolean, isCurrentSong: Boolean) {
+    val still = LocalEffectsLevel.current != EffectsLevel.FULL || rememberSystemAnimationsOff()
+    val turning = isPlaying && isCurrentSong && LocalNowPlayingShown.current && !still
     val rotation = remember { Animatable(0f) }
-    LaunchedEffect(isPlaying) {
-        if (isPlaying) {
-            while (true) {
-                rotation.animateTo(
-                    targetValue = rotation.value + 360f,
-                    animationSpec = tween(durationMillis = VINYL_ROTATION_MS, easing = LinearEasing)
-                )
-            }
+    LaunchedEffect(turning) {
+        if (turning) {
+            rotation.animateTo(
+                targetValue = rotation.value + 360f,
+                animationSpec = infiniteRepeatable(tween(VINYL_ROTATION_MS, easing = LinearEasing))
+            )
         }
     }
-    val needleAngle by animateFloatAsState(
-        targetValue = if (isPlaying) 0f else -22f,
-        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
-        label = "needleLift"
+    val armAngle = animateFloatAsState(
+        targetValue = if (isPlaying) TONEARM_PLAYING_DEGREES else 0f,
+        animationSpec = if (still) snap() else tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        label = "tonearm"
     )
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xFF0F0F12)),
-        contentAlignment = Alignment.Center
-    ) {
-        TurntablePlatter(
-            modifier = Modifier
-                .fillMaxSize(0.88f)
-                .aspectRatio(1f)
-        )
-
-        VinylDisc(
-            modifier = Modifier
-                .fillMaxSize(0.74f)
-                .aspectRatio(1f)
-                .graphicsLayer { rotationZ = rotation.value % 360f }
-        )
-
-        Tonearm(
-            liftAngleDeg = needleAngle,
-            modifier = Modifier.fillMaxSize()
-        )
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        Image(painterResource(AppR.drawable.vinyl_record), contentDescription = null, modifier = Modifier.fillMaxSize())
+        RecordPart(AppR.drawable.vinyl_label, Rect(0.31481f, 0.36481f, 0.61481f, 0.66481f), Offset(0.465f, 0.515f)) { rotation.value }
+        RecordPart(AppR.drawable.vinyl_tonearm, Rect(0.85f, 0.03333f, 0.97685f, 0.81852f), Offset(0.905f, 0.165f)) { armAngle.value }
     }
 }
 
+/** [bounds] and [pivot] are fractions of the whole picture. */
 @Composable
-private fun TurntablePlatter(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val radius = size.minDimension / 2f
-        val center = Offset(size.width / 2f, size.height / 2f)
-
-        drawCircle(
-            brush = Brush.sweepGradient(
-                listOf(
-                    Color(0xFF282830),
-                    Color(0xFF1E1E22),
-                    Color(0xFF383842),
-                    Color(0xFF1E1E22),
-                    Color(0xFF282830)
-                ),
-                center = center
-            ),
-            radius = radius,
-            center = center
-        )
-
-        drawCircle(
-            color = Color.White.copy(alpha = 0.08f),
-            radius = radius * 0.98f,
-            center = center,
-            style = Stroke(width = 1.5.dp.toPx())
-        )
-
-        drawCircle(
-            color = Color(0xFF131316),
-            radius = radius * 0.94f,
-            center = center
-        )
-
-        var matRing = radius * 0.88f
-        while (matRing > radius * 0.38f) {
-            drawCircle(
-                color = Color.White.copy(alpha = 0.035f),
-                radius = matRing,
-                center = center,
-                style = Stroke(width = 1.dp.toPx())
-            )
-            matRing -= radius * 0.12f
-        }
-    }
-}
-
-@Composable
-private fun VinylDisc(modifier: Modifier = Modifier) {
-    val labelColor = MaterialTheme.colorScheme.tertiary
-    Canvas(modifier = modifier) {
-        val radius = size.minDimension / 2f
-        val center = Offset(size.width / 2f, size.height / 2f)
-
-        drawCircle(color = Color(0xFF0C0C0E), radius = radius, center = center)
-
-        drawCircle(
-            color = Color.White.copy(alpha = 0.12f),
-            radius = radius * 0.99f,
-            center = center,
-            style = Stroke(width = 1.dp.toPx())
-        )
-
-        drawCircle(
-            brush = Brush.sweepGradient(
-                0.00f to Color.White.copy(alpha = 0.00f),
-                0.10f to Color.White.copy(alpha = 0.07f),
-                0.16f to Color.White.copy(alpha = 0.14f),
-                0.22f to Color.White.copy(alpha = 0.07f),
-                0.32f to Color.White.copy(alpha = 0.00f),
-                0.60f to Color.White.copy(alpha = 0.00f),
-                0.66f to Color.White.copy(alpha = 0.07f),
-                0.72f to Color.White.copy(alpha = 0.14f),
-                0.78f to Color.White.copy(alpha = 0.07f),
-                0.88f to Color.White.copy(alpha = 0.00f),
-                1.00f to Color.White.copy(alpha = 0.00f)
-            ),
-            radius = radius * 0.96f,
-            center = center
-        )
-
-        var groove = radius * 0.94f
-        val innerGrooveLimit = radius * 0.44f
-        var step = 0
-        while (groove > innerGrooveLimit) {
-            val alpha = if (step % 4 == 0) 0.09f else 0.04f
-            drawCircle(
-                color = Color.White.copy(alpha = alpha),
-                radius = groove,
-                center = center,
-                style = Stroke(width = 0.75.dp.toPx())
-            )
-            groove -= radius * 0.032f
-            step++
-        }
-
-        drawCircle(
-            color = Color(0xFF16161A),
-            radius = radius * 0.44f,
-            center = center
-        )
-        drawCircle(
-            color = Color.White.copy(alpha = 0.06f),
-            radius = radius * 0.40f,
-            center = center,
-            style = Stroke(width = 1.dp.toPx())
-        )
-
-        drawCircle(
-            color = labelColor,
-            radius = radius * 0.35f,
-            center = center
-        )
-        drawCircle(
-            color = Color.Black.copy(alpha = 0.25f),
-            radius = radius * 0.30f,
-            center = center,
-            style = Stroke(width = 1.dp.toPx())
-        )
-        drawCircle(
-            color = Color.Black.copy(alpha = 0.20f),
-            radius = radius * 0.20f,
-            center = center,
-            style = Stroke(width = 1.dp.toPx())
-        )
-
-        drawCircle(color = Color(0xFFC4A052), radius = radius * 0.07f, center = center)
-        drawCircle(color = Color(0xFF0C0C0E), radius = radius * 0.045f, center = center)
-    }
-}
-
-@Composable
-private fun Tonearm(liftAngleDeg: Float, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val pivot = Offset(w * 0.84f, h * 0.16f)
-        val playingTip = Offset(w * 0.68f, h * 0.62f)
-        val armRestPos = Offset(w * 0.85f, h * 0.66f)
-
-        drawCircle(
-            color = Color(0xFF1E293B),
-            radius = 5.dp.toPx(),
-            center = armRestPos
-        )
-        drawCircle(
-            color = Color(0xFF64748B),
-            radius = 3.dp.toPx(),
-            center = armRestPos
-        )
-        drawLine(
-            color = Color(0xFF94A3B8),
-            start = armRestPos + Offset(-4.dp.toPx(), 0f),
-            end = armRestPos + Offset(4.dp.toPx(), 0f),
-            strokeWidth = 2.dp.toPx(),
-            cap = StrokeCap.Round
-        )
-
-        rotate(degrees = liftAngleDeg, pivot = pivot) {
-            drawLine(
-                color = Color.Black.copy(alpha = 0.45f),
-                start = pivot + Offset(3.dp.toPx(), 3.dp.toPx()),
-                end = playingTip + Offset(3.dp.toPx(), 3.dp.toPx()),
-                strokeWidth = 3.5.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-
-            val armPath = Path().apply {
-                moveTo(pivot.x, pivot.y)
-                cubicTo(
-                    pivot.x - w * 0.08f, pivot.y + h * 0.18f,
-                    playingTip.x + w * 0.08f, playingTip.y - h * 0.18f,
-                    playingTip.x, playingTip.y
+private fun RecordPart(picture: Int, bounds: Rect, pivot: Offset, degrees: () -> Float) {
+    Image(
+        painter = painterResource(picture),
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        modifier = Modifier
+            .layout { measurable, constraints ->
+                val width = constraints.maxWidth
+                val height = constraints.maxHeight
+                val part = measurable.measure(
+                    Constraints.fixed((bounds.width * width).roundToInt(), (bounds.height * height).roundToInt())
                 )
+                layout(width, height) { part.place((bounds.left * width).roundToInt(), (bounds.top * height).roundToInt()) }
             }
-            drawPath(
-                path = armPath,
-                brush = Brush.linearGradient(
-                    listOf(
-                        Color(0xFFF1F5F9),
-                        Color(0xFF94A3B8),
-                        Color(0xFFE2E8F0),
-                        Color(0xFF64748B)
-                    ),
-                    start = pivot,
-                    end = playingTip
-                ),
-                style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-
-            val headshellPath = Path().apply {
-                moveTo(playingTip.x - 7.dp.toPx(), playingTip.y - 10.dp.toPx())
-                lineTo(playingTip.x + 5.dp.toPx(), playingTip.y - 6.dp.toPx())
-                lineTo(playingTip.x + 2.dp.toPx(), playingTip.y + 12.dp.toPx())
-                lineTo(playingTip.x - 10.dp.toPx(), playingTip.y + 8.dp.toPx())
-                close()
+            .graphicsLayer {
+                transformOrigin = TransformOrigin((pivot.x - bounds.left) / bounds.width, (pivot.y - bounds.top) / bounds.height)
+                rotationZ = degrees()
             }
-            drawPath(path = headshellPath, color = Color(0xFF1E293B))
-
-            drawCircle(
-                color = Color(0xFFEF4444),
-                radius = 2.5.dp.toPx(),
-                center = playingTip + Offset(-3.dp.toPx(), 4.dp.toPx())
-            )
-
-            drawCircle(
-                color = Color(0xFF1E293B),
-                radius = 16.dp.toPx(),
-                center = pivot
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(Color(0xFFE2E8F0), Color(0xFF475569)),
-                    center = pivot,
-                    radius = 12.dp.toPx()
-                ),
-                radius = 12.dp.toPx(),
-                center = pivot
-            )
-            drawCircle(
-                color = Color(0xFF0F172A),
-                radius = 5.dp.toPx(),
-                center = pivot
-            )
-
-            val counterweightCenter = pivot + Offset(11.dp.toPx(), -11.dp.toPx())
-            drawCircle(
-                brush = Brush.linearGradient(
-                    listOf(Color(0xFF94A3B8), Color(0xFF334155), Color(0xFF94A3B8)),
-                    start = counterweightCenter - Offset(8.dp.toPx(), 8.dp.toPx()),
-                    end = counterweightCenter + Offset(8.dp.toPx(), 8.dp.toPx())
-                ),
-                radius = 9.dp.toPx(),
-                center = counterweightCenter
-            )
-        }
-    }
+    )
 }
 
 @Composable

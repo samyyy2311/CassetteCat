@@ -111,7 +111,8 @@ fun AlbumArt(
     song: Song,
     modifier: Modifier = Modifier,
     thumbnail: Boolean = true,
-    debounce: Boolean = false
+    debounce: Boolean = false,
+    noCover: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
     val albumCoverRepo = remember { AlbumCoverRepository.getInstance(context) }
@@ -210,7 +211,9 @@ fun AlbumArt(
                     )
                 }
             } else {
-                if (song.source == MusicSource.Radio) {
+                if (noCover != null) {
+                    noCover()
+                } else if (song.source == MusicSource.Radio) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
