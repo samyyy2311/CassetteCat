@@ -16,6 +16,8 @@ import `in`.caffeinelabs.cassettecat.data.library.local.LocalLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.radio.RadioBrowserApiClient
 import `in`.caffeinelabs.cassettecat.data.radio.RadioFavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.radio.toSong
+import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
+import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
@@ -101,8 +103,11 @@ class MediaLibraryTree(private val context: Context) {
         ServerSongs.load(context, protocol).ofAccount(servers.config(protocol).first(), source, Uri.EMPTY)
     }
 
-    private suspend fun serverSongItem(mediaId: String): MediaItem? {
-        val song = serverSongs().firstOrNull { it.id == mediaId } ?: return null
+    private suspend fun serverSongItem(mediaId: String): MediaItem? =
+        serverSongs().firstOrNull { it.id == mediaId }?.let { serverSongItem(it) }
+
+    private suspend fun serverSongItem(song: Song): MediaItem? {
+        val mediaId = song.id
         val protocol = if (song.source == MusicSource.Subsonic) StreamingProtocol.SUBSONIC else StreamingProtocol.JELLYFIN
         val address = runCatching { serverLibraries.getValue(protocol).streamUrl(mediaId) }.getOrNull() ?: return null
         return song.copy(contentUri = address.toUri()).toMediaItem(context)
@@ -114,9 +119,12 @@ class MediaLibraryTree(private val context: Context) {
     }
 
     suspend fun autoplayItems(seed: Song, exclude: Set<String>): List<MediaItem> {
-        val songs = localLibrary.getSongs()
+        val blackout = ServiceSettingsRepository(context).settings.first().offlineBlackoutMode
+        val songs = (localLibrary.getSongs() + if (blackout) emptyList() else serverSongs())
+            .fromChosenSource(AppPreferencesRepository(context).preferences.first().librarySourceFilter)
         val known = songs.firstOrNull { it.id == seed.id } ?: seed
-        return autoplayPicker.pick(songs, known, exclude + seed.id, previous = known).map { it.toMediaItem(context) }
+        return autoplayPicker.pick(songs, known, exclude + seed.id, previous = known)
+            .mapNotNull { if (it.source == MusicSource.Local) it.toMediaItem(context) else serverSongItem(it) }
     }
 
     suspend fun children(parentId: String): List<MediaItem>? {

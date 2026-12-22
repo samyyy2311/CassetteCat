@@ -4,6 +4,8 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
+import `in`.caffeinelabs.cassettecat.ui.screens.library.LibrarySourceFilter
+import `in`.caffeinelabs.cassettecat.ui.screens.library.filterBySource
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import kotlin.math.abs
 import kotlin.math.ln
@@ -27,6 +29,10 @@ private const val PLAYED_TOGETHER_WINDOW_MS = 30 * 60 * 1000L
 // Pushed down rather than left out, so a small library still has something to play.
 private const val PLAYED_RECENTLY_FACTOR = 0.2
 private const val PLAYED_RECENTLY_MS = 24 * 60 * 60 * 1000L
+
+// Autoplay keeps to the source chosen in the Library, wherever the queue started; All mixes every source.
+internal fun List<Song>.fromChosenSource(storageKey: String): List<Song> =
+    filterBySource(LibrarySourceFilter.entries.firstOrNull { it.storageKey == storageKey } ?: LibrarySourceFilter.ALL)
 
 internal fun playedNear(seed: Song, listens: List<Listen>): Map<String, Int> {
     val seedKey = songMatchKey(seed.title, seed.artist)

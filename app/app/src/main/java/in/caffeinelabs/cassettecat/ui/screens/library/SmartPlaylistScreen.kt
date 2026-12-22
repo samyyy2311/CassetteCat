@@ -105,7 +105,8 @@ fun SmartPlaylistScreen(
     val monthlyStats by statsRepository.monthlyStats.collectAsStateWithLifecycle(initialValue = emptyMap())
     val favoritesRepository = remember { FavoritesRepository(context) }
     val favoriteIds by favoritesRepository.favoriteIds.collectAsStateWithLifecycle(initialValue = emptySet())
-    val allSongs = (uiState as? LibraryUiState.Loaded)?.songs.orEmpty()
+    val sourceFilter by libraryViewModel.sourceFilter.collectAsStateWithLifecycle()
+    val allSongs = (uiState as? LibraryUiState.Loaded)?.songs.orEmpty().filterBySource(sourceFilter)
 
     val songs = remember(allSongs, monthlyStats, playlistType, favoriteIds) {
         when (playlistType) {

@@ -31,6 +31,7 @@ import `in`.caffeinelabs.cassettecat.data.playback.LocalLrcLoader
 import `in`.caffeinelabs.cassettecat.data.playback.LrcLibClient
 import `in`.caffeinelabs.cassettecat.data.playback.LyricLine
 import `in`.caffeinelabs.cassettecat.data.playback.AutoplayPicker
+import `in`.caffeinelabs.cassettecat.data.playback.fromChosenSource
 import `in`.caffeinelabs.cassettecat.data.playback.PlaybackRepository
 import `in`.caffeinelabs.cassettecat.data.playback.ROOM_SONG_PREFIX
 import `in`.caffeinelabs.cassettecat.data.playback.SleepTimer
@@ -858,6 +859,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun pickSongs(seed: Song?, exclude: Set<String>, previous: Song?, soundsAlike: Map<String, Double>): List<Song> {
         val library = librariesBySource.values.flatMap { library -> runCatching { library.getSongs() }.getOrDefault(emptyList()) }
+            .fromChosenSource(appPreferences.value.librarySourceFilter)
         return autoplayPicker.pick(library, seed, exclude, previous, soundsAlike)
     }
 
