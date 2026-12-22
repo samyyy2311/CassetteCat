@@ -14,6 +14,8 @@ import `in`.caffeinelabs.cassettecat.data.scrobble.servicesFor
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerBusyException
 import `in`.caffeinelabs.cassettecat.data.streaming.serverBusy
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicApiException
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.subsonicAnswer
 import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,6 +74,18 @@ class ComputerLikesTest {
         listOf(500, 502, 503, 504, 408, 429).forEach { assertTrue("$it", serverBusy(it)) }
         listOf(400, 401, 403, 404, 410).forEach { assertFalse("$it", serverBusy(it)) }
         assertTrue(ServerBusyException(503) is IOException)
+    }
+
+    @Test
+    fun aFailedReplyFromABusyServerIsTriedAgainUnlessItNamesTheProblem() {
+        fun failed(code: Int) = """{"subsonic-response":{"status":"failed","error":{"code":$code,"message":"No"}}}"""
+        fun answer(status: Int, body: String) = runCatching { subsonicAnswer("star.view", status, body) }.exceptionOrNull()
+        assertTrue(answer(503, failed(0)) is ServerBusyException)
+        assertTrue(answer(503, """{"subsonic-response":{"status":"failed"}}""") is ServerBusyException)
+        assertTrue(answer(500, failed(70)) is SubsonicApiException)
+        assertTrue(answer(200, failed(0)) is SubsonicApiException)
+        assertTrue(answer(503, "<html>") is ServerBusyException)
+        assertNull(answer(200, """{"subsonic-response":{"status":"ok"}}"""))
     }
 
     @Test

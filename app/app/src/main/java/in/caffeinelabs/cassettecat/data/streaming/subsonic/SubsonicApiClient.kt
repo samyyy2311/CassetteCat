@@ -121,16 +121,7 @@ class SubsonicApiClient(serverUrl: String, private val signIn: SubsonicSignIn) {
         if (timeoutMs > 0) call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
         val response = call.await()
         val body = response.use { it.body.string() }
-        // A proxy's error page isn't the server's answer, though some servers send errors with an error status.
-        val result = runCatching { sharedJson.decodeFromString(SubsonicEnvelope.serializer(), body).response }.getOrElse {
-            throw if (response.isSuccessful) it
-            else if (serverBusy(response.code)) ServerBusyException(response.code)
-            else SubsonicApiException("Subsonic request to $path failed (${response.code})", null)
-        }
-        if (result.status != "ok") {
-            throw SubsonicApiException(result.error?.message ?: "Subsonic request to $path failed", result.error?.code)
-        }
-        result
+        subsonicAnswer(path, response.code, body)
     }
 
     private fun md5Hex(input: String): String =
@@ -160,3 +151,18 @@ class SubsonicApiClient(serverUrl: String, private val signIn: SubsonicSignIn) {
 }
 
 private const val SOUNDS_ALIKE_TIMEOUT_MS = 2_000L
+
+// A proxy's error page isn't the server's answer, though some servers send errors with an error status.
+internal fun subsonicAnswer(path: String, status: Int, body: String): SubsonicResponse {
+    val result = runCatching { sharedJson.decodeFromString(SubsonicEnvelope.serializer(), body).response }.getOrElse {
+        throw if (status in 200..299) it
+        else if (serverBusy(status)) ServerBusyException(status)
+        else SubsonicApiException("Subsonic request to $path failed ($status)", null)
+    }
+    if (result.status != "ok") {
+        // A code above 0 names what was wrong with the request, so trying it again wouldn't help.
+        if (serverBusy(status) && (result.error?.code ?: 0) == 0) throw ServerBusyException(status)
+        throw SubsonicApiException(result.error?.message ?: "Subsonic request to $path failed", result.error?.code)
+    }
+    return result
+}
