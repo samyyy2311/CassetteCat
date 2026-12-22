@@ -50,6 +50,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +72,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.security.SecureRandom
 import java.time.YearMonth
 import java.time.ZoneId
@@ -353,8 +356,11 @@ class DesktopRemoteRepository private constructor(context: Context) {
     }
 
     private val networkChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    // One sync at a time, with at most one waiting, so a change during a run is still picked up.
+    private val likesSyncRequests = Channel<Unit>(Channel.CONFLATED)
 
     init {
+        scope.launch { likesSyncRequests.consumeEach { syncLikes() } }
         scope.launch {
             dataStore.data.map { prefs ->
                 val host = prefs[DESKTOP_ADDRESS]?.substringBeforeLast(':')
@@ -684,7 +690,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val state = PhoneCheckIn(song.title, song.artist, isPlaying, positionMs, song.durationMs, volumePercent, artwork, look)
         val reply = apiClient.checkIn(desktop.host, desktop.port, desktop.code, state)
         if (look != null) reply.look?.newerThan(look.changedAt)?.let { appPreferences.applyComputerLook(it) }
-        if (reply.likesRevision != null && reply.likesRevision != syncedLikesRevision) scope.launch { syncLikes() }
+        if (reply.likesRevision != null && reply.likesRevision != syncedLikesRevision) likesSyncRequests.trySend(Unit)
         return reply
     }
 
@@ -708,11 +714,13 @@ class DesktopRemoteRepository private constructor(context: Context) {
             !apiClient.changeLikes(desktop.host, desktop.port, desktop.code, planned.likeOnDesktop, planned.unlikeOnDesktop)
         ) return
         // The server's likes replace the phone's on refresh, so it's told first; songs it didn't take wait for the next sync.
+        val quiet = HashSet<MusicSource>()
         val unsent = (planned.likeOnPhone + planned.unlikeOnPhone).filterTo(HashSet()) { key ->
             songsByKey.getValue(key).any { song ->
                 val server = serverLibraries[song.source] ?: return@any false
+                if (song.source in quiet) return@any true
                 runCatching { server.setFavorite(song.id, key in planned.likeOnPhone) }
-                    .onFailure { if (it is CancellationException) throw it }
+                    .onFailure { if (it is CancellationException) throw it else if (it is IOException) quiet += song.source }
                     .isFailure
             }
         }
