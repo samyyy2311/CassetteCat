@@ -127,6 +127,11 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _isCurrentSongFavorite = MutableStateFlow(false)
     val isCurrentSongFavorite: StateFlow<Boolean> = _isCurrentSongFavorite.asStateFlow()
+    // A song playing on the computer is liked through the phone's copies of it, keyed by the song's id.
+    private val phoneCopies = MutableStateFlow<Pair<String, List<Song>>?>(null)
+    val canLikeCurrentSong: StateFlow<Boolean> = combine(playbackState.map { it.currentSong }.distinctUntilChanged(), phoneCopies) { song, copies ->
+        song != null && (song.source != MusicSource.Desktop || copies?.takeIf { it.first == song.id }?.second.orEmpty().isNotEmpty())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     private val lrcLibClient = LrcLibClient(app)
     private val localLrcLoader = LocalLrcLoader(app)
@@ -227,14 +232,21 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
+            playbackState.map { it.currentSong }.distinctUntilChanged().collectLatest { song ->
+                phoneCopies.value = song?.takeIf { it.source == MusicSource.Desktop }?.let { it.id to desktop.phoneCopies(it.title, it.artist) }
+            }
+        }
+        viewModelScope.launch {
             combine(
                 playbackState.map { it.currentSong }.distinctUntilChanged(),
                 favoritesRepository.favoriteIds,
-                radioFavoritesRepository.favoriteStations
-            ) { song, favoriteIds, stations ->
+                radioFavoritesRepository.favoriteStations,
+                phoneCopies
+            ) { song, favoriteIds, stations, copies ->
                 when (song?.source) {
                     null -> false
                     MusicSource.Radio -> stations.any { it.uuid == song.id.removePrefix("radio:") }
+                    MusicSource.Desktop -> copies?.takeIf { it.first == song.id }?.second.orEmpty().any { it.id in favoriteIds }
                     else -> song.id in favoriteIds
                 }
             }.collect { _isCurrentSongFavorite.value = it }
@@ -681,11 +693,13 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleFavoriteForCurrentSong() {
-        val song = playbackState.value.currentSong?.takeIf { it.source != MusicSource.Desktop } ?: return
+        val song = playbackState.value.currentSong ?: return
+        val songs = if (song.source != MusicSource.Desktop) listOf(song)
+        else phoneCopies.value?.takeIf { it.first == song.id }?.second?.takeIf { it.isNotEmpty() } ?: return
         val newValue = !_isCurrentSongFavorite.value
         _isCurrentSongFavorite.value = newValue
         viewModelScope.launch {
-            runCatching { saveLike(song, newValue) }.onFailure {
+            runCatching { songs.forEach { saveLike(it, newValue) } }.onFailure {
                 if (playbackState.value.currentSong?.id == song.id) _isCurrentSongFavorite.value = !newValue
                 showLikeFailed()
             }

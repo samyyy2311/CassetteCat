@@ -106,6 +106,7 @@ private const val QUEUE_SONG_PREFIX = "desktop:queue:"
 private const val BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000L
 private const val LIKES_SYNC_DELAY_MS = 2_000L
 private const val LIKES_RETRY_MS = 5 * 60_000L
+private const val LIKES_CHECK_MS = 15_000L
 private const val COMPUTER_LIBRARY_PAGE = 100
 private const val REFIND_INTERVAL_MS = 30_000L
 private const val NETWORK_SETTLE_MS = 1_000L
@@ -203,6 +204,13 @@ internal fun planLikesSync(phoneLiked: Set<String>, desktopLiked: Set<String>, s
     val agreed = if (lastAgreed == null) phone + desktop
     else (phone intersect desktop) + ((phone + desktop) - lastAgreed) + (lastAgreed - shared)
     return LikesSyncPlan((agreed - phone) intersect shared, phone - agreed, (agreed - desktop) intersect shared, desktop - agreed, agreed)
+}
+
+internal fun likesSyncWanted(revision: Int, synced: Int?, retryDue: Boolean) = revision != synced || retryDue
+
+internal fun phoneCopiesOf(title: String, artist: String, songs: List<Song>): List<Song> {
+    val key = songMatchKey(title, artist)
+    return songs.filter { songMatchKey(it.title, it.artist) == key }
 }
 
 internal data class LikesSync(val plan: LikesSyncPlan, val toLike: List<Song>, val toUnlike: List<Song>, val agreedIds: Set<String>)
@@ -319,6 +327,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
     private val statsRepository = ListeningStatsRepository(context)
     private var syncedLikesRevision: Int? = null
     @Volatile private var likesRetryAtMs: Long? = null
+    @Volatile private var likesRevisionSeenAtMs = 0L
     private val playbackRepository = DevicePlaybackRepository(apiClient)
 
     val state: StateFlow<DesktopRemoteState> = combine(
@@ -381,7 +390,17 @@ class DesktopRemoteRepository private constructor(context: Context) {
     private val likesSyncRequests = Channel<Unit>(Channel.CONFLATED)
 
     init {
-        scope.launch { likesSyncRequests.consumeEach { syncLikes() } }
+        scope.launch { likesSyncRequests.consumeEach { syncLikes(onlyIfChanged = true) } }
+        // While the app is open, likes made on the computer are looked for unless check-ins or the playback status bring them.
+        scope.launch {
+            _inFront.collectLatest { inFront ->
+                while (inFront) {
+                    if (SystemClock.elapsedRealtime() - likesRevisionSeenAtMs >= LIKES_CHECK_MS) likesSyncRequests.trySend(Unit)
+                    delay(LIKES_CHECK_MS)
+                }
+            }
+        }
+        scope.launch { status.filterNotNull().collect { it.likesRevision?.let(::likesRevisionSeen) } }
         scope.launch {
             dataStore.data.map { prefs ->
                 val host = prefs[DESKTOP_ADDRESS]?.substringBeforeLast(':')
@@ -712,21 +731,30 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val state = PhoneCheckIn(song.title, song.artist, isPlaying, positionMs, song.durationMs, volumePercent, artwork, look)
         val reply = apiClient.checkIn(desktop.host, desktop.port, desktop.code, state)
         if (look != null) reply.look?.newerThan(look.changedAt)?.let { appPreferences.applyComputerLook(it) }
-        val retryDue = likesRetryAtMs?.let { SystemClock.elapsedRealtime() >= it } == true
-        if (reply.likesRevision != null && (reply.likesRevision != syncedLikesRevision || retryDue)) likesSyncRequests.trySend(Unit)
+        reply.likesRevision?.let(::likesRevisionSeen)
         return reply
     }
 
-    suspend fun syncLikes() = likesSync.withLock {
-        runCatching { syncLikesNow() }.onFailure {
+    suspend fun phoneCopies(title: String, artist: String): List<Song> = phoneCopiesOf(title, artist, localLibrary.getSongs() + serverSongs())
+
+    private fun likesRevisionSeen(revision: Int) {
+        likesRevisionSeenAtMs = SystemClock.elapsedRealtime()
+        if (likesSyncWanted(revision, syncedLikesRevision, likesRetryDue())) likesSyncRequests.trySend(Unit)
+    }
+
+    private fun likesRetryDue() = likesRetryAtMs?.let { SystemClock.elapsedRealtime() >= it } == true
+
+    suspend fun syncLikes(onlyIfChanged: Boolean = false) = likesSync.withLock {
+        runCatching { syncLikesNow(onlyIfChanged) }.onFailure {
             if (it is CancellationException) throw it
             Log.w("DesktopRemote", "Couldn't sync likes", it)
         }
     }
 
-    private suspend fun syncLikesNow() {
+    private suspend fun syncLikesNow(onlyIfChanged: Boolean) {
         val desktop = connectedDesktop() ?: return
         val remote = apiClient.getLikes(desktop.host, desktop.port, desktop.code) ?: return
+        if (onlyIfChanged && !likesSyncWanted(remote.revision, syncedLikesRevision, likesRetryDue())) return
         val songsByKey = (localLibrary.getSongs() + serverSongs()).groupBy { songMatchKey(it.title, it.artist) }
         val saved = favoritesRepository.savedLikes()
         val desktopLibrary = remote.library.toSet()

@@ -184,7 +184,7 @@ internal fun TitleRow(
     song: Song,
     isFavorite: Boolean,
     showThumbnail: Boolean,
-    onToggleFavorite: () -> Unit,
+    onToggleFavorite: (() -> Unit)?,
     onShowMenu: (() -> Unit)?,
     modifier: Modifier = Modifier,
     audioFormat: AudioTrackFormat? = null,
@@ -295,14 +295,16 @@ internal fun TitleRow(
                 if (showDetails) BluetoothOutputLabel()
             }
         }
-        PressDepthIconButton(
-            iconRes = R.drawable.lucide_ic_heart,
-            contentDescription = stringResource(
-                if (isFavorite) AppR.string.now_playing_unfavorite else AppR.string.now_playing_favorite
-            ),
-            tint = if (isFavorite) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-            onClick = onToggleFavorite
-        )
+        if (onToggleFavorite != null) {
+            PressDepthIconButton(
+                iconRes = R.drawable.lucide_ic_heart,
+                contentDescription = stringResource(
+                    if (isFavorite) AppR.string.now_playing_unfavorite else AppR.string.now_playing_favorite
+                ),
+                tint = if (isFavorite) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = onToggleFavorite
+            )
+        }
         if (onShowMenu != null) {
             PressDepthIconButton(
                 iconRes = R.drawable.lucide_ic_ellipsis_vertical,

@@ -87,7 +87,8 @@ fun MiniPlayerRow(
     val isRadio = song.source == MusicSource.Radio
     val shownActions = preferences.miniPlayerButtons.filter { it.shown }.map { it.id }
     // Radio can't skip, queue or repeat.
-    val actions = if (isRadio) listOf(MiniPlayerAction.FAVORITE) else shownActions
+    val canLike by playbackViewModel.canLikeCurrentSong.collectAsStateWithLifecycle()
+    val actions = (if (isRadio) listOf(MiniPlayerAction.FAVORITE) else shownActions).filter { canLike || it != MiniPlayerAction.FAVORITE }
 
     BoxWithConstraints(modifier = modifier) {
         // Buttons that don't fit make room for the title; each is also on Now Playing.

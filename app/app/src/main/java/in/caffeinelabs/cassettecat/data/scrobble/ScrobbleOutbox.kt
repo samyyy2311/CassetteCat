@@ -98,6 +98,10 @@ internal data class OutboxItem(
 internal data class LovedSong(val artist: String, val title: String, val album: String)
 
 // Kept in a file, so plays and loves survive blackout, no connection, or the app closing.
+// Last.fm takes only plays from this app now, so loves go to the other services.
+internal fun servicesFor(kind: OutboxItem.Kind, services: Set<String>): Set<String> =
+    if (kind == OutboxItem.Kind.LOVE) services - ScrobbleAccount.LAST_FM.id else services
+
 internal object ScrobbleOutbox {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -210,7 +214,7 @@ internal object ScrobbleOutbox {
     ) {
         loaded.await()
         val settings = ScrobbleSettingsRepository(context).settings.first()
-        val services = connectedServices(settings)
+        val services = servicesFor(kind, connectedServices(settings))
         val records = accountRecords(settings)
         mutex.withLock {
             val songs = if (!fromSync) requested else synchronized(editedDuringSync) {
@@ -257,7 +261,9 @@ internal object ScrobbleOutbox {
                 val (liked, notLiked) = library.partition { it.id in likedIds }
                 // Matched by title and artist, so another copy of a liked song isn't taken back.
                 val likedKeys = liked.mapTo(mutableSetOf()) { songMatchKey(it.title, it.artist) }
-                val lovedKeys = mutex.withLock { lovedOn.values.flatMapTo(mutableSetOf()) { it.keys } } - likedKeys
+                val lovedKeys = mutex.withLock {
+                    lovedOn.filterKeys { !it.startsWith("${ScrobbleAccount.LAST_FM.id}/") }.values.flatMapTo(mutableSetOf()) { it.keys }
+                } - likedKeys
                 val onAccounts = lovedOnAccounts(context)
                 enqueue(context, OutboxItem.Kind.LOVE, liked, loved = true, 0L, onAccounts, fromSync = true)
                 enqueue(
@@ -297,7 +303,7 @@ internal object ScrobbleOutbox {
                 withTimeoutOrNull(due?.minus(now) ?: Long.MAX_VALUE) { wake.receive() }
                 continue
             }
-            val taken = (services - next.delivered).filterTo(mutableSetOf()) { service ->
+            val taken = (servicesFor(next.kind, services) - next.delivered).filterTo(mutableSetOf()) { service ->
                 deliver(service, next, settings, settingsRepository, listenBrainz)
             }
             mutex.withLock {
@@ -322,7 +328,7 @@ internal object ScrobbleOutbox {
                 items.value.firstOrNull { it.id == next.id }?.let { waiting ->
                     val rest = items.value.filterNot { it.id == next.id }
                     val delivered = waiting.delivered + accepted
-                    items.value = if (delivered.containsAll(connectedServices(current).ifEmpty { services - taken })) {
+                    items.value = if (delivered.containsAll(servicesFor(next.kind, connectedServices(current).ifEmpty { services - taken }))) {
                         rest
                     } else {
                         val wait = (FIRST_RETRY_MS shl next.attempts.coerceAtMost(10)).coerceAtMost(LONGEST_RETRY_MS)
@@ -378,7 +384,7 @@ internal object ScrobbleOutbox {
         if (ServiceSettingsRepository(context).settings.first().offlineBlackoutMode) return emptyMap()
         val settings = ScrobbleSettingsRepository(context).settings.first()
         val records = accountRecords(settings)
-        return connectedServices(settings).mapNotNull { service ->
+        return servicesFor(OutboxItem.Kind.LOVE, connectedServices(settings)).mapNotNull { service ->
             val songs = if (service == LISTENBRAINZ) {
                 ListenBrainzClient().lovedSongs(settings.listenBrainz.userName)
             } else {

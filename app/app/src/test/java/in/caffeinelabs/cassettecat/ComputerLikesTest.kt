@@ -1,0 +1,56 @@
+package `in`.caffeinelabs.cassettecat
+
+import android.net.Uri
+import `in`.caffeinelabs.cassettecat.data.device.DevicePlaybackStatus
+import `in`.caffeinelabs.cassettecat.data.device.likesSyncWanted
+import `in`.caffeinelabs.cassettecat.data.device.phoneCopiesOf
+import `in`.caffeinelabs.cassettecat.data.library.MusicSource
+import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.scrobble.OutboxItem
+import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleAccount
+import `in`.caffeinelabs.cassettecat.data.scrobble.servicesFor
+import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ComputerLikesTest {
+    private fun song(id: String, title: String, artist: String, source: MusicSource) =
+        Song(id, title, artist, "Album", "album", 1_000L, org.mockito.Mockito.mock(Uri::class.java), source)
+
+    @Test
+    fun likesFromTheComputerAreSyncedWhenItsRevisionMovesOrARetryIsDue() {
+        assertTrue(likesSyncWanted(revision = 4, synced = null, retryDue = false))
+        assertTrue(likesSyncWanted(revision = 5, synced = 4, retryDue = false))
+        assertFalse(likesSyncWanted(revision = 4, synced = 4, retryDue = false))
+        assertTrue(likesSyncWanted(revision = 4, synced = 4, retryDue = true))
+    }
+
+    @Test
+    fun playbackStatusCarriesTheLikesRevisionAndOlderComputersStillRead() {
+        val base = """"isPlaying":true,"trackTitle":"T","trackArtist":"A","positionMs":1,"durationMs":2,"volumePercent":50,"shuffleEnabled":false,"repeatMode":0"""
+        assertEquals(7, sharedJson.decodeFromString<DevicePlaybackStatus>("{$base,\"likesRevision\":7}").likesRevision)
+        assertNull(sharedJson.decodeFromString<DevicePlaybackStatus>("{$base}").likesRevision)
+    }
+
+    @Test
+    fun songOnTheComputerIsLikedThroughThePhonesCopiesOfIt() {
+        val library = listOf(
+            song("local:1", "Song", "Artist", MusicSource.Local),
+            song("jellyfin:1", "song", "ARTIST", MusicSource.Jellyfin),
+            song("local:2", "Other", "Artist", MusicSource.Local)
+        )
+        assertEquals(listOf("local:1", "jellyfin:1"), phoneCopiesOf("Song", "Artist", library).map { it.id })
+        assertEquals(emptyList<Song>(), phoneCopiesOf("Missing", "Artist", library))
+    }
+
+    @Test
+    fun lovesGoToEveryServiceButLastFmWhilePlaysStillGoThere() {
+        val services = setOf(ScrobbleAccount.LAST_FM.id, ScrobbleAccount.LIBRE_FM.id, "listenbrainz")
+        assertEquals(setOf(ScrobbleAccount.LIBRE_FM.id, "listenbrainz"), servicesFor(OutboxItem.Kind.LOVE, services))
+        assertEquals(services, servicesFor(OutboxItem.Kind.SCROBBLE, services))
+        assertTrue(servicesFor(OutboxItem.Kind.LOVE, setOf(ScrobbleAccount.LAST_FM.id)).isEmpty())
+    }
+}
