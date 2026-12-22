@@ -1,6 +1,7 @@
 package `in`.caffeinelabs.cassettecat
 
 import `in`.caffeinelabs.cassettecat.data.playback.sleepFade
+import `in`.caffeinelabs.cassettecat.data.playback.fromChosenSource
 import `in`.caffeinelabs.cassettecat.data.device.checkInDelayMs
 import `in`.caffeinelabs.cassettecat.data.backup.RestorePutBackException
 import `in`.caffeinelabs.cassettecat.data.backup.applyOrPutBack
@@ -2224,6 +2225,19 @@ class CoreLogicTest {
         assertTrue(LibrarySourceFilter.LOCAL.showsPhoneSongs())
         assertFalse(LibrarySourceFilter.SUBSONIC.showsPhoneSongs())
         assertFalse(LibrarySourceFilter.JELLYFIN.showsPhoneSongs())
+    }
+
+    @Test
+    fun autoplayKeepsToTheSourceChosenInTheLibrary() {
+        val phone = localSong("p", "P", 1_000)
+        val jellyfin = phone.copy(id = "j", source = MusicSource.Jellyfin)
+        val subsonic = phone.copy(id = "s", source = MusicSource.Subsonic)
+        val all = listOf(phone, jellyfin, subsonic)
+        assertEquals(listOf(phone), all.fromChosenSource("LOCAL"))
+        assertEquals(listOf(jellyfin), all.fromChosenSource("JELLYFIN"))
+        assertEquals(listOf(subsonic), all.fromChosenSource("SUBSONIC"))
+        assertEquals(all, all.fromChosenSource("ALL"))
+        assertEquals(all, all.fromChosenSource("SOMETHING_OLD"))
     }
 
     @Test
