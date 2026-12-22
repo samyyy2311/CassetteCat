@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.streaming.subsonic
 
+import `in`.caffeinelabs.cassettecat.data.stats.parseTime
 import `in`.caffeinelabs.cassettecat.data.library.LibraryLoad
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
@@ -142,6 +143,7 @@ private fun SubsonicSong.toSong(client: SubsonicApiClient, album: SubsonicAlbum)
         isFavorite = starred != null,
         genres = listOfNotNull(genre),
         releaseYear = album.year,
+        dateAddedMs = created?.let(::parseTime) ?: 0L,
         trackNumber = track?.takeIf { it > 0 },
         discNumber = discNumber?.takeIf { it > 0 }
     )

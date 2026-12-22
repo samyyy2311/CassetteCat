@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.streaming.jellyfin
 
+import `in`.caffeinelabs.cassettecat.data.stats.parseTime
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
@@ -82,6 +83,7 @@ private fun JellyfinItem.toSong(client: JellyfinApiClient, accessToken: String):
         isFavorite = UserData?.IsFavorite ?: false,
         genres = Genres,
         releaseYear = ProductionYear,
+        dateAddedMs = DateCreated?.let(::parseTime) ?: 0L,
         filePath = Path,
         trackNumber = IndexNumber?.takeIf { it > 0 },
         discNumber = ParentIndexNumber?.takeIf { it > 0 }

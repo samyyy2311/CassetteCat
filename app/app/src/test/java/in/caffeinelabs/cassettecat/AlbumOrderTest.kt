@@ -8,6 +8,10 @@ import `in`.caffeinelabs.cassettecat.data.library.leadingNumber
 import `in`.caffeinelabs.cassettecat.data.library.trackAndDisc
 import `in`.caffeinelabs.cassettecat.data.streaming.SavedSong
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
+import `in`.caffeinelabs.cassettecat.ui.screens.library.AlbumGroup
+import `in`.caffeinelabs.cassettecat.ui.screens.library.AlbumSortOrder
+import `in`.caffeinelabs.cassettecat.ui.screens.library.SortDirection
+import `in`.caffeinelabs.cassettecat.ui.screens.library.comparator
 import `in`.caffeinelabs.cassettecat.ui.screens.library.groupedByAlbum
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -48,10 +52,29 @@ class AlbumOrderTest {
         assertEquals(listOf("First", "Second", "Third"), group.songs.map { it.title })
     }
 
+    private fun album(name: String, year: Int?, addedMs: Long, durationMs: Long) = AlbumGroup(
+        name, name, "Artist",
+        listOf(Song(name, name, "Artist", name, name, durationMs, org.mockito.Mockito.mock(Uri::class.java), MusicSource.Local, releaseYear = year, dateAddedMs = addedMs))
+    )
+
+    @Test
+    fun albumsSortByYearDurationAndDateAddedWithMissingValuesLastBothWays() {
+        val albums = listOf(album("B", 2001, 300, 20), album("A", null, 0, 30), album("C", 1999, 100, 10), album("D", 2001, 200, 40))
+        fun sorted(order: AlbumSortOrder, direction: SortDirection) = albums.sortedWith(order.comparator(direction)).map { it.album }
+        assertEquals(listOf("C", "B", "D", "A"), sorted(AlbumSortOrder.YEAR, SortDirection.ASCENDING))
+        assertEquals(listOf("B", "D", "C", "A"), sorted(AlbumSortOrder.YEAR, SortDirection.DESCENDING))
+        assertEquals(listOf("C", "D", "B", "A"), sorted(AlbumSortOrder.DATE_ADDED, SortDirection.ASCENDING))
+        assertEquals(listOf("B", "D", "C", "A"), sorted(AlbumSortOrder.DATE_ADDED, SortDirection.DESCENDING))
+        assertEquals(listOf("C", "B", "A", "D"), sorted(AlbumSortOrder.DURATION, SortDirection.ASCENDING))
+        assertEquals(listOf("D", "A", "B", "C"), sorted(AlbumSortOrder.DURATION, SortDirection.DESCENDING))
+        assertEquals(listOf("D", "C", "B", "A"), sorted(AlbumSortOrder.ALBUM, SortDirection.DESCENDING))
+    }
+
     @Test
     fun serverSongsSavedBeforeTrackNumbersStillLoad() {
         val old = sharedJson.decodeFromString<SavedSong>("""{"id":"jellyfin:1","title":"T","artist":"A","album":"B","albumId":"b","durationMs":1}""")
         assertNull(old.trackNumber)
         assertNull(old.discNumber)
+        assertEquals(0L, old.dateAddedMs)
     }
 }

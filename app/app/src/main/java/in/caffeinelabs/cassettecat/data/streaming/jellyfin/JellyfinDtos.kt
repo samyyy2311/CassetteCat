@@ -39,7 +39,8 @@ data class JellyfinItem(
     val Path: String? = null,
     val Artists: List<String> = emptyList(),
     val IndexNumber: Int? = null,
-    val ParentIndexNumber: Int? = null
+    val ParentIndexNumber: Int? = null,
+    val DateCreated: String? = null
 )
 
 @Serializable

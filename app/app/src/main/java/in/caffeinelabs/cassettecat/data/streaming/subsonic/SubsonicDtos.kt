@@ -81,5 +81,6 @@ data class SubsonicSong(
     val starred: String? = null,
     val genre: String? = null,
     val track: Int? = null,
-    val discNumber: Int? = null
+    val discNumber: Int? = null,
+    val created: String? = null
 )

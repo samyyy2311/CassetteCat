@@ -316,7 +316,7 @@ internal fun SortOptionCard(
         if (selected) {
             val ascending = direction == SortDirection.ASCENDING
             val directionText = stringResource(
-                if (option.kind == SortKind.COUNT) {
+                if (option.kind.numeric) {
                     if (ascending) AppR.string.library_sort_low_high else AppR.string.library_sort_high_low
                 } else {
                     if (ascending) AppR.string.library_sort_a_z else AppR.string.library_sort_z_a
