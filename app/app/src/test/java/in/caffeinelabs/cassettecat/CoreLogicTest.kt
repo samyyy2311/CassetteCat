@@ -488,30 +488,31 @@ class CoreLogicTest {
         val both = songMatchKey("Both", "Artist")
         val library = setOf(songMatchKey("File", "Artist"), jelly, both)
         val none = emptySet<String>()
+        val keyOf = songs.associate { it.id to songMatchKey(it.title, it.artist) }
         fun ids(found: List<Song>) = found.map { it.id }.toSet()
         fun sync(liked: Set<String>, desktop: Set<String>, agreed: Set<String>?, agreedIds: Set<String>?, unsent: Set<String> = none, byKey: Map<String, List<Song>> = withServer, edited: Set<String> = none) =
-            likesSyncFor(byKey, liked, library, desktop, agreed, agreedIds, edited, unsent)
+            likesSyncFor(byKey, liked, library, desktop, agreed, agreedIds?.associateWith(keyOf::getValue), edited, unsent)
 
         val first = sync(setOf("jellyfin:2"), none, agreed = null, agreedIds = null)
         assertEquals(setOf(jelly), first.plan.likeOnDesktop)
-        assertEquals(setOf("jellyfin:2"), first.agreedIds)
+        assertEquals(setOf("jellyfin:2"), first.agreedCopies.keys)
         assertEquals(setOf("jellyfin:2"), ids(sync(none, setOf(jelly), none, none).toLike))
         assertEquals(setOf("jellyfin:2"), ids(sync(setOf("jellyfin:2"), none, setOf(jelly), setOf("jellyfin:2")).toUnlike))
         assertEquals(setOf(jelly), sync(none, setOf(jelly), setOf(jelly), setOf("jellyfin:2")).plan.unlikeOnDesktop)
 
         val likedFromDesktop = sync(none, setOf(both), none, none)
         assertEquals(setOf("local:3", "subsonic:3"), ids(likedFromDesktop.toLike))
-        val oneCopyUnliked = sync(setOf("subsonic:3"), setOf(both), likedFromDesktop.plan.agreed, likedFromDesktop.agreedIds)
+        val oneCopyUnliked = sync(setOf("subsonic:3"), setOf(both), likedFromDesktop.plan.agreed, likedFromDesktop.agreedCopies.keys)
         assertEquals(setOf(both), oneCopyUnliked.plan.unlikeOnDesktop)
         assertEquals(setOf("subsonic:3"), ids(oneCopyUnliked.toUnlike))
-        assertFalse("subsonic:3" in oneCopyUnliked.agreedIds)
+        assertFalse("subsonic:3" in oneCopyUnliked.agreedCopies.keys)
 
         val copySeenSince = sync(setOf("local:3"), setOf(both), setOf(both), setOf("local:3"))
         assertEquals(none, copySeenSince.plan.unlikeOnDesktop + copySeenSince.plan.unlikeOnPhone)
         assertEquals(setOf("subsonic:3"), ids(copySeenSince.toLike))
         val copyRefused = sync(setOf("local:3"), setOf(both), setOf(both), setOf("local:3"), unsent = setOf(both))
         assertEquals(emptyList<Song>(), copyRefused.toLike + copyRefused.toUnlike)
-        assertEquals(setOf("local:3"), copyRefused.agreedIds)
+        assertEquals(setOf("local:3"), copyRefused.agreedCopies.keys)
         assertTrue(both in copyRefused.plan.agreed)
 
         val replacementOnly = filesOnly.filterKeys { it == both }
@@ -522,10 +523,20 @@ class CoreLogicTest {
         assertEquals(setOf(both), replacementUnliked.plan.unlikeOnDesktop)
         assertEquals(emptyList<Song>(), replacementUnliked.toLike)
 
+        val unlikedWhileHidden = sync(setOf("subsonic:3"), setOf(both), setOf(both), setOf("local:3", "subsonic:3"), byKey = filesOnly)
+        assertEquals(setOf(both), unlikedWhileHidden.plan.unlikeOnDesktop)
+        val hiddenCopyBack = sync(setOf("subsonic:3"), none, unlikedWhileHidden.plan.agreed, unlikedWhileHidden.agreedCopies.keys)
+        assertEquals(setOf("subsonic:3"), ids(hiddenCopyBack.toUnlike))
+        assertEquals(none, hiddenCopyBack.plan.likeOnDesktop + hiddenCopyBack.agreedCopies.keys)
+        val likedAgainByHand = sync(setOf("subsonic:3"), none, unlikedWhileHidden.plan.agreed, unlikedWhileHidden.agreedCopies.keys, edited = setOf("subsonic:3"))
+        assertEquals(setOf(both), likedAgainByHand.plan.likeOnDesktop)
+        val retagged = likesSyncFor(withServer, setOf("jellyfin:2"), library, none, setOf("oldkey"), mapOf("jellyfin:2" to "oldkey"))
+        assertEquals(setOf(jelly), retagged.plan.likeOnDesktop)
+
         val serverMissing = sync(setOf("local:3", "subsonic:3"), setOf(jelly, both), setOf(jelly, both), setOf("jellyfin:2", "local:3", "subsonic:3"), byKey = filesOnly)
         assertEquals(none, serverMissing.plan.unlikeOnDesktop + serverMissing.plan.likeOnPhone + serverMissing.plan.unlikeOnPhone)
         assertEquals(setOf(jelly, both), serverMissing.plan.agreed)
-        assertEquals(setOf("jellyfin:2", "local:3", "subsonic:3"), serverMissing.agreedIds)
+        assertEquals(setOf("jellyfin:2", "local:3", "subsonic:3"), serverMissing.agreedCopies.keys)
 
         val beforeIdsWereKept = sync(setOf("subsonic:3"), setOf(both), setOf(both), agreedIds = null)
         assertEquals(setOf(both), beforeIdsWereKept.plan.unlikeOnDesktop)
@@ -535,10 +546,10 @@ class CoreLogicTest {
 
         val likeNotTaken = sync(none, setOf(jelly), none, none, unsent = setOf(jelly))
         assertEquals(emptyList<Song>(), likeNotTaken.toLike)
-        assertEquals(setOf("jellyfin:2"), ids(sync(none, setOf(jelly), likeNotTaken.plan.agreed, likeNotTaken.agreedIds).toLike))
+        assertEquals(setOf("jellyfin:2"), ids(sync(none, setOf(jelly), likeNotTaken.plan.agreed, likeNotTaken.agreedCopies.keys).toLike))
         val unlikeNotTaken = sync(setOf("jellyfin:2"), none, setOf(jelly), setOf("jellyfin:2"), unsent = setOf(jelly))
         assertEquals(emptyList<Song>(), unlikeNotTaken.toUnlike)
-        assertEquals(setOf("jellyfin:2"), ids(sync(setOf("jellyfin:2"), none, unlikeNotTaken.plan.agreed, unlikeNotTaken.agreedIds).toUnlike))
+        assertEquals(setOf("jellyfin:2"), ids(sync(setOf("jellyfin:2"), none, unlikeNotTaken.plan.agreed, unlikeNotTaken.agreedCopies.keys).toUnlike))
     }
 
     @Test
