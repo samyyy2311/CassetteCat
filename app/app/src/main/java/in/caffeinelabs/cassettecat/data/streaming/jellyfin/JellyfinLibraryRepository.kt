@@ -82,6 +82,8 @@ private fun JellyfinItem.toSong(client: JellyfinApiClient, accessToken: String):
         isFavorite = UserData?.IsFavorite ?: false,
         genres = Genres,
         releaseYear = ProductionYear,
-        filePath = Path
+        filePath = Path,
+        trackNumber = IndexNumber?.takeIf { it > 0 },
+        discNumber = ParentIndexNumber?.takeIf { it > 0 }
     )
 }

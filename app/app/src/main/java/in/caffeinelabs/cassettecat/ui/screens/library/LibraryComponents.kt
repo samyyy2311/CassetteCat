@@ -282,7 +282,7 @@ internal fun RowScope.SongListRowContent(
                 )
             } else {
                 Text(
-                    "$trackNumber",
+                    if (trackNumber > 0) "$trackNumber" else "",
                     style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

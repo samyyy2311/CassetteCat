@@ -1,5 +1,7 @@
 package `in`.caffeinelabs.cassettecat.data.library.local
 
+import `in`.caffeinelabs.cassettecat.data.library.leadingNumber
+import `in`.caffeinelabs.cassettecat.data.library.trackAndDisc
 import android.util.Log
 import android.content.ContentUris
 import android.content.Context
@@ -72,7 +74,9 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
                 MediaStore.Audio.Media.YEAR,
                 MediaStore.Audio.Media.DATE_ADDED,
                 MediaStore.Audio.Media.DATA,
-                MediaStore.Audio.Media.GENRE
+                MediaStore.Audio.Media.GENRE,
+                MediaStore.Audio.Media.TRACK,
+                MediaStore.Audio.Media.DISC_NUMBER
             )
         } else {
             arrayOf(
@@ -84,7 +88,8 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
                 MediaStore.Audio.Media.DURATION,
                 MediaStore.Audio.Media.YEAR,
                 MediaStore.Audio.Media.DATE_ADDED,
-                MediaStore.Audio.Media.DATA
+                MediaStore.Audio.Media.DATA,
+                MediaStore.Audio.Media.TRACK
             )
         }
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
@@ -107,6 +112,8 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
             val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
             val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
             val genreCol = if (hasDirectGenreColumn) cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.GENRE) else -1
+            val trackCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
+            val discCol = if (hasDirectGenreColumn) cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISC_NUMBER) else -1
 
             while (cursor.moveToNext()) {
                 val path = cursor.getString(dataCol) ?: ""
@@ -117,6 +124,7 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
                 } else {
                     genreByAudioId?.get(id)
                 }
+                val (track, disc) = trackAndDisc(cursor.getInt(trackCol), if (discCol >= 0) leadingNumber(cursor.getString(discCol)) else null)
                 songs += Song(
                     id = songId,
                     title = cursor.getString(titleCol) ?: "Unknown",
@@ -133,7 +141,9 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
                     genres = genre?.let { listOf(it) } ?: emptyList(),
                     releaseYear = cursor.getInt(yearCol).takeIf { it > 0 },
                     dateAddedMs = cursor.getLong(dateAddedCol) * 1_000L,
-                    filePath = path
+                    filePath = path,
+                    trackNumber = track,
+                    discNumber = disc
                 )
             }
         }

@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
+import `in`.caffeinelabs.cassettecat.data.library.inAlbumOrder
 import `in`.caffeinelabs.cassettecat.data.library.AlbumCoverRepository
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.FolderCoverRepository
@@ -685,7 +686,7 @@ fun AlbumDetailScreen(
     val sourceFilter by libraryViewModel.sourceFilter.collectAsStateWithLifecycle()
     val library = (uiState as? LibraryUiState.Loaded)?.songs.orEmpty()
     val allSongs = library.filter { it.albumId == albumId }
-    val songs = allSongs.filterBySource(sourceFilter).ifEmpty { allSongs }
+    val songs = allSongs.filterBySource(sourceFilter).ifEmpty { allSongs }.inAlbumOrder()
     // Albums credited to several names rarely have others under all of them.
     val mainArtist = songs.firstOrNull()?.artist?.splitArtists()?.firstOrNull()
     val moreByArtist = remember(library, albumId, mainArtist) {
@@ -1015,18 +1016,30 @@ private fun LibraryGroupDetailScreen(
                     )
                 }
             }
+            val discs = albumHeroSong != null && songs.mapNotNullTo(HashSet()) { song -> song.discNumber.takeIf { song.trackNumber != null } }.size > 1
             itemsIndexed(songs, key = { _, song -> song.id }, contentType = { _, _ -> "song" }) { index, song ->
-                val onSongClick = {
-                    playbackViewModel.play(songs, songs.indexOfFirst { it.id == song.id }, onFirstPlay = onNavigateToNowPlaying)
-                }
-                QueueSwipeBox(song, playbackViewModel) {
-                    SongRow(
-                        song = song,
-                        onMoreClick = { songForOptions = song },
-                        trackNumber = if (albumHeroSong != null) index + 1 else null,
-                        albumArtist = albumHeroSong?.artist,
-                        onClick = onSongClick
-                    )
+                val disc = song.discNumber.takeIf { discs && song.trackNumber != null }
+                Column {
+                    if (disc != null && disc != songs.getOrNull(index - 1)?.discNumber) {
+                        Text(
+                            stringResource(AppR.string.album_disc, disc),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = IbmPlexMonoFontFamily),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 4.dp)
+                        )
+                    }
+                    val onSongClick = {
+                        playbackViewModel.play(songs, songs.indexOfFirst { it.id == song.id }, onFirstPlay = onNavigateToNowPlaying)
+                    }
+                    QueueSwipeBox(song, playbackViewModel) {
+                        SongRow(
+                            song = song,
+                            onMoreClick = { songForOptions = song },
+                            trackNumber = if (albumHeroSong != null) song.trackNumber ?: 0 else null,
+                            albumArtist = albumHeroSong?.artist,
+                            onClick = onSongClick
+                        )
+                    }
                 }
             }
             if (metadata.isNotEmpty()) {

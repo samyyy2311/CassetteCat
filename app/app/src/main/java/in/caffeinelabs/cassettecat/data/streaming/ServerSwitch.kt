@@ -72,13 +72,18 @@ data class SavedSong(
     val isFavorite: Boolean = false,
     val genres: List<String> = emptyList(),
     val releaseYear: Int? = null,
-    val filePath: String? = null
+    val filePath: String? = null,
+    val trackNumber: Int? = null,
+    val discNumber: Int? = null
 ) {
-    internal fun toSong(source: MusicSource, contentUri: Uri, artUri: Uri?) =
-        Song(id, title, artist, album, albumId, durationMs, contentUri, source, artUri, isFavorite, genres, releaseYear, filePath = filePath)
+    internal fun toSong(source: MusicSource, contentUri: Uri, artUri: Uri?) = Song(
+        id, title, artist, album, albumId, durationMs, contentUri, source, artUri, isFavorite, genres, releaseYear,
+        filePath = filePath, trackNumber = trackNumber, discNumber = discNumber
+    )
 }
 
-internal fun Song.saved() = SavedSong(id, title, artist, album, albumId, durationMs, coverId(artUri?.toString()), isFavorite, genres, releaseYear, filePath)
+internal fun Song.saved() =
+    SavedSong(id, title, artist, album, albumId, durationMs, coverId(artUri?.toString()), isFavorite, genres, releaseYear, filePath, trackNumber, discNumber)
 
 // Subsonic names the cover by its id parameter, Jellyfin by the item in its path.
 internal fun coverId(link: String?): String? {

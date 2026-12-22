@@ -34,7 +34,26 @@ data class Song(
     val dateAddedMs: Long = 0L,
     val filePath: String? = null,
     val bitrateKbps: Int = 0,
-    val country: String = ""
+    val country: String = "",
+    val trackNumber: Int? = null,
+    val discNumber: Int? = null
 )
+
+/** MediaStore can pack the disc into the thousands, so 1003 is disc 1, track 3. */
+fun trackAndDisc(track: Int?, disc: Int? = null): Pair<Int?, Int?> {
+    val packed = track ?: 0
+    return (packed % 1000).takeIf { it > 0 } to (disc?.takeIf { it > 0 } ?: (packed / 1000).takeIf { it > 0 })
+}
+
+/** Tags like "2/3" give the disc or track before the total. */
+fun leadingNumber(text: String?): Int? = text?.trim()?.takeWhile { it.isDigit() }?.toIntOrNull()?.takeIf { it > 0 }
+
+/** By disc then track, with songs that have no track number last by title. */
+val albumOrder: Comparator<Song> = compareBy<Song> { it.trackNumber == null }
+    .thenBy { if (it.trackNumber == null) 0 else it.discNumber ?: 1 }
+    .thenBy { it.trackNumber ?: 0 }
+    .thenBy { it.title.lowercase() }
+
+fun List<Song>.inAlbumOrder(): List<Song> = sortedWith(albumOrder)
 
 fun songMatchKey(title: String, artist: String): String = title.trim().lowercase() + "\u001f" + artist.trim().lowercase()

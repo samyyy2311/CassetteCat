@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import `in`.caffeinelabs.cassettecat.R
+import `in`.caffeinelabs.cassettecat.data.library.inAlbumOrder
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistRepository
@@ -177,7 +178,7 @@ class MediaLibraryTree(private val context: Context) {
                 .sortedBy { it.mediaMetadata.title?.toString()?.lowercase() }
 
             parentId.startsWith(ALBUM_PREFIX) ->
-                songs.filter { it.albumId == parentId.removePrefix(ALBUM_PREFIX) }.map { it.toMediaItem(context) }
+                songs.filter { it.albumId == parentId.removePrefix(ALBUM_PREFIX) }.inAlbumOrder().map { it.toMediaItem(context) }
 
             parentId == ARTISTS_ID -> songs.map { it.artist }.distinct().sortedBy { it.lowercase() }
                 .map { folderItem(ARTIST_PREFIX + it, it) }

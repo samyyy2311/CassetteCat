@@ -141,6 +141,8 @@ private fun SubsonicSong.toSong(client: SubsonicApiClient, album: SubsonicAlbum)
         artUri = coverArtId?.let { client.coverArtUrl(it).toUri() },
         isFavorite = starred != null,
         genres = listOfNotNull(genre),
-        releaseYear = album.year
+        releaseYear = album.year,
+        trackNumber = track?.takeIf { it > 0 },
+        discNumber = discNumber?.takeIf { it > 0 }
     )
 }

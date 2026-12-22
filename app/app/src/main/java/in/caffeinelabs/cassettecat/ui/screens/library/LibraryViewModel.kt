@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository
+import `in`.caffeinelabs.cassettecat.data.library.inAlbumOrder
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryFolderRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
@@ -127,7 +128,7 @@ fun List<Song>.groupedByArtist(): List<ArtistGroup> {
 internal val artistOrder = compareBy<ArtistGroup> { symbolOrNumberFirst(it.artist) }.thenBy { it.artist.sortKey() }
 
 fun List<Song>.groupedByAlbum(): List<AlbumGroup> =
-    groupBy { it.albumId }.map { (id, songs) -> AlbumGroup(id, songs.first().album, songs.first().artist, songs) }
+    groupBy { it.albumId }.map { (id, songs) -> AlbumGroup(id, songs.first().album, songs.first().artist, songs.inAlbumOrder()) }
         .sortedWith(compareBy<AlbumGroup> { symbolOrNumberFirst(it.album) }.thenBy { it.album.sortKey() })
 
 fun Song.effectiveGenres(): List<String> = genres.ifEmpty { listOf("Unknown Genre") }

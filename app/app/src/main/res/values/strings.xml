@@ -1240,6 +1240,7 @@
     <string name="artist_section_appears_on">Appears On</string>
     <string name="artist_section_popular">Popular Songs</string>
     <string name="album_section_tracks">Tracks</string>
+    <string name="album_disc">Disc %1$d</string>
     <string name="album_options_title">Album Options</string>
     <plurals name="library_tracks">
         <item quantity="one">%1$d track</item>
