@@ -80,8 +80,6 @@ import `in`.caffeinelabs.cassettecat.data.library.FolderCoverStorage
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.isFromAnotherDevice
-import `in`.caffeinelabs.cassettecat.ui.components.color
-import `in`.caffeinelabs.cassettecat.ui.components.label
 import `in`.caffeinelabs.cassettecat.ui.components.SourceTag
 import `in`.caffeinelabs.cassettecat.data.library.ArtistBiography
 import `in`.caffeinelabs.cassettecat.data.library.WikipediaInfoLoader
@@ -1404,17 +1402,7 @@ private fun AlbumDetailHeader(
             onMix = onMix,
             tag = {
                 if (song.source in taggedSources) {
-                    val sourceColor = song.source.color()
-                    Text(
-                        text = song.source.label(),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily, fontSize = 10.sp),
-                        color = sourceColor,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(100.dp))
-                            .background(sourceColor.copy(alpha = 0.14f))
-                            .border(1.dp, sourceColor.copy(alpha = 0.3f), RoundedCornerShape(100.dp))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    SourceTag(song.source)
                 }
             }
         ) {

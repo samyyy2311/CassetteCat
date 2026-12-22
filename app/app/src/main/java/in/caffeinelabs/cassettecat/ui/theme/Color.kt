@@ -17,9 +17,6 @@ val TextPrimary = Color(0xFFF5F0EC)
 val TextSecondary = Color(0xFFA8A29A)
 val OnRecordRed = Color(0xFF000000)
 
-val SubsonicOrange = Color(0xFFFF8500)
-val JellyfinBlue = Color(0xFF00A4DC)
-
 val MilestoneBronze = Color(0xFFB27A4E)
 val MilestoneSilver = Color(0xFFBFC5CC)
 val MilestoneGold = Color(0xFFD9AE45)

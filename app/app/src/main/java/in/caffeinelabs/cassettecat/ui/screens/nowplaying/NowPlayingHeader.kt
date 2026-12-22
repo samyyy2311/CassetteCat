@@ -43,10 +43,9 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
-import `in`.caffeinelabs.cassettecat.ui.components.color
-import `in`.caffeinelabs.cassettecat.ui.components.label
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.playback.AudioTrackFormat
+import `in`.caffeinelabs.cassettecat.ui.components.SourceTag
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
@@ -272,25 +271,7 @@ internal fun TitleRow(
                     audioFormat?.let { AudioQualityBadge(audioFormat = it) }
                 }
                 if (song.source != MusicSource.Local && song.source != MusicSource.Desktop) {
-                    val sourceColor = song.source.color()
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(sourceColor.copy(alpha = 0.12f))
-                            .border(0.5.dp, sourceColor.copy(alpha = 0.45f), RoundedCornerShape(3.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.5.dp)
-                    ) {
-                        Text(
-                            text = song.source.label(),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = IbmPlexMonoFontFamily,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.3.sp
-                            ),
-                            color = sourceColor
-                        )
-                    }
+                    SourceTag(song.source)
                 }
                 if (showDetails) BluetoothOutputLabel()
             }
