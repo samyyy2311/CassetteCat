@@ -15,6 +15,8 @@ import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicLibraryRepository
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -40,6 +42,8 @@ import android.service.quicksettings.TileService
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
 import android.view.KeyEvent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.IntentCompat
 import androidx.core.graphics.scale
 import androidx.media3.common.AudioAttributes
@@ -126,6 +130,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 @UnstableApi
 class PlaybackService : MediaLibraryService() {
     private var mediaSession: MediaLibrarySession? = null
+    private var startedByButton = false
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val scrobbleManager by lazy { ScrobbleManager(this, serviceScope) }
     private lateinit var favoritesRepository: FavoritesRepository
@@ -775,6 +780,30 @@ class PlaybackService : MediaLibraryService() {
         super.onDestroy()
     }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == Intent.ACTION_MEDIA_BUTTON) startedByButton = true
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    // Android crashes the app if a service started by a button never shows a notification.
+    private fun closeWithNothingToPlay() {
+        val channel = DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(channel, getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW)
+        )
+        val notification = NotificationCompat.Builder(this, channel)
+            .setSmallIcon(R.drawable.ic_notification_small)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
+            .build()
+        try {
+            startForeground(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID, notification)
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        } catch (e: IllegalStateException) {
+            Log.w("PlaybackService", "Couldn't close cleanly with nothing to play", e)
+        }
+        stopSelf()
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
 
     override fun onUpdateNotificationAsync(session: MediaSession, startInForegroundRequired: Boolean): ListenableFuture<Void?> {
@@ -963,12 +992,15 @@ class PlaybackService : MediaLibraryService() {
             // Nothing is loaded after the app closed, so pick up the saved queue.
             val future = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
             serviceScope.launch {
-                runCatching { savedQueue() }
-                    .onSuccess { queue ->
-                        if (queue != null) future.set(queue)
-                        else future.setException(IllegalStateException("No saved queue to resume"))
-                    }
-                    .onFailure { future.setException(it) }
+                val queue = runCatching { savedQueue() }
+                    .onFailure { Log.w("PlaybackService", "Couldn't load the saved queue", it) }
+                    .getOrNull()
+                if (queue != null) {
+                    future.set(queue)
+                } else {
+                    future.setException(IllegalStateException("No saved queue to resume"))
+                    if (startedByButton) closeWithNothingToPlay()
+                }
             }
             return future
         }
