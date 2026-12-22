@@ -252,6 +252,7 @@ import androidx.datastore.preferences.core.preferencesOf
 import `in`.caffeinelabs.cassettecat.data.library.LIKES_STARTED_OVER
 import `in`.caffeinelabs.cassettecat.data.library.recoverLikesFromDesktop
 import `in`.caffeinelabs.cassettecat.data.library.savedLikes
+import `in`.caffeinelabs.cassettecat.data.library.setLike
 import `in`.caffeinelabs.cassettecat.data.scrobble.OutboxItem
 import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleAccount
 import `in`.caffeinelabs.cassettecat.data.scrobble.itemsStillWanted
@@ -434,6 +435,15 @@ class CoreLogicTest {
     }
 
     @Test
+    fun likesChangedByHandAreRememberedForTheNextSync() {
+        val prefs = mutablePreferencesOf()
+        prefs.setLike("local:1", true)
+        prefs.setLike("local:2", false)
+        assertEquals(setOf("local:1"), prefs.savedLikes().ids)
+        assertEquals(setOf("local:1", "local:2"), prefs.savedLikes().edited)
+    }
+
+    @Test
     fun oldLikesAreKeptUntilTheAccountSignedInToAgainHasThem() {
         val old = OutboxItem(1L, OutboxItem.Kind.LOVE, "Artist", "Title", "Album")
         val now = System.currentTimeMillis()
@@ -479,8 +489,8 @@ class CoreLogicTest {
         val library = setOf(songMatchKey("File", "Artist"), jelly, both)
         val none = emptySet<String>()
         fun ids(found: List<Song>) = found.map { it.id }.toSet()
-        fun sync(liked: Set<String>, desktop: Set<String>, agreed: Set<String>?, agreedIds: Set<String>?, unsent: Set<String> = none, byKey: Map<String, List<Song>> = withServer) =
-            likesSyncFor(byKey, liked, library, desktop, agreed, agreedIds, unsent)
+        fun sync(liked: Set<String>, desktop: Set<String>, agreed: Set<String>?, agreedIds: Set<String>?, unsent: Set<String> = none, byKey: Map<String, List<Song>> = withServer, edited: Set<String> = none) =
+            likesSyncFor(byKey, liked, library, desktop, agreed, agreedIds, edited, unsent)
 
         val first = sync(setOf("jellyfin:2"), none, agreed = null, agreedIds = null)
         assertEquals(setOf(jelly), first.plan.likeOnDesktop)
@@ -503,6 +513,14 @@ class CoreLogicTest {
         assertEquals(emptyList<Song>(), copyRefused.toLike + copyRefused.toUnlike)
         assertEquals(setOf("local:3"), copyRefused.agreedIds)
         assertTrue(both in copyRefused.plan.agreed)
+
+        val replacementOnly = filesOnly.filterKeys { it == both }
+        val copyReplaced = sync(none, setOf(both), setOf(both), setOf("subsonic:3"), byKey = replacementOnly)
+        assertEquals(setOf("local:3"), ids(copyReplaced.toLike))
+        assertEquals(none, copyReplaced.plan.unlikeOnDesktop)
+        val replacementUnliked = sync(none, setOf(both), setOf(both), setOf("subsonic:3"), byKey = replacementOnly, edited = setOf("local:3"))
+        assertEquals(setOf(both), replacementUnliked.plan.unlikeOnDesktop)
+        assertEquals(emptyList<Song>(), replacementUnliked.toLike)
 
         val serverMissing = sync(setOf("local:3", "subsonic:3"), setOf(jelly, both), setOf(jelly, both), setOf("jellyfin:2", "local:3", "subsonic:3"), byKey = filesOnly)
         assertEquals(none, serverMissing.plan.unlikeOnDesktop + serverMissing.plan.likeOnPhone + serverMissing.plan.unlikeOnPhone)

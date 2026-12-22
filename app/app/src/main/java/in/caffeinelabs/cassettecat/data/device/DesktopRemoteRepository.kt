@@ -223,10 +223,11 @@ internal fun phoneCopiesOf(title: String, artist: String, songs: List<Song>): Li
     return songs.filter { songMatchKey(it.title, it.artist) == key }
 }
 
-internal data class LikesSync(val plan: LikesSyncPlan, val toLike: List<Song>, val toUnlike: List<Song>, val agreedIds: Set<String>)
+internal data class LikesSync(val plan: LikesSyncPlan, val toLike: List<Song>, val toUnlike: List<Song>, val agreedIds: Set<String>, val settledIds: Set<String>)
 
 /**
  * An agreed song stays liked until a copy liked at that agreement is unliked, and copies seen since are brought in line.
+ * With none of those copies left, only a copy unliked by hand, so in [edited], counts as an unlike.
  * Songs left out of [songsByKey], or in [unsent], keep their last agreed like.
  */
 internal fun likesSyncFor(
@@ -236,6 +237,7 @@ internal fun likesSyncFor(
     desktopLiked: Set<String>,
     lastAgreed: Set<String>?,
     agreedIds: Set<String>?,
+    edited: Set<String> = emptySet(),
     unsent: Set<String> = emptySet()
 ): LikesSync {
     val phoneLiked = songsByKey.filter { (key, songs) ->
@@ -243,6 +245,7 @@ internal fun likesSyncFor(
             lastAgreed == null || key !in lastAgreed -> songs.any { it.id in likedIds }
             // Agreed before copies were remembered, when only the phone's own files took part.
             agreedIds == null -> songs.filter { it.source == MusicSource.Local }.ifEmpty { songs }.any { it.id in likedIds }
+            songs.none { it.id in agreedIds } -> songs.none { it.id in edited && it.id !in likedIds }
             else -> songs.filter { it.id in agreedIds }.all { it.id in likedIds }
         }
     }.keys
@@ -253,7 +256,7 @@ internal fun likesSyncFor(
     val (toLike, toUnlike) = copies.filter { (it.id in likedIds) != agreed(it) }.partition(::agreed)
     val sharedIds = copies.mapTo(HashSet()) { it.id }
     val nextIds = agreedIds.orEmpty().filterTo(HashSet()) { it !in sharedIds } + copies.filter(::agreed).map { it.id }
-    return LikesSync(plan, toLike, toUnlike, nextIds)
+    return LikesSync(plan, toLike, toUnlike, nextIds, sharedIds)
 }
 
 private val SHARED_THEMES = mapOf(
@@ -781,7 +784,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val prefs = dataStore.data.first()
         val lastAgreed = if (saved.lostForDesktop) null else prefs[DESKTOP_AGREED_LIKES]
         val agreedIds = if (saved.lostForDesktop) null else prefs[DESKTOP_AGREED_LIKE_IDS]
-        val planned = likesSyncFor(songsByKey, saved.ids, desktopLibrary, desktopLiked, lastAgreed, agreedIds)
+        val planned = likesSyncFor(songsByKey, saved.ids, desktopLibrary, desktopLiked, lastAgreed, agreedIds, saved.edited)
         if ((planned.plan.likeOnDesktop.isNotEmpty() || planned.plan.unlikeOnDesktop.isNotEmpty()) &&
             !apiClient.changeLikes(desktop.host, desktop.port, desktop.code, planned.plan.likeOnDesktop, planned.plan.unlikeOnDesktop)
         ) return false
@@ -794,7 +797,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
                 .onFailure { if (it is CancellationException) throw it else if (it is IOException) quiet += song.source }
                 .getOrDefault(false)
         }.mapTo(HashSet()) { songMatchKey(it.title, it.artist) }
-        val sync = if (unsent.isEmpty()) planned else likesSyncFor(songsByKey, saved.ids, desktopLibrary, desktopLiked, lastAgreed, agreedIds, unsent)
+        val sync = if (unsent.isEmpty()) planned else likesSyncFor(songsByKey, saved.ids, desktopLibrary, desktopLiked, lastAgreed, agreedIds, saved.edited, unsent)
         val plan = sync.plan
         if (sync.toLike.isNotEmpty() || sync.toUnlike.isNotEmpty()) {
             favoritesRepository.mirror((sync.toLike + sync.toUnlike).mapTo(HashSet()) { it.id }, sync.toLike.mapTo(HashSet()) { it.id })
@@ -812,6 +815,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
             likesRetryAtMs = likesRetryAt(finished = true, quietServer = quiet.isNotEmpty(), SystemClock.elapsedRealtime())
             agreed = true
         }
+        if (agreed) favoritesRepository.agreedWithDesktop(saved.edited intersect sync.settledIds)
         if (saved.lostForDesktop) favoritesRepository.likesRecoveredFromDesktop()
         return agreed
     }
