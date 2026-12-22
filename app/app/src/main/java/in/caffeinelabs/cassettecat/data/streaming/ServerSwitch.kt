@@ -54,6 +54,13 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
     }
 }
 
+/** Without addresses to play from, as saved at the last library load. */
+internal suspend fun savedServerSongs(context: Context, servers: StreamingServerRepository): List<Song> =
+    StreamingProtocol.entries.flatMap { protocol ->
+        val source = if (protocol == StreamingProtocol.SUBSONIC) MusicSource.Subsonic else MusicSource.Jellyfin
+        ServerSongs.load(context, protocol).ofAccount(servers.config(protocol).first(), source, Uri.EMPTY)
+    }
+
 /** They have no address to play from yet. */
 internal fun ServerSongs?.ofAccount(current: StreamingServerConfig, source: MusicSource, noAddress: Uri): List<Song> =
     if (this == null || !current.connected || !server.isSameAccountAs(current)) emptyList()

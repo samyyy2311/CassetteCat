@@ -463,6 +463,42 @@ class CoreLogicTest {
     }
 
     @Test
+    fun likesSyncCarriesServerSongsBothWaysAndKeepsThemWhileTheServerIsMissing() {
+        fun song(id: String, title: String, source: MusicSource) = localSong(id, title, 1_000L).copy(source = source)
+        val withServer = listOf(
+            song("local:1", "File", MusicSource.Local),
+            song("jellyfin:2", "Jelly", MusicSource.Jellyfin),
+            song("local:3", "Both", MusicSource.Local),
+            song("subsonic:3", "Both", MusicSource.Subsonic)
+        ).groupBy { songMatchKey(it.title, it.artist) }
+        val filesOnly = withServer.filterValues { songs -> songs.all { it.source == MusicSource.Local } }
+        val jelly = songMatchKey("Jelly", "Artist")
+        val both = songMatchKey("Both", "Artist")
+        val library = setOf(songMatchKey("File", "Artist"), jelly, both)
+        val none = emptySet<String>()
+
+        assertEquals(setOf(jelly), planLikesSync(withServer, setOf("jellyfin:2"), library, none, lastAgreed = null).likeOnDesktop)
+        assertEquals(setOf(jelly), planLikesSync(withServer, none, library, setOf(jelly), lastAgreed = none).likeOnPhone)
+        assertEquals(setOf(jelly), planLikesSync(withServer, setOf("jellyfin:2"), library, none, lastAgreed = setOf(jelly)).unlikeOnPhone)
+        assertEquals(setOf(jelly), planLikesSync(withServer, none, library, setOf(jelly), lastAgreed = setOf(jelly)).unlikeOnDesktop)
+
+        val oneCopyLiked = planLikesSync(withServer, setOf("subsonic:3"), library, setOf(both), lastAgreed = setOf(both))
+        assertEquals(none, oneCopyLiked.unlikeOnPhone + oneCopyLiked.unlikeOnDesktop + oneCopyLiked.likeOnPhone)
+
+        val serverMissing = planLikesSync(filesOnly, none, library, setOf(jelly), lastAgreed = setOf(jelly))
+        assertEquals(none, serverMissing.unlikeOnDesktop + serverMissing.likeOnPhone)
+        assertEquals(setOf(jelly), serverMissing.agreed)
+
+        val likeNotTaken = planLikesSync(withServer, none, library, setOf(jelly), lastAgreed = none, unsent = setOf(jelly))
+        assertEquals(none, likeNotTaken.likeOnPhone + likeNotTaken.unlikeOnDesktop)
+        assertEquals(setOf(jelly), planLikesSync(withServer, none, library, setOf(jelly), likeNotTaken.agreed).likeOnPhone)
+
+        val unlikeNotTaken = planLikesSync(withServer, setOf("jellyfin:2"), library, none, lastAgreed = setOf(jelly), unsent = setOf(jelly))
+        assertEquals(none, unlikeNotTaken.unlikeOnPhone + unlikeNotTaken.likeOnDesktop)
+        assertEquals(setOf(jelly), planLikesSync(withServer, setOf("jellyfin:2"), library, none, unlikeNotTaken.agreed).unlikeOnPhone)
+    }
+
+    @Test
     fun playsCountAfterNinetyPercentHeardAndScrobblesFollowTheLastFmRule() {
         assertTrue(countsAsPlay(listenedMs = 40_500, durationMs = 45_000))
         assertFalse(countsAsPlay(listenedMs = 178_000, durationMs = 200_000))

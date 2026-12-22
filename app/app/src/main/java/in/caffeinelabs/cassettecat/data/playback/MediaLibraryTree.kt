@@ -1,7 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.playback
 
 import android.content.Context
-import android.net.Uri
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -17,11 +16,10 @@ import `in`.caffeinelabs.cassettecat.data.radio.RadioFavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.radio.toSong
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
-import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
-import `in`.caffeinelabs.cassettecat.data.streaming.ofAccount
+import `in`.caffeinelabs.cassettecat.data.streaming.savedServerSongs
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicLibraryRepository
 import kotlinx.coroutines.flow.first
 
@@ -95,10 +93,7 @@ class MediaLibraryTree(private val context: Context) {
     }
 
     // From the list saved at the last library load, so the car doesn't wait for the server.
-    private suspend fun serverSongs(): List<Song> = StreamingProtocol.entries.flatMap { protocol ->
-        val source = if (protocol == StreamingProtocol.SUBSONIC) MusicSource.Subsonic else MusicSource.Jellyfin
-        ServerSongs.load(context, protocol).ofAccount(servers.config(protocol).first(), source, Uri.EMPTY)
-    }
+    private suspend fun serverSongs(): List<Song> = savedServerSongs(context, servers)
 
     private suspend fun serverSongItem(mediaId: String): MediaItem? {
         val song = serverSongs().firstOrNull { it.id == mediaId } ?: return null

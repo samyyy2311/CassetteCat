@@ -20,6 +20,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.media3.common.Player
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
+import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
@@ -35,6 +36,11 @@ import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.DesktopCertificate
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.savedServerSongs
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicLibraryRepository
+import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleManager
 import `in`.caffeinelabs.cassettecat.data.streaming.pairingCertificateAt
 import `in`.caffeinelabs.cassettecat.data.streaming.trustDesktopCertificate
 import `in`.caffeinelabs.cassettecat.data.streaming.trustPairingCertificate
@@ -191,8 +197,23 @@ internal fun planLikesSync(phoneLiked: Set<String>, desktopLiked: Set<String>, s
     val desktop = desktopLiked intersect shared
     val agreed = if (lastAgreed == null) phone + desktop
     else (phone intersect desktop) + ((phone + desktop) - lastAgreed) + (lastAgreed - shared)
-    return LikesSyncPlan(agreed - phone, phone - agreed, agreed - desktop, desktop - agreed, agreed)
+    return LikesSyncPlan((agreed - phone) intersect shared, phone - agreed, (agreed - desktop) intersect shared, desktop - agreed, agreed)
 }
+
+/** Songs left out of [songsByKey], or in [unsent], keep their last agreed like. */
+internal fun planLikesSync(
+    songsByKey: Map<String, List<Song>>,
+    likedIds: Set<String>,
+    desktopLibrary: Set<String>,
+    desktopLiked: Set<String>,
+    lastAgreed: Set<String>?,
+    unsent: Set<String> = emptySet()
+): LikesSyncPlan = planLikesSync(
+    songsByKey.filterValues { songs -> songs.any { it.id in likedIds } }.keys,
+    desktopLiked,
+    (songsByKey.keys intersect desktopLibrary) - unsent,
+    lastAgreed
+)
 
 private val SHARED_THEMES = mapOf(
     AppTheme.SYSTEM to "system", AppTheme.PURE_BLACK to "black", AppTheme.DARK to "dark", AppTheme.LIGHT to "light"
@@ -261,6 +282,13 @@ class DesktopRemoteRepository private constructor(context: Context) {
     )
     private var lastRefindAtMs = 0L
     private val localLibrary = LocalLibraryRepository(context)
+    private val servers = StreamingServerRepository(context)
+    private val serverLibraries: Map<MusicSource, LibraryRepository> = mapOf(
+        MusicSource.Subsonic to SubsonicLibraryRepository(servers, credentials),
+        MusicSource.Jellyfin to JellyfinLibraryRepository(servers, credentials)
+    )
+    private val serverSongs: suspend () -> List<Song> = { savedServerSongs(context, servers) }
+    private val scrobbleManager by lazy { ScrobbleManager(context) }
     private val favoritesRepository = FavoritesRepository(context)
     private val likesSync = Mutex()
     private val listensSync = Mutex()
@@ -670,21 +698,33 @@ class DesktopRemoteRepository private constructor(context: Context) {
     private suspend fun syncLikesNow() {
         val desktop = connectedDesktop() ?: return
         val remote = apiClient.getLikes(desktop.host, desktop.port, desktop.code) ?: return
-        val songsByKey = localLibrary.getSongs().groupBy { songMatchKey(it.title, it.artist) }
+        val songsByKey = (localLibrary.getSongs() + serverSongs()).groupBy { songMatchKey(it.title, it.artist) }
         val saved = favoritesRepository.savedLikes()
-        val phoneLiked = songsByKey.filterValues { songs -> songs.any { it.id in saved.ids } }.keys
-        val shared = songsByKey.keys intersect remote.library.toSet()
+        val desktopLibrary = remote.library.toSet()
+        val desktopLiked = remote.liked.toSet()
         val lastAgreed = if (saved.lostForDesktop) null else dataStore.data.first()[DESKTOP_AGREED_LIKES]
-        val plan = planLikesSync(phoneLiked, remote.liked.toSet(), shared, lastAgreed)
-        if ((plan.likeOnDesktop.isNotEmpty() || plan.unlikeOnDesktop.isNotEmpty()) &&
-            !apiClient.changeLikes(desktop.host, desktop.port, desktop.code, plan.likeOnDesktop, plan.unlikeOnDesktop)
+        val planned = planLikesSync(songsByKey, saved.ids, desktopLibrary, desktopLiked, lastAgreed)
+        if ((planned.likeOnDesktop.isNotEmpty() || planned.unlikeOnDesktop.isNotEmpty()) &&
+            !apiClient.changeLikes(desktop.host, desktop.port, desktop.code, planned.likeOnDesktop, planned.unlikeOnDesktop)
         ) return
-        val changedOnPhone = (plan.likeOnPhone + plan.unlikeOnPhone).flatMap { songsByKey[it].orEmpty() }
+        // The server's likes replace the phone's on refresh, so it's told first; songs it didn't take wait for the next sync.
+        val unsent = (planned.likeOnPhone + planned.unlikeOnPhone).filterTo(HashSet()) { key ->
+            songsByKey.getValue(key).any { song ->
+                val server = serverLibraries[song.source] ?: return@any false
+                runCatching { server.setFavorite(song.id, key in planned.likeOnPhone) }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .isFailure
+            }
+        }
+        val plan = if (unsent.isEmpty()) planned else planLikesSync(songsByKey, saved.ids, desktopLibrary, desktopLiked, lastAgreed, unsent)
+        val changedOnPhone = (plan.likeOnPhone + plan.unlikeOnPhone).flatMap { songsByKey.getValue(it) }
         if (changedOnPhone.isNotEmpty()) {
             favoritesRepository.mirror(
                 changedOnPhone.mapTo(HashSet()) { it.id },
-                plan.likeOnPhone.flatMap { songsByKey[it].orEmpty() }.mapTo(HashSet()) { it.id }
+                plan.likeOnPhone.flatMap { songsByKey.getValue(it) }.mapTo(HashSet()) { it.id }
             )
+            scrobbleManager.love(plan.likeOnPhone.map { songsByKey.getValue(it).first() }, loved = true)
+            scrobbleManager.love(plan.unlikeOnPhone.map { songsByKey.getValue(it).first() }, loved = false)
         }
         dataStore.edit {
             if (it.desktopAddress()?.code != desktop.code) return@edit
