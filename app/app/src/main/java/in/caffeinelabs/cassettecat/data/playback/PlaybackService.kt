@@ -94,6 +94,7 @@ import `in`.caffeinelabs.cassettecat.data.device.ShakeDetector
 import `in`.caffeinelabs.cassettecat.data.download.DownloadCache
 import `in`.caffeinelabs.cassettecat.data.download.StreamCacheKeyFactory
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
+import `in`.caffeinelabs.cassettecat.data.library.serverLikes
 import `in`.caffeinelabs.cassettecat.data.library.SongMetadataOverridesRepository
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
@@ -118,6 +119,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArraySet
 import androidx.media3.common.PlaybackException
@@ -813,11 +815,12 @@ class PlaybackService : MediaLibraryService() {
             return
         }
         val streamingLibrary = streamingLibraries.entries.firstOrNull { currentMediaId.startsWith(it.key) }?.value
-        runCatching { streamingLibrary?.setFavorite(currentMediaId, favorite) }
-            .onSuccess {
-                favoritesRepository.setFavorite(currentMediaId, favorite)
-                scrobbleManager.love(listOf(currentItem.toSessionSong()), favorite)
-            }
+        suspend fun save() {
+            streamingLibrary?.setFavorite(currentMediaId, favorite)
+            favoritesRepository.setFavorite(currentMediaId, favorite)
+            scrobbleManager.love(listOf(currentItem.toSessionSong()), favorite)
+        }
+        runCatching { if (streamingLibrary == null) save() else serverLikes.withLock { save() } }
             .onFailure { Log.w("PlaybackService", "Couldn't update the like on the server", it) }
             .getOrThrow()
     }

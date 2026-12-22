@@ -17,6 +17,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.isFromAnotherDevice
 import `in`.caffeinelabs.cassettecat.data.library.local.LocalLibraryRepository
+import `in`.caffeinelabs.cassettecat.data.library.serverLikes
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteState
 import `in`.caffeinelabs.cassettecat.data.device.PhoneCopies
@@ -420,16 +421,19 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 radioFavoritesRepository.remove(song.id.removePrefix("radio:"))
             }
-            else -> {
+            MusicSource.Local -> keepLike(song, liked)
+            else -> serverLikes.withLock {
                 // The server's likes replace the phone's on refresh, so it takes the like first.
                 val sent = librariesBySource[song.source]?.setFavorite(song.id, liked, account)
                 if (account != null && sent != true) throw IOException("No longer signed in to this song's account")
-                likeEdits.withLock {
-                    favoritesRepository.setFavorite(song.id, liked)
-                    scrobbleManager.love(listOf(song), liked)
-                }
+                keepLike(song, liked)
             }
         }
+    }
+
+    private suspend fun keepLike(song: Song, liked: Boolean) = likeEdits.withLock {
+        favoritesRepository.setFavorite(song.id, liked)
+        scrobbleManager.love(listOf(song), liked)
     }
 
     private fun showLikeFailed() = Toast.makeText(getApplication(), R.string.like_not_saved, Toast.LENGTH_SHORT).show()

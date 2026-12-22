@@ -252,7 +252,11 @@ internal class ServerSwitch private constructor(
             val named = (likes + inPlaylists).filter(match::isFrom)
             val edited = SongMetadataOverridesRepository.getInstance(context).overrides.value.keys.any(match::isFrom)
             val downloads = SongDownloadRepository.getInstance(context).let { it.downloads.value.keys.count(match.leavingDownloads(it::savedTitle)) }
-            if (named.isEmpty() && downloads == 0 && !played && !edited) return@withContext null
+            if (named.isEmpty() && downloads == 0 && !played && !edited) {
+                // Nothing to ask about, but an unlike the computer hasn't heard of still goes along.
+                FavoritesRepository(context).moveToServer(match::isFrom, match::newId, match::isInLibrary)
+                return@withContext null
+            }
             ServerSwitch(context, protocol, server, songs, match, named.size, named.count { match.isInLibrary(match.newId(it)) }, downloads)
         }
     }

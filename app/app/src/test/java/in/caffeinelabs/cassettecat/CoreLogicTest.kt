@@ -251,8 +251,13 @@ import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.preferencesOf
 import `in`.caffeinelabs.cassettecat.data.library.LIKES_STARTED_OVER
 import `in`.caffeinelabs.cassettecat.data.library.recoverLikesFromDesktop
+import `in`.caffeinelabs.cassettecat.data.library.agreeWithDesktop
+import `in`.caffeinelabs.cassettecat.data.library.findLikesAgain
+import `in`.caffeinelabs.cassettecat.data.library.mirrorDesktop
+import `in`.caffeinelabs.cassettecat.data.library.moveLikesToServer
 import `in`.caffeinelabs.cassettecat.data.library.savedLikes
 import `in`.caffeinelabs.cassettecat.data.library.setLike
+import `in`.caffeinelabs.cassettecat.data.library.startDesktopSync
 import `in`.caffeinelabs.cassettecat.data.scrobble.OutboxItem
 import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleAccount
 import `in`.caffeinelabs.cassettecat.data.scrobble.itemsStillWanted
@@ -444,6 +449,48 @@ class CoreLogicTest {
     }
 
     @Test
+    fun aLikeChangedByHandWhileASyncWaitsIsKeptForTheNextOne() {
+        val prefs = mutablePreferencesOf()
+        prefs.setLike("jellyfin:1", false)
+        prefs.setLike("jellyfin:2", true)
+        prefs.startDesktopSync()
+        assertEquals(setOf("jellyfin:1", "jellyfin:2"), prefs.savedLikes().edited)
+        prefs.setLike("jellyfin:1", true)
+
+        assertEquals(setOf("jellyfin:1"), prefs.mirrorDesktop(like = setOf("jellyfin:3"), unlike = setOf("jellyfin:1", "jellyfin:2")))
+        prefs.agreeWithDesktop(setOf("jellyfin:1", "jellyfin:2", "jellyfin:3"))
+        assertEquals(setOf("jellyfin:1", "jellyfin:3"), prefs.savedLikes().ids)
+        assertEquals(setOf("jellyfin:1"), prefs.savedLikes().edited)
+    }
+
+    @Test
+    fun aSyncThatDoesNotFinishKeepsItsEdits() {
+        val prefs = mutablePreferencesOf()
+        prefs.setLike("local:1", false)
+        prefs.startDesktopSync()
+        prefs.startDesktopSync()
+        assertEquals(setOf("local:1"), prefs.savedLikes().edited)
+    }
+
+    @Test
+    fun anUnlikeTheComputerHasNotHeardOfFollowsItsSongToAnotherServer() {
+        val prefs = mutablePreferencesOf()
+        prefs.setLike("subsonic:1", false)
+        prefs.setLike("local:1", false)
+        val old = listOf(serverSong(1, "Song"), serverSong(2, "Kept"))
+        val there = serverMatch(old, listOf(serverSong(7, "Song")))
+        val moved = mutablePreferencesOf().apply { setLike("subsonic:1", false); moveLikesToServer(there::isFrom, there::newId, there::isInLibrary) }
+        assertEquals(setOf("subsonic:7"), moved.savedLikes().edited)
+
+        val left = serverMatch(old, emptyList())
+        prefs.moveLikesToServer(left::isFrom, left::newId, left::isInLibrary)
+        val back = serverMatch(emptyList(), listOf(serverSong(9, "Song")))
+        assertEquals(emptySet<String>(), prefs.findLikesAgain(back::isSetAside, back::foundAgain))
+        assertEquals(setOf("subsonic:9", "local:1"), prefs.savedLikes().edited)
+        assertEquals(emptySet<String>(), prefs.savedLikes().ids)
+    }
+
+    @Test
     fun oldLikesAreKeptUntilTheAccountSignedInToAgainHasThem() {
         val old = OutboxItem(1L, OutboxItem.Kind.LOVE, "Artist", "Title", "Album")
         val now = System.currentTimeMillis()
@@ -510,6 +557,9 @@ class CoreLogicTest {
         val copySeenSince = sync(setOf("local:3"), setOf(both), setOf(both), setOf("local:3"))
         assertEquals(none, copySeenSince.plan.unlikeOnDesktop + copySeenSince.plan.unlikeOnPhone)
         assertEquals(setOf("subsonic:3"), ids(copySeenSince.toLike))
+        val newCopyUnliked = sync(setOf("local:3"), setOf(both), setOf(both), setOf("local:3"), edited = setOf("subsonic:3"))
+        assertEquals(setOf(both), newCopyUnliked.plan.unlikeOnDesktop)
+        assertEquals(setOf("local:3"), ids(newCopyUnliked.toUnlike))
         val copyRefused = sync(setOf("local:3"), setOf(both), setOf(both), setOf("local:3"), unsent = setOf(both))
         assertEquals(emptyList<Song>(), copyRefused.toLike + copyRefused.toUnlike)
         assertEquals(setOf("local:3"), copyRefused.agreedCopies.keys)

@@ -23,6 +23,7 @@ import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.library.serverLikes
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.library.local.LocalLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.playback.PlaybackUiState
@@ -232,7 +233,7 @@ internal data class LikesSync(val plan: LikesSyncPlan, val toLike: List<Song>, v
 
 /**
  * An agreed song stays liked until a copy liked at that agreement is unliked, and copies seen since are brought in line.
- * With none of those copies left, only a copy unliked by hand, so in [edited], counts as an unlike.
+ * A copy unliked by hand, so in [edited], counts as an unlike even if it wasn't one of those.
  * [agreedCopies] holds the key each copy was agreed under. One that was hidden while its song was unliked comes back
  * unliked, unless liked by hand since; under another key it was retagged, and keeps its like.
  * Songs left out of [songsByKey], or in [unsent], keep their last agreed like.
@@ -251,9 +252,9 @@ internal fun likesSyncFor(
         when {
             lastAgreed == null -> songs.any { it.id in likedIds }
             key !in lastAgreed -> songs.any { it.id in likedIds && (agreedCopies?.get(it.id) != key || it.id in edited) }
+            songs.any { it.id in edited && it.id !in likedIds } -> false
             // Agreed before copies were remembered, when only the phone's own files took part.
             agreedCopies == null -> songs.filter { it.source == MusicSource.Local }.ifEmpty { songs }.any { it.id in likedIds }
-            songs.none { it.id in agreedCopies } -> songs.none { it.id in edited && it.id !in likedIds }
             else -> songs.filter { it.id in agreedCopies }.all { it.id in likedIds }
         }
     }.keys
@@ -790,9 +791,10 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val remote = apiClient.getLikes(desktop.host, desktop.port, desktop.code) ?: return false
         val desktopLiked = remote.liked.toSet()
         if (onlyIfChanged && !likesSyncWanted(remote.revision, syncedLikesRevision, likesRetryDue(), desktopLiked, syncedLiked)) return true
+        // Read before the songs too: after a switch, likes already moved to the new server would look unliked on the old one's songs.
+        val saved = favoritesRepository.likesForDesktopSync()
         val accounts = serverAccounts()
         val songsByKey = (localLibrary.getSongs() + serverSongs()).groupBy { songMatchKey(it.title, it.artist) }
-        val saved = favoritesRepository.savedLikes()
         val desktopLibrary = remote.library.toSet()
         val prefs = dataStore.data.first()
         val lastAgreed = if (saved.lostForDesktop) null else prefs[DESKTOP_AGREED_LIKES]
@@ -806,16 +808,24 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val unsent = (planned.toLike + planned.toUnlike).filterNot { song ->
             val server = serverLibraries[song.source] ?: return@filterNot true
             if (song.source in quiet) return@filterNot false
-            runCatching { server.setFavorite(song.id, song in planned.toLike, accounts[song.source]).also { sent -> if (!sent) quiet += song.source } }
+            runCatching {
+                serverLikes.withLock {
+                    // The server already has the like changed by hand.
+                    favoritesRepository.editedSinceSyncStarted(song.id) || server.setFavorite(song.id, song in planned.toLike, accounts[song.source])
+                }.also { sent -> if (!sent) quiet += song.source }
+            }
                 .onFailure { if (it is CancellationException) throw it else if (it is IOException) quiet += song.source }
                 .getOrDefault(false)
         }.mapTo(HashSet()) { songMatchKey(it.title, it.artist) }
         val sync = if (unsent.isEmpty()) planned else likesSyncFor(songsByKey, saved.ids, desktopLibrary, desktopLiked, lastAgreed, agreedCopies, saved.edited, unsent)
         val plan = sync.plan
+        // Switched meanwhile: the likes are on the new server's songs now, and the next sync starts from those.
+        if (serverAccounts() != accounts) return false
         if (sync.toLike.isNotEmpty() || sync.toUnlike.isNotEmpty()) {
-            favoritesRepository.mirror((sync.toLike + sync.toUnlike).mapTo(HashSet()) { it.id }, sync.toLike.mapTo(HashSet()) { it.id })
-            scrobbleManager.love(plan.likeOnPhone.map { songsByKey.getValue(it).first() }, loved = true)
-            scrobbleManager.love(plan.unlikeOnPhone.map { songsByKey.getValue(it).first() }, loved = false)
+            val editedSince = favoritesRepository.mirrorDesktop(sync.toLike.mapTo(HashSet()) { it.id }, sync.toUnlike.mapTo(HashSet()) { it.id })
+            fun changed(keys: Set<String>) = keys.map(songsByKey::getValue).filter { songs -> songs.none { it.id in editedSince } }.map { it.first() }
+            scrobbleManager.love(changed(plan.likeOnPhone), loved = true)
+            scrobbleManager.love(changed(plan.unlikeOnPhone), loved = false)
         }
         var agreed = false
         dataStore.edit {

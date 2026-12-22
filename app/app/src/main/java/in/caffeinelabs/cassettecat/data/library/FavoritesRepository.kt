@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
 
 private val LIKES_LOST = booleanPreferencesKey("likes_lost")
 private val LIKES_LOST_FOR_DESKTOP = booleanPreferencesKey("likes_lost_for_desktop")
@@ -23,6 +24,10 @@ private val FAVORITE_IDS = stringSetPreferencesKey("favorite_song_ids")
 private val LIKED_ARTISTS = stringSetPreferencesKey("liked_artists")
 private val LIKES_TO_ADD_ON_SERVER = stringSetPreferencesKey("likes_to_add_on_server")
 private val EDITED_SINCE_SYNC = stringSetPreferencesKey("likes_edited_since_desktop_sync")
+private val EDITED_BEFORE_SYNC = stringSetPreferencesKey("likes_edited_before_desktop_sync")
+
+/** Held while a server takes a like and the phone saves it, so a sync's older like can't land in between. */
+internal val serverLikes = Mutex()
 
 /**
  * [lost]: likes were damaged and reset, so a missing like doesn't mean it was removed.
@@ -31,13 +36,54 @@ private val EDITED_SINCE_SYNC = stringSetPreferencesKey("likes_edited_since_desk
 internal class SavedLikes(val ids: Set<String>, val lost: Boolean, val lostForDesktop: Boolean, val edited: Set<String>)
 
 internal fun Preferences.savedLikes() =
-    SavedLikes(this[FAVORITE_IDS].orEmpty(), this[LIKES_LOST] == true, this[LIKES_LOST_FOR_DESKTOP] == true, this[EDITED_SINCE_SYNC].orEmpty())
+    SavedLikes(this[FAVORITE_IDS].orEmpty(), this[LIKES_LOST] == true, this[LIKES_LOST_FOR_DESKTOP] == true, this[EDITED_BEFORE_SYNC].orEmpty() + this[EDITED_SINCE_SYNC].orEmpty())
 
 internal fun MutablePreferences.setLike(songId: String, liked: Boolean) {
     val current = this[FAVORITE_IDS].orEmpty()
     this[FAVORITE_IDS] = if (liked) current + songId else current - songId
     this[EDITED_SINCE_SYNC] = this[EDITED_SINCE_SYNC].orEmpty() + songId
     if (!liked) this[LIKES_TO_ADD_ON_SERVER]?.let { this[LIKES_TO_ADD_ON_SERVER] = it - songId }
+}
+
+/** Sets the edits so far apart, so one made while the sync waits is told from those it has read. */
+internal fun MutablePreferences.startDesktopSync() {
+    val edited = this[EDITED_SINCE_SYNC].orEmpty()
+    if (edited.isEmpty()) return
+    this[EDITED_BEFORE_SYNC] = this[EDITED_BEFORE_SYNC].orEmpty() + edited
+    remove(EDITED_SINCE_SYNC)
+}
+
+/** Leaves songs edited since the sync started as they are, and returns them. */
+internal fun MutablePreferences.mirrorDesktop(like: Set<String>, unlike: Set<String>): Set<String> {
+    val editedSince = this[EDITED_SINCE_SYNC].orEmpty()
+    this[FAVORITE_IDS] = this[FAVORITE_IDS].orEmpty() - (unlike - editedSince) + (like - editedSince)
+    return editedSince
+}
+
+internal fun MutablePreferences.agreeWithDesktop(songIds: Set<String>) {
+    this[EDITED_BEFORE_SYNC]?.let { this[EDITED_BEFORE_SYNC] = it - songIds }
+}
+
+private fun MutablePreferences.moveEdits(newId: (String) -> String) {
+    for (key in listOf(EDITED_BEFORE_SYNC, EDITED_SINCE_SYNC)) this[key]?.let { this[key] = it.mapTo(HashSet(), newId) }
+}
+
+internal fun MutablePreferences.moveLikesToServer(isFromServer: (String) -> Boolean, newId: (String) -> String, isOnServer: (String) -> Boolean) {
+    val moved = this[FAVORITE_IDS].orEmpty().filter(isFromServer).mapTo(HashSet(), newId)
+    this[FAVORITE_IDS] = this[FAVORITE_IDS].orEmpty().filterNotTo(HashSet(), isFromServer) + moved
+    this[LIKES_TO_ADD_ON_SERVER] =
+        this[LIKES_TO_ADD_ON_SERVER].orEmpty().filterNotTo(HashSet(), isFromServer) + moved.filter(isOnServer)
+    moveEdits { if (isFromServer(it)) newId(it) else it }
+}
+
+internal fun MutablePreferences.findLikesAgain(isSetAside: (String) -> Boolean, foundAgain: (String) -> String): Set<String> {
+    moveEdits { if (isSetAside(it)) foundAgain(it) else it }
+    val liked = this[FAVORITE_IDS].orEmpty()
+    val back = liked.filter(isSetAside).associateWith(foundAgain).filter { (old, new) -> old != new }
+    if (back.isEmpty()) return emptySet()
+    this[FAVORITE_IDS] = liked - back.keys + back.values
+    this[LIKES_TO_ADD_ON_SERVER] = this[LIKES_TO_ADD_ON_SERVER].orEmpty() + back.values
+    return back.values.toSet()
 }
 
 internal fun MutablePreferences.recoverLikesFromDesktop() {
@@ -73,8 +119,19 @@ class FavoritesRepository(private val context: Context) {
         }
     }
 
+    internal suspend fun likesForDesktopSync(): SavedLikes = context.favoritesDataStore.edit { it.startDesktopSync() }.savedLikes()
+
+    internal suspend fun editedSinceSyncStarted(songId: String): Boolean =
+        songId in context.favoritesDataStore.data.first()[EDITED_SINCE_SYNC].orEmpty()
+
+    internal suspend fun mirrorDesktop(like: Set<String>, unlike: Set<String>): Set<String> {
+        var editedSince = emptySet<String>()
+        context.favoritesDataStore.edit { editedSince = it.mirrorDesktop(like, unlike) }
+        return editedSince
+    }
+
     internal suspend fun agreedWithDesktop(songIds: Set<String>) {
-        context.favoritesDataStore.edit { prefs -> prefs[EDITED_SINCE_SYNC]?.let { prefs[EDITED_SINCE_SYNC] = it - songIds } }
+        context.favoritesDataStore.edit { it.agreeWithDesktop(songIds) }
     }
 
     suspend fun likesToAddOnServer(): Set<String> = context.favoritesDataStore.data.first()[LIKES_TO_ADD_ON_SERVER].orEmpty()
@@ -84,26 +141,14 @@ class FavoritesRepository(private val context: Context) {
     }
 
     internal suspend fun moveToServer(isFromServer: (String) -> Boolean, newId: (String) -> String, isOnServer: (String) -> Boolean) {
-        context.favoritesDataStore.edit { prefs ->
-            val moved = prefs[FAVORITE_IDS].orEmpty().filter(isFromServer).mapTo(HashSet(), newId)
-            prefs[FAVORITE_IDS] = prefs[FAVORITE_IDS].orEmpty().filterNotTo(HashSet(), isFromServer) + moved
-            prefs[LIKES_TO_ADD_ON_SERVER] =
-                prefs[LIKES_TO_ADD_ON_SERVER].orEmpty().filterNotTo(HashSet(), isFromServer) + moved.filter(isOnServer)
-            prefs[EDITED_SINCE_SYNC]?.let { prefs[EDITED_SINCE_SYNC] = it.filterNotTo(HashSet(), isFromServer) }
-        }
+        context.favoritesDataStore.edit { it.moveLikesToServer(isFromServer, newId, isOnServer) }
     }
 
     /** Likes set aside after a change of server whose songs are back: moved to them, queued for the server, and returned. */
     internal suspend fun findAgain(isSetAside: (String) -> Boolean, foundAgain: (String) -> String): Set<String> {
-        var back = emptyMap<String, String>()
-        context.favoritesDataStore.edit { prefs ->
-            val liked = prefs[FAVORITE_IDS].orEmpty()
-            back = liked.filter(isSetAside).associateWith(foundAgain).filter { (old, new) -> old != new }
-            if (back.isEmpty()) return@edit
-            prefs[FAVORITE_IDS] = liked - back.keys + back.values
-            prefs[LIKES_TO_ADD_ON_SERVER] = prefs[LIKES_TO_ADD_ON_SERVER].orEmpty() + back.values
-        }
-        return back.values.toSet()
+        var back = emptySet<String>()
+        context.favoritesDataStore.edit { back = it.findLikesAgain(isSetAside, foundAgain) }
+        return back
     }
 
     suspend fun mirror(sourceSongIds: Set<String>, likedIds: Set<String>) {
@@ -117,6 +162,7 @@ class FavoritesRepository(private val context: Context) {
             prefs[FAVORITE_IDS] = songIds
             prefs.remove(LIKES_TO_ADD_ON_SERVER)
             prefs.remove(EDITED_SINCE_SYNC)
+            prefs.remove(EDITED_BEFORE_SYNC)
             prefs.remove(LIKES_LOST)
             prefs.remove(LIKES_LOST_FOR_DESKTOP)
         }
