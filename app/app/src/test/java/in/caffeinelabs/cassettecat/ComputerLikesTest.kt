@@ -14,6 +14,7 @@ import `in`.caffeinelabs.cassettecat.data.scrobble.servicesFor
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerBusyException
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.isSignedInAs
+import `in`.caffeinelabs.cassettecat.data.streaming.isStill
 import `in`.caffeinelabs.cassettecat.data.streaming.serverBusy
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicApiException
@@ -98,6 +99,15 @@ class ComputerLikesTest {
         assertFalse(ann.copy(username = "bo").isSignedInAs(ann))
         assertFalse(ann.copy(serverUrl = "http://192.168.1.6:8096").isSignedInAs(ann))
         assertFalse(StreamingServerConfig().isSignedInAs(ann))
+    }
+
+    @Test
+    fun aLikeThatWaitedForASignInIsOnlySavedForTheAccountItWasMadeOn() {
+        val ann = StreamingServerConfig(serverUrl = "http://192.168.1.5:8096", username = "ann", connected = true)
+        assertTrue(ann.copy(serverId = "learned").isStill(ann))
+        assertTrue(StreamingServerConfig().isStill(StreamingServerConfig()))
+        assertFalse(ann.copy(username = "bo").isStill(ann))
+        assertFalse(ann.isStill(StreamingServerConfig()))
     }
 
     @Test

@@ -10,6 +10,7 @@ import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistRepository
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.SongMetadataOverridesRepository
+import `in`.caffeinelabs.cassettecat.data.library.serverLikes
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import java.io.File
@@ -116,6 +117,19 @@ internal fun StreamingServerConfig.isSameAccountAs(other: StreamingServerConfig)
         (serverId == null || other.serverId == null || serverId == other.serverId)
 }
 
+/** Runs [save] when no other like is being sent, unless another account was signed in to while it waited. */
+internal suspend fun StreamingServerRepository.savingLike(songId: String, save: suspend () -> Unit) {
+    val protocol = StreamingProtocol.entries.first { songId.startsWith("${it.name.lowercase()}:") }
+    val before = config(protocol).first()
+    serverLikes.withLock {
+        if (!config(protocol).first().isStill(before)) throw IOException("Another account was signed in to")
+        save()
+    }
+}
+
+// Signed out has no address to compare.
+internal fun StreamingServerConfig.isStill(before: StreamingServerConfig) = this == before || isSameAccountAs(before)
+
 /** Any account when [account] is null. */
 internal fun StreamingServerConfig.isSignedInAs(account: StreamingServerConfig?) =
     connected && serverUrl.isNotBlank() && (account == null || isSameAccountAs(account))
@@ -178,8 +192,12 @@ internal class ServerSwitch private constructor(
     private val match: ServerSongMatch,
     val total: Int,
     val found: Int,
-    val downloads: Int
+    val downloads: Int,
+    /** False when there's nothing to ask about, but an unlike the computer hasn't heard of may have to go along. */
+    val asks: Boolean = true
 ) {
+    suspend fun moveLikes() = FavoritesRepository(context).moveToServer(match::isFrom, match::newId, match::isInLibrary)
+
     suspend fun apply() {
         // First, as it can be refused, and nothing else has changed yet.
         val downloads = SongDownloadRepository.getInstance(context)
@@ -191,7 +209,7 @@ internal class ServerSwitch private constructor(
             ofListen = { listen -> listen.songId?.let { match.newId(it, listen.title, listen.artist, listen.album) } },
             ofTotal = match::newId
         )
-        FavoritesRepository(context).moveToServer(match::isFrom, match::newId, match::isInLibrary)
+        moveLikes()
         ServerSongs.save(context, protocol, server, library)
     }
 
@@ -222,7 +240,7 @@ internal class ServerSwitch private constructor(
             return liked
         }
 
-        /** Null for the same server, or when nothing belongs to the last one. */
+        /** Null for the same server. */
         suspend fun prepare(
             context: Context,
             protocol: StreamingProtocol,
@@ -252,12 +270,8 @@ internal class ServerSwitch private constructor(
             val named = (likes + inPlaylists).filter(match::isFrom)
             val edited = SongMetadataOverridesRepository.getInstance(context).overrides.value.keys.any(match::isFrom)
             val downloads = SongDownloadRepository.getInstance(context).let { it.downloads.value.keys.count(match.leavingDownloads(it::savedTitle)) }
-            if (named.isEmpty() && downloads == 0 && !played && !edited) {
-                // Nothing to ask about, but an unlike the computer hasn't heard of still goes along.
-                FavoritesRepository(context).moveToServer(match::isFrom, match::newId, match::isInLibrary)
-                return@withContext null
-            }
-            ServerSwitch(context, protocol, server, songs, match, named.size, named.count { match.isInLibrary(match.newId(it)) }, downloads)
+            val asks = named.isNotEmpty() || downloads > 0 || played || edited
+            ServerSwitch(context, protocol, server, songs, match, named.size, named.count { match.isInLibrary(match.newId(it)) }, downloads, asks)
         }
     }
 }

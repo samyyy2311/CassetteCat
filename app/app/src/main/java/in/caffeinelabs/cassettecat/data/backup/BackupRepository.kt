@@ -16,6 +16,7 @@ import android.util.Base64
 import `in`.caffeinelabs.cassettecat.data.download.DownloadSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
+import `in`.caffeinelabs.cassettecat.data.library.serverLikes
 import `in`.caffeinelabs.cassettecat.data.library.LibraryFolderRepository
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistCoverStorage
@@ -145,7 +146,8 @@ class BackupRepository(private val context: Context) {
      * True when Offline Blackout Mode stays on though the backup had it off.
      */
     suspend fun restoreBackup(content: String): Result<Boolean> = withContext(Dispatchers.IO + NonCancellable) {
-        restoreLock.withLock { restore(content) }
+        // A sync in between would take the likes being replaced for unlikes.
+        restoreLock.withLock { serverLikes.withLock { restore(content) } }
     }
 
     private suspend fun restore(content: String): Result<Boolean> =

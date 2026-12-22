@@ -443,8 +443,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             val songs = load?.songs
             // A stale library would put its likes on the new server's songs.
             val server = source.server?.let(servers::get)
-            if (server != null && songs != null && serverRepository.config(source.server).first() == server) {
-                runCatching {
+            if (server != null && songs != null) serverLikes.withLock {
+                if (serverRepository.config(source.server).first() == server) runCatching {
                     val ids = songs.mapTo(HashSet()) { it.id }
                     val onServer = songs.filter { it.isFavorite }.mapTo(HashSet()) { it.id }
                     // Songs missing from the list couldn't be found again after a change of server. Looked for first,

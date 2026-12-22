@@ -94,18 +94,21 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         decline: suspend () -> Unit = {},
         saveSignIn: () -> Unit
     ): ConnectionState {
-        suspend fun connect(): ConnectionState {
-            // Together, or a like for the old account could be sent with the new sign-in.
+        suspend fun connect(before: suspend () -> Unit = {}, after: suspend () -> Unit = {}): ConnectionState {
+            // Together, or a like or a sync could mix the old account with the new one.
             serverLikes.withLock {
                 withContext(NonCancellable) {
+                    before()
                     saveSignIn()
                     serverRepository.setConfig(protocol, config)
+                    after()
                 }
             }
             return ConnectionState.Connected(config.username)
         }
         val switch = ServerSwitch.prepare(getApplication(), protocol, config, library) ?: return connect()
-        pendingSwitch = PendingSwitch(accept = { switch.apply(); connect() }, decline = decline)
+        if (!switch.asks) return connect(after = switch::moveLikes)
+        pendingSwitch = PendingSwitch(accept = { connect(before = switch::apply) }, decline = decline)
         return ConnectionState.DifferentServer(switch.found, switch.total, switch.downloads)
     }
 

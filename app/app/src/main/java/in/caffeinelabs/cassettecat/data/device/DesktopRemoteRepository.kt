@@ -255,7 +255,8 @@ internal fun likesSyncFor(
             songs.any { it.id in edited && it.id !in likedIds } -> false
             // Agreed before copies were remembered, when only the phone's own files took part.
             agreedCopies == null -> songs.filter { it.source == MusicSource.Local }.ifEmpty { songs }.any { it.id in likedIds }
-            else -> songs.filter { it.id in agreedCopies }.all { it.id in likedIds }
+            // Under another key, the id was another song's, as on the server before this one.
+            else -> songs.filter { agreedCopies[it.id] == key }.all { it.id in likedIds }
         }
     }.keys
     val shared = (songsByKey.keys intersect desktopLibrary) - unsent
@@ -791,10 +792,9 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val remote = apiClient.getLikes(desktop.host, desktop.port, desktop.code) ?: return false
         val desktopLiked = remote.liked.toSet()
         if (onlyIfChanged && !likesSyncWanted(remote.revision, syncedLikesRevision, likesRetryDue(), desktopLiked, syncedLiked)) return true
-        // Read before the songs too: after a switch, likes already moved to the new server would look unliked on the old one's songs.
-        val saved = favoritesRepository.likesForDesktopSync()
-        val accounts = serverAccounts()
-        val songsByKey = (localLibrary.getSongs() + serverSongs()).groupBy { songMatchKey(it.title, it.artist) }
+        // Together, so a switch can't leave one server's likes beside another's songs.
+        val (saved, accounts, onServers) = serverLikes.withLock { Triple(favoritesRepository.likesForDesktopSync(), serverAccounts(), serverSongs()) }
+        val songsByKey = (localLibrary.getSongs() + onServers).groupBy { songMatchKey(it.title, it.artist) }
         val desktopLibrary = remote.library.toSet()
         val prefs = dataStore.data.first()
         val lastAgreed = if (saved.lostForDesktop) null else prefs[DESKTOP_AGREED_LIKES]
@@ -819,28 +819,30 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }.mapTo(HashSet()) { songMatchKey(it.title, it.artist) }
         val sync = if (unsent.isEmpty()) planned else likesSyncFor(songsByKey, saved.ids, desktopLibrary, desktopLiked, lastAgreed, agreedCopies, saved.edited, unsent)
         val plan = sync.plan
-        // Switched meanwhile: the likes are on the new server's songs now, and the next sync starts from those.
-        if (serverAccounts() != accounts) return false
-        if (sync.toLike.isNotEmpty() || sync.toUnlike.isNotEmpty()) {
-            val editedSince = favoritesRepository.mirrorDesktop(sync.toLike.mapTo(HashSet()) { it.id }, sync.toUnlike.mapTo(HashSet()) { it.id })
-            fun changed(keys: Set<String>) = keys.map(songsByKey::getValue).filter { songs -> songs.none { it.id in editedSince } }.map { it.first() }
-            scrobbleManager.love(changed(plan.likeOnPhone), loved = true)
-            scrobbleManager.love(changed(plan.unlikeOnPhone), loved = false)
+        return serverLikes.withLock {
+            // Switched meanwhile: the likes are on the new server's songs now, and the next sync starts from those.
+            if (serverAccounts() != accounts) return@withLock false
+            if (sync.toLike.isNotEmpty() || sync.toUnlike.isNotEmpty()) {
+                val editedSince = favoritesRepository.mirrorDesktop(sync.toLike.mapTo(HashSet()) { it.id }, sync.toUnlike.mapTo(HashSet()) { it.id })
+                fun changed(keys: Set<String>) = keys.map(songsByKey::getValue).filter { songs -> songs.none { it.id in editedSince } }.map { it.first() }
+                scrobbleManager.love(changed(plan.likeOnPhone), loved = true)
+                scrobbleManager.love(changed(plan.unlikeOnPhone), loved = false)
+            }
+            var agreed = false
+            dataStore.edit {
+                if (it.desktopAddress()?.code != desktop.code) return@edit
+                it[DESKTOP_AGREED_LIKES] = plan.agreed
+                it[DESKTOP_AGREED_LIKE_COPIES] = sync.agreedCopies.mapTo(HashSet()) { (id, key) -> "$id\n$key" }
+                syncedLikesRevision = remote.revision
+                syncedLiked = desktopLiked
+                // A refused song waits for the next change.
+                likesRetryAtMs = likesRetryAt(finished = true, quietServer = quiet.isNotEmpty(), SystemClock.elapsedRealtime())
+                agreed = true
+            }
+            if (agreed) favoritesRepository.agreedWithDesktop(saved.edited intersect sync.settledIds)
+            if (saved.lostForDesktop) favoritesRepository.likesRecoveredFromDesktop()
+            agreed
         }
-        var agreed = false
-        dataStore.edit {
-            if (it.desktopAddress()?.code != desktop.code) return@edit
-            it[DESKTOP_AGREED_LIKES] = plan.agreed
-            it[DESKTOP_AGREED_LIKE_COPIES] = sync.agreedCopies.mapTo(HashSet()) { (id, key) -> "$id\n$key" }
-            syncedLikesRevision = remote.revision
-            syncedLiked = desktopLiked
-            // A refused song waits for the next change.
-            likesRetryAtMs = likesRetryAt(finished = true, quietServer = quiet.isNotEmpty(), SystemClock.elapsedRealtime())
-            agreed = true
-        }
-        if (agreed) favoritesRepository.agreedWithDesktop(saved.edited intersect sync.settledIds)
-        if (saved.lostForDesktop) favoritesRepository.likesRecoveredFromDesktop()
-        return agreed
     }
 
     suspend fun handOff(songs: List<Song>, positionMs: Long, playing: Boolean): Boolean {
