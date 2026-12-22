@@ -98,13 +98,24 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
         }
     }
     val hasPhoneCopy by produceState(false, auto.lastAtMs, auto.problem) { value = withContext(Dispatchers.IO) { autoBackup.phoneCopy.exists() } }
+    var resultMessage by remember { mutableStateOf<String?>(null) }
     val placeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) scope.launch { runCatching { autoBackup.setPlace(uri) } }
+        if (uri != null) {
+            scope.launch {
+                try {
+                    autoBackup.setPlace(uri)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Some storage apps don't allow lasting access.
+                    resultMessage = backupFailedMessage
+                }
+            }
+        }
     }
 
     var backupToRestore by remember { mutableStateOf<String?>(null) }
     val changesServer by produceState(false, backupToRestore) { value = backupToRestore?.let { backupRepository.changesServer(it) } == true }
-    var resultMessage by remember { mutableStateOf<String?>(null) }
 
     val createLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
