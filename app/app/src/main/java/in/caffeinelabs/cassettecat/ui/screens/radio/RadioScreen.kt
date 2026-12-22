@@ -388,7 +388,7 @@ fun RadioScreen(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(if (asList) 1 else adaptiveColumns(preferences.gridColumnCount)),
                 modifier = Modifier.fillMaxSize().weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = listBottomPadding + 24.dp),
+                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = listBottomPadding + 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(if (asList) 12.dp else 20.dp)
             ) {

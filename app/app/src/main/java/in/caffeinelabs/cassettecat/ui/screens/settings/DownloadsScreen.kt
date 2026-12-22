@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,6 +68,9 @@ import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import kotlinx.coroutines.launch
 
 private val downloadLimitOptions = DOWNLOAD_CACHE_LIMIT_OPTIONS_MB.map { it * 1024L * 1024 }
+
+// Lines a button's icon up with the plain icons in the rows; the button keeps its size.
+private val ICON_INSET = 12.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -134,7 +138,8 @@ fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modi
                 PressDepthIconButton(
                     iconRes = R.drawable.lucide_ic_trash_2,
                     contentDescription = stringResource(AppR.string.downloads_remove_all_description),
-                    onClick = { showRemoveAllConfirm = true }
+                    onClick = { showRemoveAllConfirm = true },
+                    modifier = Modifier.offset(x = ICON_INSET)
                 )
             }
         }
@@ -440,7 +445,8 @@ private fun ActiveDownloadRow(song: Song, download: Download, onRemove: () -> Un
         PressDepthIconButton(
             iconRes = R.drawable.lucide_ic_x,
             contentDescription = stringResource(AppR.string.downloads_cancel_download),
-            onClick = onRemove
+            onClick = onRemove,
+            modifier = Modifier.offset(x = ICON_INSET)
         )
     }
 }
@@ -469,7 +475,8 @@ private fun DownloadedSongRow(song: Song, bytes: Long, onRemove: () -> Unit) {
         PressDepthIconButton(
             iconRes = R.drawable.lucide_ic_trash_2,
             contentDescription = stringResource(AppR.string.downloads_remove_download),
-            onClick = onRemove
+            onClick = onRemove,
+            modifier = Modifier.offset(x = ICON_INSET)
         )
     }
 }
