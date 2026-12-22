@@ -6,7 +6,9 @@ import androidx.compose.runtime.produceState
 import android.os.SystemClock
 import android.app.Activity
 import android.app.SearchManager
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -29,6 +31,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.AppTheme
@@ -41,12 +44,15 @@ import `in`.caffeinelabs.cassettecat.ui.navigation.CassetteCatNavHost
 import `in`.caffeinelabs.cassettecat.ui.theme.CassetteCatTheme
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
 import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
+import `in`.caffeinelabs.cassettecat.ui.util.layoutScale
+import `in`.caffeinelabs.cassettecat.ui.util.withSizeFor
 import `in`.caffeinelabs.cassettecat.ui.util.rememberEffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.ScreenshotCaptureEvents
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 object AppShortcutAction {
     const val SHUFFLE_ALL = "in.caffeinelabs.cassettecat.action.SHUFFLE_ALL"
@@ -76,6 +82,7 @@ class MainActivity : ComponentActivity() {
             null
         }
 
+    private var layoutScale = 1f
     private var lightTheme = false
     private var preferencesLoaded = false
     private val systemBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { !lightTheme }
@@ -83,6 +90,23 @@ class MainActivity : ComponentActivity() {
     private fun applySystemBars(lightTheme: Boolean) {
         this.lightTheme = lightTheme
         enableEdgeToEdge(statusBarStyle = systemBarStyle, navigationBarStyle = systemBarStyle)
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        layoutScale = newBase.layoutScale()
+        if (layoutScale == 1f) return
+        // A new Configuration has a font scale of 1; 0 keeps the one the user chose.
+        applyOverrideConfiguration(Configuration().apply {
+            fontScale = 0f
+            densityDpi = (newBase.resources.configuration.densityDpi * layoutScale).roundToInt()
+        })
+    }
+
+    // A foldable's other screen may need another scale.
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (layoutScale() != layoutScale) recreate()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -124,7 +148,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val configuration = LocalConfiguration.current
             CompositionLocalProvider(
+                LocalConfiguration provides remember(configuration) { configuration.withSizeFor(layoutScale) },
                 LocalAppPreferences provides preferences,
                 LocalEffectsLevel provides rememberEffectsLevel(preferences)
             ) {
