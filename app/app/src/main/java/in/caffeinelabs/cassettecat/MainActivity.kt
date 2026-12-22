@@ -93,14 +93,16 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(newBase)
         layoutScale = newBase.layoutScale()
-        if (layoutScale == 1f) return
-        // A new Configuration has a font scale of 1; 0 keeps the one the user chose.
-        applyOverrideConfiguration(Configuration().apply {
-            fontScale = 0f
-            densityDpi = (newBase.resources.configuration.densityDpi * layoutScale).roundToInt()
-        })
+        if (layoutScale != 1f) {
+            // Set before super, as Huawei reads the resources there and it's too late after that.
+            applyOverrideConfiguration(Configuration().apply {
+                // A new Configuration has a font scale of 1; 0 keeps the one the user chose.
+                fontScale = 0f
+                densityDpi = (newBase.resources.configuration.densityDpi * layoutScale).roundToInt()
+            })
+        }
+        super.attachBaseContext(newBase)
     }
 
     // A foldable's other screen may need another scale.
