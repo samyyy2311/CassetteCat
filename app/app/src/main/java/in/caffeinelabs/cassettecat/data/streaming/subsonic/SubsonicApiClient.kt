@@ -1,7 +1,9 @@
 package `in`.caffeinelabs.cassettecat.data.streaming.subsonic
 
 import android.content.Context
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerBusyException
 import `in`.caffeinelabs.cassettecat.data.streaming.await
+import `in`.caffeinelabs.cassettecat.data.streaming.serverBusy
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedHttpClient
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import `in`.caffeinelabs.cassettecat.data.playback.lyricsText
@@ -121,7 +123,9 @@ class SubsonicApiClient(serverUrl: String, private val signIn: SubsonicSignIn) {
         val body = response.use { it.body.string() }
         // A proxy's error page isn't the server's answer, though some servers send errors with an error status.
         val result = runCatching { sharedJson.decodeFromString(SubsonicEnvelope.serializer(), body).response }.getOrElse {
-            throw if (response.isSuccessful) it else SubsonicApiException("Subsonic request to $path failed (${response.code})", null)
+            throw if (response.isSuccessful) it
+            else if (serverBusy(response.code)) ServerBusyException(response.code)
+            else SubsonicApiException("Subsonic request to $path failed (${response.code})", null)
         }
         if (result.status != "ok") {
             throw SubsonicApiException(result.error?.message ?: "Subsonic request to $path failed", result.error?.code)

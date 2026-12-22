@@ -9,7 +9,10 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.scrobble.OutboxItem
 import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleAccount
 import `in`.caffeinelabs.cassettecat.data.scrobble.servicesFor
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerBusyException
+import `in`.caffeinelabs.cassettecat.data.streaming.serverBusy
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
+import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -44,6 +47,13 @@ class ComputerLikesTest {
         )
         assertEquals(listOf("local:1", "jellyfin:1"), phoneCopiesOf("Song", "Artist", library).map { it.id })
         assertEquals(emptyList<Song>(), phoneCopiesOf("Missing", "Artist", library))
+    }
+
+    @Test
+    fun aServerThatIsDownIsTriedAgainLaterWhileARefusedSongIsNot() {
+        listOf(500, 502, 503, 504, 408, 429).forEach { assertTrue("$it", serverBusy(it)) }
+        listOf(400, 401, 403, 404, 410).forEach { assertFalse("$it", serverBusy(it)) }
+        assertTrue(ServerBusyException(503) is IOException)
     }
 
     @Test
