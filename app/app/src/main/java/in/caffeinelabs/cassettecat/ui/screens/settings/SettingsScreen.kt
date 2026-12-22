@@ -193,7 +193,7 @@ fun SettingsScreen(
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
 
         SettingsSection(title = stringResource(AppR.string.settings_library_section)) {
             NavigationRow(
@@ -251,7 +251,7 @@ fun SettingsScreen(
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
 
         SettingsSection(title = stringResource(AppR.string.settings_servers_section)) {
             OfflineBlackoutRow(uiState.services.offlineBlackoutMode, viewModel::setOfflineBlackoutMode)
@@ -307,7 +307,7 @@ fun SettingsScreen(
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
 
         SettingsSection(title = stringResource(AppR.string.settings_devices_section)) {
             NavigationRow(
@@ -327,7 +327,7 @@ fun SettingsScreen(
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
 
         SettingsSection(title = stringResource(AppR.string.settings_privacy_data_section)) {
             NavigationRow(
@@ -390,7 +390,7 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
 
         SettingsSection(title = stringResource(AppR.string.settings_support_about_section)) {
             NavigationRow(

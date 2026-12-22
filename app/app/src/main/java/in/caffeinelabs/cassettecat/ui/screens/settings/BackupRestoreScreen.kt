@@ -154,6 +154,8 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
             )
         }
 
+        Spacer(Modifier.height(24.dp))
+
         SettingsSection(title = stringResource(AppR.string.backup_listening_section)) {
             val date = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
             NavigationRow(
@@ -171,6 +173,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
         }
 
         if (desktopState.address != null && !desktopState.offlineBlackout) {
+            Spacer(Modifier.height(24.dp))
             SettingsSection(title = stringResource(AppR.string.backup_computer_section)) {
                 NavigationRow(
                     title = stringResource(AppR.string.backup_computer_create_title),
