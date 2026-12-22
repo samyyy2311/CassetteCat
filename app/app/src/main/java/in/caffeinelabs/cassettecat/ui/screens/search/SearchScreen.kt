@@ -303,7 +303,7 @@ fun SearchScreen(
         Column(modifier = Modifier.padding(horizontal = 24.dp)) {
             Text(
                 stringResource(AppR.string.search_title),
-                style = MaterialTheme.typography.headlineMedium
+                style = MaterialTheme.typography.headlineSmall
             )
             Text(
                 stringResource(AppR.string.search_subtitle),

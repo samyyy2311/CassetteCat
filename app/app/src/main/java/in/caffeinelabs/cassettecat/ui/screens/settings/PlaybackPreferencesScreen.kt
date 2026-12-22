@@ -49,7 +49,7 @@ fun PlaybackPreferencesScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(top = 8.dp, bottom = listBottomPadding + 40.dp)
+            .padding(bottom = listBottomPadding + 40.dp)
     ) {
         PageHeader(stringResource(AppR.string.sleep_timer_title), onBack)
 

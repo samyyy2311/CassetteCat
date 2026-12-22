@@ -2,6 +2,7 @@ package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
 import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
@@ -12,12 +13,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -32,7 +30,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -51,7 +48,6 @@ import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleAccountConfig
 import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleSettings
 import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleSettingsRepository
 import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
-import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import `in`.caffeinelabs.cassettecat.ui.util.hapticToggle
 import `in`.caffeinelabs.cassettecat.ui.util.openLink
@@ -83,19 +79,13 @@ fun ScrobbleSettingsScreen(
     ) {
         PageHeader(stringResource(AppR.string.scrobbling_title), onBack)
 
-        Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-            Text(
-                stringResource(AppR.string.scrobbling_services_label),
-                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
-                color = MaterialTheme.colorScheme.tertiary
-            )
-            Text(
-                stringResource(AppR.string.scrobbling_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
+        SettingsSectionTitle(stringResource(AppR.string.scrobbling_services_label))
+        Text(
+            stringResource(AppR.string.scrobbling_description),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 24.dp)
+        )
 
         Spacer(Modifier.height(24.dp))
 
@@ -104,39 +94,22 @@ fun ScrobbleSettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    painter = painterResource(AppR.drawable.ic_logo_listenbrainz),
-                    contentDescription = null,
-                    tint = androidx.compose.ui.graphics.Color.Unspecified,
-                    modifier = Modifier.size(24.dp)
+                val problem = settings.listenBrainz.problem.takeIf { isConnected && it.isNotBlank() }
+                SettingLabel(
+                    AppR.drawable.ic_logo_listenbrainz,
+                    Color.Unspecified,
+                    stringResource(AppR.string.scrobbling_listenbrainz_name),
+                    when {
+                        problem != null -> problem
+                        !isConnected -> stringResource(AppR.string.scrobbling_not_connected)
+                        settings.listenBrainz.userName.isNotBlank() -> stringResource(AppR.string.scrobbling_connected_as, settings.listenBrainz.userName)
+                        else -> stringResource(AppR.string.scrobbling_connected)
+                    },
+                    if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(AppR.string.scrobbling_listenbrainz_name), style = MaterialTheme.typography.bodyLarge)
-                    val problem = settings.listenBrainz.problem.takeIf { isConnected && it.isNotBlank() }
-                    Text(
-                        if (problem != null) {
-                            problem
-                        } else if (isConnected) {
-                            if (settings.listenBrainz.userName.isNotBlank()) {
-                                stringResource(AppR.string.scrobbling_connected_as, settings.listenBrainz.userName)
-                            } else {
-                                stringResource(AppR.string.scrobbling_connected)
-                            }
-                        } else {
-                            stringResource(AppR.string.scrobbling_not_connected)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (problem != null) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
                 if (isConnected) {
                     Switch(
                         checked = settings.listenBrainz.enabled,
@@ -335,28 +308,20 @@ private fun ScrobbleAccountSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 14.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                painter = painterResource(text.icon),
-                contentDescription = null,
-                tint = androidx.compose.ui.graphics.Color.Unspecified,
-                modifier = Modifier.size(24.dp)
+            SettingLabel(
+                text.icon,
+                Color.Unspecified,
+                stringResource(text.name),
+                when {
+                    !isConnected -> stringResource(AppR.string.scrobbling_not_connected)
+                    config.needsSignIn -> stringResource(AppR.string.scrobbling_sign_in_again)
+                    else -> stringResource(AppR.string.scrobbling_connected_as, config.username)
+                },
+                if (isConnected && config.needsSignIn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(text.name), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    when {
-                        !isConnected -> stringResource(AppR.string.scrobbling_not_connected)
-                        config.needsSignIn -> stringResource(AppR.string.scrobbling_sign_in_again)
-                        else -> stringResource(AppR.string.scrobbling_connected_as, config.username)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (isConnected && config.needsSignIn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
             if (isConnected) {
                 Switch(
                     checked = config.enabled,

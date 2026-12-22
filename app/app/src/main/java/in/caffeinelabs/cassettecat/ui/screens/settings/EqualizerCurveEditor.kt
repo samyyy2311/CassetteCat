@@ -143,16 +143,18 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
         fun changed(change: (EqFilter) -> EqFilter) = filters.mapIndexed { i, f -> if (i == shown) change(f) else f }
         Spacer(Modifier.height(20.dp))
         SectionLabel(stringResource(AppR.string.equalizer_filter_number, shown + 1))
-        SheetPickerRow(
-            title = stringResource(AppR.string.equalizer_filter_type),
-            subtitle = stringResource(AppR.string.equalizer_filter_type_description),
-            iconRes = R.drawable.lucide_ic_audio_lines,
-            options = EqFilterType.entries,
-            selected = filter.type,
-            label = { filterTypeLabel(it) },
-            enabled = enabled,
-            onSelect = { type -> commit(changed { it.copy(type = type) }) }
-        )
+        Column(Modifier.padding(horizontal = 4.dp)) {
+            SheetPickerRow(
+                title = stringResource(AppR.string.equalizer_filter_type),
+                subtitle = stringResource(AppR.string.equalizer_filter_type_description),
+                iconRes = R.drawable.lucide_ic_audio_lines,
+                options = EqFilterType.entries,
+                selected = filter.type,
+                label = { filterTypeLabel(it) },
+                enabled = enabled,
+                onSelect = { type -> commit(changed { it.copy(type = type) }) }
+            )
+        }
         Column(Modifier.padding(horizontal = 24.dp)) {
             UnipolarAudioSlider(
                 output = levels.output,
