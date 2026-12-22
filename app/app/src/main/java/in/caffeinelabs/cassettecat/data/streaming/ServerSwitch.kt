@@ -117,9 +117,12 @@ internal fun StreamingServerConfig.isSameAccountAs(other: StreamingServerConfig)
         (serverId == null || other.serverId == null || serverId == other.serverId)
 }
 
-/** Runs [save] when no other like is being sent, unless another account was signed in to while it waited. */
+/**
+ * Runs [save] when no other like is being sent, unless another account was signed in to while it waited.
+ * Songs from a listening room or the computer have no account here, so they're saved at once.
+ */
 internal suspend fun StreamingServerRepository.savingLike(songId: String, save: suspend () -> Unit) {
-    val protocol = StreamingProtocol.entries.first { songId.startsWith("${it.name.lowercase()}:") }
+    val protocol = StreamingProtocol.entries.firstOrNull { songId.startsWith("${it.name.lowercase()}:") } ?: return save()
     val before = config(protocol).first()
     serverLikes.withLock {
         if (!config(protocol).first().isStill(before)) throw IOException("Another account was signed in to")

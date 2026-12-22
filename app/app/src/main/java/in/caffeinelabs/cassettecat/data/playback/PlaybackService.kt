@@ -819,7 +819,7 @@ class PlaybackService : MediaLibraryService() {
             favoritesRepository.setFavorite(currentMediaId, favorite)
             scrobbleManager.love(listOf(currentItem.toSessionSong()), favorite)
         }
-        runCatching { if (streamingLibrary == null) save() else StreamingServerRepository(this).savingLike(currentMediaId) { save() } }
+        runCatching { StreamingServerRepository(this).savingLike(currentMediaId) { save() } }
             .onFailure { Log.w("PlaybackService", "Couldn't update the like on the server", it) }
             .getOrThrow()
     }

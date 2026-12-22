@@ -14,12 +14,21 @@ import `in`.caffeinelabs.cassettecat.data.scrobble.servicesFor
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerBusyException
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.isSignedInAs
+import `in`.caffeinelabs.cassettecat.data.library.serverLikes
+import `in`.caffeinelabs.cassettecat.data.playback.ROOM_SONG_PREFIX
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.isStill
+import `in`.caffeinelabs.cassettecat.data.streaming.savingLike
 import `in`.caffeinelabs.cassettecat.data.streaming.serverBusy
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicApiException
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.subsonicAnswer
 import java.io.IOException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -99,6 +108,34 @@ class ComputerLikesTest {
         assertFalse(ann.copy(username = "bo").isSignedInAs(ann))
         assertFalse(ann.copy(serverUrl = "http://192.168.1.6:8096").isSignedInAs(ann))
         assertFalse(StreamingServerConfig().isSignedInAs(ann))
+    }
+
+    @Test
+    fun aSongThatIsNotFromAServerIsLikedWithoutAnAccount() {
+        val servers = StreamingServerRepository(org.mockito.Mockito.mock(android.content.Context::class.java))
+        val saved = mutableListOf<String>()
+        runBlocking {
+            listOf("${ROOM_SONG_PREFIX}title_artist_1000", "computer:1", "local:1").forEach { id -> servers.savingLike(id) { saved += id } }
+        }
+        assertEquals(listOf("${ROOM_SONG_PREFIX}title_artist_1000", "computer:1", "local:1"), saved)
+    }
+
+    @Test
+    fun aLikeWaitingWhileAnotherAccountIsSignedInToIsNotSaved() = runBlocking {
+        val ann = StreamingServerConfig(serverUrl = "http://192.168.1.5:4533", username = "ann", connected = true)
+        val account = MutableStateFlow(ann)
+        val servers = org.mockito.Mockito.mock(StreamingServerRepository::class.java)
+        org.mockito.Mockito.`when`(servers.config(StreamingProtocol.SUBSONIC)).thenReturn(account)
+        var saved = false
+
+        serverLikes.lock()
+        val like = async(start = CoroutineStart.UNDISPATCHED) { runCatching { servers.savingLike("subsonic:1") { saved = true } } }
+        assertTrue(like.isActive)
+        account.value = ann.copy(username = "bo")
+        serverLikes.unlock()
+
+        assertTrue(like.await().exceptionOrNull() is IOException)
+        assertFalse(saved)
     }
 
     @Test
