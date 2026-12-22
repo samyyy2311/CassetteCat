@@ -185,6 +185,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationStorageScr
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationThemeScreen
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import `in`.caffeinelabs.cassettecat.ui.util.LocalPlayingSong
 import `in`.caffeinelabs.cassettecat.ui.util.PlayingSong
 import `in`.caffeinelabs.cassettecat.ui.theme.CassetteCatTheme
@@ -586,6 +587,10 @@ fun MainShell(
     val isSheetExpanded = scaffoldState.bottomSheetState.currentValue == SheetValue.Expanded ||
             scaffoldState.bottomSheetState.targetValue == SheetValue.Expanded ||
             fraction > 0.4f
+
+    // Otherwise the keyboard from Search or another page stays open over Now Playing.
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(isSheetExpanded) { if (isSheetExpanded) focusManager.clearFocus() }
 
     // Only when fully collapsed, so views don't flip mid-animation.
     LaunchedEffect(fraction) {
