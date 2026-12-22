@@ -1050,15 +1050,18 @@ private fun SelectionActionChip(iconRes: Int, label: String, onClick: () -> Unit
     }
 }
 
-// Title on its own line above the buttons when a word of it would otherwise break.
+// Title goes above the buttons when beside them a word would break or the count would wrap twice.
 @Composable
 private fun TitleBesideActions(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val extraLine = MaterialTheme.typography.bodyMedium.lineHeight
     Layout(content, modifier) { measurables, constraints ->
         val (title, actions) = measurables
         val width = constraints.maxWidth
         val actionsPlaceable = actions.measure(Constraints(maxWidth = width))
         val besideWidth = width - actionsPlaceable.width
-        if (besideWidth >= title.minIntrinsicWidth(Constraints.Infinity)) {
+        val fitsBeside = besideWidth >= title.minIntrinsicWidth(Constraints.Infinity) &&
+            title.minIntrinsicHeight(besideWidth) <= title.minIntrinsicHeight(Constraints.Infinity) + extraLine.roundToPx()
+        if (fitsBeside) {
             val titlePlaceable = title.measure(Constraints(maxWidth = besideWidth))
             val height = maxOf(titlePlaceable.height, actionsPlaceable.height)
             layout(width, height) {
