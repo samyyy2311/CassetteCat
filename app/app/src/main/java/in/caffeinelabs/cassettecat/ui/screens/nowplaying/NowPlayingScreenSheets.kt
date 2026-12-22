@@ -113,14 +113,14 @@ internal fun NowPlayingScreenSheetsHost(
                 onOpenSleepTimer = { sheetState.showSleepTimerPicker = true },
                 onOpenDriveMode = onNavigateToDriveMode,
                 onSearchCoverOnline = { sheetState.showCoverSearch = true },
-                hasMovingCover = currentSong.albumId in movingCovers,
+                hasMovingCover = currentSong.movingCoverKey in movingCovers,
                 onPickMovingCover = {
-                    movingCoverAlbum = currentSong.albumId
+                    movingCoverAlbum = currentSong.movingCoverKey
                     // Moving GIF and WebP need Android 9's image decoder.
                     val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) arrayOf("video/mp4", "image/gif", "image/webp") else arrayOf("video/mp4")
                     pickMovingCover.launch(types)
                 },
-                onRemoveMovingCover = { MovingCovers.remove(context, currentSong.albumId) },
+                onRemoveMovingCover = { MovingCovers.remove(context, currentSong.movingCoverKey) },
                 onDismiss = { sheetState.showMenu = false }
             )
         }

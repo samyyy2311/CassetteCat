@@ -235,7 +235,7 @@ internal fun AlbumArtCard(
                 }
             } else {
                 AlbumArt(song = song, modifier = Modifier.fillMaxSize(), thumbnail = false)
-                if (showsMovingCover) MovingCover(song.albumId, isPlaying && LocalNowPlayingShown.current, Modifier.fillMaxSize())
+                if (showsMovingCover) MovingCover(song, isPlaying && LocalNowPlayingShown.current, Modifier.fillMaxSize())
             }
         }
     }
