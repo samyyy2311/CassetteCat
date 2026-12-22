@@ -1298,7 +1298,7 @@
     </plurals>
     <string name="downloads_liked_description">Download liked songs</string>
     <string name="downloads_remove_oldest">Remove oldest download</string>
-    <string name="downloads_remove_oldest_description">Deletes older ones, keeps newer</string>
+    <string name="downloads_remove_oldest_description">Deletes your oldest download</string>
     <string name="downloads_storage_limit">Storage limit</string>
     <string name="downloads_storage_limit_description">Keep downloaded music within %1$s.</string>
     <string name="downloads_choose_storage_limit">Choose storage limit</string>
