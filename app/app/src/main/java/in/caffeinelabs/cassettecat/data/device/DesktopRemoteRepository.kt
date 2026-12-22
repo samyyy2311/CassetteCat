@@ -91,6 +91,7 @@ private val DESKTOP_DISCONNECTED = booleanPreferencesKey("disconnected")
 private val DESKTOP_CERTIFICATE = stringPreferencesKey("certificate")
 private val DESKTOP_LAST_BACKUP = longPreferencesKey("last_backup_at")
 private val DESKTOP_AGREED_LIKES = stringSetPreferencesKey("agreed_likes")
+private val DESKTOP_AGREED_LIKE_IDS = stringSetPreferencesKey("agreed_like_ids")
 private val DESKTOP_PENDING_LISTENS = stringPreferencesKey("pending_listens")
 private val DESKTOP_LISTENS_SINCE = longPreferencesKey("listens_since")
 internal val DESKTOP_IMPORTS_FETCHED = stringPreferencesKey("listen_imports_fetched")
@@ -104,6 +105,7 @@ private const val LISTENS_PER_REQUEST = 5_000
 private const val QUEUE_SONG_PREFIX = "desktop:queue:"
 private const val BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000L
 private const val LIKES_SYNC_DELAY_MS = 2_000L
+private const val LIKES_RETRY_MS = 5 * 60_000L
 private const val COMPUTER_LIBRARY_PAGE = 100
 private const val REFIND_INTERVAL_MS = 30_000L
 private const val NETWORK_SETTLE_MS = 1_000L
@@ -203,20 +205,38 @@ internal fun planLikesSync(phoneLiked: Set<String>, desktopLiked: Set<String>, s
     return LikesSyncPlan((agreed - phone) intersect shared, phone - agreed, (agreed - desktop) intersect shared, desktop - agreed, agreed)
 }
 
-/** Songs left out of [songsByKey], or in [unsent], keep their last agreed like. */
-internal fun planLikesSync(
+internal data class LikesSync(val plan: LikesSyncPlan, val toLike: List<Song>, val toUnlike: List<Song>, val agreedIds: Set<String>)
+
+/**
+ * An agreed song stays liked until a copy liked at that agreement is unliked, and copies seen since are brought in line.
+ * Songs left out of [songsByKey], or in [unsent], keep their last agreed like.
+ */
+internal fun likesSyncFor(
     songsByKey: Map<String, List<Song>>,
     likedIds: Set<String>,
     desktopLibrary: Set<String>,
     desktopLiked: Set<String>,
     lastAgreed: Set<String>?,
+    agreedIds: Set<String>?,
     unsent: Set<String> = emptySet()
-): LikesSyncPlan = planLikesSync(
-    songsByKey.filterValues { songs -> songs.any { it.id in likedIds } }.keys,
-    desktopLiked,
-    (songsByKey.keys intersect desktopLibrary) - unsent,
-    lastAgreed
-)
+): LikesSync {
+    val phoneLiked = songsByKey.filter { (key, songs) ->
+        when {
+            lastAgreed == null || key !in lastAgreed -> songs.any { it.id in likedIds }
+            // Agreed before copies were remembered, when only the phone's own files took part.
+            agreedIds == null -> songs.filter { it.source == MusicSource.Local }.ifEmpty { songs }.any { it.id in likedIds }
+            else -> songs.filter { it.id in agreedIds }.all { it.id in likedIds }
+        }
+    }.keys
+    val shared = (songsByKey.keys intersect desktopLibrary) - unsent
+    val plan = planLikesSync(phoneLiked, desktopLiked, shared, lastAgreed)
+    val copies = shared.flatMap(songsByKey::getValue)
+    fun agreed(song: Song) = songMatchKey(song.title, song.artist) in plan.agreed
+    val (toLike, toUnlike) = copies.filter { (it.id in likedIds) != agreed(it) }.partition(::agreed)
+    val sharedIds = copies.mapTo(HashSet()) { it.id }
+    val nextIds = agreedIds.orEmpty().filterTo(HashSet()) { it !in sharedIds } + copies.filter(::agreed).map { it.id }
+    return LikesSync(plan, toLike, toUnlike, nextIds)
+}
 
 private val SHARED_THEMES = mapOf(
     AppTheme.SYSTEM to "system", AppTheme.PURE_BLACK to "black", AppTheme.DARK to "dark", AppTheme.LIGHT to "light"
@@ -298,6 +318,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
     private val appPreferences = AppPreferencesRepository(context)
     private val statsRepository = ListeningStatsRepository(context)
     private var syncedLikesRevision: Int? = null
+    @Volatile private var likesRetryAtMs: Long? = null
     private val playbackRepository = DevicePlaybackRepository(apiClient)
 
     val state: StateFlow<DesktopRemoteState> = combine(
@@ -598,6 +619,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
                     it[DESKTOP_CODE] = encrypted
                     it.remove(DESKTOP_LAST_BACKUP)
                     it.remove(DESKTOP_AGREED_LIKES)
+                    it.remove(DESKTOP_AGREED_LIKE_IDS)
                     syncedLikesRevision = null
                 } else if (it[DESKTOP_CODE] == null) {
                     it[DESKTOP_CODE] = encrypted
@@ -690,7 +712,8 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val state = PhoneCheckIn(song.title, song.artist, isPlaying, positionMs, song.durationMs, volumePercent, artwork, look)
         val reply = apiClient.checkIn(desktop.host, desktop.port, desktop.code, state)
         if (look != null) reply.look?.newerThan(look.changedAt)?.let { appPreferences.applyComputerLook(it) }
-        if (reply.likesRevision != null && reply.likesRevision != syncedLikesRevision) likesSyncRequests.trySend(Unit)
+        val retryDue = likesRetryAtMs?.let { SystemClock.elapsedRealtime() >= it } == true
+        if (reply.likesRevision != null && (reply.likesRevision != syncedLikesRevision || retryDue)) likesSyncRequests.trySend(Unit)
         return reply
     }
 
@@ -708,36 +731,36 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val saved = favoritesRepository.savedLikes()
         val desktopLibrary = remote.library.toSet()
         val desktopLiked = remote.liked.toSet()
-        val lastAgreed = if (saved.lostForDesktop) null else dataStore.data.first()[DESKTOP_AGREED_LIKES]
-        val planned = planLikesSync(songsByKey, saved.ids, desktopLibrary, desktopLiked, lastAgreed)
-        if ((planned.likeOnDesktop.isNotEmpty() || planned.unlikeOnDesktop.isNotEmpty()) &&
-            !apiClient.changeLikes(desktop.host, desktop.port, desktop.code, planned.likeOnDesktop, planned.unlikeOnDesktop)
+        val prefs = dataStore.data.first()
+        val lastAgreed = if (saved.lostForDesktop) null else prefs[DESKTOP_AGREED_LIKES]
+        val agreedIds = if (saved.lostForDesktop) null else prefs[DESKTOP_AGREED_LIKE_IDS]
+        val planned = likesSyncFor(songsByKey, saved.ids, desktopLibrary, desktopLiked, lastAgreed, agreedIds)
+        if ((planned.plan.likeOnDesktop.isNotEmpty() || planned.plan.unlikeOnDesktop.isNotEmpty()) &&
+            !apiClient.changeLikes(desktop.host, desktop.port, desktop.code, planned.plan.likeOnDesktop, planned.plan.unlikeOnDesktop)
         ) return
         // The server's likes replace the phone's on refresh, so it's told first; songs it didn't take wait for the next sync.
         val quiet = HashSet<MusicSource>()
-        val unsent = (planned.likeOnPhone + planned.unlikeOnPhone).filterTo(HashSet()) { key ->
-            songsByKey.getValue(key).any { song ->
-                val server = serverLibraries[song.source] ?: return@any false
-                if (song.source in quiet) return@any true
-                runCatching { server.setFavorite(song.id, key in planned.likeOnPhone) }
-                    .onFailure { if (it is CancellationException) throw it else if (it is IOException) quiet += song.source }
-                    .isFailure
-            }
-        }
-        val plan = if (unsent.isEmpty()) planned else planLikesSync(songsByKey, saved.ids, desktopLibrary, desktopLiked, lastAgreed, unsent)
-        val changedOnPhone = (plan.likeOnPhone + plan.unlikeOnPhone).flatMap { songsByKey.getValue(it) }
-        if (changedOnPhone.isNotEmpty()) {
-            favoritesRepository.mirror(
-                changedOnPhone.mapTo(HashSet()) { it.id },
-                plan.likeOnPhone.flatMap { songsByKey.getValue(it) }.mapTo(HashSet()) { it.id }
-            )
+        val unsent = (planned.toLike + planned.toUnlike).filter { song ->
+            val server = serverLibraries[song.source] ?: return@filter false
+            if (song.source in quiet) return@filter true
+            runCatching { server.setFavorite(song.id, song in planned.toLike) }
+                .onFailure { if (it is CancellationException) throw it else if (it is IOException) quiet += song.source }
+                .isFailure
+        }.mapTo(HashSet()) { songMatchKey(it.title, it.artist) }
+        val sync = if (unsent.isEmpty()) planned else likesSyncFor(songsByKey, saved.ids, desktopLibrary, desktopLiked, lastAgreed, agreedIds, unsent)
+        val plan = sync.plan
+        if (sync.toLike.isNotEmpty() || sync.toUnlike.isNotEmpty()) {
+            favoritesRepository.mirror((sync.toLike + sync.toUnlike).mapTo(HashSet()) { it.id }, sync.toLike.mapTo(HashSet()) { it.id })
             scrobbleManager.love(plan.likeOnPhone.map { songsByKey.getValue(it).first() }, loved = true)
             scrobbleManager.love(plan.unlikeOnPhone.map { songsByKey.getValue(it).first() }, loved = false)
         }
         dataStore.edit {
             if (it.desktopAddress()?.code != desktop.code) return@edit
             it[DESKTOP_AGREED_LIKES] = plan.agreed
+            it[DESKTOP_AGREED_LIKE_IDS] = sync.agreedIds
             syncedLikesRevision = remote.revision
+            // A quiet server is asked again a little later; a refused song waits for the next change.
+            likesRetryAtMs = if (quiet.isEmpty()) null else SystemClock.elapsedRealtime() + LIKES_RETRY_MS
         }
         if (saved.lostForDesktop) favoritesRepository.likesRecoveredFromDesktop()
     }
