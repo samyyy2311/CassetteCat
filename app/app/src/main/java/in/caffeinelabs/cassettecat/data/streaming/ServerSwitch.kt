@@ -15,7 +15,11 @@ import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -27,6 +31,10 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 internal data class ServerSongs(val server: StreamingServerConfig, val songs: List<BackupSong>, val library: List<SavedSong> = emptyList()) {
     companion object {
         private val saving = Mutex()
+        private val _saves = MutableStateFlow(0)
+
+        /** Changes with every save, for whoever looked songs up before one. */
+        val saves: StateFlow<Int> = _saves.asStateFlow()
 
         private fun file(context: Context, protocol: StreamingProtocol) = File(context.filesDir, "server_songs_${protocol.name}.json")
 
@@ -50,6 +58,7 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
                     next.writeText(sharedJson.encodeToString(named))
                     if (!next.renameTo(file)) throw IOException("Couldn't save the server's song names")
                 }
+                _saves.update { it + 1 }
             }
     }
 }

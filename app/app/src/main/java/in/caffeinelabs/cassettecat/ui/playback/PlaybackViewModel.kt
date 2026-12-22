@@ -49,6 +49,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicLibraryRepository
@@ -236,7 +237,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             playbackState.map { it.currentSong }.distinctUntilChanged().combine(resumeServerFlow.distinctUntilChanged()) { song, _ -> song }
                 .collectLatest { song ->
                     phoneCopies.value = null
-                    phoneCopies.value = song?.takeIf { it.source == MusicSource.Desktop }?.let { it.id to desktop.phoneCopies(it.title, it.artist) }
+                    if (song?.source != MusicSource.Desktop) return@collectLatest
+                    // A server's songs can finish loading after the song started.
+                    ServerSongs.saves.collect { phoneCopies.value = song.id to desktop.phoneCopies(song.title, song.artist) }
                 }
         }
         viewModelScope.launch {
