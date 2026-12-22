@@ -781,12 +781,12 @@ class DesktopRemoteRepository private constructor(context: Context) {
         ) return false
         // The server's likes replace the phone's on refresh, so it's told first; songs it didn't take wait for the next sync.
         val quiet = HashSet<MusicSource>()
-        val unsent = (planned.toLike + planned.toUnlike).filter { song ->
-            val server = serverLibraries[song.source] ?: return@filter false
-            if (song.source in quiet) return@filter true
-            runCatching { server.setFavorite(song.id, song in planned.toLike) }
+        val unsent = (planned.toLike + planned.toUnlike).filterNot { song ->
+            val server = serverLibraries[song.source] ?: return@filterNot true
+            if (song.source in quiet) return@filterNot false
+            runCatching { server.setFavorite(song.id, song in planned.toLike).also { sent -> if (!sent) quiet += song.source } }
                 .onFailure { if (it is CancellationException) throw it else if (it is IOException) quiet += song.source }
-                .isFailure
+                .getOrDefault(false)
         }.mapTo(HashSet()) { songMatchKey(it.title, it.artist) }
         val sync = if (unsent.isEmpty()) planned else likesSyncFor(songsByKey, saved.ids, desktopLibrary, desktopLiked, lastAgreed, agreedIds, unsent)
         val plan = sync.plan

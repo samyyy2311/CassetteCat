@@ -171,8 +171,9 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
         return audioIdToGenre
     }
 
-    override suspend fun setFavorite(songId: String, favorite: Boolean) {
+    override suspend fun setFavorite(songId: String, favorite: Boolean): Boolean {
         favoritesRepository.setFavorite(songId, favorite)
+        return true
     }
 
     companion object {

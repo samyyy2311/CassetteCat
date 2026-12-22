@@ -22,10 +22,11 @@ class JellyfinLibraryRepository(
         return session.client.allSongs(session.userId, session.accessToken)
     }
 
-    override suspend fun setFavorite(songId: String, favorite: Boolean) {
-        val session = session() ?: return
+    override suspend fun setFavorite(songId: String, favorite: Boolean): Boolean {
+        val session = session() ?: return false
         val rawId = songId.removePrefix("jellyfin:")
         session.client.setFavorite(session.userId, rawId, session.accessToken, favorite)
+        return true
     }
 
     override suspend fun lyrics(songId: String): String? = session()?.let { session ->

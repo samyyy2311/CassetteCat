@@ -471,9 +471,9 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 // The server or the like can change meanwhile.
                 if (serverRepository.config(protocol).first() != server) return@launch
                 if (id !in favoritesRepository.likesToAddOnServer()) return@forEach
-                runCatching { if (id !in onServer) source.repository.setFavorite(id, true) }
+                runCatching { id in onServer || source.repository.setFavorite(id, true) }
                     // Signed out meanwhile, nothing was sent.
-                    .onSuccess { if (serverRepository.config(protocol).first() == server) favoritesRepository.likeAddedOnServer(id) }
+                    .onSuccess { sent -> if (sent && serverRepository.config(protocol).first() == server) favoritesRepository.likeAddedOnServer(id) }
                     .onFailure { if (it is CancellationException) throw it else if (it is IOException) return@launch }
             }
         }

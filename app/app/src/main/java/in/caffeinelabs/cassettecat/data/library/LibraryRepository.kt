@@ -8,7 +8,8 @@ class LibraryLoad(val songs: List<Song>, val missingAlbums: Int = 0)
 interface LibraryRepository {
     suspend fun getSongs(): List<Song>
     suspend fun load(): LibraryLoad = LibraryLoad(getSongs())
-    suspend fun setFavorite(songId: String, favorite: Boolean)
+    /** False when nothing was sent, as there's no usable sign-in. */
+    suspend fun setFavorite(songId: String, favorite: Boolean): Boolean
 
     suspend fun lyrics(songId: String): String? = null
 

@@ -31,10 +31,11 @@ class SubsonicLibraryRepository(
         return LibraryLoad(albums.flatMap { album -> album.song.map { it.toSong(client, album) } }, missing)
     }
 
-    override suspend fun setFavorite(songId: String, favorite: Boolean) {
-        val client = client() ?: return
+    override suspend fun setFavorite(songId: String, favorite: Boolean): Boolean {
+        val client = client() ?: return false
         val rawId = songId.removePrefix("subsonic:")
         if (favorite) client.star(rawId) else client.unstar(rawId)
+        return true
     }
 
     suspend fun saveQueue(current: Song, upNext: List<Song>, positionMs: Long) {
