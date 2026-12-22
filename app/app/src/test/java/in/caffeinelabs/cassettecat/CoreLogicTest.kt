@@ -253,7 +253,9 @@ import `in`.caffeinelabs.cassettecat.data.library.LIKES_STARTED_OVER
 import `in`.caffeinelabs.cassettecat.data.library.recoverLikesFromDesktop
 import `in`.caffeinelabs.cassettecat.data.library.agreeWithDesktop
 import `in`.caffeinelabs.cassettecat.data.library.findLikesAgain
+import `in`.caffeinelabs.cassettecat.data.library.likeChangesSoFar
 import `in`.caffeinelabs.cassettecat.data.library.mirrorDesktop
+import `in`.caffeinelabs.cassettecat.data.library.mirrorServer
 import `in`.caffeinelabs.cassettecat.data.library.moveLikesToServer
 import `in`.caffeinelabs.cassettecat.data.library.savedLikes
 import `in`.caffeinelabs.cassettecat.data.library.setLike
@@ -461,6 +463,25 @@ class CoreLogicTest {
         prefs.agreeWithDesktop(setOf("jellyfin:1", "jellyfin:2", "jellyfin:3"))
         assertEquals(setOf("jellyfin:1", "jellyfin:3"), prefs.savedLikes().ids)
         assertEquals(setOf("jellyfin:1"), prefs.savedLikes().edited)
+    }
+
+    @Test
+    fun aLikeChangedWhileTheLibraryRefreshesIsNotPutBackByTheOlderList() {
+        val prefs = mutablePreferencesOf()
+        prefs.setLike("jellyfin:1", true)
+        prefs.setLike("jellyfin:3", true)
+        val before = likeChangesSoFar()
+        prefs.setLike("jellyfin:1", false)
+        prefs.setLike("jellyfin:2", true)
+        prefs.mirrorDesktop(like = setOf("jellyfin:4"), unlike = emptySet())
+
+        val songs = setOf("jellyfin:1", "jellyfin:2", "jellyfin:3", "jellyfin:4", "jellyfin:5")
+        val changed = prefs.mirrorServer(songs, likedIds = setOf("jellyfin:1", "jellyfin:5"), before)
+        assertEquals(setOf("jellyfin:1", "jellyfin:2", "jellyfin:4"), changed)
+        assertEquals(setOf("jellyfin:2", "jellyfin:4", "jellyfin:5"), prefs.savedLikes().ids)
+
+        prefs.mirrorServer(songs, likedIds = setOf("jellyfin:1"), likeChangesSoFar())
+        assertEquals(setOf("jellyfin:1"), prefs.savedLikes().ids)
     }
 
     @Test

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -29,6 +30,11 @@ private val EDITED_BEFORE_SYNC = stringSetPreferencesKey("likes_edited_before_de
 /** Held while a server takes a like and the phone saves it, so a sync's older like can't land in between. */
 internal val serverLikes = Mutex()
 
+// How often each like changed on this phone since the app started.
+private val likeChanges = ConcurrentHashMap<String, Int>()
+
+internal fun likeChangesSoFar(): Map<String, Int> = HashMap(likeChanges)
+
 /**
  * [lost]: likes were damaged and reset, so a missing like doesn't mean it was removed.
  * [edited]: liked or unliked by hand since the computer last agreed on the song.
@@ -39,6 +45,7 @@ internal fun Preferences.savedLikes() =
     SavedLikes(this[FAVORITE_IDS].orEmpty(), this[LIKES_LOST] == true, this[LIKES_LOST_FOR_DESKTOP] == true, this[EDITED_BEFORE_SYNC].orEmpty() + this[EDITED_SINCE_SYNC].orEmpty())
 
 internal fun MutablePreferences.setLike(songId: String, liked: Boolean) {
+    likeChanges.merge(songId, 1, Int::plus)
     val current = this[FAVORITE_IDS].orEmpty()
     this[FAVORITE_IDS] = if (liked) current + songId else current - songId
     this[EDITED_SINCE_SYNC] = this[EDITED_SINCE_SYNC].orEmpty() + songId
@@ -57,7 +64,15 @@ internal fun MutablePreferences.startDesktopSync() {
 internal fun MutablePreferences.mirrorDesktop(like: Set<String>, unlike: Set<String>): Set<String> {
     val editedSince = this[EDITED_SINCE_SYNC].orEmpty()
     this[FAVORITE_IDS] = this[FAVORITE_IDS].orEmpty() - (unlike - editedSince) + (like - editedSince)
+    (like + unlike - editedSince).forEach { likeChanges.merge(it, 1, Int::plus) }
     return editedSince
+}
+
+/** Leaves likes changed since [changesBefore] as they are, as the server's list can be older, and returns their songs. */
+internal fun MutablePreferences.mirrorServer(songIds: Set<String>, likedIds: Set<String>, changesBefore: Map<String, Int>): Set<String> {
+    val changed = songIds.filterTo(HashSet()) { likeChanges[it] != changesBefore[it] }
+    this[FAVORITE_IDS] = this[FAVORITE_IDS].orEmpty() - (songIds - changed) + (likedIds - changed)
+    return changed
 }
 
 internal fun MutablePreferences.agreeWithDesktop(songIds: Set<String>) {
@@ -151,10 +166,10 @@ class FavoritesRepository(private val context: Context) {
         return back
     }
 
-    suspend fun mirror(sourceSongIds: Set<String>, likedIds: Set<String>) {
-        context.favoritesDataStore.edit { prefs ->
-            prefs[FAVORITE_IDS] = (prefs[FAVORITE_IDS] ?: emptySet()) - sourceSongIds + likedIds
-        }
+    internal suspend fun mirrorServer(songIds: Set<String>, likedIds: Set<String>, changesBefore: Map<String, Int>): Set<String> {
+        var changed = emptySet<String>()
+        context.favoritesDataStore.edit { changed = it.mirrorServer(songIds, likedIds, changesBefore) }
+        return changed
     }
 
     suspend fun replaceAll(songIds: Set<String>) {

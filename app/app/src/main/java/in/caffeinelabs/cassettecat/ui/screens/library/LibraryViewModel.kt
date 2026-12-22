@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
+import `in`.caffeinelabs.cassettecat.data.library.likeChangesSoFar
 import `in`.caffeinelabs.cassettecat.data.library.LibraryFolderRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
@@ -394,6 +395,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Read first, as one added on the server while its library loads is missing from that load.
         val likesToAdd = favoritesRepository.likesToAddOnServer()
+        val likeChangesBefore = likeChangesSoFar()
         // Per source, so one dead server doesn't blank the others.
         val results = coroutineScope {
             activeSources.map { source -> async {
@@ -451,9 +453,9 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                     val before = favoritesRepository.favoriteIds.first()
                     val toAdd = (likesToAdd + foundAgain) intersect ids intersect before
                     val liked = onServer + toAdd
-                    favoritesRepository.mirror(ids, liked)
-                    scrobbleManager.love(songs.filter { it.id in liked && it.id !in before }, loved = true)
-                    scrobbleManager.love(songs.filter { it.id !in liked && it.id in before }, loved = false)
+                    val changed = favoritesRepository.mirrorServer(ids, liked, likeChangesBefore)
+                    scrobbleManager.love(songs.filter { it.id in liked && it.id !in before && it.id !in changed }, loved = true)
+                    scrobbleManager.love(songs.filter { it.id !in liked && it.id in before && it.id !in changed }, loved = false)
                     if (toAdd.isNotEmpty()) addLikesOnServer(source, server, toAdd, onServer)
                     if (songs.isNotEmpty()) ServerSongs.save(getApplication(), source.server, server, songs, partial = load.missingAlbums > 0)
                 }.onFailure {
