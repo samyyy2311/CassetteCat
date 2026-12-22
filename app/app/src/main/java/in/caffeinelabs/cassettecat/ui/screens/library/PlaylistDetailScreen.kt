@@ -50,7 +50,12 @@ import androidx.compose.ui.platform.LocalContext
 import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
+import android.content.res.Resources
 import android.widget.Toast
+import `in`.caffeinelabs.cassettecat.data.scrobble.ListenBrainzPlaylists
+import `in`.caffeinelabs.cassettecat.data.scrobble.PlaylistSave
+import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleSettings
+import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleSettingsRepository
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -121,6 +126,8 @@ fun PlaylistDetailScreen(
     val playlists by playlistViewModel.playlists.collectAsStateWithLifecycle()
     val favoritesRepository = remember { FavoritesRepository(context) }
     val favoriteIds by favoritesRepository.favoriteIds.collectAsStateWithLifecycle(initialValue = emptySet())
+    val scrobbleSettings by remember { ScrobbleSettingsRepository(context).settings }.collectAsStateWithLifecycle(ScrobbleSettings())
+    val savingToListenBrainz by ListenBrainzPlaylists.saving.collectAsStateWithLifecycle()
     val allSongs = (libraryState as? LibraryUiState.Loaded)?.songs.orEmpty()
     val playlist = playlists.find { it.id == playlistId }
         // Briefly null right after delete.
@@ -294,6 +301,17 @@ fun PlaylistDetailScreen(
                     }
                 }
             } else null,
+            onSaveToListenBrainz = if (scrobbleSettings.listenBrainz.canSavePlaylists && !desktopState.offlineBlackout && songs.isNotEmpty()) {
+                {
+                    showActionsSheet = false
+                    val appContext = context.applicationContext
+                    val started = ListenBrainzPlaylists.save(appContext, playlist.id, playlist.name, sortedSongs) { result ->
+                        Toast.makeText(appContext, result.message(appContext.resources), Toast.LENGTH_LONG).show()
+                    }
+                    if (started) Toast.makeText(appContext, AppR.string.toast_listenbrainz_saving, Toast.LENGTH_SHORT).show()
+                }
+            } else null,
+            isSavingToListenBrainz = playlist.id in savingToListenBrainz,
             onRename = { showActionsSheet = false; showRenameSheet = true },
             onDelete = { showActionsSheet = false; showDeleteConfirm = true },
             onDismiss = { showActionsSheet = false }
@@ -427,12 +445,24 @@ fun PlaylistDetailScreen(
     }
 }
 
+private fun PlaylistSave.message(resources: Resources): String = when (this) {
+    is PlaylistSave.Saved -> resources.getQuantityString(AppR.plurals.toast_listenbrainz_saved, total, songs, total)
+    is PlaylistSave.Partial -> resources.getQuantityString(AppR.plurals.toast_listenbrainz_partial, total, songs, total)
+    PlaylistSave.NoneFound -> resources.getString(AppR.string.toast_listenbrainz_none_found)
+    PlaylistSave.SignInRefused -> resources.getString(AppR.string.toast_listenbrainz_sign_in)
+    PlaylistSave.Unreachable -> resources.getString(AppR.string.toast_listenbrainz_unreachable)
+    PlaylistSave.Failed -> resources.getString(AppR.string.toast_listenbrainz_failed)
+    PlaylistSave.Unknown -> resources.getString(AppR.string.toast_listenbrainz_unknown)
+}
+
 @Composable
 private fun PlaylistActionsSheet(
     onChangeCover: () -> Unit,
     onDownloadAll: () -> Unit,
     onExport: () -> Unit,
     onSendToComputer: (() -> Unit)?,
+    onSaveToListenBrainz: (() -> Unit)?,
+    isSavingToListenBrainz: Boolean,
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
@@ -460,6 +490,10 @@ private fun PlaylistActionsSheet(
                 PlaylistActionRow(iconRes = R.drawable.lucide_ic_upload, label = stringResource(AppR.string.playlist_action_export), subtitle = stringResource(AppR.string.playlist_action_export_desc), destructive = false, onClick = onExport)
                 if (onSendToComputer != null) {
                     PlaylistActionRow(iconRes = R.drawable.lucide_ic_monitor, label = stringResource(AppR.string.playlist_action_send_to_computer), subtitle = stringResource(AppR.string.playlist_action_send_to_computer_desc), destructive = false, onClick = onSendToComputer)
+                }
+                if (onSaveToListenBrainz != null) {
+                    val subtitle = if (isSavingToListenBrainz) AppR.string.toast_listenbrainz_saving else AppR.string.playlist_action_save_to_listenbrainz_desc
+                    PlaylistActionRow(iconRes = AppR.drawable.ic_logo_listenbrainz, label = stringResource(AppR.string.playlist_action_save_to_listenbrainz), subtitle = stringResource(subtitle), destructive = false, onClick = onSaveToListenBrainz)
                 }
                 PlaylistActionRow(iconRes = R.drawable.lucide_ic_pencil, label = stringResource(AppR.string.playlist_action_rename), subtitle = stringResource(AppR.string.playlist_action_rename_desc), destructive = false, onClick = onRename)
                 PlaylistActionRow(iconRes = R.drawable.lucide_ic_trash_2, label = stringResource(AppR.string.playlist_action_delete), subtitle = stringResource(AppR.string.playlist_action_delete_desc), destructive = true, onClick = onDelete)

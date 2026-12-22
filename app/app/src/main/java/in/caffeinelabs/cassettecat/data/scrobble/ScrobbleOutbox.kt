@@ -35,7 +35,7 @@ private const val LOVED_FILE = "scrobble_loved.json"
 private const val LISTENBRAINZ = "listenbrainz"
 
 // One a second keeps a long Sync Likes within rate limits.
-private const val SEND_INTERVAL_MS = 1_000L
+internal const val SEND_INTERVAL_MS = 1_000L
 
 // Retried after a minute, doubling up to six hours.
 private const val FIRST_RETRY_MS = 60_000L

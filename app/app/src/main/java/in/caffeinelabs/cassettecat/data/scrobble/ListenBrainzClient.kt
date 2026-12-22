@@ -165,6 +165,18 @@ class ListenBrainzClient {
         }.onFailure { Log.w("ListenBrainz", "Couldn't read the loved recordings", it) }.getOrNull()
     }
 
+    internal suspend fun post(token: String, path: String, body: String): ListenBrainzAnswer = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("$API_BASE/$path")
+            .header("Authorization", "Token ${token.trim()}")
+            .post(body.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        sharedHttpClient.newCall(request).execute().use {
+            if (!it.isSuccessful) Log.w("ListenBrainz", "Playlist request refused: ${it.code}")
+            ListenBrainzAnswer(it.code, it.body.string(), it.header("X-RateLimit-Reset-In")?.toLongOrNull())
+        }
+    }
+
     /** [problem] is empty on success; [retry] is set for a refused token. */
     class SubmitAnswer(val problem: String, val retry: Boolean)
 
