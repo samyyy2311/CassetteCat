@@ -30,10 +30,12 @@ import java.net.ConnectException
 import java.net.UnknownHostException
 import java.net.SocketTimeoutException
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.library.serverLikes
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerSwitch
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.allSongs
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.allSongs
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 sealed interface ConnectionState {
@@ -93,8 +95,13 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         saveSignIn: () -> Unit
     ): ConnectionState {
         suspend fun connect(): ConnectionState {
-            saveSignIn()
-            serverRepository.setConfig(protocol, config)
+            // Together, or a like for the old account could be sent with the new sign-in.
+            serverLikes.withLock {
+                withContext(NonCancellable) {
+                    saveSignIn()
+                    serverRepository.setConfig(protocol, config)
+                }
+            }
             return ConnectionState.Connected(config.username)
         }
         val switch = ServerSwitch.prepare(getApplication(), protocol, config, library) ?: return connect()

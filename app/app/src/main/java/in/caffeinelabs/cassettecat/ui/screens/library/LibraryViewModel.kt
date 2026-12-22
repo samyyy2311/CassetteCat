@@ -9,6 +9,7 @@ import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.likeChangesSoFar
+import `in`.caffeinelabs.cassettecat.data.library.serverLikes
 import `in`.caffeinelabs.cassettecat.data.library.LibraryFolderRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
@@ -54,6 +55,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 sealed interface LibraryUiState {
     data object Loading : LibraryUiState
@@ -470,13 +472,15 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         val protocol = source.server ?: return
         viewModelScope.launch {
             songIds.forEach { id ->
-                // The server or the like can change meanwhile.
-                if (serverRepository.config(protocol).first() != server) return@launch
-                if (id !in favoritesRepository.likesToAddOnServer()) return@forEach
-                runCatching { id in onServer || source.repository.setFavorite(id, true) }
-                    // Signed out meanwhile, nothing was sent.
-                    .onSuccess { sent -> if (sent && serverRepository.config(protocol).first() == server) favoritesRepository.likeAddedOnServer(id) }
-                    .onFailure { if (it is CancellationException) throw it else if (it is IOException) return@launch }
+                serverLikes.withLock {
+                    // The server or the like can change meanwhile.
+                    if (serverRepository.config(protocol).first() != server) return@launch
+                    if (id !in favoritesRepository.likesToAddOnServer()) return@forEach
+                    runCatching { id in onServer || source.repository.setFavorite(id, true, server) }
+                        // Signed out meanwhile, nothing was sent.
+                        .onSuccess { sent -> if (sent && serverRepository.config(protocol).first() == server) favoritesRepository.likeAddedOnServer(id) }
+                        .onFailure { if (it is CancellationException) throw it else if (it is IOException) return@launch }
+                }
             }
         }
     }
