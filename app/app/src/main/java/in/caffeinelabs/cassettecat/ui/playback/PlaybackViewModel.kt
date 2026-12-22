@@ -57,7 +57,6 @@ import `in`.caffeinelabs.cassettecat.data.streaming.savingLike
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicLibraryRepository
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
-import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -422,12 +421,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                 radioFavoritesRepository.remove(song.id.removePrefix("radio:"))
             }
             MusicSource.Local -> keepLike(song, liked)
-            else -> streamingServerRepository.savingLike(song.id) {
-                // The server's likes replace the phone's on refresh, so it takes the like first.
-                val sent = librariesBySource[song.source]?.setFavorite(song.id, liked, account)
-                if (account != null && sent != true) throw IOException("No longer signed in to this song's account")
-                keepLike(song, liked)
-            }
+            else -> streamingServerRepository.savingLike(song.id, liked, librariesBySource[song.source], account) { keepLike(song, liked) }
         }
     }
 

@@ -814,12 +814,12 @@ class PlaybackService : MediaLibraryService() {
             return
         }
         val streamingLibrary = streamingLibraries.entries.firstOrNull { currentMediaId.startsWith(it.key) }?.value
-        suspend fun save() {
-            streamingLibrary?.setFavorite(currentMediaId, favorite)
-            favoritesRepository.setFavorite(currentMediaId, favorite)
-            scrobbleManager.love(listOf(currentItem.toSessionSong()), favorite)
+        runCatching {
+            StreamingServerRepository(this).savingLike(currentMediaId, favorite, streamingLibrary) {
+                favoritesRepository.setFavorite(currentMediaId, favorite)
+                scrobbleManager.love(listOf(currentItem.toSessionSong()), favorite)
+            }
         }
-        runCatching { StreamingServerRepository(this).savingLike(currentMediaId) { save() } }
             .onFailure { Log.w("PlaybackService", "Couldn't update the like on the server", it) }
             .getOrThrow()
     }

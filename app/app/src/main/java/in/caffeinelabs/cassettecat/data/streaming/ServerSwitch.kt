@@ -6,6 +6,7 @@ import `in`.caffeinelabs.cassettecat.data.backup.BackupSong
 import `in`.caffeinelabs.cassettecat.data.backup.closestTo
 import `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
+import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistRepository
 import `in`.caffeinelabs.cassettecat.data.library.Song
@@ -118,14 +119,23 @@ internal fun StreamingServerConfig.isSameAccountAs(other: StreamingServerConfig)
 }
 
 /**
- * Runs [save] when no other like is being sent, unless another account was signed in to while it waited.
+ * Sends the like to [library]'s server, then runs [save]. Fails if the server didn't take it, or if another account was
+ * signed in to while it waited for other likes.
  * Songs from a listening room or the computer have no account here, so they're saved at once.
  */
-internal suspend fun StreamingServerRepository.savingLike(songId: String, save: suspend () -> Unit) {
+internal suspend fun StreamingServerRepository.savingLike(
+    songId: String,
+    liked: Boolean,
+    library: LibraryRepository?,
+    account: StreamingServerConfig? = null,
+    save: suspend () -> Unit
+) {
     val protocol = StreamingProtocol.entries.firstOrNull { songId.startsWith("${it.name.lowercase()}:") } ?: return save()
     val before = config(protocol).first()
     serverLikes.withLock {
         if (!config(protocol).first().isStill(before)) throw IOException("Another account was signed in to")
+        // The server's likes replace the phone's on refresh, so it takes the like first.
+        if (library?.setFavorite(songId, liked, account) == false) throw IOException("Not signed in to this song's account")
         save()
     }
 }

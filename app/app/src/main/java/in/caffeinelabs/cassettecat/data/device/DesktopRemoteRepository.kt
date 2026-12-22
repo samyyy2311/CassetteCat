@@ -815,7 +815,12 @@ class DesktopRemoteRepository private constructor(context: Context) {
             runCatching {
                 serverLikes.withLock {
                     // The server already has the like changed by hand.
-                    favoritesRepository.editedSinceSyncStarted(song.id) || server.setFavorite(song.id, song in planned.toLike, accounts[song.source])
+                    if (favoritesRepository.editedSinceSyncStarted(song.id)) return@withLock true
+                    val like = song in planned.toLike
+                    val sent = server.setFavorite(song.id, like, accounts[song.source])
+                    // An earlier like still waiting to be sent would undo this.
+                    if (sent && !like) favoritesRepository.likeAddedOnServer(song.id)
+                    sent
                 }.also { sent -> if (!sent) quiet += song.source }
             }
                 .onFailure { if (it is CancellationException) throw it else if (it is IOException) quiet += song.source }

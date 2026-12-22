@@ -108,7 +108,8 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         }
         val switch = ServerSwitch.prepare(getApplication(), protocol, config, library) ?: return connect()
         if (!switch.asks) return connect(after = switch::moveLikes)
-        pendingSwitch = PendingSwitch(accept = { connect(before = switch::apply) }, decline = decline)
+        // Encrypting is what can stop a sign-in from being saved, so it's tried before anything moves.
+        pendingSwitch = PendingSwitch(accept = { connect(before = { credentialStore.encrypt("test"); switch.apply() }) }, decline = decline)
         return ConnectionState.DifferentServer(switch.found, switch.total, switch.downloads)
     }
 

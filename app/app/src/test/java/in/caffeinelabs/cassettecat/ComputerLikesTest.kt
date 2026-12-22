@@ -5,6 +5,7 @@ import `in`.caffeinelabs.cassettecat.data.device.DevicePlaybackStatus
 import `in`.caffeinelabs.cassettecat.data.device.likesRetryAt
 import `in`.caffeinelabs.cassettecat.data.device.likesSyncWanted
 import `in`.caffeinelabs.cassettecat.data.device.phoneCopiesOf
+import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.scrobble.OutboxItem
@@ -115,7 +116,7 @@ class ComputerLikesTest {
         val servers = StreamingServerRepository(org.mockito.Mockito.mock(android.content.Context::class.java))
         val saved = mutableListOf<String>()
         runBlocking {
-            listOf("${ROOM_SONG_PREFIX}title_artist_1000", "computer:1", "local:1").forEach { id -> servers.savingLike(id) { saved += id } }
+            listOf("${ROOM_SONG_PREFIX}title_artist_1000", "computer:1", "local:1").forEach { id -> servers.savingLike(id, true, null) { saved += id } }
         }
         assertEquals(listOf("${ROOM_SONG_PREFIX}title_artist_1000", "computer:1", "local:1"), saved)
     }
@@ -129,13 +130,28 @@ class ComputerLikesTest {
         var saved = false
 
         serverLikes.lock()
-        val like = async(start = CoroutineStart.UNDISPATCHED) { runCatching { servers.savingLike("subsonic:1") { saved = true } } }
+        val like = async(start = CoroutineStart.UNDISPATCHED) { runCatching { servers.savingLike("subsonic:1", true, null) { saved = true } } }
         assertTrue(like.isActive)
         account.value = ann.copy(username = "bo")
         serverLikes.unlock()
 
         assertTrue(like.await().exceptionOrNull() is IOException)
         assertFalse(saved)
+    }
+
+    @Test
+    fun aServerSongsLikeIsOnlySavedOnceTheServerTookIt() = runBlocking {
+        val servers = org.mockito.Mockito.mock(StreamingServerRepository::class.java)
+        org.mockito.Mockito.`when`(servers.config(StreamingProtocol.SUBSONIC)).thenReturn(MutableStateFlow(StreamingServerConfig()))
+        fun server(takesLikes: Boolean) = object : LibraryRepository {
+            override suspend fun getSongs() = emptyList<Song>()
+            override suspend fun setFavorite(songId: String, favorite: Boolean, account: StreamingServerConfig?) = takesLikes
+        }
+        var saved = false
+        assertTrue(runCatching { servers.savingLike("subsonic:1", true, server(takesLikes = false)) { saved = true } }.exceptionOrNull() is IOException)
+        assertFalse(saved)
+        servers.savingLike("subsonic:1", true, server(takesLikes = true)) { saved = true }
+        assertTrue(saved)
     }
 
     @Test
