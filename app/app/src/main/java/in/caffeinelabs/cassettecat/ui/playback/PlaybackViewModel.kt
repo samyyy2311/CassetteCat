@@ -635,10 +635,13 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     fun queueOnDesktop(songs: List<Song>, last: Boolean) {
         if (songs.isEmpty()) return
         viewModelScope.launch {
-            val message = when (desktop.addToQueue(songs, last)) {
-                null -> R.string.toast_computer_unreachable
-                0 -> R.string.toast_not_queued_on_computer
-                else -> if (last) R.string.toast_added_to_computer_queue else R.string.toast_playing_next_on_computer
+            val app = getApplication<Application>()
+            val queued = desktop.addToQueue(songs, last)
+            val message = when {
+                queued == null -> app.getString(R.string.toast_computer_unreachable)
+                queued == 0 -> app.getString(R.string.toast_not_queued_on_computer)
+                queued < songs.size -> app.getString(R.string.toast_some_queued_on_computer, queued, songs.size)
+                else -> app.getString(if (last) R.string.toast_added_to_computer_queue else R.string.toast_playing_next_on_computer)
             }
             Toast.makeText(getApplication(), message, Toast.LENGTH_SHORT).show()
         }
