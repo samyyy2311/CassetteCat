@@ -24,6 +24,10 @@
         <item quantity="one">%1$d song couldn’t be downloaded</item>
         <item quantity="other">%1$d songs couldn’t be downloaded</item>
     </plurals>
+    <string name="notification_downloading">Downloading %1$d of %2$d</string>
+    <string name="notification_downloads_ready">Ready to play offline</string>
+    <string name="notification_downloads_waiting">Waiting for a connection</string>
+    <string name="notification_most_played">Most played: %1$s by %2$s</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_notifications_description">Rewind, recap, downloads and rooms</string>
     <string name="settings_notifications_off">Off for CassetteCat</string>
@@ -1681,6 +1685,7 @@
     <string name="listening_room_following_notice">Following the host on this Wi-Fi network.</string>
     <string name="listening_room_reconnecting">Reconnecting…</string>
     <string name="listening_room_code_refused">Couldn’t join this room. Check the room code with the host. The room may also be full.</string>
+    <string name="listening_room_host_ended">The host ended the room.</string>
     <string name="listening_room_lost_host">Lost connection to the host.</string>
 
     <!-- Lyrics search -->

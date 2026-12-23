@@ -43,7 +43,7 @@
     <application
         android:name=".CassetteCatApplication"
         android:allowBackup="true"
-        android:requestLegacyExternalStorage="true"
+        android:requestLegacyExternalStorage="@bool/request_legacy_storage"
         android:hasFragileUserData="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"

@@ -342,7 +342,7 @@ fun MainShell(
     val preferences = LocalAppPreferences.current
     val scope = rememberCoroutineScope()
 
-    var startTab by rememberSaveable { mutableStateOf(MainRoute.LIBRARY) }
+    var startTab by rememberSaveable { mutableStateOf<String?>(null) }
     // Pages opened from Home are library pages, so the route can't say which tab they're under.
     var currentTab by rememberSaveable { mutableStateOf(MainRoute.LIBRARY) }
     LaunchedEffect(currentRoute) {
@@ -359,7 +359,7 @@ fun MainShell(
         }
         currentTab = route
         navController.navigate(route) {
-            popUpTo(startTab) { saveState = true }
+            startTab?.let { popUpTo(it) { saveState = true } }
             launchSingleTop = true
             restoreState = true
         }
@@ -369,7 +369,7 @@ fun MainShell(
         preferences.navTabOrder.filterNot { it in preferences.hiddenNavTabs }
     }
     val visibleTabRoutes = remember(visibleNavTabs) { visibleNavTabs.map { it.route() } }
-    var initialTabHandled by rememberSaveable { mutableStateOf(false) }
+    var pagesReady by remember { mutableStateOf(false) }
     val libraryViewModel: LibraryViewModel = viewModel()
     val playlistViewModel: PlaylistViewModel = viewModel()
     val pairingViewModel: PairingViewModel = viewModel()
@@ -515,7 +515,9 @@ fun MainShell(
     val btDevice = rememberConnectedBluetoothDevice()
     val isCarConnected = remember(btDevice) { isCarAudioDevice(btDevice, context) }
     var previousCarConnected by remember { mutableStateOf(isCarConnected) }
-    LaunchedEffect(isCarConnected, preferences.autoDriveModeBluetooth) {
+    LaunchedEffect(isCarConnected, preferences.autoDriveModeBluetooth, pagesReady) {
+        // Pages can't be opened before the start tab is known.
+        if (!pagesReady) return@LaunchedEffect
         if (preferences.autoDriveModeBluetooth && isCarConnected && !previousCarConnected) {
             if (currentRoute != MainRoute.DRIVE_MODE) {
                 navController.navigate(MainRoute.DRIVE_MODE)
@@ -524,8 +526,25 @@ fun MainShell(
         previousCarConnected = isCarConnected
     }
 
-    LaunchedEffect(shortcutAction, libraryState, initialTabHandled) {
+    LaunchedEffect(Unit) {
+        if (startTab != null) return@LaunchedEffect
+        // The composition starts with defaults.
+        val saved = appPreferencesRepository.preferences.first()
+        val wantedRoute = when (saved.defaultStartScreen) {
+            DefaultStartScreen.HOME -> MainRoute.HOME
+            DefaultStartScreen.LIBRARY -> MainRoute.LIBRARY
+            DefaultStartScreen.LAST_OPENED -> saved.lastOpenedRoute
+        }
+        val visible = saved.navTabOrder.filterNot { it in saved.hiddenNavTabs }.map { it.route() }
+        val tab = wantedRoute.takeIf { it in MainRoute.BOTTOM_TABS && it in visible } ?: MainRoute.LIBRARY
+        currentTab = tab
+        startTab = tab
+    }
+
+    LaunchedEffect(shortcutAction, libraryState, pagesReady) {
         val action = shortcutAction ?: return@LaunchedEffect
+        // Pages can't be opened before the start tab is known.
+        if (!pagesReady) return@LaunchedEffect
         if (action == AppShortcutAction.OPEN_UPDATE) {
             // Outside this effect, which clearing the shortcut restarts.
             scope.launch {
@@ -537,8 +556,6 @@ fun MainShell(
             return@LaunchedEffect
         }
         if (action == AppShortcutAction.OPEN_REWIND) {
-            // After the start tab, which would otherwise drop Home from the back stack.
-            if (!initialTabHandled) return@LaunchedEffect
             rewindOnHome = shortcutQuery
             onShortcutHandled()
             if (MainRoute.HOME in visibleTabRoutes) navigateToTab(MainRoute.HOME) else navController.navigate(MainRoute.HOME) { launchSingleTop = true }
@@ -687,9 +704,10 @@ fun MainShell(
                     }
                 }
             ) { contentPadding ->
+                val firstTab = startTab ?: return@BottomSheetScaffold
                 NavHost(
                     navController = navController,
-                    startDestination = MainRoute.LIBRARY,
+                    startDestination = firstTab,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(start = railReservation, end = endInset)
@@ -1133,31 +1151,7 @@ fun MainShell(
                         )
                     }
                 }
-                // Here, as the NavHost that makes the tabs composes later.
-                LaunchedEffect(Unit) {
-                    if (!initialTabHandled) {
-                        // The composition starts with defaults.
-                        val saved = appPreferencesRepository.preferences.first()
-                        val wantedRoute = when (saved.defaultStartScreen) {
-                            DefaultStartScreen.HOME -> MainRoute.HOME
-                            DefaultStartScreen.LIBRARY -> MainRoute.LIBRARY
-                            DefaultStartScreen.LAST_OPENED -> saved.lastOpenedRoute
-                                .takeIf { it in MainRoute.BOTTOM_TABS } ?: MainRoute.LIBRARY
-                        }
-                        val visible = saved.navTabOrder.filterNot { it in saved.hiddenNavTabs }.map { it.route() }
-                        val targetRoute = wantedRoute.takeIf { it in visible } ?: MainRoute.LIBRARY
-                        startTab = targetRoute
-                        if (targetRoute != MainRoute.LIBRARY) {
-                            navController.navigate(targetRoute) {
-                                popUpTo(MainRoute.LIBRARY) {
-                                    inclusive = true
-                                }
-                                launchSingleTop = true
-                            }
-                        }
-                        initialTabHandled = true
-                    }
-                }
+                LaunchedEffect(Unit) { pagesReady = true }
             }
         }
 
@@ -1305,6 +1299,7 @@ fun MainShell(
                 },
                 onSetUpDesktop = {
                     showDevices = false
+                    if (isSheetExpanded) scope.launch { scaffoldState.bottomSheetState.partialExpand() }
                     navController.navigate(MainRoute.DESKTOP_REMOTE) { launchSingleTop = true }
                 },
                 onDismiss = { showDevices = false }

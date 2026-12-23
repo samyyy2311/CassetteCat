@@ -9,7 +9,9 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +60,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -150,11 +153,13 @@ fun QueueList(
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
+                // Ends above the section's title, which is often the first row.
+                val topFade = 24.dp.toPx() / size.height
                 drawRect(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.04f to Color.Black.copy(alpha = 0.35f),
-                        0.09f to Color.Black,
+                        topFade / 2f to Color.Black.copy(alpha = 0.35f),
+                        topFade to Color.Black,
                         fadeStart to Color.Black,
                         ((fadeStart + fadeEnd) / 2f) to Color.Black.copy(alpha = 0.35f),
                         fadeEnd to Color.Transparent,
@@ -319,47 +324,39 @@ fun QueueList(
                                 .padding(end = 20.dp)
                                 .size(20.dp)
                                 .pointerInput(rows) {
-                                    detectDragGestures(
-                                        onDragStart = {
-                                            draggingIndex = currentIndex
-                                            dragStartIndex = currentIndex
-                                            dragOffsetPx = 0f
-                                            isReordering = true
-                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        },
-                                        onDragEnd = {
-                                            if (dragStartIndex != -1 && draggingIndex != dragStartIndex) {
-                                                onReorderUpNext(dragStartIndex, draggingIndex)
-                                            }
-                                            draggingIndex = -1
-                                            dragStartIndex = -1
-                                            dragOffsetPx = 0f
-                                            isReordering = false
-                                        },
-                                        onDragCancel = {
-                                            order = rows
-                                            draggingIndex = -1
-                                            dragStartIndex = -1
-                                            dragOffsetPx = 0f
-                                            isReordering = false
-                                        },
-                                        onDrag = { change, dragAmount ->
+                                    // detectDragGestures drops the first bit of the drag, so the row would land short.
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown()
+                                        down.consume()
+                                        draggingIndex = currentIndex
+                                        dragStartIndex = currentIndex
+                                        dragOffsetPx = 0f
+                                        isReordering = true
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val dropped = drag(down.id) { change ->
+                                            dragOffsetPx += change.positionChange().y
                                             change.consume()
-                                            dragOffsetPx += dragAmount.y
-                                            val steps = (dragOffsetPx / rowHeightPx).toInt()
+                                            // A little past half a row, so it doesn't flip back and forth on the edge.
+                                            val steps = (dragOffsetPx / rowHeightPx + if (dragOffsetPx < 0) -0.4f else 0.4f).toInt()
                                             if (steps != 0 && draggingIndex != -1) {
                                                 val newIndex = (draggingIndex + steps).coerceIn(0, order.lastIndex)
                                                 if (newIndex != draggingIndex) {
                                                     order = order.toMutableList().apply {
                                                         add(newIndex, removeAt(draggingIndex))
                                                     }
+                                                    dragOffsetPx -= (newIndex - draggingIndex) * rowHeightPx
                                                     draggingIndex = newIndex
                                                     haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                                 }
-                                                dragOffsetPx -= steps * rowHeightPx
                                             }
                                         }
-                                    )
+                                        if (!dropped) order = rows
+                                        else if (draggingIndex != dragStartIndex) onReorderUpNext(dragStartIndex, draggingIndex)
+                                        draggingIndex = -1
+                                        dragStartIndex = -1
+                                        dragOffsetPx = 0f
+                                        isReordering = false
+                                    }
                                 }
                         )
                     }

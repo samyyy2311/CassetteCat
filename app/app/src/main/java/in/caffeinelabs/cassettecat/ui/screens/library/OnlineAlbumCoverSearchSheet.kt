@@ -105,10 +105,10 @@ internal fun OnlineAlbumCoverSearchSheet(
     }
 
     val cleanInitialAlbum = initialAlbum.trim().takeUnless {
-        it.equals("<unknown>", ignoreCase = true) || it.equals("unknown", ignoreCase = true)
+        it.lowercase() in setOf("<unknown>", "unknown", "unknown album")
     }.orEmpty()
     val cleanInitialArtist = initialArtist.trim().takeUnless {
-        it.equals("<unknown>", ignoreCase = true) || it.equals("unknown", ignoreCase = true)
+        it.lowercase() in setOf("<unknown>", "unknown", "unknown artist")
     }.orEmpty()
 
     var albumQuery by remember(initialAlbum) { mutableStateOf(cleanInitialAlbum) }
