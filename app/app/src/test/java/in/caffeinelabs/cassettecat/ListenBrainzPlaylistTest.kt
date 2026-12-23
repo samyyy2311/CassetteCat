@@ -8,12 +8,14 @@ import `in`.caffeinelabs.cassettecat.data.scrobble.PlaylistSave
 import `in`.caffeinelabs.cassettecat.data.scrobble.lookupBody
 import `in`.caffeinelabs.cassettecat.data.scrobble.playlistBody
 import `in`.caffeinelabs.cassettecat.data.scrobble.saveToListenBrainz
+import `in`.caffeinelabs.cassettecat.data.scrobble.sentOnce
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -122,5 +124,12 @@ class ListenBrainzPlaylistTest {
         val busy = Server { _, _ -> ListenBrainzAnswer(429) }
         assertEquals(PlaylistSave.Failed, busy.save(songs(1)))
         assertEquals(4, busy.paths.size)
+    }
+
+    @Test
+    fun aRequestIsNotSentAgainAfterADroppedConnection() {
+        val body = sentOnce("""{"name":"Mix"}""")
+        assertTrue(body.isOneShot())
+        assertEquals("""{"name":"Mix"}""", Buffer().also(body::writeTo).readUtf8())
     }
 }

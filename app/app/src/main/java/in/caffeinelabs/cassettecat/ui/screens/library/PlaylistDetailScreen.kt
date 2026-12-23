@@ -305,7 +305,7 @@ fun PlaylistDetailScreen(
                 {
                     showActionsSheet = false
                     val appContext = context.applicationContext
-                    val started = ListenBrainzPlaylists.save(appContext, playlist.id, playlist.name, sortedSongs) { result ->
+                    val started = ListenBrainzPlaylists.save(appContext, playlist.id, playlist.name, songs) { result ->
                         Toast.makeText(appContext, result.message(appContext.resources), Toast.LENGTH_LONG).show()
                     }
                     if (started) Toast.makeText(appContext, AppR.string.toast_listenbrainz_saving, Toast.LENGTH_SHORT).show()

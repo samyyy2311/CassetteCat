@@ -21,7 +21,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
 
 private const val API_BASE = "https://api.listenbrainz.org/1"
 private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
@@ -66,6 +68,17 @@ private data class SubmitListenRequest(
     @SerialName("listen_type") val listenType: String,
     val payload: List<ListenPayload>
 )
+
+/** Never sent again by itself after a dropped connection, as that could make a playlist or add its songs twice. */
+internal fun sentOnce(json: String): RequestBody {
+    val body = json.toRequestBody(JSON_MEDIA_TYPE)
+    return object : RequestBody() {
+        override fun contentType() = body.contentType()
+        override fun contentLength() = body.contentLength()
+        override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
+        override fun isOneShot() = true
+    }
+}
 
 class ListenBrainzClient {
 
@@ -169,7 +182,7 @@ class ListenBrainzClient {
         val request = Request.Builder()
             .url("$API_BASE/$path")
             .header("Authorization", "Token ${token.trim()}")
-            .post(body.toRequestBody(JSON_MEDIA_TYPE))
+            .post(sentOnce(body))
             .build()
         sharedHttpClient.newCall(request).execute().use {
             if (!it.isSuccessful) Log.w("ListenBrainz", "Playlist request refused: ${it.code}")
