@@ -40,7 +40,8 @@ data class DevicePlaybackStatus(
     val disconnectRequested: Boolean = false,
     val deviceName: String? = null,
     val syncRequested: Boolean = false,
-    val queueRevision: Int = 0
+    val queueRevision: Int = 0,
+    val likesRevision: Int? = null
 )
 
 @Serializable

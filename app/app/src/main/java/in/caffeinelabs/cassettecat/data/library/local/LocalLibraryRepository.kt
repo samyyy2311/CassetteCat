@@ -15,6 +15,7 @@ import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.SongMetadataOverridesRepository
 import `in`.caffeinelabs.cassettecat.data.library.matchesFolderFilter
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -171,8 +172,9 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
         return audioIdToGenre
     }
 
-    override suspend fun setFavorite(songId: String, favorite: Boolean) {
+    override suspend fun setFavorite(songId: String, favorite: Boolean, account: StreamingServerConfig?): Boolean {
         favoritesRepository.setFavorite(songId, favorite)
+        return true
     }
 
     companion object {
