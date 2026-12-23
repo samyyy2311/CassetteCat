@@ -132,16 +132,17 @@ class AutoplayPicker(private val stats: ListeningStatsRepository) {
             if (key in hints.playedRecently) weight *= PLAYED_RECENTLY_FACTOR
             song to weight.coerceAtLeast(0.01)
         }
-        val (matched, rest) = weighted.partition { it.first.id in soundsAlike }
-        // Drawing from the whole library instead lets its many weak matches crowd out the good ones.
-        // Shuffled first, so equal matches don't come in library order.
         val perArtist = HashMap<String, Int>()
-        val closest = rest.shuffled().sortedByDescending { it.second }.filter { (song, _) ->
+        // Shuffled first, so equal matches don't come in library order. Server matches lead.
+        val varied = weighted.shuffled().sortedWith(compareBy({ it.first.id !in soundsAlike }, { -it.second })).filter { (song, _) ->
             // Or an artist with many songs here would fill the whole mix.
             val artists = song.artist.lowercaseArtists()
             artists.none { (perArtist[it] ?: 0) >= AUTOPLAY_MOST_PER_ARTIST }
                 .also { fits -> if (fits) artists.forEach { perArtist.merge(it, 1, Int::plus) } }
-        }.take(AUTOPLAY_CLOSEST)
+        }
+        val (matched, rest) = varied.partition { it.first.id in soundsAlike }
+        // Drawing from the whole library instead lets its many weak matches crowd out the good ones.
+        val closest = rest.take(AUTOPLAY_CLOSEST)
         val picks = weightedSampleWithoutReplacement(matched, AUTOPLAY_BATCH_SIZE) +
             weightedSampleWithoutReplacement(closest, AUTOPLAY_BATCH_SIZE)
         SmartShuffle.spreadArtists(picks.toMutableList(), previous).take(AUTOPLAY_BATCH_SIZE)

@@ -741,10 +741,16 @@ class PlaybackService : MediaLibraryService() {
         val runsLow = { player.mediaItemCount - player.currentMediaItemIndex - 1 <= AUTOPLAY_REFILL_AT }
         if (!runsLow() || current.mediaId.startsWith("radio:") || autoplayJob?.isActive == true) return
         autoplayJob = serviceScope.launch {
-            val ids = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
-            val index = player.currentMediaItemIndex
+            val queue = { (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId } to player.currentMediaItemIndex }
+            val picked = queue()
+            val (ids, index) = picked
             val picks = runCatching { libraryTree.autoplayItems(current.toSessionSong(), ids.drop(index).toSet(), ids.take(index).toSet()) }.getOrDefault(emptyList())
-            if (picks.isEmpty() || queueOwners.isNotEmpty() || player.currentMediaItem?.mediaId != current.mediaId || !runsLow()) return@launch
+            if (queue() != picked) {
+                autoplayJob = null
+                autoplayWhileAppClosed(player)
+                return@launch
+            }
+            if (picks.isEmpty() || queueOwners.isNotEmpty()) return@launch
             val ended = player.playbackState == Player.STATE_ENDED
             player.addMediaItems(picks)
             if (ended && player.playWhenReady) player.seekToNextMediaItem()

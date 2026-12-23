@@ -1275,6 +1275,8 @@ class CoreLogicTest {
         assertEquals(20, mix.size)
         assertTrue(mix.none { it in far })
         assertTrue(mix.count { it in ann } <= 6)
+        val soundsAlike = ann.associate { it.id to 0.9 }
+        assertTrue(picker.pick(far + ann + related, listOf(seed), emptySet(), emptySet(), null, soundsAlike).count { it in ann } <= 6)
     }
 
     @Test

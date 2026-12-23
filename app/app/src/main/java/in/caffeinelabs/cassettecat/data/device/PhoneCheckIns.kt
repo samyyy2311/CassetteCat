@@ -103,7 +103,7 @@ internal class PhoneCheckIns(
             .map { edited(player.getMediaItemAt(it).toSessionSong()) }
         // Not cancelled by the next song's check-in, so a song the computer took is always let go of here.
         withContext(NonCancellable) {
-            if (!desktop.handOff(listOf(song) + upNext, player.currentPosition, isPlaying)) return@withContext
+            if (desktop.handOff(listOf(song) + upNext, player.currentPosition, isPlaying) == 0) return@withContext
             player.pause()
             desktop.setControlling(true)
         }

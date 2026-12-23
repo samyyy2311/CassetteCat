@@ -448,7 +448,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             desktop.setControlling(false)
             return false
         }
-        if (desktop.handOff(songs, 0, true)) return true
+        if (handOff(songs, 0, true)) return true
         stopControllingDesktop()
         return false
     }
@@ -565,15 +565,30 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val local = localState.value
         val current = local.currentSong
         val handedOver = current == null || current.source == MusicSource.Radio || current.isFromAnotherDevice ||
-            desktop.handOff(listOf(current) + local.upNext, repository.currentPositionMs(), local.isPlaying)
+            handOff(listOf(current) + local.upNext, repository.currentPositionMs(), local.isPlaying)
         if (handedOver) desktop.setControlling(true)
         return handedOver
     }
 
+    private suspend fun handOff(songs: List<Song>, positionMs: Long, playing: Boolean): Boolean {
+        val taken = desktop.handOff(songs, positionMs, playing)
+        if (taken in 1 until songs.size) {
+            val message = getApplication<Application>().getString(R.string.toast_some_queued_on_computer, taken, songs.size)
+            Toast.makeText(getApplication(), message, Toast.LENGTH_SHORT).show()
+        }
+        return taken > 0
+    }
+
     suspend fun transferToPhone(library: List<Song>) {
         mixStart?.cancel()
+        var queue: List<Song>?
+        // Again if the song changed meanwhile, so the queue is the one after it.
+        do {
+            val song = desktop.controlledState.value?.currentSong
+            queue = desktop.wholeQueue()
+        } while (queue != null && desktop.controlledState.value?.currentSong != song)
         val remote = desktop.controlledState.value
-        val matched = remote?.currentSong?.let { matchInLibrary(listOf(it) + (desktop.wholeQueue() ?: remote.upNext), library) }.orEmpty()
+        val matched = remote?.currentSong?.let { matchInLibrary(listOf(it) + (queue ?: remote.upNext), library) }.orEmpty()
         desktop.setControlling(false)
         if (matched.isEmpty() || isFollowingRoomHost()) return
         desktop.sendAction("pause")

@@ -132,9 +132,8 @@ fun QueueList(
     }
 
     LaunchedEffect(state, upNext) {
-        snapshotFlow { state.layoutInfo.run { visibleItemsInfo.isNotEmpty() && visibleItemsInfo.last().index > totalItemsCount - 30 } }
-            .first { it }
-        onNearEnd()
+        snapshotFlow { state.layoutInfo.run { visibleItemsInfo.isNotEmpty() && visibleItemsInfo.last().index > totalItemsCount - 15 } }
+            .collect { nearEnd -> if (nearEnd) onNearEnd() }
     }
 
     val fadeStart by animateFloatAsState(

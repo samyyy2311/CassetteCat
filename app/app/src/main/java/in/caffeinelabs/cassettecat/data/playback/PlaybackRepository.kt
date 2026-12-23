@@ -249,6 +249,7 @@ class PlaybackRepository(private val context: Context) {
             if (generation != queueGeneration) return
             originalQueue = songs
             shuffleEnabled = false
+            autoplayIds = emptySet()
             currentQueue = songs
             queueGeneration++
             val prepareStartedAtMs = SystemClock.elapsedRealtime()
@@ -489,6 +490,7 @@ class PlaybackRepository(private val context: Context) {
         val to = currentIndex + 1 + toIndexInUpNext
         if (from !in currentQueue.indices || to !in currentQueue.indices || from == to) return
         c.moveMediaItem(from, to)
+        markChosen(listOf(currentQueue[from]))
         currentQueue = currentQueue.toMutableList().apply { add(to, removeAt(from)) }
         updateState()
     }
@@ -499,6 +501,7 @@ class PlaybackRepository(private val context: Context) {
         val currentIndex = c.currentMediaItemIndex
         if (currentIndex == C.INDEX_UNSET || currentQueue.isEmpty()) return false
 
+        markChosen(songs)
         val insertAt = (currentIndex + 1).coerceAtMost(currentQueue.size)
         c.addMediaItems(insertAt, songs.map { it.toMediaItem(context) })
         currentQueue = currentQueue.toMutableList().apply { addAll(insertAt, songs) }
@@ -521,7 +524,13 @@ class PlaybackRepository(private val context: Context) {
     /** Songs already played or passed in this queue. */
     fun earlierInQueue(): List<Song> = currentQueue.take(controller?.currentMediaItemIndex?.coerceAtLeast(0) ?: 0)
 
-    fun addToEndOfQueue(songs: List<Song>): Boolean = addToEnd(songs, autoplayIds)
+    fun addToEndOfQueue(songs: List<Song>): Boolean =
+        addToEnd(songs, autoplayIds).also { added -> if (added) markChosen(songs) }
+
+    // Songs moved or added by hand no longer count as autoplay's.
+    private fun markChosen(songs: List<Song>) {
+        autoplayIds = autoplayIds - songs.mapTo(HashSet()) { it.id }
+    }
 
     fun addAutoplayPicks(songs: List<Song>) {
         if (addToEnd(songs, emptySet())) autoplayIds = autoplayIds + songs.map { it.id }
