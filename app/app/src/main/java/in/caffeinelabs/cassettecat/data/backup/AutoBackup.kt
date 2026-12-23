@@ -87,11 +87,21 @@ private fun BackupBundle.isEmpty() =
 private fun holdsBackup(bytes: ByteArray?): Boolean =
     bytes != null && runCatching { sharedJson.decodeFromString<BackupBundle>(String(bytes)) }.getOrNull()?.isEmpty() == false
 
+/** Songs that can't be read now, as on a card that's out, stay described as they were in the backup before. */
+private fun BackupBundle.withSongsDescribedIn(earlier: File): BackupBundle {
+    val missing = localSongIds() - localSongs.mapTo(mutableSetOf()) { it.id }
+    if (missing.isEmpty() || !earlier.exists()) return this
+    val before = runCatching { sharedJson.decodeFromString<BackupBundle>(earlier.readText()) }.getOrNull() ?: return this
+    // Another install's ids belong to other songs.
+    if (before.installId != installId) return this
+    return copy(localSongs = localSongs + before.localSongs.filter { it.id in missing })
+}
+
 /** The new backup is checked and kept on the phone, with the one before it, before the chosen file is overwritten. */
 internal suspend fun saveAutoBackup(
-    json: String, copies: File, offline: suspend () -> Boolean, write: (ByteArray) -> Unit, read: () -> ByteArray?
+    collected: String, copies: File, offline: suspend () -> Boolean, write: (ByteArray) -> Unit, read: () -> ByteArray?
 ): AutoBackupProblem? {
-    val bundle = runCatching { sharedJson.decodeFromString<BackupBundle>(json) }.getOrNull() ?: return AutoBackupProblem.FAILED
+    val bundle = runCatching { sharedJson.decodeFromString<BackupBundle>(collected) }.getOrNull() ?: return AutoBackupProblem.FAILED
     if (bundle.localSongIds().isNotEmpty() && bundle.localSongs.isEmpty()) return AutoBackupProblem.NO_MUSIC
     val latest = File(copies, "latest.json")
     val unchecked = bundle.isEmpty() && offline()
@@ -100,12 +110,14 @@ internal suspend fun saveAutoBackup(
         val there = if (unchecked) null else runCatching(read).getOrElse { return AutoBackupProblem.PLACE_GONE }
         if (holdsBackup(there) || holdsBackup(latest.takeIf { it.exists() }?.readBytes())) return AutoBackupProblem.NOTHING_YET
     }
+    val described = bundle.withSongsDescribedIn(latest)
+    val json = if (described == bundle) collected else sharedJson.encodeToString(described)
     copies.mkdirs()
     val next = File(copies, "latest.json.new")
     next.writeText(json)
     // Copied, so the latest is there even if the app is closed partway.
     if (latest.exists()) Files.copy(latest.toPath(), File(copies, "previous.json").toPath(), StandardCopyOption.REPLACE_EXISTING)
-    Files.move(next.toPath(), latest.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    Files.move(next.toPath(), latest.toPath(), StandardCopyOption.ATOMIC_MOVE)
     if (unchecked || offline()) return AutoBackupProblem.OFFLINE
     val bytes = json.toByteArray()
     try {
@@ -117,6 +129,8 @@ internal suspend fun saveAutoBackup(
     } catch (e: IOException) {
         return AutoBackupProblem.FAILED
     }
+    // Checking the file can download it.
+    if (offline()) return AutoBackupProblem.OFFLINE
     return if (runCatching(read).getOrNull()?.contentEquals(bytes) == true) null else AutoBackupProblem.FAILED
 }
 

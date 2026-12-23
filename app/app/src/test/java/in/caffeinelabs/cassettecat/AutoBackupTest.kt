@@ -32,9 +32,9 @@ class AutoBackupTest {
     private val zone = ZoneOffset.UTC
     private fun at(date: String) = LocalDate.parse(date).atTime(23, 0).toInstant(zone).toEpochMilli()
 
-    private fun backup(createdAt: Long, localSongs: List<BackupSong> = listOf(BackupSong("local:1", "One", "Artist")), likes: Set<String> = setOf("local:1")) = sharedJson.encodeToString(
+    private fun backup(createdAt: Long, localSongs: List<BackupSong> = listOf(BackupSong("local:1", "One", "Artist")), likes: Set<String> = setOf("local:1"), installId: String? = null) = sharedJson.encodeToString(
         BackupBundle(
-            createdAt = createdAt, serviceSettings = ServiceSettings(), equalizer = EqualizerLevels(), favoriteIds = likes,
+            installId = installId, createdAt = createdAt, serviceSettings = ServiceSettings(), equalizer = EqualizerLevels(), favoriteIds = likes,
             folderFilter = FolderFilterConfig(), playlists = emptyList(), listeningStatsMonthly = emptyMap(),
             listeningMilestones = emptyList(), streamingServers = emptyMap(), localSongs = localSongs
         )
@@ -79,6 +79,29 @@ class AutoBackupTest {
     }
 
     @Test
+    fun songsThatCannotBeReadKeepTheirEarlierDescriptions() {
+        val copies = Files.createTempDirectory("auto").toFile()
+        val one = BackupSong("local:1", "One", "Artist")
+        val onCard = BackupSong("local:2", "Two", "Artist")
+        val likes = setOf("local:1", "local:2", "local:3")
+        var place = byteArrayOf()
+        fun songs() = sharedJson.decodeFromString<BackupBundle>(String(place)).localSongs
+
+        assertNull(save(backup(1, listOf(one, onCard), likes), copies, { place = it }, { place }))
+        repeat(2) { n ->
+            assertNull(save(backup(2L + n, listOf(one), likes), copies, { place = it }, { place }))
+            assertEquals(listOf(one, onCard), songs())
+        }
+        assertNull(save(backup(4, listOf(one), setOf("local:1")), copies, { place = it }, { place }))
+        assertEquals(listOf(one), songs())
+
+        assertNull(save(backup(5, listOf(one, onCard), likes), copies, { place = it }, { place }))
+        assertNull(save(backup(6, listOf(one), likes, installId = "other"), copies, { place = it }, { place }))
+        assertEquals(listOf(one), songs())
+        copies.deleteRecursively()
+    }
+
+    @Test
     fun emptyLibraryDoesNotReplaceABackupAlreadyThere() {
         val copies = Files.createTempDirectory("auto").toFile()
         val empty = backup(2, likes = emptySet())
@@ -107,6 +130,12 @@ class AutoBackupTest {
         assertEquals(AutoBackupProblem.OFFLINE, save(backup(1), copies, { written = true }, { null }, offline = { latest.exists() }))
         assertFalse(written)
         assertEquals(backup(1), latest.readText())
+
+        var read = false
+        assertEquals(AutoBackupProblem.OFFLINE, save(backup(1), copies, { written = true }, { read = true; null }, offline = { written }))
+        assertTrue(written)
+        assertFalse(read)
+        written = false
 
         latest.delete()
         // Turned off again partway, with a file that was never looked at.
