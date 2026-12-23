@@ -99,6 +99,7 @@ fun QueueList(
     modifier: Modifier = Modifier,
     instantMixSeed: Song? = null,
     onScrollDelta: (Float) -> Unit = {},
+    onNearEnd: () -> Unit = {},
     bottomPaddingDp: Dp = 240.dp,
     controlsVisible: Boolean = true,
     onInteraction: () -> Unit = {},
@@ -128,6 +129,12 @@ fun QueueList(
                 return Offset.Zero
             }
         }
+    }
+
+    LaunchedEffect(state, upNext) {
+        snapshotFlow { state.layoutInfo.run { (visibleItemsInfo.lastOrNull()?.index ?: 0) > totalItemsCount - 30 } }
+            .first { it }
+        onNearEnd()
     }
 
     val fadeStart by animateFloatAsState(

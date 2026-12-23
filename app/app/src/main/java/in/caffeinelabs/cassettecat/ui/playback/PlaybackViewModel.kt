@@ -570,10 +570,10 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         return handedOver
     }
 
-    fun transferToPhone(library: List<Song>) {
+    suspend fun transferToPhone(library: List<Song>) {
         mixStart?.cancel()
         val remote = desktop.controlledState.value
-        val matched = remote?.currentSong?.let { matchInLibrary(listOf(it) + remote.upNext, library) }.orEmpty()
+        val matched = remote?.currentSong?.let { matchInLibrary(listOf(it) + (desktop.wholeQueue() ?: remote.upNext), library) }.orEmpty()
         desktop.setControlling(false)
         if (matched.isEmpty() || isFollowingRoomHost()) return
         desktop.sendAction("pause")
@@ -604,6 +604,10 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     fun playFromQueue(song: Song) {
         mixStart?.cancel()
         if (!desktop.playFromQueue(song) && !isFollowingRoomHost()) repository.playFromQueue(song)
+    }
+
+    fun loadMoreUpNext() {
+        if (controlledDesktop.value != null) desktop.loadMoreQueue()
     }
 
     fun moveInUpNext(fromIndex: Int, toIndex: Int) {

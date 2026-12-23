@@ -366,10 +366,10 @@ class DeviceControlApiClient(
                 .getOrDefault(false)
         }
 
-    suspend fun getQueue(host: String, port: Int, token: String): List<DesktopQueueTrack>? =
+    suspend fun getQueue(host: String, port: Int, token: String, count: Int): List<DesktopQueueTrack>? =
         withContext(Dispatchers.IO) {
             runCatching {
-                val request = Request.Builder().url("${baseUrl(host, port, token)}/api/queue").withPairingCode(token).build()
+                val request = Request.Builder().url("${baseUrl(host, port, token)}/api/queue?count=$count").withPairingCode(token).build()
                 client(null).newCall(request).execute().use {
                     if (it.isSuccessful) sharedJson.decodeFromString<DesktopQueue>(it.body.string()).tracks else null
                 }

@@ -108,6 +108,8 @@ private const val MAX_PENDING_LISTENS = 2_000
 private const val LISTENS_PER_REQUEST = 5_000
 // The computer takes at most 64 KB a request here.
 private const val OLDER_COMPUTER_QUEUE_LIMIT = 100
+private const val QUEUE_PAGE = 100
+private const val WHOLE_QUEUE = 1000
 private const val QUEUE_SONG_PREFIX = "desktop:queue:"
 private const val BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000L
 private const val LIKES_SYNC_DELAY_MS = 2_000L
@@ -370,13 +372,19 @@ class DesktopRemoteRepository private constructor(context: Context) {
     val status: StateFlow<DevicePlaybackStatus?> = playbackRepository.status
 
     private val upNext = MutableStateFlow<List<DesktopQueueTrack>>(emptyList())
+    @Volatile private var queueCount = QUEUE_PAGE
     private val _transferRequest = MutableStateFlow<Boolean?>(null)
     /** true for the computer, false for this phone, null once done. A newer request replaces a waiting one. */
     val transferRequest: StateFlow<Boolean?> = _transferRequest.asStateFlow()
     private val _found = MutableStateFlow<List<DiscoveredDesktop>>(emptyList())
     val found: StateFlow<List<DiscoveredDesktop>> = _found.asStateFlow()
 
-    val controlledState: StateFlow<PlaybackUiState?> = combine(state, status, upNext) { state, status, queue ->
+    // Built only when the queue changes, as the status arrives every moment.
+    private val upNextSongs = combine(state.map { it.address to it.offlineBlackout }.distinctUntilChanged(), upNext) { _, queue ->
+        queue.map { it.toSong() }
+    }
+
+    val controlledState: StateFlow<PlaybackUiState?> = combine(state, status, upNextSongs) { state, status, queue ->
         status?.takeIf { state.controlling && it.trackTitle.isNotEmpty() }?.let { current ->
             PlaybackUiState(
                 currentSong = songFor(current),
@@ -389,7 +397,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
                     2 -> Player.REPEAT_MODE_ONE
                     else -> Player.REPEAT_MODE_OFF
                 },
-                upNext = queue.map { it.toSong() }
+                upNext = queue
             )
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)
@@ -525,7 +533,19 @@ class DesktopRemoteRepository private constructor(context: Context) {
 
     private suspend fun refreshQueue() {
         val desktop = connectedDesktop() ?: return
-        apiClient.getQueue(desktop.host, desktop.port, desktop.code)?.let { upNext.value = it }
+        apiClient.getQueue(desktop.host, desktop.port, desktop.code, queueCount)?.let { upNext.value = it }
+    }
+
+    fun loadMoreQueue() {
+        if (upNext.value.size < queueCount || queueCount >= WHOLE_QUEUE) return
+        queueCount += QUEUE_PAGE
+        scope.launch { refreshQueue() }
+    }
+
+    /** Every upcoming song, or null when the computer couldn't be reached. */
+    suspend fun wholeQueue(): List<Song>? {
+        val desktop = connectedDesktop() ?: return null
+        return apiClient.getQueue(desktop.host, desktop.port, desktop.code, WHOLE_QUEUE)?.map { it.toSong() }
     }
 
     fun discover() {
@@ -684,6 +704,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
     }
 
     fun setControlling(controlling: Boolean) {
+        queueCount = QUEUE_PAGE
         scope.launch {
             dataStore.edit {
                 it[DESKTOP_ACTIVE] = controlling
