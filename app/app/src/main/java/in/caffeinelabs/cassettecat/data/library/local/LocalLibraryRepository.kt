@@ -129,8 +129,8 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
                 songs += Song(
                     id = songId,
                     title = cursor.getString(titleCol) ?: "Unknown",
-                    artist = cursor.getString(artistCol) ?: "Unknown artist",
-                    album = cursor.getString(albumCol) ?: "Unknown album",
+                    artist = cursor.getString(artistCol)?.takeIf { it != MediaStore.UNKNOWN_STRING } ?: "Unknown artist",
+                    album = cursor.getString(albumCol)?.takeIf { it != MediaStore.UNKNOWN_STRING } ?: "Unknown album",
                     albumId = "local:${cursor.getLong(albumIdCol)}",
                     durationMs = cursor.getLong(durationCol),
                     contentUri = ContentUris.withAppendedId(
