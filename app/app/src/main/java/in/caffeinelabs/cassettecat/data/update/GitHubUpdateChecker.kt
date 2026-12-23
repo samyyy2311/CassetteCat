@@ -76,7 +76,6 @@ internal fun isNewer(latest: String, current: String): Boolean {
     return false
 }
 
-/** Asks GitHub at most daily; each version is offered once. */
 suspend fun updateToPrompt(context: Context, currentVersion: String): UpdateCheckResult.UpdateAvailable? {
     val prefs = context.updateDataStore.data.first()
     val now = System.currentTimeMillis()
@@ -122,7 +121,6 @@ fun releaseNotesFrom(changelog: String, version: String): List<ReleaseSection> {
     return sections.filter { it.notes.isNotEmpty() }
 }
 
-// A debug build's suffix isn't part of the release.
 fun releaseNotes(context: Context, version: String): List<ReleaseSection> =
     releaseNotesFrom(context.assets.open("CHANGELOG.md").bufferedReader().use { it.readText() }, version.removeSuffix("-debug"))
 

@@ -73,7 +73,6 @@ internal suspend fun writeRecordVideo(
             when {
                 index == MediaCodec.INFO_TRY_AGAIN_LATER -> {
                     if (!ending) return
-                    // Ten seconds with nothing back means the encoder is stuck.
                     check(++waits < 1_000) { "The encoder never finished" }
                 }
                 index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {

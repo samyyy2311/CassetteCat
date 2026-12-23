@@ -35,7 +35,6 @@ private object BlackoutDns : Dns {
     }
 }
 
-/** A server that's down or behind a failing proxy, so the request is worth trying again later. */
 class ServerBusyException(code: Int) : IOException("Server unavailable ($code)")
 
 fun serverBusy(code: Int) = code >= 500 || code == 408 || code == 429

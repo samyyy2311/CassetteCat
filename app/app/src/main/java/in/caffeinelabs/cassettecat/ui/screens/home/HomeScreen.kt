@@ -8,11 +8,9 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,20 +46,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
-import `in`.caffeinelabs.cassettecat.data.library.PlaylistCoverType
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.HomeSection
-import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
 import `in`.caffeinelabs.cassettecat.ui.components.rememberMusicAccessRequest
@@ -162,7 +156,6 @@ fun HomeScreen(
     }
     val recentlyPlayed = playbackState.history
     val favorites = allSongs.filter { it.isFavorite }
-    // Seeded so picks stay put when returning; refresh deals new ones.
     var pickSeed by rememberSaveable { mutableLongStateOf(Random.nextLong()) }
     val shufflePicks = remember(allSongs, pickSeed) {
         val random = Random(pickSeed)
@@ -176,7 +169,6 @@ fun HomeScreen(
     }
     val heroSong = remember(allSongs, pickSeed) { allSongs.randomOrNull(Random(pickSeed)) }
 
-    // So a morning greeting doesn't last into the evening.
     val hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     val greetingRes = remember(pickSeed, hourNow) { getDynamicGreetingRes(Random(pickSeed)) }
 
@@ -197,7 +189,6 @@ fun HomeScreen(
     // Null until read, so a dismissed Rewind doesn't flash.
     var dismissedRewind by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { dismissedRewind = appPreferencesRepository.homeRewindDismissed().orEmpty() }
-    // Advanced at midnight and on resume.
     var today by remember { mutableStateOf(LocalDate.now()) }
     LifecycleResumeEffect(Unit) {
         today = LocalDate.now()
@@ -566,7 +557,6 @@ private fun HomeHero(
                 contentDescription = stringResource(AppR.string.action_dismiss),
                 onClick = onDismiss,
                 tint = MaterialTheme.colorScheme.onSurface,
-                // Own background, as the art behind can be any colour.
                 modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).background(MaterialTheme.colorScheme.background.copy(alpha = 0.6f), CircleShape)
             )
         }

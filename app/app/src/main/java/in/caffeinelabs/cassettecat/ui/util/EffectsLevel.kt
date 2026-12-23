@@ -42,7 +42,6 @@ fun rememberEffectsLevel(preferences: AppPreferences): EffectsLevel {
     return if (lowRam || batterySaver) EffectsLevel.LITE else EffectsLevel.FULL
 }
 
-/** Kept current if it changes while open. */
 @Composable
 fun rememberSystemAnimationsOff(): Boolean {
     val context = LocalContext.current

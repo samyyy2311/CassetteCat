@@ -193,7 +193,6 @@ class ListenBrainzClient {
         }
     }
 
-    /** [problem] is empty on success; [retry] is set for a refused token. */
     class SubmitAnswer(val problem: String, val retry: Boolean)
 
     private fun submit(token: String, song: Song, listenType: String, listenedAt: Long?): SubmitAnswer? = runCatching {

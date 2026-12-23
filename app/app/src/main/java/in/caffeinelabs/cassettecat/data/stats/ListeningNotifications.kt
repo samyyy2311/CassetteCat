@@ -85,7 +85,6 @@ class ListeningNotificationWorker(context: Context, params: WorkerParameters) : 
 
         if (BuildConfig.UPDATE_CHECKS && ServiceSettingsRepository(applicationContext).settings.first().isEnabled(ExternalService.GITHUB_UPDATES)) {
             val update = updateToNotify(applicationContext, BuildConfig.VERSION_NAME)
-            // The check can run into quiet hours.
             if (update != null && !isQuietHours()) {
                 notifications.notify(UPDATE_NOTIFICATION, updateNotification(update))
                 markUpdateNotified(applicationContext, update.version)

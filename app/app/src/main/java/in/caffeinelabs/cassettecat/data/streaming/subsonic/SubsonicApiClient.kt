@@ -144,7 +144,6 @@ class SubsonicApiClient(serverUrl: String, private val signIn: SubsonicSignIn) {
             clientName = "CassetteCat Android (${android.os.Build.MODEL} \u00B7 $mark)"
         }
 
-        /** Also matches queues saved before installs had their own mark. */
         fun isThisInstall(name: String?) = name == clientName || name == modelName
         private const val PAGE_SIZE = 500
     }

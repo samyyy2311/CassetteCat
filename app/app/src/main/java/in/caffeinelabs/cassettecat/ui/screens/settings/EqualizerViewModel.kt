@@ -57,7 +57,6 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.setEnabled(enabled) }
     }
 
-    // Saved once let go.
     fun setBandLevelLive(band: Int, levelMb: Int) {
         EqualizerEngine.curve = levels.value.copy(bandLevelsMb = bandsWith(band, levelMb)).curve()
     }
@@ -79,7 +78,6 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
 
     val fileMessage = MutableStateFlow<Int?>(null)
 
-    // Starts from the sliders' curve, so switching doesn't change the sound.
     fun setAdvanced(advanced: Boolean) {
         val current = levels.value
         if (advanced && current.filters.isEmpty()) {
@@ -90,17 +88,14 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // Saved once let go.
     fun setFiltersLive(filters: List<EqFilter>) {
         EqualizerEngine.curve = levels.value.copy(filters = normalizedFilters(filters)).curve()
     }
 
-    /** Unless another output is playing by now. */
     fun dropPreview(output: String?) {
         if (levels.value.output == output) EqualizerEngine.curve = levels.value.curve()
     }
 
-    /** [output] is where the change began. */
     fun setFilters(filters: List<EqFilter>, output: String? = levels.value.output) =
         saveAdvanced(levels.value.copy(filters = normalizedFilters(filters), output = output))
 
@@ -121,7 +116,6 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setAdvancedPreamp(db: Float) = saveAdvanced(levels.value.copy(advancedPreampDb = db.coerceIn(EQ_ADVANCED_PREAMP_DB)))
 
-    /** Rounded up to a tenth of a dB. */
     fun preventClipping() {
         val cut = -(ceil(largestBoostDb(levels.value.filters) * 10) / 10).toFloat()
         fileMessage.value = if (cut < EQ_ADVANCED_PREAMP_DB.start) R.string.equalizer_clipping_beyond_preamp else null
@@ -139,7 +133,6 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
         // The output in use when the file was picked.
         val output = levels.value.output
         viewModelScope.launch {
-            // Size-capped, so a wrong file can't fill memory.
             val bytes = withContext(Dispatchers.IO) {
                 runCatching {
                     getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readNBytesCompat(IMPORT_MAX_BYTES + 1) }
@@ -203,7 +196,6 @@ class EqualizerViewModel(app: Application) : AndroidViewModel(app) {
     fun applyPreset(preset: EqPreset) = applyCurve(preset.bandsDb.map { it * 100 }, presetIndex = preset.ordinal)
 
     fun applyCustomPreset(preset: CustomEqualizerPreset) {
-        // The sound follows once saved.
         val bands = List(EQ_BAND_HZ.size) { preset.bandLevelsMb.getOrElse(it) { 0 } }
         val output = levels.value.output
         viewModelScope.launch { repository.applyCustomPreset(output, preset, bands) }

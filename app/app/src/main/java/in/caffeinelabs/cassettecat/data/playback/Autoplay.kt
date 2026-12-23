@@ -23,11 +23,9 @@ private const val AUTOPLAY_SHARED_GENRE_WEIGHT = 2.0
 private const val AUTOPLAY_RELATED_GENRE_WEIGHT = 1.0
 private const val AUTOPLAY_ERA_PROXIMITY_WEIGHT = 1.0
 private const val AUTOPLAY_FAVORITE_WEIGHT = 1.5
-// A close match counts about as much as the same artist.
 private const val AUTOPLAY_SOUNDS_ALIKE_WEIGHT = 4.0
 private const val AUTOPLAY_PLAYED_TOGETHER_WEIGHT = 3.0
 private const val PLAYED_TOGETHER_WINDOW_MS = 30 * 60 * 1000L
-// Pushed down rather than left out, so a small library still has something to play.
 private const val PLAYED_RECENTLY_FACTOR = 0.2
 private const val PLAYED_RECENTLY_MS = 24 * 60 * 60 * 1000L
 
@@ -104,7 +102,6 @@ class AutoplayPicker(private val stats: ListeningStatsRepository) {
             if (key in playedRecently) weight *= PLAYED_RECENTLY_FACTOR
             song to weight
         }
-        // The rest stay in reach so spreading out artists can still pull one forward.
         val (matched, rest) = weighted.partition { it.first.id in soundsAlike }
         val picks = weightedSampleWithoutReplacement(matched, AUTOPLAY_BATCH_SIZE) +
             weightedSampleWithoutReplacement(rest, AUTOPLAY_BATCH_SIZE)

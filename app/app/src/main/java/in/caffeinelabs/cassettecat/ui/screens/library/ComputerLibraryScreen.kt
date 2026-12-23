@@ -64,7 +64,6 @@ fun ComputerLibraryScreen(
     var optionsFor by remember { mutableStateOf<Int?>(null) }
     val listState = rememberLazyListState()
 
-    // Restarts per keystroke, so only the latest search is sent.
     LaunchedEffect(query) {
         loading = true
         delay(SEARCH_DELAY_MS)

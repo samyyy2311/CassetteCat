@@ -55,7 +55,6 @@ data class TagFixState(
     val accepted: List<TagFix> get() = fixes.filter { it.song.id !in skipped }
 }
 
-/** Outlives the screen and saves its state, so a check survives closing the app. */
 class TagFixRepository private constructor(context: Context) {
     private val file = AtomicFile(File(context.filesDir, "tag_fixes.json"))
     private val serviceSettings = ServiceSettingsRepository(context)
@@ -160,7 +159,6 @@ class TagFixRepository private constructor(context: Context) {
         record { it.copy(running = false) }
     }
 
-    /** MusicBrainz answers busy when asked too often, so retry a few times, further apart. */
     private suspend fun lookUp(song: TagFixSong): Result<MusicBrainzTags?>? {
         repeat(BUSY_LIMIT + 1) { attempt ->
             try {

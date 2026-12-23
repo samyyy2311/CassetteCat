@@ -49,7 +49,6 @@ private data class ReleaseGroup(
 private val Release.isStudioAlbum: Boolean
     get() = status == "Official" && releaseGroup?.primaryType == "Album" && releaseGroup.secondaryTypes.isEmpty()
 
-/** MusicBrainz often lists a song as several recordings, so each fitting one is searched for its album. */
 internal fun musicBrainzTagsFrom(json: String, title: String, durationMs: Long, album: String): MusicBrainzTags? {
     val confident = sharedJson.decodeFromString<RecordingSearch>(json).recordings.filter { recording ->
         val length = recording.length ?: 0L

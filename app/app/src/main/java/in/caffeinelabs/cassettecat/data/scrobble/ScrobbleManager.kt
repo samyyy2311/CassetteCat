@@ -47,7 +47,6 @@ class ScrobbleManager(
         }
     }
 
-    // Loves wait in the outbox, so ones made offline go out later.
     fun love(songs: List<Song>, loved: Boolean) {
         ScrobbleOutbox.add(context, OutboxItem.Kind.LOVE, songs, loved = loved)
     }

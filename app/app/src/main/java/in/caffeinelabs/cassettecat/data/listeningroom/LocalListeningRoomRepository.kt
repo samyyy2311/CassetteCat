@@ -65,12 +65,9 @@ private const val GUEST_WRITE_TIMEOUT_MS = 10_000L
 private const val MAX_RECONNECT_ATTEMPTS = 3
 private const val RECONNECT_DELAY_MS = 2_000L
 private const val CLOCK_PING_INTERVAL_MS = 2_000L
-// The host answers every ping, so longer silence means it's gone.
 private const val HOST_SILENCE_TIMEOUT_MS = 10_000
 private const val CLOCK_SAMPLES = 8
-// Within this, play at normal speed; beyond it, nudge the speed.
 private const val IN_SYNC_MS = 20L
-// Further out than this, seek instead.
 private const val SEEK_DRIFT_MS = 400L
 private const val MAX_CATCH_UP = 0.04f
 private const val CATCH_UP_WINDOW_MS = 5_000f
@@ -108,7 +105,6 @@ data class RoomSnapshot(
     val isPlaying: Boolean,
     val audioPort: Int? = null,
     val roomToken: String? = null,
-    // Absent from older hosts.
     val capturedAtMs: Long? = null,
     val speed: Float? = null
 )
@@ -140,11 +136,9 @@ private data class WireMessage(
     val hostAtMs: Long? = null
 )
 
-/** Estimated from timed pings, the way NTP does. */
 internal class HostClock {
     private val samples = ArrayDeque<Pair<Long, Long>>()
 
-    /** The quickest round trip leaves the least room for error. */
     @Synchronized
     fun offsetMs(): Long? = samples.minByOrNull { it.first }?.second
 
@@ -523,7 +517,6 @@ class LocalListeningRoomRepository(context: Context) {
 
     @Synchronized
     private fun stopRoom(notice: String?) {
-        // A room still setting up would otherwise block the next Start.
         hostJob?.cancel()
         hostJob = null
         joinJob?.cancel()
@@ -661,7 +654,6 @@ internal fun BufferedReader.readLineBounded(maxLength: Int): String? {
     }
 }
 
-/** This phone's hotspot first, else a network that isn't mobile data or a VPN. */
 internal fun roomAddress(addresses: List<Pair<String, Inet4Address>>): Inet4Address? = addresses
     .filter { (network, address) -> address.isSiteLocalAddress && UNREACHABLE_NETWORKS.none { it in network } }
     .sortedByDescending { (network, _) -> HOTSPOT_NETWORKS.any(network::startsWith) }

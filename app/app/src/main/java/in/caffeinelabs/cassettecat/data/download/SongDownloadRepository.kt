@@ -70,7 +70,6 @@ class SongDownloadRepository private constructor(private val context: Context) {
         DownloadCache.database(context),
         DownloadCache.get(context),
         ResolvingDataSource.Factory(DefaultHttpDataSource.Factory(), object : ResolvingDataSource.Resolver {
-            // Downloads keep no sign-in, so the current account's is added here.
             override fun resolveDataSpec(spec: DataSpec): DataSpec {
                 if (blackoutActive) throw IOException("Blackout mode is on")
                 val songId = spec.key.orEmpty()
@@ -96,7 +95,6 @@ class SongDownloadRepository private constructor(private val context: Context) {
     private val serviceSettingsRepository = ServiceSettingsRepository(context)
     private val downloadSettings = DownloadSettingsRepository(context)
     private val serverSongs = MutableStateFlow<List<Song>>(emptyList())
-    // Kept after removal, so a song bigger than its estimate isn't downloaded again.
     private val knownBytes = ConcurrentHashMap<String, Long>()
     private val removals = AtomicInteger()
     @Volatile private var downloadKbps = 0
@@ -189,7 +187,6 @@ class SongDownloadRepository private constructor(private val context: Context) {
                 ?: knownBytes["${song.id}#$KBPS_FRAGMENT${rules.kbps}"] ?: estimatedBytes(song, rules.kbps)
         }
         val wantedIds = wanted.mapTo(HashSet()) { it.id }
-        // One the service refused to remove stays, so a later plan tries again.
         val notRemoved = (ruleIds - wantedIds - unloaded).filterNot(::remove)
         // Failures don't start a plan, so a failing song can't loop.
         val missing = wanted.filter { current[it.id].let { download -> download == null || download.state == Download.STATE_FAILED } }
@@ -257,9 +254,9 @@ class SongDownloadRepository private constructor(private val context: Context) {
         DownloadService.sendRemoveDownload(context, SongDownloadService::class.java, songId, false)
     }.isSuccess
 
-    /** Its songs' ids can belong to other songs on the new server, which would then play these files. */
     fun savedTitle(songId: String): String? = _downloads.value[songId]?.request?.data?.takeIf { it.isNotEmpty() }?.decodeToString()
 
+    // Ids can name other songs on the new server, which would then play these files.
     suspend fun removeFromOldServer(isFrom: (String) -> Boolean) {
         useLibrary(emptyList())
         val songIds = downloads.value.keys.filterTo(HashSet(), isFrom)
@@ -330,7 +327,6 @@ internal fun estimatedBytes(song: Song, kbps: Int): Long {
     return rate * 125L * song.durationMs / 1000
 }
 
-/** A song bigger than all the space is skipped rather than ending the list. */
 internal fun plannedDownloads(
     rules: DownloadRules,
     serverSongs: List<Song>,

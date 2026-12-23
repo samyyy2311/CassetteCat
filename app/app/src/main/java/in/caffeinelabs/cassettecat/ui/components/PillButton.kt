@@ -22,7 +22,6 @@ import `in`.caffeinelabs.cassettecat.ui.theme.AppShapes
 
 enum class PillStyle { PLAIN, ACCENT, DESTRUCTIVE }
 
-/** Accent and destructive ones get the heavier border. */
 @Composable
 fun PillButton(
     text: String,

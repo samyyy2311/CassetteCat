@@ -136,7 +136,6 @@ class JellyfinApiClient(serverUrl: String, private val deviceId: String) {
         response.close()
     }
 
-    /** So it isn't left in the server's device list. */
     suspend fun logout(accessToken: String) = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url("$baseUrl/Sessions/Logout")
@@ -162,7 +161,6 @@ class JellyfinApiClient(serverUrl: String, private val deviceId: String) {
         lyricsText(lyrics.Lyrics.map { (it.Start?.div(10_000)) to it.Text }, timed)
     }
 
-    // Formats the phone can't decode are converted to MP3 by the server.
     fun streamUrl(itemId: String, accessToken: String): String =
         "$baseUrl/Audio/$itemId/universal".toHttpUrl().newBuilder()
             .addQueryParameter("container", PLAYABLE_CONTAINERS)

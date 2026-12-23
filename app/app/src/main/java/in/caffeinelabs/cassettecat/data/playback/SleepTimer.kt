@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** Runs with the player, so it works once the screens are closed. */
 object SleepTimer {
     // Not Main.immediate, so a timer over at once still ends after [job] is set.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -27,7 +26,6 @@ object SleepTimer {
     /** -1 means the end of the current song; null while off. */
     val endMs: StateFlow<Long?> = _endMs.asStateFlow()
 
-    /** The last song ending this way isn't the queue running out. */
     @Volatile
     var stoppedAtSongEnd = false
         private set
@@ -39,7 +37,6 @@ object SleepTimer {
         }
     }
 
-    /** The player itself pauses at the song end, wherever it was moved and however fast it plays. */
     fun attach(player: Player, setFade: (Float) -> Unit, setPauseAtSongEnd: (Boolean) -> Unit) {
         this.player = player
         this.setFade = setFade
@@ -86,12 +83,10 @@ object SleepTimer {
     // The listener ends the timer once paused.
     private suspend fun stopAtSongEnd(player: Player, wantedFadeMs: Long) {
         setPauseAtSongEnd(true)
-        // Near the end, the fade takes half of what's left.
         val fadeMs = wantedFadeMs.coerceAtMost((player.leftInSongMs() ?: wantedFadeMs * 2) / 2)
         while (true) {
             val leftMs = player.leftInSongMs()
             if (leftMs == null && player.playbackState == Player.STATE_READY) {
-                // Radio has no end to wait for.
                 player.pause()
                 return cancel()
             }
@@ -111,7 +106,6 @@ object SleepTimer {
 
 private const val SONG_TICK_MS = 100L
 
-// A stream may not know its length yet.
 private fun Player.leftInSongMs(): Long? {
     val duration = duration.takeIf { it != C.TIME_UNSET } ?: currentMediaItem?.mediaMetadata?.durationMs?.takeIf { it > 0 } ?: return null
     return ((duration - currentPosition) / playbackParameters.speed).toLong().coerceAtLeast(0L)

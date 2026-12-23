@@ -23,7 +23,6 @@ internal fun Context.layoutScale(): Float {
     return layoutScale(widthPx * DisplayMetrics.DENSITY_DEFAULT.toFloat() / DisplayMetrics.DENSITY_DEVICE_STABLE)
 }
 
-/** Changing the density leaves these sizes as they were. */
 internal fun Configuration.withSizeFor(scale: Float): Configuration = Configuration(this).also {
     it.screenWidthDp = (screenWidthDp / scale).roundToInt()
     it.screenHeightDp = (screenHeightDp / scale).roundToInt()

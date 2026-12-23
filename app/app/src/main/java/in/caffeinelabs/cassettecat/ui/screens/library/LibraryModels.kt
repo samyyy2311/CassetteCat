@@ -104,7 +104,6 @@ fun FolderSortOrder.comparator(): Comparator<FolderGroup> = when (this) {
 internal fun AlbumGroup.year(): Int? = songs.mapNotNull { it.releaseYear }.maxOrNull()
 internal fun AlbumGroup.addedMs(): Long? = songs.maxOf { it.dateAddedMs }.takeIf { it > 0 }
 
-/** Albums with no year or date added go last either way. */
 fun AlbumSortOrder.comparator(direction: SortDirection): Comparator<AlbumGroup> {
     val byKey: Comparator<AlbumGroup> = when (this) {
         AlbumSortOrder.ALBUM -> compareBy { it.album.sortKey() }

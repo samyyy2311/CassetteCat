@@ -89,7 +89,6 @@ private fun fft(re: DoubleArray, im: DoubleArray) {
     }
 }
 
-/** Taps decoded audio, so no microphone permission is needed. */
 object AudioSpectrum : TeeAudioProcessor.AudioBufferSink {
     private val levels = MutableStateFlow(FloatArray(SPECTRUM_BANDS))
     val bars: StateFlow<FloatArray> = levels

@@ -35,7 +35,6 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
         private val saving = Mutex()
         private val _saves = MutableStateFlow(0)
 
-        /** Changes with every save, for whoever looked songs up before one. */
         val saves: StateFlow<Int> = _saves.asStateFlow()
 
         private fun file(context: Context, protocol: StreamingProtocol) = File(context.filesDir, "server_songs_${protocol.name}.json")
@@ -65,19 +64,16 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
     }
 }
 
-/** Without addresses to play from, as saved at the last library load. */
 internal suspend fun savedServerSongs(context: Context, servers: StreamingServerRepository): List<Song> =
     StreamingProtocol.entries.flatMap { protocol ->
         val source = if (protocol == StreamingProtocol.SUBSONIC) MusicSource.Subsonic else MusicSource.Jellyfin
         ServerSongs.load(context, protocol).ofAccount(servers.config(protocol).first(), source, Uri.EMPTY)
     }
 
-/** They have no address to play from yet. */
 internal fun ServerSongs?.ofAccount(current: StreamingServerConfig, source: MusicSource, noAddress: Uri): List<Song> =
     if (this == null || !current.connected || !server.isSameAccountAs(current)) emptyList()
     else songs.map { Song(it.id, it.title, it.artist, it.album, it.album, it.durationMs, noAddress, source) }
 
-/** The whole library as last loaded, if [current] is still the account it came from. */
 internal fun ServerSongs?.libraryOf(current: StreamingServerConfig): List<SavedSong> =
     if (this == null || !current.connected || !server.isSameAccountAs(current)) emptyList() else library
 
@@ -115,7 +111,6 @@ internal fun coverId(link: String?): String? {
     return url.queryParameter("id") ?: url.pathSegments.getOrNull(items + 1)?.takeIf { items >= 0 }
 }
 
-/** The names just [loaded], and those [known] before for songs that were left out this time. */
 internal fun withMissingNames(loaded: List<BackupSong>, known: List<BackupSong>): List<BackupSong> {
     val ids = loaded.mapTo(HashSet()) { it.id }
     return loaded + known.filterNot { it.id in ids }
@@ -144,27 +139,22 @@ internal suspend fun StreamingServerRepository.savingLike(
     val before = config(protocol).first()
     serverLikes.withLock {
         if (!config(protocol).first().isStill(before)) throw IOException("Another account was signed in to")
-        // The server's likes replace the phone's on refresh, so it takes the like first.
         if (library?.setFavorite(songId, liked, account) == false) throw IOException("Not signed in to this song's account")
         save()
     }
 }
 
-// Signed out has no address to compare.
 internal fun StreamingServerConfig.isStill(before: StreamingServerConfig) = this == before || isSameAccountAs(before)
 
-/** Any account when [account] is null. */
 internal fun StreamingServerConfig.isSignedInAs(account: StreamingServerConfig?) =
     connected && serverUrl.isNotBlank() && (account == null || isSameAccountAs(account))
 
-/** Ids start with [prefix] on both. */
 internal class ServerSongMatch(private val prefix: String, oldSongs: List<BackupSong>, library: List<Song>) {
     private val old = oldSongs.associateBy { it.id }
     private val byId = library.associateBy { it.id }
     private val byKey = library.groupBy { songMatchKey(it.title, it.artist) }
     private val setAside = "song:$prefix"
 
-    /** The same server at a new address, where ids still match. */
     val sameSongs: Boolean = run {
         val shared = old.values.filter { it.id in byId }
         val same = shared.count { song -> byId.getValue(song.id).let { songMatchKey(it.title, it.artist) } == songMatchKey(song.title, song.artist) }
@@ -184,12 +174,10 @@ internal class ServerSongMatch(private val prefix: String, oldSongs: List<Backup
         return songMatchKey(now.title, now.artist) == songMatchKey(was.title, was.artist)
     }
 
-    /** Downloads that have to go: all of the old server's, or at the same server only those whose id now names another song. */
     fun leavingDownloads(downloadedTitle: (String) -> String?): (String) -> Boolean = { id ->
         isFrom(id) && !(sameSongs && isSameSong(id, downloadedTitle(id)))
     }
 
-    /** A song set aside earlier that this server has goes to its id here; every other id stays as it is. */
     fun foundAgain(id: String) = if (id.startsWith(setAside)) newId(id) else id
 
     /** Missing songs are set aside under title and artist, so a later server can find them again. */
@@ -206,7 +194,6 @@ internal class ServerSongMatch(private val prefix: String, oldSongs: List<Backup
         newId(id, old[id]?.takeIf { songMatchKey(it.title, it.artist) == songMatchKey(title, artist) } ?: BackupSong(id, title, artist, album))
 }
 
-/** Worked out before changing anything, so it can be asked about first. */
 internal class ServerSwitch private constructor(
     private val context: Context,
     private val protocol: StreamingProtocol,
@@ -241,7 +228,6 @@ internal class ServerSwitch private constructor(
             StreamingServerRepository(context).config(protocol).first().takeIf { it.serverUrl.isNotBlank() }
                 ?: ServerSongs.load(context, protocol)?.server
 
-        /** Before signing in, so every song of the last one is set aside. */
         suspend fun leaveLastServer(context: Context, protocol: StreamingProtocol, server: StreamingServerConfig) {
             val match = ServerSongMatch("${protocol.name.lowercase()}:", ServerSongs.load(context, protocol)?.songs.orEmpty(), emptyList())
             ServerSwitch(context, protocol, server, emptyList(), match, total = 0, found = 0, downloads = 0).apply()

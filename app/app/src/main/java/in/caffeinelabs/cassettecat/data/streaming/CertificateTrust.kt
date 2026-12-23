@@ -51,7 +51,6 @@ private object CertificatePinStore {
     // TODO(1.14): stop trusting fingerprints saved on their own, as by then the ones in use name their server.
     @Volatile var nameServer: (host: String, fingerprint: String) -> Unit = { _, _ -> }
     @Volatile var desktop: DesktopCertificate? = null
-    // Saved only once pairing succeeds.
     @Volatile var pairingDesktop: DesktopCertificate? = null
     // Stays trusted after the party, as a resumed TLS session skips the trust check.
     @Volatile var partyDesktop: DesktopCertificate? = null
@@ -65,7 +64,6 @@ fun trustPairingCertificate(certificate: DesktopCertificate?) {
     CertificatePinStore.pairingDesktop = certificate
 }
 
-/** When pairing's answer names its certificate, only that one is kept. */
 fun pairingCertificateAt(host: String, fingerprint: String?): DesktopCertificate? {
     val trusted = listOfNotNull(CertificatePinStore.pairingDesktop, CertificatePinStore.partyDesktop, CertificatePinStore.desktop)
         .filter { it.host.equals(host, ignoreCase = true) }

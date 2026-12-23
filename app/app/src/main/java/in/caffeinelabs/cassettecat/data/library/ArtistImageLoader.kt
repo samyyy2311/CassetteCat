@@ -53,7 +53,6 @@ private data class AudioDbArtist(
     val strArtistThumb: String? = null
 )
 
-// Misses are kept for a week. When artists share a name, the one who recorded [songTitles] wins.
 class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) {
     private val cache = ArtworkCache(THUMBNAIL_CACHE_BYTES, FULL_CACHE_BYTES)
 
@@ -142,7 +141,6 @@ class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) 
         decodeSavedBitmap(saved, maxDimension)?.let { return it }
         if (songTitles.isEmpty()) decodeSavedBitmap(guessed, maxDimension)?.let { return it }
         if (missing.exists() && System.currentTimeMillis() - missing.lastModified() < MISS_KEPT_MS) return null
-        // Only a miss when every service answered; an unreachable one is asked again.
         var complete = deezerEnabled || audioDbEnabled
         for ((enabled, find) in listOf<Pair<Boolean, (String) -> Found?>>(
             deezerEnabled to { deezerPicture(it, songTitles) },
@@ -170,7 +168,6 @@ class ArtistImageLoader(private val diskDir: File, private val chosenDir: File) 
 
     private class Found(val url: String, val guessed: Boolean)
 
-    // Null when the service lacks the artist; throws when unreachable.
     private fun deezerPicture(artist: String, songTitles: List<String>): Found? {
         val body = getBody("https://api.deezer.com/search/artist?q=${artist.urlEncode()}")
         val matches = sharedJson.decodeFromString<DeezerSearchResponse>(body).data.filter { it.name?.isSameArtistAs(artist) == true }

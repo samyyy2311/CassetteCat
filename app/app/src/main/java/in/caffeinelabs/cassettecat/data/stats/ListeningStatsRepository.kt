@@ -38,7 +38,6 @@ private val STATS_KEY = stringPreferencesKey("stats_json")
 private const val PLAY_COUNT_SHARE = 0.9
 private const val UNKNOWN_LENGTH_PLAY_MS = 30_000L
 
-/** Most of it, or half a minute when its length is unknown. */
 internal fun countsAsPlay(listenedMs: Long, durationMs: Long): Boolean =
     listenedMs >= if (durationMs > 0) (durationMs * PLAY_COUNT_SHARE).toLong() else UNKNOWN_LENGTH_PLAY_MS
 
@@ -51,7 +50,6 @@ private class Heard(val at: Long, val ms: Long, val plays: Long) {
     fun amount(type: MilestoneType) = if (type == MilestoneType.MINUTES_PLAYED) ms else plays
 }
 
-/** Taken in order, as imported history can be older than kept months. */
 fun milestonesReached(listens: List<Listen>, monthTotals: Map<String, MonthlyStats> = emptyMap()): List<Milestone> {
     val zone = ZoneId.systemDefault()
     val ordered = (listens.map { Heard(it.at, it.ms, if (it.counted) 1L else 0L) } +
@@ -112,7 +110,6 @@ data class Listen(
     val plays: Int? = null,
     /** Imports are timed at their start rather than end. */
     val imported: Boolean = false,
-    /** Plays from this app's export start when the logged play did. */
     @Transient val ownExport: Boolean = false
 )
 
@@ -133,7 +130,6 @@ internal fun monthlyStatsOf(listens: List<Listen>, earlier: Map<String, MonthlyS
         var ms = month.listeningMs
         inMonth.forEach { listen ->
             val id = listen.statsSongId
-            // Listening time counts skips too.
             if (listen.counted) plays.merge(id, 1, Int::plus)
             ms += listen.ms
             songMs.merge(id, listen.ms, Long::plus)
@@ -173,7 +169,6 @@ class ListeningStatsRepository(private val context: Context) {
     val monthlyStats: Flow<Map<String, MonthlyStats>> =
         combine(listens, earlierMonthlyStats, ::monthlyStatsOf).flowOn(Dispatchers.Default)
     val milestones: Flow<List<Milestone>> = combine(listens, stored) { all, data ->
-        // Saved ones stand in for any the log can't place.
         val earlier = data.milestones.filter { it.thresholdValue in MILESTONE_THRESHOLDS }
         (milestonesReached(all, data.monthly) + earlier).distinctBy { it.type to it.thresholdValue }
     }.flowOn(Dispatchers.Default)
@@ -184,7 +179,6 @@ class ListeningStatsRepository(private val context: Context) {
 
     suspend fun addListens(listens: List<Listen>): Int = add(listens) { new, _ -> new }
 
-    /** Checked against the log when written, so a song finishing during the import isn't counted twice. */
     suspend fun addImported(listens: List<Listen>): Int = add(listens) { new, current -> HistoryImport.withoutRepeats(new, current) }
 
     suspend fun addPlayedElsewhere(listens: List<Listen>): Int =
@@ -210,7 +204,6 @@ class ListeningStatsRepository(private val context: Context) {
 
     suspend fun clearAll() = replaceAll(emptyList(), emptyMap(), emptyList())
 
-    /** Outside any screen, so leaving can't stop it halfway. */
     fun deleteRecord(onFailed: () -> Unit) {
         ListeningLog.scope.launch {
             val deleted = runCatching {
@@ -221,7 +214,6 @@ class ListeningStatsRepository(private val context: Context) {
         }
     }
 
-    /** Merged rather than replaced, as what happened since the backup still happened. */
     suspend fun restore(listens: List<Listen>, earlierMonthly: Map<String, MonthlyStats>, milestones: List<Milestone>) {
         ListeningLog.lock.withLock {
             val merged = withListens(loaded(), listens)
@@ -275,7 +267,6 @@ class ListeningStatsRepository(private val context: Context) {
         BackupManager(context).dataChanged()
     }
 
-    // Swapped in whole, so closing partway keeps the earlier log.
     private fun writeLog(listens: List<Listen>) {
         val next = File(logFile.path + ".new")
         next.writeText(listens.joinToString("") { sharedJson.encodeToString(it) + "\n" })

@@ -130,7 +130,6 @@ class PlaylistRepository(private val context: Context) {
         var unusedCovers = emptySet<String>()
         context.playlistDataStore.edit { prefs ->
             val before = prefs.decode()
-            // Playlists saved by a newer version are set aside and come back after updating.
             val unreadable = prefs[PLAYLISTS_KEY]?.takeIf { decoded(it) == null }
             if (unreadable != null) prefs[UNREADABLE_PLAYLISTS_KEY] = unreadable
             else if (prefs[UNREADABLE_PLAYLISTS_KEY]?.let(::decoded) != null) prefs.remove(UNREADABLE_PLAYLISTS_KEY)
@@ -171,7 +170,6 @@ internal fun withRestored(current: List<Playlist>, restored: List<Playlist>): Li
     return current.map { byId[it.id] ?: it } + restored.filterNot { it.id in currentIds }
 }
 
-/** A same-named playlist gains its missing songs instead of being replaced, so importing again adds nothing. */
 internal fun withImported(current: List<Playlist>, imported: List<Playlist>): List<Playlist> {
     val byName = current.filterNot { it.isSmart }.groupBy { it.name }
     val seenNames = HashMap<String, Int>()

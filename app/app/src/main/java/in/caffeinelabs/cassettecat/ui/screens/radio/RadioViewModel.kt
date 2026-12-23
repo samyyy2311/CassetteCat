@@ -227,7 +227,6 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         if (query.isBlank()) {
             _searchResults.value = emptyList()
             _isSearching.value = false
-            // Filters may have changed during the search.
             if (wasSearching) refresh()
             return
         }

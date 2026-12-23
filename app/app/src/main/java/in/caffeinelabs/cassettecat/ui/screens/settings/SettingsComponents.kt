@@ -221,7 +221,6 @@ fun ActionRow(
     }
 }
 
-/** Shown while the away address's certificate isn't trusted. */
 @Composable
 fun UntrustedAwayRow(protocol: StreamingProtocol) {
     val untrusted = ServerAddresses.untrustedAway.collectAsStateWithLifecycle().value[protocol] ?: return

@@ -81,7 +81,6 @@ fun UpdateSheet(version: String, notes: List<ReleaseSection>, onDownload: () -> 
     }
 }
 
-/** Offered a few days after install, and again after Later. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiscordInviteSheet(onJoin: () -> Unit, onDismiss: () -> Unit) {
@@ -132,7 +131,6 @@ private fun ReleaseSheet(
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
-        // Scrolls as a whole so buttons stay reachable in landscape.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -158,7 +156,6 @@ private fun ReleaseSheet(
             }
             if (notes.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
-                // Notes scroll within half the screen to keep the buttons in reach.
                 Column(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier

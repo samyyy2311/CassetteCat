@@ -144,7 +144,6 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
     if (showClearRecordConfirm) {
         AppDialog(
             title = stringResource(AppR.string.stats_clear_confirm_title),
-            // A paired computer keeps its copy.
             message = if (pairedComputer.address == null) {
                 stringResource(AppR.string.stats_clear_confirm_message)
             } else {
@@ -176,7 +175,6 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
                 showClearCredentialsConfirm = false
                 scope.launch {
                     val servers = StreamingServerRepository(context)
-                    // Leaving mustn't keep the other server's sign-in.
                     withContext(NonCancellable) { StreamingProtocol.entries.forEach { servers.disconnect(it) } }
                 }
             }

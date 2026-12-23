@@ -30,7 +30,6 @@ private val EDITED_BEFORE_SYNC = stringSetPreferencesKey("likes_edited_before_de
 /** Held while a server takes a like and the phone saves it, so a sync's older like can't land in between. */
 internal val serverLikes = Mutex()
 
-// How often each like changed on this phone since the app started.
 private val likeChanges = ConcurrentHashMap<String, Int>()
 
 internal fun likeChangesSoFar(): Map<String, Int> = HashMap(likeChanges)
@@ -159,7 +158,6 @@ class FavoritesRepository(private val context: Context) {
         context.favoritesDataStore.edit { it.moveLikesToServer(isFromServer, newId, isOnServer) }
     }
 
-    /** Likes set aside after a change of server whose songs are back: moved to them, queued for the server, and returned. */
     internal suspend fun findAgain(isSetAside: (String) -> Boolean, foundAgain: (String) -> String): Set<String> {
         var back = emptySet<String>()
         context.favoritesDataStore.edit { back = it.findLikesAgain(isSetAside, foundAgain) }

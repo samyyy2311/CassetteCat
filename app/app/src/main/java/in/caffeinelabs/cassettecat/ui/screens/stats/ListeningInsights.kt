@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -99,14 +98,12 @@ internal class PeriodInsights(
     val longestRun: StreakRun? get() = runs.maxByOrNull { it.days }
     val daysListened: Int get() = runs.sumOf { it.days }
 
-    /** Reaching today, or yesterday while today has no listening yet. */
     fun currentRun(today: LocalDate = LocalDate.now()): StreakRun? = runs.lastOrNull()?.takeIf { it.last >= today.minusDays(1) }
 }
 
 private val ARTIST_MILESTONES = setOf(100L, 250L, 500L, 1_000L, 2_500L, 5_000L)
 
 internal fun periodInsights(listens: List<Listen>): PeriodInsights {
-    // A month's total from the computer has no time of its own.
     val single = listens.filter { it.plays == null }.sortedBy { it.at }
     val hourly = LongArray(24)
     val dailyMs = sortedMapOf<LocalDate, Long>()
@@ -150,7 +147,6 @@ internal fun periodInsights(listens: List<Listen>): PeriodInsights {
 internal fun weekStart(locale: Locale, today: LocalDate = LocalDate.now()): LocalDate =
     today.with(TemporalAdjusters.previousOrSame(WeekFields.of(locale).firstDayOfWeek))
 
-// Below an hour a Rewind has too little to say.
 internal const val MIN_REWIND_MS = 60 * 60_000L
 
 /** Year from New Year's Eve to end of January; month from the 2nd to the 15th, so its last day is in. */
@@ -241,7 +237,6 @@ internal class NewArtist(val artist: String, val firstListenAt: Long, val plays:
 
 internal class RewindExtras(val period: RecordPeriod, val newArtists: List<NewArtist>, val lastYear: PeriodRecord?)
 
-/** Artists in pre-log monthly totals count as heard before. */
 internal fun newArtistsIn(
     from: YearMonth,
     until: YearMonth,
@@ -288,8 +283,6 @@ internal fun streakTile(insights: PeriodInsights, year: Int?): RecordTileData? {
     }
 }
 
-/** Listening time by hour of the day, with the busiest hour named and lit. */
-/** Null with no listening at all. */
 internal fun peakHourText(hourlyMs: List<Long>, locale: java.util.Locale): String? {
     if (hourlyMs.none { it > 0 }) return null
     val hours = DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "j"), locale)
@@ -407,7 +400,6 @@ internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, 
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    // Cleared on another year.
     var message by remember(mine.year) { mutableStateOf<String?>(null) }
     var latestOpen by remember { mutableIntStateOf(0) }
     val openYear = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -415,7 +407,6 @@ internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, 
         val request = ++latestOpen
         scope.launch {
             val opened = withContext(Dispatchers.IO) { readSmallText(context, uri)?.let(::friendYearFromJson) }
-            // A slower earlier pick doesn't replace the latest one.
             if (request != latestOpen) return@launch
             message = when {
                 opened == null -> resources.getString(AppR.string.stats_friend_file_invalid)
@@ -437,7 +428,6 @@ internal fun CompareWithFriend(mine: FriendYear, yearsWithListening: List<Int>, 
         Spacer(Modifier.height(16.dp))
     }
     SectionHeader(stringResource(AppR.string.stats_compare_with_friend))
-    // Waits for the year picked, so another year isn't saved under its name.
     ViewAllRow(stringResource(AppR.string.stats_save_my_year), enabled = canSave) {
         scope.launch {
             message = try {
@@ -477,7 +467,6 @@ private suspend fun shareYear(context: Context, year: FriendYear) {
 // A year file is a few hundred bytes, so a much bigger file isn't read in full.
 private fun readSmallText(context: Context, uri: Uri): String? = runCatching {
     context.contentResolver.openInputStream(uri)?.use { input ->
-        // One byte past the limit, to detect a longer file.
         val bytes = ByteArray(64 * 1024 + 1)
         var read = 0
         while (read < bytes.size) {

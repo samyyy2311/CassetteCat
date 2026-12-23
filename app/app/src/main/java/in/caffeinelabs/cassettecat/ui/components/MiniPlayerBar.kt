@@ -1,9 +1,7 @@
 package `in`.caffeinelabs.cassettecat.ui.components
 
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -62,7 +60,6 @@ import kotlinx.coroutines.launch
 private const val MINI_PLAYER_SNAP_MS = 220
 private val SmoothEasing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 
-// The cover, its gap and enough of the title to read.
 private val MIN_TRACK_WIDTH = 120.dp
 
 @Composable
@@ -86,12 +83,10 @@ fun MiniPlayerRow(
     val preferences = LocalAppPreferences.current
     val isRadio = song.source == MusicSource.Radio
     val shownActions = preferences.miniPlayerButtons.filter { it.shown }.map { it.id }
-    // Radio can't skip, queue or repeat.
     val canLike by playbackViewModel.canLikeCurrentSong.collectAsStateWithLifecycle()
     val actions = (if (isRadio) listOf(MiniPlayerAction.FAVORITE) else shownActions).filter { canLike || it != MiniPlayerAction.FAVORITE }
 
     BoxWithConstraints(modifier = modifier) {
-        // Buttons that don't fit make room for the title; each is also on Now Playing.
         val fixedWidth = 24.dp + 56.dp + (if (onOpenDevices != null) 48.dp else 0.dp) + MIN_TRACK_WIDTH
         val shown = actions.take(((maxWidth - fixedWidth) / 52.dp).toInt().coerceAtLeast(0))
         Row(
@@ -320,7 +315,6 @@ private fun MiniPlayerSongRow(
     }
 }
 
-// A settled swipe skips, then the pager snaps back to the middle.
 @Composable
 internal fun rememberSongSwipePager(
     currentSong: Song,

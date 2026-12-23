@@ -17,7 +17,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 private val Context.streamingDataStore by preferencesDataStore(name = "streaming_servers", corruptionHandler = resetWhenDamaged)
 private val DEVICE_ID = stringPreferencesKey("device_id")
 
-// Secrets live in CredentialStore.
 @Serializable
 data class StreamingServerConfig(
     val serverUrl: String = "",
@@ -62,7 +61,6 @@ class StreamingServerRepository(private val context: Context) {
         }
     }
 
-    /** Only while [config] is still the server signed in to. */
     internal suspend fun learnServerId(protocol: StreamingProtocol, config: StreamingServerConfig, id: String) {
         context.streamingDataStore.edit { prefs ->
             val same = prefs[connectedKey(protocol)] == true && prefs[urlKey(protocol)] == config.serverUrl && prefs[userIdKey(protocol)] == config.userId
@@ -70,7 +68,6 @@ class StreamingServerRepository(private val context: Context) {
         }
     }
 
-    /** Also forgets the certificates trusted for it. */
     suspend fun disconnect(protocol: StreamingProtocol) {
         val server = config(protocol).first()
         val credentials = CredentialStore(context)

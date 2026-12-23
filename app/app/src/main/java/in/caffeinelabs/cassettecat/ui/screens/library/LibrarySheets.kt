@@ -104,7 +104,6 @@ internal fun <T : SortOption> LibraryRefineSheet(
                             .tapScale {
                                 onFilterSelect(SongFilter.ALL)
                                 onSourceFilterSelect(LibrarySourceFilter.ALL)
-                                // Choosing the current sort flips direction.
                                 if (selectedSort != sortOptions.firstOrNull() || sortDirection != SortDirection.ASCENDING) {
                                     sortOptions.firstOrNull()?.let { onSortSelect(it) }
                                 }

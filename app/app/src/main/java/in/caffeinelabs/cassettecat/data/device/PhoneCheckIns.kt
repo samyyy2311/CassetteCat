@@ -83,7 +83,6 @@ internal class PhoneCheckIns(
             val reply = desktop.checkIn(song, isPlaying, player.currentPosition, volumePercent(), cover)
             sendArtwork = reply.needsArtwork
             reply.commands.forEach { command ->
-                // With the app closed no screen takes the request, so the song goes over from here.
                 if (command == "handoff" && !desktop.handlesTransfers) launch { handOffHere() } else run(command)
             }
             if (reply.playNext.isNotEmpty()) launch { playNext(reply.playNext) }
@@ -99,7 +98,6 @@ internal class PhoneCheckIns(
         }
     }
 
-    // Control moves only once the computer has taken the song, as from the app.
     private suspend fun handOffHere() {
         val (song, isPlaying) = nowPlaying() ?: return
         val upNext = (player.currentMediaItemIndex + 1 until player.mediaItemCount).take(HANDOFF_QUEUE_LIMIT)
@@ -116,7 +114,6 @@ internal class PhoneCheckIns(
         when (command) {
             "play" -> Util.handlePlayButtonAction(player)
             "pause" -> player.pause()
-            // Next while paused also plays, as the app's own buttons do.
             "next" -> { player.seekToNext(); player.play() }
             "previous" -> {
                 val restarts = player.currentPosition > 3_000

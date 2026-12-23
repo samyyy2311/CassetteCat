@@ -94,7 +94,6 @@ class ScrobbleSettingsRepository(private val context: Context) {
         }
     }
 
-    // An answer about a replaced session says nothing about the current one.
     suspend fun setAccountNeedsSignIn(account: ScrobbleAccount, sessionKey: String, needed: Boolean) {
         context.scrobbleDataStore.edit { prefs ->
             if (credentialStore.getScrobbleSessionKey(account.id) == sessionKey) prefs[account.needsSignInKey] = needed

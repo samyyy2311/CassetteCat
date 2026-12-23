@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.preferencesOf
 import java.io.File
 
-// A damaged settings file starts over instead of crashing every launch.
 internal val resetWhenDamaged = resetWhenDamagedTo(null)
 
 internal fun resetWhenDamagedTo(store: String?, vararg values: Preferences.Pair<*>) = ReplaceFileCorruptionHandler<Preferences> {

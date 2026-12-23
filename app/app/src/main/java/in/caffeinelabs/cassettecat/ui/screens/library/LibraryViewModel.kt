@@ -190,7 +190,6 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     private var rawSongs: List<Song> = emptyList()
-    // The account each server's songs in rawSongs came from.
     private val songsFrom = mutableMapOf<StreamingProtocol, StreamingServerConfig>()
     private var loadedSongs: List<Song> = emptyList()
     private var loadedWarnings: List<String> = emptyList()
@@ -295,7 +294,6 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 .distinctUntilChanged()
                 .collectIndexed { index, (sub, jelly) ->
                     updateAvailableSources(sub.connected, jelly.connected)
-                    // The last server's songs would open other songs on this one.
                     if (index > 0) refresh()
                 }
         }
@@ -419,7 +417,6 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         // Read first, as one added on the server while its library loads is missing from that load.
         val likesToAdd = favoritesRepository.likesToAddOnServer()
         val likeChangesBefore = likeChangesSoFar()
-        // Per source, so one dead server doesn't blank the others.
         val results = coroutineScope {
             activeSources.map { source -> async {
                 source.label to runCatching { source.repository.load() }
@@ -429,7 +426,6 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         val resources = getApplication<Application>().resources
-        // A server that can't be reached keeps the songs it had, if they're still from the same account.
         val kept = activeSources.zip(results).associate { (source, labeled) ->
             val protocol = source.server
             val keep = protocol != null && labeled.second.isFailure && songsFrom[protocol]?.isSameAccountAs(servers.getValue(protocol)) == true
@@ -498,7 +494,6 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                     if (serverRepository.config(protocol).first() != server) return@launch
                     if (id !in favoritesRepository.likesToAddOnServer()) return@forEach
                     runCatching { id in onServer || source.repository.setFavorite(id, true, server) }
-                        // Signed out meanwhile, nothing was sent.
                         .onSuccess { sent -> if (sent && serverRepository.config(protocol).first() == server) favoritesRepository.likeAddedOnServer(id) }
                         .onFailure { if (it is CancellationException) throw it else if (it is IOException) return@launch }
                 }

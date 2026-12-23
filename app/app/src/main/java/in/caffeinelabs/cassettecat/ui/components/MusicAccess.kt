@@ -24,7 +24,6 @@ private val MUSIC_PERMISSION = OnboardingPermissions.required().first()
 private fun canReadMusic(context: Context) =
     ContextCompat.checkSelfPermission(context, MUSIC_PERMISSION) == PackageManager.PERMISSION_GRANTED
 
-/** Null once access is granted. */
 @Composable
 fun rememberMusicAccessRequest(onGranted: () -> Unit): (() -> Unit)? {
     val context = LocalContext.current
@@ -45,7 +44,6 @@ fun rememberMusicAccessRequest(onGranted: () -> Unit): (() -> Unit)? {
             openSettings(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         }
     }
-    // Back from either the question or the settings page.
     LifecycleResumeEffect(Unit) {
         noticeAccess()
         onPauseOrDispose {}

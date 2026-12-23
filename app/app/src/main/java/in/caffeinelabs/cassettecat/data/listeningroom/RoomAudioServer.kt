@@ -189,7 +189,6 @@ internal class RoomAudioServer(
                 message = if (partial) "Partial Content" else "OK",
                 contentLength = contentLength,
                 contentType = response.header("Content-Type") ?: "audio/mpeg",
-                // The server may send less than asked, so pass its range on.
                 contentRange = response.header("Content-Range"),
                 totalSize = contentLength?.let { rangeStart + it },
                 rangeStart = rangeStart

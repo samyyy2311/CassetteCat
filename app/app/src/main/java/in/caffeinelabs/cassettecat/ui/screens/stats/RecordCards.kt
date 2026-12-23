@@ -17,7 +17,6 @@ import java.time.format.TextStyle
 import java.util.Locale
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 
-/** Same words as the Listening Record. */
 internal class RecordCards(private val resources: Resources, private val locale: Locale) {
     private val numbers = NumberFormat.getIntegerInstance(locale)
 
@@ -44,7 +43,6 @@ internal class RecordCards(private val resources: Resources, private val locale:
         val computed = record.computed
         val insights = record.insights
         val totalMs = record.stats.listeningMs.coerceAtLeast(1L)
-        // Small shares keep a decimal so they don't read as zero.
         fun percentOf(ms: Long): String {
             val percent = ms * 100.0 / totalMs
             val digits = NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = if (percent < 10) 1 else 0 }
@@ -66,7 +64,6 @@ internal class RecordCards(private val resources: Resources, private val locale:
         val busiest = monthMinutes.indices.maxByOrNull { monthMinutes[it] }?.takeIf { monthMinutes[it] > 0 }?.let { months[it] }
         val busiestSong = busiest?.let { month -> monthlyStats[month.toString()]?.songPlayCounts?.maxByOrNull { it.value }?.key?.let(songsById::get) }
         val peak = peakHourText(insights.hourlyMs, locale)
-        // A different top song on each card.
         val used = mutableSetOf<String>()
         topSong?.let { used += it.song.id }
         fun nextSong(preferred: List<Song> = emptyList()): Song? =
@@ -170,7 +167,6 @@ internal class RecordCards(private val resources: Resources, private val locale:
                     genre.genre,
                     percentOf(genre.listeningMs),
                     resources.getString(AppR.string.share_card_stat_share),
-                    // Other than the year's top song, which has its own card.
                     computed.topSongs.firstOrNull { it.song.genres.firstOrNull() == genre.genre && it.song.id != topSong?.song?.id }?.let { CardArt(song = it.song) }
                 )
             }
@@ -186,7 +182,6 @@ internal class RecordCards(private val resources: Resources, private val locale:
                 label = label,
                 art = emptyList(),
                 body = CardBody.Meters(
-                    // With no busiest month, the minutes lead.
                     counter = busiest?.let {
                         CardCounter(
                             monthMinutes[it.monthValue - 1] / 60_000,
@@ -210,7 +205,6 @@ internal class RecordCards(private val resources: Resources, private val locale:
             label = label,
             art = emptyList(),
             body = CardBody.Meters(
-                // With no single listens to place in the day, days listened lead.
                 counter = peak?.let { CardCounter(0, resources.getString(AppR.string.share_card_hour_unit), null, headline = it) }
                     ?: CardCounter(insights.daysListened.toLong(), resources.getString(AppR.string.share_card_unit_days), null),
                 values = insights.hourlyMs,
@@ -310,11 +304,9 @@ internal class RecordCards(private val resources: Resources, private val locale:
         val busiest = months.getOrNull(minutes.indexOf(minutes.max()))?.takeIf { minutes.max() > 0 }
         return RecordCard(
             label = label,
-            // Twelve rows need the whole card.
             art = emptyList(),
             body = CardBody.Rows(
                 CardCounter(minutes.sum() / 60_000, resources.getString(AppR.string.share_card_unit_minutes), null),
-                // In year order, so not numbered.
                 RowSection(resources.getString(AppR.string.poster_top_songs_by_month), rows, shown = 12, ranked = false)
             ),
             song = rows.firstNotNullOfOrNull { it.art?.song }
@@ -346,10 +338,8 @@ internal class RecordCards(private val resources: Resources, private val locale:
         song = song
     )
 
-    // Albums of 45 minutes, two-hour films, ten-hour flights, days, work weeks, weeks, months, then a share of the year.
     private fun minutesLine(minutes: Long): String? {
         fun line(res: Int, each: Long) = (minutes / each).toInt().let { resources.getQuantityString(res, it, numbers.format(it)) }
-        // Each starts at one whole unit.
         return when {
             minutes < 45 -> null
             minutes < 400 -> line(AppR.plurals.share_card_line_albums, 45)
@@ -393,5 +383,4 @@ internal class RecordCards(private val resources: Resources, private val locale:
     private fun count(plays: Int, ms: Long, byMinutes: Boolean) = if (byMinutes) minutesText(ms) else playsText(plays)
 }
 
-/** Matches whole credited names, not parts of one. */
 internal fun Song.isBy(artist: String): Boolean = this.artist.splitArtists().any { it.equals(artist, ignoreCase = true) }

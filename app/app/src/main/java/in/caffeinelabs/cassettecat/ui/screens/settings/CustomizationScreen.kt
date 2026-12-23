@@ -89,7 +89,6 @@ import `in`.caffeinelabs.cassettecat.data.settings.LyricsActiveStyle
 import `in`.caffeinelabs.cassettecat.data.settings.LyricsAlignment
 import `in`.caffeinelabs.cassettecat.data.settings.LyricsFontFamily
 import `in`.caffeinelabs.cassettecat.data.settings.LyricsFontSize
-import `in`.caffeinelabs.cassettecat.data.settings.MiniPlayerAction
 import `in`.caffeinelabs.cassettecat.data.settings.VisualizerStyle
 import `in`.caffeinelabs.cassettecat.data.settings.NowPlayingBackdropStyle
 import `in`.caffeinelabs.cassettecat.data.settings.PlayerControlsStyle
@@ -1450,7 +1449,6 @@ fun <T> SheetPickerRow(
             )
         }
     }
-    // A row that turns disabled closes its picker.
     LaunchedEffect(enabled) { if (!enabled) open = false }
     if (open && enabled) {
         FullOpenBottomSheet(onDismiss = { open = false }) {

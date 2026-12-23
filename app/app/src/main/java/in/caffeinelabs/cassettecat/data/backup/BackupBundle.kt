@@ -31,15 +31,12 @@ data class BackupBundle(
     val likedArtists: Set<String>? = null,
     val folderFilter: FolderFilterConfig,
     val playlists: List<BackupPlaylist>,
-    // Keyed by YearMonth, e.g. "2026-06".
     val listeningStatsMonthly: Map<String, MonthlyStats>,
     val listeningMilestones: List<Milestone>,
     val listeningLog: List<Listen> = emptyList(),
-    // Keyed by StreamingProtocol.name.
     val streamingServers: Map<String, StreamingServerConfig>,
     val appPreferences: BackupAppPreferences? = null,
     val downloadRules: DownloadRules? = null,
-    // Another phone gives the same songs other ids.
     val localSongs: List<BackupSong> = emptyList()
 )
 
@@ -94,10 +91,8 @@ internal fun BackupBundle.withSongIdsOf(library: List<Song>, anotherInstall: Boo
     )
 }
 
-/** A restore that stopped partway, with the data from before it back in place, or only some of it when not [complete]. */
 internal class RestorePutBackException(cause: Throwable, val complete: Boolean = true, val downloadsGone: Boolean = false) : Exception(cause)
 
-/** [downloadsGone] says whether downloads were removed by then, which putting back can't bring back. */
 internal suspend fun applyOrPutBack(apply: suspend () -> Unit, putBack: suspend () -> Unit, downloadsGone: () -> Boolean = { false }) {
     try {
         apply()
@@ -210,7 +205,6 @@ data class BackupPlaylist(
     val songIds: List<String>,
     val coverType: PlaylistCoverType,
     val coverValue: String?,
-    // Base64 JPEG, only when coverType == IMAGE.
     val coverImageBase64: String? = null,
     val isSmart: Boolean = false,
     val smartCriteria: SmartPlaylistCriteria? = null

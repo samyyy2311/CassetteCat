@@ -18,7 +18,6 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 
-// Libre.fm and Last.fm share the Audioscrobbler 2.0 API.
 class AudioscrobblerClient private constructor(
     private val apiUrl: String,
     private val apiKey: String,
@@ -52,7 +51,6 @@ class AudioscrobblerClient private constructor(
 
     enum class Outcome { DONE, TRY_LATER, SIGN_IN_AGAIN }
 
-    // A permanent refusal is finished with rather than resent for weeks.
     private fun outcome(method: String, reply: Reply?): Outcome {
         if (reply?.error != null && !isTemporaryError(reply.error)) {
             Log.w("Audioscrobbler", "$apiUrl turned down $method with error ${reply.error}")
@@ -69,7 +67,6 @@ class AudioscrobblerClient private constructor(
     suspend fun authenticate(username: String, password: String): String? {
         if (username.isBlank() || password.isBlank()) return null
         val user = username.trim()
-        // Libre.fm takes a password token, Last.fm the password over HTTPS.
         val credential = if (signsInWithToken) {
             "authToken" to md5(user.lowercase() + md5(password))
         } else {

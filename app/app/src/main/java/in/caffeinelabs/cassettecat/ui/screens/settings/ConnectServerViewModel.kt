@@ -43,7 +43,6 @@ sealed interface ConnectionState {
     data object Connecting : ConnectionState
     data class Connected(val displayName: String) : ConnectionState
     data class Failed(val message: String) : ConnectionState
-    /** Waits for a yes before anything changes. */
     data class DifferentServer(val found: Int, val total: Int, val downloads: Int) : ConnectionState
     data class UntrustedCertificate(val fingerprint: String, val host: String) : ConnectionState
 }
@@ -131,7 +130,6 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         val attempt = pendingAttempt ?: return
         viewModelScope.launch {
             certificatePinRepository.pin(untrusted.host, untrusted.fingerprint)
-            // Not if dismissed or another server was tried meanwhile.
             if (pendingAttempt === attempt) runAttempt(attempt)
         }
     }
@@ -169,7 +167,6 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         _connectionState.value = ConnectionState.Idle
     }
 
-    // Only home is used to connect, so the away certificate is asked about here.
     private fun startAttempt(awayUrl: String, connect: suspend () -> ConnectionState) {
         val attempt: suspend () -> ConnectionState = {
             val awayAnswered = awayUrl.isBlank() || ServerAddresses.checkCertificate(awayUrl)

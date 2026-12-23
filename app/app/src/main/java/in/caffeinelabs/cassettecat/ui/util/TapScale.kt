@@ -28,7 +28,6 @@ import `in`.caffeinelabs.cassettecat.ui.theme.AppShapes
 
 fun Modifier.tapScale(onClick: () -> Unit): Modifier = pressScale(onClick = onClick)
 
-/** [selected] is null until selection starts. */
 fun Modifier.tapScaleSelectable(onClick: () -> Unit, onLongClick: () -> Unit, selected: Boolean? = null): Modifier =
     (if (selected == null) this else semantics { this.selected = selected }).pressScale(onClick = onClick, onLongClick = onLongClick)
 
@@ -50,7 +49,6 @@ fun Modifier.tapScaleToggle(checked: Boolean, role: Role, enabled: Boolean = tru
 private fun Modifier.pressScale(onClick: () -> Unit, onLongClick: (() -> Unit)? = null, role: Role = Role.Button): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    // Only keyboard, remote or switch focus; not touch.
     val focused by interactionSource.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, tween(100), label = "tapScale")
     val haptics = LocalHapticFeedback.current

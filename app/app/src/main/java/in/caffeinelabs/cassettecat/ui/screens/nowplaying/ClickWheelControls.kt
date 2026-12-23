@@ -144,7 +144,6 @@ private fun ClickWheel(
     val playPauseLabel = stringResource(AppR.string.now_playing_play_pause)
     val wheelLabel = stringResource(AppR.string.now_playing_click_wheel)
 
-    // Spinning ticks like a rotary dial, as in the A to Z rail.
     fun press() {
         if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
     }
@@ -172,7 +171,6 @@ private fun ClickWheel(
                         touchSlop = touchSlop,
                         canSpin = currentOnSpinSeek != null,
                         onPressedChange = { zone ->
-                            // Seeks relative to where the song was when the finger landed.
                             if (zone != null && pressedZone == null) startPosition = currentPosition
                             pressedZone = zone
                         },
@@ -249,7 +247,6 @@ private fun ClickWheel(
         Icon(
             painter = painterResource(R.drawable.lucide_ic_play),
             contentDescription = null,
-            // The next action is the brighter one.
             tint = playPauseTint.copy(alpha = if (playWhenReady) 0.5f else 1f),
             modifier = Modifier.offset(x = -iconSize * 0.45f, y = labelInset).size(iconSize * 0.8f)
         )
@@ -269,7 +266,6 @@ private suspend fun AwaitPointerEventScope.trackWheelGesture(
     onPressedChange: (WheelZone?) -> Unit,
     onStep: (Int) -> Unit
 ): WheelZone? {
-    // Read per gesture, as the wheel resizes.
     val radius = size.width / 2f
     val center = Offset(radius, radius)
     val down = awaitFirstDown(requireUnconsumed = false)
@@ -318,7 +314,6 @@ private suspend fun AwaitPointerEventScope.trackWheelGesture(
             }
         }
     }
-    // Only counts when lifted over the quarter it went down on.
     return zone.takeIf { !spinning && zoneAt(lastPosition, center, radius) == zone }
 }
 

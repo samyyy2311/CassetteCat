@@ -62,7 +62,6 @@ data class SettingsUiState(
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteListeningRecord(onFailed: () -> Unit) = ListeningStatsRepository(getApplication()).deleteRecord(onFailed)
 
-    /** By saved address, so an offline computer still counts. */
     val pairedComputer: StateFlow<DesktopRemoteState> = DesktopRemoteRepository.getInstance(app).state
 
     private val serverRepository = StreamingServerRepository(app)

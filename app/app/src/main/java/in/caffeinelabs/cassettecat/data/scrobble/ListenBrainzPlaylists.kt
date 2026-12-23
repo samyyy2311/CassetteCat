@@ -39,13 +39,11 @@ private const val LONGEST_BUSY_WAIT_SEC = 60L
 
 sealed interface PlaylistSave {
     data class Saved(val songs: Int, val total: Int) : PlaylistSave
-    /** The playlist is there without all its songs. */
     data class Partial(val songs: Int, val total: Int) : PlaylistSave
     data object NoneFound : PlaylistSave
     data object SignInRefused : PlaylistSave
     data object Unreachable : PlaylistSave
     data object Failed : PlaylistSave
-    /** Asked for, but the answer never came, so it may be there. */
     data object Unknown : PlaylistSave
 }
 
@@ -74,7 +72,6 @@ internal fun lookupBody(songs: List<Song>): String = buildJsonObject {
     }
 }.toString()
 
-/** With a [name] it makes a new private playlist; without one it only lists songs to add. */
 internal fun playlistBody(name: String?, recordingMbids: List<String>): String = buildJsonObject {
     putJsonObject("playlist") {
         if (name != null) {

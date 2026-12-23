@@ -39,7 +39,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -85,7 +84,6 @@ import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticToggle
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -112,7 +110,6 @@ fun EqualizerScreen(
 
     var showAutoEqPicker by remember { mutableStateOf(false) }
     var selectedAutoEqName by remember { mutableStateOf<String?>(null) }
-    // Another output brings its own curve.
     LaunchedEffect(levels.output) { selectedAutoEqName = null }
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var deletingPreset by remember { mutableStateOf<CustomEqualizerPreset?>(null) }
@@ -568,7 +565,6 @@ private fun presetLabel(preset: EqPreset): String = stringResource(
 internal fun formatFreqLabel(hz: Int): String =
     if (hz >= 1000) String.format(Locale.US, "%.1f kHz", hz / 1000f) else "$hz Hz"
 
-// Saved presets get a delete button, so the chip is tighter.
 @Composable
 private fun PresetChip(
     name: String,
@@ -643,7 +639,6 @@ internal fun BipolarEqualizerBandSlider(
     onValueCommit: (Int) -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
-    // A new output drops the drag, so it's never saved there.
     var dragValueMb by remember(output) { mutableStateOf<Float?>(null) }
     var previousSign by remember { mutableStateOf(if (valueMb >= 0) 1 else -1) }
     val displayedValueMb = dragValueMb ?: valueMb.toFloat()
@@ -781,7 +776,6 @@ private fun BipolarEqTrack(sliderState: SliderState) {
 
     val range = (sliderState.valueRange.endInclusive - sliderState.valueRange.start).coerceAtLeast(1f)
     val fraction = ((sliderState.value - sliderState.valueRange.start) / range).coerceIn(0f, 1f)
-    // Off centre when the range cuts further than it boosts.
     val centerFraction = (-sliderState.valueRange.start / range).coerceIn(0f, 1f)
 
     Box(
