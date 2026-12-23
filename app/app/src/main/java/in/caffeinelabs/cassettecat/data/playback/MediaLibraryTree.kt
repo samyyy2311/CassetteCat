@@ -111,6 +111,9 @@ class MediaLibraryTree(private val context: Context) {
         }.map { it.copy(isFavorite = it.id in liked) }
     }
 
+    suspend fun song(id: String): Song? =
+        localLibrary.getSongs().firstOrNull { it.id == id } ?: serverLibrarySongs().firstOrNull { it.id == id }
+
     private suspend fun serverSongItem(mediaId: String): MediaItem? {
         val song = serverSongs().firstOrNull { it.id == mediaId } ?: return null
         val protocol = if (song.source == MusicSource.Subsonic) StreamingProtocol.SUBSONIC else StreamingProtocol.JELLYFIN

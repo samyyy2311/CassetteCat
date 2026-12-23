@@ -5,16 +5,14 @@ package `in`.caffeinelabs.cassettecat.data.download
 import androidx.media3.exoplayer.scheduler.PlatformScheduler
 import android.app.Notification
 import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.Intent
+import androidx.core.app.NotificationCompat
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
-import androidx.media3.exoplayer.offline.DownloadNotificationHelper
 import androidx.media3.exoplayer.offline.DownloadService
+import androidx.media3.exoplayer.scheduler.Requirements
 import androidx.media3.exoplayer.scheduler.Scheduler
-import com.composables.icons.lucide.R
-import `in`.caffeinelabs.cassettecat.MainActivity
 import `in`.caffeinelabs.cassettecat.R as AppR
+import `in`.caffeinelabs.cassettecat.data.notifications.appNotification
 import `in`.caffeinelabs.cassettecat.data.streaming.blackoutActive
 
 private const val NOTIFICATION_ID = 2
@@ -30,8 +28,6 @@ class SongDownloadService : DownloadService(
     AppR.string.download_channel_name,
     0
 ) {
-    private val notificationHelper by lazy { DownloadNotificationHelper(this, CHANNEL_ID) }
-
     private val outcomes = mutableMapOf<String, Int>()
     private val summary = object : DownloadManager.Listener {
         override fun onDownloadChanged(downloadManager: DownloadManager, download: Download, finalException: Exception?) {
@@ -45,21 +41,16 @@ class SongDownloadService : DownloadService(
             if (outcomes.isEmpty() || downloadManager.currentDownloads.isNotEmpty()) return
             val failed = outcomes.values.count { it == Download.STATE_FAILED }
             val finished = outcomes.size - failed
-            val open = PendingIntent.getActivity(
-                this@SongDownloadService, 0, Intent(this@SongDownloadService, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
-            )
+            val finishedText = resources.getQuantityString(AppR.plurals.notification_downloads_finished, finished, finished)
             val notification = if (failed > 0) {
-                notificationHelper.buildDownloadFailedNotification(
-                    this@SongDownloadService, R.drawable.lucide_ic_download, open,
-                    resources.getQuantityString(AppR.plurals.notification_downloads_failed, failed, failed)
-                )
+                val failedText = resources.getQuantityString(AppR.plurals.notification_downloads_failed, failed, failed)
+                appNotification(this@SongDownloadService, CHANNEL_ID, SUMMARY_NOTIFICATION_ID, failedText, finishedText.takeIf { finished > 0 })
             } else {
-                notificationHelper.buildDownloadCompletedNotification(
-                    this@SongDownloadService, R.drawable.lucide_ic_download, open,
-                    resources.getQuantityString(AppR.plurals.notification_downloads_finished, finished, finished)
+                appNotification(
+                    this@SongDownloadService, CHANNEL_ID, SUMMARY_NOTIFICATION_ID, finishedText, getString(AppR.string.notification_downloads_ready)
                 )
             }
-            getSystemService(NotificationManager::class.java).notify(SUMMARY_NOTIFICATION_ID, notification)
+            getSystemService(NotificationManager::class.java).notify(SUMMARY_NOTIFICATION_ID, notification.build())
             outcomes.clear()
         }
     }
@@ -81,13 +72,25 @@ class SongDownloadService : DownloadService(
     // Only used before Android 12, which blocks starting a service from the background.
     override fun getScheduler(): Scheduler = PlatformScheduler(this, SCHEDULER_JOB_ID)
 
-    override fun getForegroundNotification(downloads: MutableList<Download>, notMetRequirements: Int): Notification =
-        notificationHelper.buildProgressNotification(
-            this,
-            R.drawable.lucide_ic_download,
-            null,
-            null,
-            downloads,
-            notMetRequirements
-        )
+    override fun getForegroundNotification(downloads: MutableList<Download>, notMetRequirements: Int): Notification {
+        val current = downloads.firstOrNull { it.state == Download.STATE_DOWNLOADING }
+        val done = outcomes.size
+        val total = done + downloads.count { it.state != Download.STATE_REMOVING }
+        val title = if (current == null) getString(AppR.string.downloads_title) else getString(AppR.string.notification_downloading, done + 1, total)
+        val text = when {
+            current != null -> current.request.data.decodeToString()
+            notMetRequirements and Requirements.NETWORK_UNMETERED != 0 -> getString(AppR.string.download_rules_held_metered)
+            notMetRequirements != 0 -> getString(AppR.string.notification_downloads_waiting)
+            else -> null
+        }
+        return appNotification(this, CHANNEL_ID, NOTIFICATION_ID, title, text)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .apply {
+                if (current != null) setProgress(total * 100, done * 100 + current.percentDownloaded.toInt().coerceAtLeast(0), false)
+            }
+            .build()
+    }
 }

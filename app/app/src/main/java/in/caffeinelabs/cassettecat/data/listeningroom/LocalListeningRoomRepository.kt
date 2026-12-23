@@ -2,16 +2,12 @@ package `in`.caffeinelabs.cassettecat.data.listeningroom
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.SystemClock
-import androidx.core.app.NotificationCompat
-import `in`.caffeinelabs.cassettecat.MainActivity
 import `in`.caffeinelabs.cassettecat.R
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import java.io.BufferedReader
@@ -40,6 +36,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
+import `in`.caffeinelabs.cassettecat.data.notifications.appNotification
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -608,14 +605,11 @@ class LocalListeningRoomRepository(context: Context) {
             NotificationChannel(GUESTS_CHANNEL, appContext.getString(R.string.settings_listening_room), NotificationManager.IMPORTANCE_LOW)
                 .apply { description = appContext.getString(R.string.notification_channel_room_description) }
         )
-        val open = PendingIntent.getActivity(appContext, GUESTS_NOTIFICATION, Intent(appContext, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val notification = NotificationCompat.Builder(appContext, GUESTS_CHANNEL)
-            .setSmallIcon(com.composables.icons.lucide.R.drawable.lucide_ic_users)
-            .setContentTitle(appContext.getString(R.string.notification_room_joined))
-            .setContentText(appContext.resources.getQuantityString(R.plurals.now_playing_listening_room_connected_count, count, count))
-            .setContentIntent(open)
-            .setOnlyAlertOnce(true)
-            .build()
+        val notification = appNotification(
+            appContext, GUESTS_CHANNEL, GUESTS_NOTIFICATION,
+            appContext.getString(R.string.notification_room_joined),
+            appContext.resources.getQuantityString(R.plurals.now_playing_listening_room_connected_count, count, count)
+        ).setAutoCancel(false).setOnlyAlertOnce(true).build()
         notifications.notify(GUESTS_NOTIFICATION, notification)
     }
 }
