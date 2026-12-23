@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -29,7 +30,14 @@ import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.R as AppR
+import `in`.caffeinelabs.cassettecat.data.backup.AutoBackupEvery
+import `in`.caffeinelabs.cassettecat.data.backup.AutoBackupProblem
+import `in`.caffeinelabs.cassettecat.data.backup.AutoBackupRepository
+import `in`.caffeinelabs.cassettecat.data.backup.AutoBackupSettings
 import `in`.caffeinelabs.cassettecat.data.backup.BackupRepository
+import android.provider.OpenableColumns
+import androidx.core.net.toUri
+import kotlin.math.roundToInt
 import `in`.caffeinelabs.cassettecat.data.device.DesktopRemoteRepository
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
@@ -77,9 +85,36 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
     val desktopRemote = remember { DesktopRemoteRepository.getInstance(context) }
     val desktopState by desktopRemote.state.collectAsStateWithLifecycle()
 
+    val autoBackup = remember { AutoBackupRepository(context) }
+    val auto by autoBackup.settings.collectAsStateWithLifecycle(AutoBackupSettings())
+    val placeName by produceState<String?>(null, auto.place) {
+        value = auto.place?.let { place ->
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.query(place.toUri(), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                }.getOrNull()
+            }
+        }
+    }
+    var resultMessage by remember { mutableStateOf<String?>(null) }
+    val placeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    autoBackup.setPlace(uri)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Some storage apps don't allow lasting access.
+                    resultMessage = backupFailedMessage
+                }
+            }
+        }
+    }
+
     var backupToRestore by remember { mutableStateOf<String?>(null) }
     val changesServer by produceState(false, backupToRestore) { value = backupToRestore?.let { backupRepository.changesServer(it) } == true }
-    var resultMessage by remember { mutableStateOf<String?>(null) }
 
     val createLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -152,6 +187,59 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
                 iconRes = R.drawable.lucide_ic_upload,
                 onClick = { openLauncher.launch(arrayOf("*/*")) }
             )
+        }
+
+        SettingsSection(title = stringResource(AppR.string.backup_auto_section)) {
+            SheetPickerRow(
+                title = stringResource(AppR.string.backup_auto_title),
+                subtitle = stringResource(AppR.string.backup_auto_subtitle),
+                iconRes = R.drawable.lucide_ic_history,
+                options = AutoBackupEvery.entries,
+                selected = auto.every,
+                label = { autoBackupLabel(it) },
+                onSelect = { scope.launch { autoBackup.setEvery(it) } }
+            )
+            if (auto.every == AutoBackupEvery.CUSTOM) {
+                SettingsSliderRow(
+                    title = stringResource(AppR.string.backup_auto_days_title),
+                    subtitle = stringResource(AppR.string.backup_auto_subtitle),
+                    value = auto.everyDays.toFloat(),
+                    valueRange = 2f..60f,
+                    steps = 57,
+                    label = pluralStringResource(AppR.plurals.backup_auto_days, auto.everyDays, auto.everyDays),
+                    iconRes = R.drawable.lucide_ic_clock,
+                    onValueChange = { scope.launch { autoBackup.setEvery(AutoBackupEvery.CUSTOM, it.roundToInt()) } }
+                )
+            }
+            if (auto.every != AutoBackupEvery.OFF) {
+                NavigationRow(
+                    title = stringResource(AppR.string.backup_auto_place_title),
+                    subtitle = placeName ?: stringResource(AppR.string.backup_auto_place_none),
+                    iconRes = R.drawable.lucide_ic_folder,
+                    onClick = { placeLauncher.launch("CassetteCat_Backup.json") }
+                )
+                if (auto.place != null) {
+                    NavigationRow(
+                        title = stringResource(AppR.string.backup_auto_now_title),
+                        subtitle = autoBackupStatus(auto),
+                        iconRes = R.drawable.lucide_ic_refresh_cw,
+                        onClick = { scope.launch { autoBackup.backUpNow() } }
+                    )
+                }
+                if (auto.hasPhoneCopy) {
+                    NavigationRow(
+                        title = stringResource(AppR.string.backup_auto_restore_title),
+                        subtitle = stringResource(AppR.string.backup_auto_restore_subtitle),
+                        iconRes = R.drawable.lucide_ic_upload,
+                        onClick = {
+                            scope.launch {
+                                val text = withContext(Dispatchers.IO) { runCatching { autoBackup.phoneCopy.readText() }.getOrNull() }
+                                if (text == null) resultMessage = restoreFailedMessage else backupToRestore = text
+                            }
+                        }
+                    )
+                }
+            }
         }
 
         SettingsSection(title = stringResource(AppR.string.backup_listening_section)) {
@@ -245,6 +333,29 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
             confirmLabel = stringResource(AppR.string.action_ok)
         )
     }
+}
+
+@Composable
+private fun autoBackupLabel(every: AutoBackupEvery): String = stringResource(
+    when (every) {
+        AutoBackupEvery.OFF -> AppR.string.backup_auto_off
+        AutoBackupEvery.DAILY -> AppR.string.backup_auto_daily
+        AutoBackupEvery.WEEKLY -> AppR.string.backup_auto_weekly
+        AutoBackupEvery.MONTHLY -> AppR.string.backup_auto_monthly
+        AutoBackupEvery.CUSTOM -> AppR.string.backup_auto_custom
+    }
+)
+
+@Composable
+private fun autoBackupStatus(auto: AutoBackupSettings): String = when (auto.problem) {
+    AutoBackupProblem.FAILED -> stringResource(AppR.string.backup_auto_failed)
+    AutoBackupProblem.PLACE_GONE -> stringResource(AppR.string.backup_auto_place_gone)
+    AutoBackupProblem.NO_MUSIC -> stringResource(AppR.string.backup_auto_no_music)
+    AutoBackupProblem.OFFLINE -> stringResource(AppR.string.backup_auto_offline)
+    AutoBackupProblem.NOTHING_YET -> stringResource(AppR.string.backup_auto_nothing_yet)
+    null -> auto.lastAtMs?.let {
+        stringResource(AppR.string.backup_auto_last, DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)))
+    } ?: stringResource(AppR.string.backup_auto_never)
 }
 
 class ListeningExportViewModel(application: Application) : AndroidViewModel(application) {
