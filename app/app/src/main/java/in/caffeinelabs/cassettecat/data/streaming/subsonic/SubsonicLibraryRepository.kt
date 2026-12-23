@@ -9,7 +9,9 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.SavedSong
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.isSignedInAs
 import androidx.core.net.toUri
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -31,10 +33,11 @@ class SubsonicLibraryRepository(
         return LibraryLoad(albums.flatMap { album -> album.song.map { it.toSong(client, album) } }, missing)
     }
 
-    override suspend fun setFavorite(songId: String, favorite: Boolean) {
-        val client = client() ?: return
+    override suspend fun setFavorite(songId: String, favorite: Boolean, account: StreamingServerConfig?): Boolean {
+        val client = client(account) ?: return false
         val rawId = songId.removePrefix("subsonic:")
         if (favorite) client.star(rawId) else client.unstar(rawId)
+        return true
     }
 
     suspend fun saveQueue(current: Song, upNext: List<Song>, positionMs: Long) {
@@ -75,9 +78,9 @@ class SubsonicLibraryRepository(
         }
     }
 
-    private suspend fun client(): SubsonicApiClient? {
+    private suspend fun client(account: StreamingServerConfig? = null): SubsonicApiClient? {
         val config = serverRepository.config(StreamingProtocol.SUBSONIC).first()
-        if (!config.connected || config.serverUrl.isBlank()) return null
+        if (!config.isSignedInAs(account)) return null
         val signIn = credentialStore.getSubsonicAppKey()?.let { SubsonicSignIn.AppKey(it) }
             ?: credentialStore.getSubsonicPassword()?.let { SubsonicSignIn.Password(config.username, it) }
             ?: return null

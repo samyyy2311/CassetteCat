@@ -13,6 +13,7 @@ import `in`.caffeinelabs.cassettecat.data.radio.RadioStation
 import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleManager
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.savingLike
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicLibraryRepository
 import android.app.PendingIntent
@@ -813,11 +814,12 @@ class PlaybackService : MediaLibraryService() {
             return
         }
         val streamingLibrary = streamingLibraries.entries.firstOrNull { currentMediaId.startsWith(it.key) }?.value
-        runCatching { streamingLibrary?.setFavorite(currentMediaId, favorite) }
-            .onSuccess {
+        runCatching {
+            StreamingServerRepository(this).savingLike(currentMediaId, favorite, streamingLibrary) {
                 favoritesRepository.setFavorite(currentMediaId, favorite)
                 scrobbleManager.love(listOf(currentItem.toSessionSong()), favorite)
             }
+        }
             .onFailure { Log.w("PlaybackService", "Couldn't update the like on the server", it) }
             .getOrThrow()
     }

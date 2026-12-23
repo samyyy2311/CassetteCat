@@ -1779,6 +1779,7 @@
     <string name="scrobbling_lastfm_section" translatable="false">LAST.FM</string>
     <string name="queue_removed">Removed %1$s</string>
     <string name="queue_undo">Undo</string>
+    <string name="scrobbling_lastfm_no_likes">Likes aren’t sent to Last.fm. It only accepts plays from this app now.</string>
     <string name="scrobbling_lastfm_unavailable">Last.fm isn’t included in this version of the app. ListenBrainz and Libre.fm work as usual.</string>
     <string name="scrobbling_connected">Connected</string>
     <string name="scrobbling_connected_as">Connected as %1$s</string>
