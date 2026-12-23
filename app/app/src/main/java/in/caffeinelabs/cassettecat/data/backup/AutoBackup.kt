@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -63,6 +64,7 @@ private val EVERY_DAYS = intPreferencesKey("every_days")
 private val PLACE = stringPreferencesKey("place")
 private val LAST_AT = longPreferencesKey("last_at")
 private val PROBLEM = stringPreferencesKey("problem")
+// Only so the settings are read again once a copy is made.
 private val PHONE_COPY = booleanPreferencesKey("phone_copy")
 private val backingUp = Mutex()
 
@@ -86,13 +88,16 @@ private fun holdsBackup(bytes: ByteArray?): Boolean =
     bytes != null && runCatching { sharedJson.decodeFromString<BackupBundle>(String(bytes)) }.getOrNull()?.isEmpty() == false
 
 /** The new backup is checked and kept on the phone, with the one before it, before the chosen file is overwritten. */
-internal fun saveAutoBackup(json: String, copies: File, write: ((ByteArray) -> Unit)?, read: () -> ByteArray?): AutoBackupProblem? {
+internal suspend fun saveAutoBackup(
+    json: String, copies: File, offline: suspend () -> Boolean, write: (ByteArray) -> Unit, read: () -> ByteArray?
+): AutoBackupProblem? {
     val bundle = runCatching { sharedJson.decodeFromString<BackupBundle>(json) }.getOrNull() ?: return AutoBackupProblem.FAILED
     if (bundle.localSongIds().isNotEmpty() && bundle.localSongs.isEmpty()) return AutoBackupProblem.NO_MUSIC
     val latest = File(copies, "latest.json")
+    val unchecked = bundle.isEmpty() && offline()
     if (bundle.isEmpty()) {
         // After a reinstall, the chosen file can hold the only backup there is.
-        val there = if (write == null) null else runCatching(read).getOrElse { return AutoBackupProblem.PLACE_GONE }
+        val there = if (unchecked) null else runCatching(read).getOrElse { return AutoBackupProblem.PLACE_GONE }
         if (holdsBackup(there) || holdsBackup(latest.takeIf { it.exists() }?.readBytes())) return AutoBackupProblem.NOTHING_YET
     }
     copies.mkdirs()
@@ -101,7 +106,7 @@ internal fun saveAutoBackup(json: String, copies: File, write: ((ByteArray) -> U
     // Copied, so the latest is there even if the app is closed partway.
     if (latest.exists()) Files.copy(latest.toPath(), File(copies, "previous.json").toPath(), StandardCopyOption.REPLACE_EXISTING)
     Files.move(next.toPath(), latest.toPath(), StandardCopyOption.REPLACE_EXISTING)
-    if (write == null) return AutoBackupProblem.OFFLINE
+    if (unchecked || offline()) return AutoBackupProblem.OFFLINE
     val bytes = json.toByteArray()
     try {
         write(bytes)
@@ -132,9 +137,9 @@ class AutoBackupRepository(private val context: Context) {
             prefs[PLACE],
             prefs[LAST_AT],
             prefs[PROBLEM]?.let { name -> AutoBackupProblem.entries.firstOrNull { it.name == name } },
-            prefs[PHONE_COPY] ?: false
+            phoneCopy.exists()
         )
-    }
+    }.flowOn(Dispatchers.IO)
 
     val phoneCopy: File get() = File(copies, "latest.json")
     private val copies get() = File(context.filesDir, "auto_backup")
@@ -177,12 +182,11 @@ class AutoBackupRepository(private val context: Context) {
             val place = settings.first().place?.toUri() ?: return@withLock null
             val problem = try {
                 val json = BackupRepository(context).createBackup()
-                // Read only now, as collecting can wait for a restore to finish.
-                val offline = ServiceSettingsRepository(context).settings.first().offlineBlackoutMode && place.authority !in ON_PHONE
                 val resolver = context.contentResolver
                 saveAutoBackup(
                     json, copies,
-                    write = if (offline) null else { bytes -> resolver.openOutputStream(place, "wt")?.use { it.write(bytes) } ?: throw FileNotFoundException() },
+                    offline = { place.authority !in ON_PHONE && ServiceSettingsRepository(context).settings.first().offlineBlackoutMode },
+                    write = { bytes -> resolver.openOutputStream(place, "wt")?.use { it.write(bytes) } ?: throw FileNotFoundException() },
                     read = { resolver.openInputStream(place)?.use { it.readBytes() } }
                 )
             } catch (e: CancellationException) {

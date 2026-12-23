@@ -21,6 +21,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -38,6 +39,9 @@ class AutoBackupTest {
             listeningMilestones = emptyList(), streamingServers = emptyMap(), localSongs = localSongs
         )
     )
+
+    private fun save(json: String, copies: File, write: (ByteArray) -> Unit, read: () -> ByteArray?, offline: suspend () -> Boolean = { false }) =
+        runBlocking { saveAutoBackup(json, copies, offline, write, read) }
 
     @Test
     fun backupIsDueByCalendarDayWeekMonthOrCustomDays() {
@@ -61,14 +65,14 @@ class AutoBackupTest {
         val copies = Files.createTempDirectory("auto").toFile()
         var place = byteArrayOf()
 
-        assertNull(saveAutoBackup(backup(1), copies, { place = it }, { place }))
-        assertNull(saveAutoBackup(backup(2), copies, { place = it }, { place }))
+        assertNull(save(backup(1), copies, { place = it }, { place }))
+        assertNull(save(backup(2), copies, { place = it }, { place }))
         assertEquals(backup(2), String(place))
         assertEquals(backup(2), File(copies, "latest.json").readText())
         assertEquals(backup(1), File(copies, "previous.json").readText())
 
-        assertEquals(AutoBackupProblem.NO_MUSIC, saveAutoBackup(backup(3, localSongs = emptyList()), copies, { place = it }, { place }))
-        assertEquals(AutoBackupProblem.FAILED, saveAutoBackup("{", copies, { place = it }, { place }))
+        assertEquals(AutoBackupProblem.NO_MUSIC, save(backup(3, localSongs = emptyList()), copies, { place = it }, { place }))
+        assertEquals(AutoBackupProblem.FAILED, save("{", copies, { place = it }, { place }))
         assertEquals(backup(2), String(place))
         assertEquals(backup(2), File(copies, "latest.json").readText())
         copies.deleteRecursively()
@@ -80,17 +84,34 @@ class AutoBackupTest {
         val empty = backup(2, likes = emptySet())
         var place = backup(1).toByteArray()
 
-        assertEquals(AutoBackupProblem.NOTHING_YET, saveAutoBackup(empty, copies, { place = it }, { place }))
+        assertEquals(AutoBackupProblem.NOTHING_YET, save(empty, copies, { place = it }, { place }))
         assertEquals(backup(1), String(place))
-        assertEquals(AutoBackupProblem.PLACE_GONE, saveAutoBackup(empty, copies, { place = it }, { throw IOException() }))
+        assertEquals(AutoBackupProblem.PLACE_GONE, save(empty, copies, { place = it }, { throw IOException() }))
         assertEquals(backup(1), String(place))
 
         place = byteArrayOf()
-        assertNull(saveAutoBackup(empty, copies, { place = it }, { place }))
-        assertNull(saveAutoBackup(backup(3), copies, { place = it }, { place }))
+        assertNull(save(empty, copies, { place = it }, { place }))
+        assertNull(save(backup(3), copies, { place = it }, { place }))
         place = byteArrayOf()
-        assertEquals(AutoBackupProblem.NOTHING_YET, saveAutoBackup(empty, copies, { place = it }, { place }))
+        assertEquals(AutoBackupProblem.NOTHING_YET, save(empty, copies, { place = it }, { place }))
         assertEquals(backup(3), File(copies, "latest.json").readText())
+        copies.deleteRecursively()
+    }
+
+    @Test
+    fun blackoutTurnedOnWhileTheCopyIsSavedStopsTheUpload() {
+        val copies = Files.createTempDirectory("auto").toFile()
+        val latest = File(copies, "latest.json")
+        var written = false
+
+        assertEquals(AutoBackupProblem.OFFLINE, save(backup(1), copies, { written = true }, { null }, offline = { latest.exists() }))
+        assertFalse(written)
+        assertEquals(backup(1), latest.readText())
+
+        latest.delete()
+        // Turned off again partway, with a file that was never looked at.
+        assertEquals(AutoBackupProblem.OFFLINE, save(backup(2, likes = emptySet()), copies, { written = true }, { null }, offline = { !latest.exists() }))
+        assertFalse(written)
         copies.deleteRecursively()
     }
 
@@ -120,11 +141,11 @@ class AutoBackupTest {
     fun failedOrUnreachableFileKeepsTheCopyOnThePhone() {
         val copies = Files.createTempDirectory("auto").toFile()
 
-        assertEquals(AutoBackupProblem.PLACE_GONE, saveAutoBackup(backup(1), copies, { throw SecurityException() }, { null }))
-        assertEquals(AutoBackupProblem.PLACE_GONE, saveAutoBackup(backup(2), copies, { throw FileNotFoundException() }, { null }))
-        assertEquals(AutoBackupProblem.FAILED, saveAutoBackup(backup(3), copies, { throw IOException() }, { null }))
-        assertEquals(AutoBackupProblem.FAILED, saveAutoBackup(backup(4), copies, {}, { "half".toByteArray() }))
-        assertEquals(AutoBackupProblem.OFFLINE, saveAutoBackup(backup(5), copies, null, { null }))
+        assertEquals(AutoBackupProblem.PLACE_GONE, save(backup(1), copies, { throw SecurityException() }, { null }))
+        assertEquals(AutoBackupProblem.PLACE_GONE, save(backup(2), copies, { throw FileNotFoundException() }, { null }))
+        assertEquals(AutoBackupProblem.FAILED, save(backup(3), copies, { throw IOException() }, { null }))
+        assertEquals(AutoBackupProblem.FAILED, save(backup(4), copies, {}, { "half".toByteArray() }))
+        assertEquals(AutoBackupProblem.OFFLINE, save(backup(5), copies, { }, { null }, offline = { true }))
         assertEquals(backup(5), File(copies, "latest.json").readText())
         assertEquals(backup(4), File(copies, "previous.json").readText())
         copies.deleteRecursively()
