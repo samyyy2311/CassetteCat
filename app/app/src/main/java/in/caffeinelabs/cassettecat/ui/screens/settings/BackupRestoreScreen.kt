@@ -97,7 +97,6 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
             }
         }
     }
-    val hasPhoneCopy by produceState(false, auto.lastAtMs, auto.problem) { value = withContext(Dispatchers.IO) { autoBackup.phoneCopy.exists() } }
     var resultMessage by remember { mutableStateOf<String?>(null) }
     val placeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
@@ -227,7 +226,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
                         onClick = { scope.launch { autoBackup.backUpNow() } }
                     )
                 }
-                if (hasPhoneCopy) {
+                if (auto.hasPhoneCopy) {
                     NavigationRow(
                         title = stringResource(AppR.string.backup_auto_restore_title),
                         subtitle = stringResource(AppR.string.backup_auto_restore_subtitle),

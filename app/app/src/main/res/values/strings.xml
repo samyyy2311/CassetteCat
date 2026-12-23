@@ -286,8 +286,8 @@
     <string name="backup_auto_now_title">Back up now</string>
     <string name="backup_auto_never">No automatic backup yet</string>
     <string name="backup_auto_last">Last backup %s</string>
-    <string name="backup_auto_failed">The last backup didn’t finish. A copy is kept on this phone.</string>
-    <string name="backup_auto_place_gone">Can’t reach the chosen file. Choose it again. The last backup is kept on this phone.</string>
+    <string name="backup_auto_failed">The last backup didn’t finish.</string>
+    <string name="backup_auto_place_gone">Can’t reach the chosen file. Choose it again.</string>
     <string name="backup_auto_no_music">Couldn’t read your music, so the last backup was kept.</string>
     <string name="backup_auto_offline">Kept on this phone only while Offline Blackout Mode is on.</string>
     <string name="backup_auto_nothing_yet">Nothing to back up yet, so the earlier backup was kept.</string>

@@ -1,11 +1,16 @@
 package `in`.caffeinelabs.cassettecat
 
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import `in`.caffeinelabs.cassettecat.data.backup.AutoBackupEvery
 import `in`.caffeinelabs.cassettecat.data.backup.AutoBackupProblem
 import `in`.caffeinelabs.cassettecat.data.backup.BackupBundle
 import `in`.caffeinelabs.cassettecat.data.backup.BackupSong
 import `in`.caffeinelabs.cassettecat.data.backup.autoBackupDue
 import `in`.caffeinelabs.cassettecat.data.backup.saveAutoBackup
+import `in`.caffeinelabs.cassettecat.data.backup.saveResult
 import `in`.caffeinelabs.cassettecat.data.library.FolderFilterConfig
 import `in`.caffeinelabs.cassettecat.data.playback.EqualizerLevels
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettings
@@ -87,6 +92,28 @@ class AutoBackupTest {
         assertEquals(AutoBackupProblem.NOTHING_YET, saveAutoBackup(empty, copies, { place = it }, { place }))
         assertEquals(backup(3), File(copies, "latest.json").readText())
         copies.deleteRecursively()
+    }
+
+    @Test
+    fun aResultIsOnlySavedForThePlaceItWasMadeFor() {
+        val place = stringPreferencesKey("place")
+        val lastAt = longPreferencesKey("last_at")
+        val problem = stringPreferencesKey("problem")
+        val phoneCopy = booleanPreferencesKey("phone_copy")
+        val prefs = mutablePreferencesOf(place to "b")
+
+        prefs.saveResult("a", null, 5, hasPhoneCopy = true)
+        assertNull(prefs[lastAt])
+        prefs.saveResult("a", AutoBackupProblem.FAILED, 5, hasPhoneCopy = true)
+        assertNull(prefs[problem])
+        assertEquals(true, prefs[phoneCopy])
+
+        prefs.saveResult("b", AutoBackupProblem.FAILED, 6, hasPhoneCopy = true)
+        assertEquals("FAILED", prefs[problem])
+        assertNull(prefs[lastAt])
+        prefs.saveResult("b", null, 7, hasPhoneCopy = true)
+        assertEquals(7L, prefs[lastAt])
+        assertNull(prefs[problem])
     }
 
     @Test

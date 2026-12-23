@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.net.toUri
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -46,7 +48,8 @@ data class AutoBackupSettings(
     val everyDays: Int = DEFAULT_EVERY_DAYS,
     val place: String? = null,
     val lastAtMs: Long? = null,
-    val problem: AutoBackupProblem? = null
+    val problem: AutoBackupProblem? = null,
+    val hasPhoneCopy: Boolean = false
 )
 
 const val DEFAULT_EVERY_DAYS = 14
@@ -60,6 +63,7 @@ private val EVERY_DAYS = intPreferencesKey("every_days")
 private val PLACE = stringPreferencesKey("place")
 private val LAST_AT = longPreferencesKey("last_at")
 private val PROBLEM = stringPreferencesKey("problem")
+private val PHONE_COPY = booleanPreferencesKey("phone_copy")
 private val backingUp = Mutex()
 
 internal fun autoBackupDue(lastAtMs: Long?, every: AutoBackupEvery, everyDays: Int, today: LocalDate, zone: ZoneId): Boolean {
@@ -111,6 +115,14 @@ internal fun saveAutoBackup(json: String, copies: File, write: ((ByteArray) -> U
     return if (runCatching(read).getOrNull()?.contentEquals(bytes) == true) null else AutoBackupProblem.FAILED
 }
 
+/** Another place can be chosen during a backup, and the result only belongs to the one it was made for. */
+internal fun MutablePreferences.saveResult(place: String, problem: AutoBackupProblem?, nowMs: Long, hasPhoneCopy: Boolean) {
+    this[PHONE_COPY] = hasPhoneCopy
+    if (this[PLACE] != place) return
+    if (problem == null) this[LAST_AT] = nowMs
+    if (problem == null) remove(PROBLEM) else this[PROBLEM] = problem.name
+}
+
 /** Kept apart from the backup itself, as a chosen file only works on the phone that chose it. */
 class AutoBackupRepository(private val context: Context) {
     val settings: Flow<AutoBackupSettings> = context.autoBackupDataStore.data.map { prefs ->
@@ -119,7 +131,8 @@ class AutoBackupRepository(private val context: Context) {
             prefs[EVERY_DAYS] ?: DEFAULT_EVERY_DAYS,
             prefs[PLACE],
             prefs[LAST_AT],
-            prefs[PROBLEM]?.let { name -> AutoBackupProblem.entries.firstOrNull { it.name == name } }
+            prefs[PROBLEM]?.let { name -> AutoBackupProblem.entries.firstOrNull { it.name == name } },
+            prefs[PHONE_COPY] ?: false
         )
     }
 
@@ -162,9 +175,10 @@ class AutoBackupRepository(private val context: Context) {
     suspend fun backUpNow(): AutoBackupProblem? = withContext(Dispatchers.IO + NonCancellable) {
         backingUp.withLock {
             val place = settings.first().place?.toUri() ?: return@withLock null
-            val offline = ServiceSettingsRepository(context).settings.first().offlineBlackoutMode && place.authority !in ON_PHONE
             val problem = try {
                 val json = BackupRepository(context).createBackup()
+                // Read only now, as collecting can wait for a restore to finish.
+                val offline = ServiceSettingsRepository(context).settings.first().offlineBlackoutMode && place.authority !in ON_PHONE
                 val resolver = context.contentResolver
                 saveAutoBackup(
                     json, copies,
@@ -176,10 +190,7 @@ class AutoBackupRepository(private val context: Context) {
             } catch (e: Exception) {
                 AutoBackupProblem.FAILED
             }
-            context.autoBackupDataStore.edit {
-                if (problem == null) it[LAST_AT] = System.currentTimeMillis()
-                if (problem == null) it.remove(PROBLEM) else it[PROBLEM] = problem.name
-            }
+            context.autoBackupDataStore.edit { it.saveResult(place.toString(), problem, System.currentTimeMillis(), phoneCopy.exists()) }
             problem
         }
     }
