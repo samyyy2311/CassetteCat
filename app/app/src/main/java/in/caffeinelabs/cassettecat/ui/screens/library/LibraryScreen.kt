@@ -1066,14 +1066,14 @@ private fun TitleBesideActions(modifier: Modifier = Modifier, content: @Composab
             val titlePlaceable = title.measure(Constraints(maxWidth = besideWidth))
             val height = maxOf(titlePlaceable.height, actionsPlaceable.height)
             layout(width, height) {
-                titlePlaceable.place(0, (height - titlePlaceable.height) / 2)
-                actionsPlaceable.place(besideWidth, (height - actionsPlaceable.height) / 2)
+                titlePlaceable.placeRelative(0, (height - titlePlaceable.height) / 2)
+                actionsPlaceable.placeRelative(besideWidth, (height - actionsPlaceable.height) / 2)
             }
         } else {
             val titlePlaceable = title.measure(Constraints(maxWidth = width))
             layout(width, titlePlaceable.height + actionsPlaceable.height) {
-                titlePlaceable.place(0, 0)
-                actionsPlaceable.place(width - actionsPlaceable.width, titlePlaceable.height)
+                titlePlaceable.placeRelative(0, 0)
+                actionsPlaceable.placeRelative(width - actionsPlaceable.width, titlePlaceable.height)
             }
         }
     }

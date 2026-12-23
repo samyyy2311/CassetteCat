@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
+import `in`.caffeinelabs.cassettecat.data.library.albumDisc
 import `in`.caffeinelabs.cassettecat.data.library.inAlbumOrder
 import `in`.caffeinelabs.cassettecat.data.library.AlbumCoverRepository
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
@@ -1014,11 +1015,11 @@ private fun LibraryGroupDetailScreen(
                     )
                 }
             }
-            val discs = albumHeroSong != null && songs.mapNotNullTo(HashSet()) { song -> song.discNumber.takeIf { song.trackNumber != null } }.size > 1
+            val discs = albumHeroSong != null && songs.mapNotNullTo(HashSet()) { it.albumDisc }.size > 1
             itemsIndexed(songs, key = { _, song -> song.id }, contentType = { _, _ -> "song" }) { index, song ->
-                val disc = song.discNumber.takeIf { discs && song.trackNumber != null }
+                val disc = song.albumDisc.takeIf { discs }
                 Column {
-                    if (disc != null && disc != songs.getOrNull(index - 1)?.discNumber) {
+                    if (disc != null && disc != songs.getOrNull(index - 1)?.albumDisc) {
                         Text(
                             stringResource(AppR.string.album_disc, disc),
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = IbmPlexMonoFontFamily),

@@ -91,6 +91,8 @@ fun NowPlayingContent(
     val positionFlow = remember(shown) { if (shown) playbackViewModel.positionMs else MutableStateFlow(playbackViewModel.positionMs.value) }
     val positionMs by positionFlow.collectAsStateWithLifecycle()
     val isFavorite by playbackViewModel.isCurrentSongFavorite.collectAsStateWithLifecycle()
+    val canLike by playbackViewModel.canLikeCurrentSong.collectAsStateWithLifecycle()
+    val toggleFavorite = playbackViewModel::toggleFavoriteForCurrentSong.takeIf { canLike }
     val syncedLyrics by playbackViewModel.syncedLyrics.collectAsStateWithLifecycle()
     val fallbackLyrics by playbackViewModel.fallbackLyrics.collectAsStateWithLifecycle()
     val lyricsProvider by playbackViewModel.lyricsProvider.collectAsStateWithLifecycle()
@@ -234,7 +236,7 @@ fun NowPlayingContent(
                         activeView = activeView,
                         playbackViewModel = playbackViewModel,
                         onActiveViewChange = onActiveViewChange,
-                        onToggleFavorite = { playbackViewModel.toggleFavoriteForCurrentSong() },
+                        onToggleFavorite = toggleFavorite,
                         onShowMenu = { sheetState.showMenu = true },
                         onShowGoToMenu = { sheetState.showGoToMenu = true },
                         onCollapseRequest = onCollapseRequest,
@@ -275,7 +277,7 @@ fun NowPlayingContent(
                         activeView = activeView,
                         playbackViewModel = playbackViewModel,
                         onActiveViewChange = onActiveViewChange,
-                        onToggleFavorite = { playbackViewModel.toggleFavoriteForCurrentSong() },
+                        onToggleFavorite = toggleFavorite,
                         onShowMenu = { sheetState.showMenu = true },
                         onShowGoToMenu = { sheetState.showGoToMenu = true },
                         onCollapseRequest = onCollapseRequest,
@@ -310,7 +312,7 @@ fun NowPlayingContent(
                         activeView = activeView,
                         playbackViewModel = playbackViewModel,
                         onActiveViewChange = onActiveViewChange,
-                        onToggleFavorite = { playbackViewModel.toggleFavoriteForCurrentSong() },
+                        onToggleFavorite = toggleFavorite,
                         onShowMenu = { sheetState.showMenu = true },
                         onShowGoToMenu = { sheetState.showGoToMenu = true },
                         onSkipNext = skipNext,

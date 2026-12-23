@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +81,7 @@ internal fun NowPlayingScreenSheetsHost(
 ) {
     val scope = rememberCoroutineScope()
     val movingCovers by remember { MovingCovers.all(context) }.collectAsStateWithLifecycle()
+    LaunchedEffect(song?.movingCoverKey) { song?.let { MovingCovers.moveOldKey(context, it) } }
     var movingCoverAlbum by rememberSaveable { mutableStateOf<String?>(null) }
     val pickMovingCover = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val album = movingCoverAlbum
@@ -91,13 +93,14 @@ internal fun NowPlayingScreenSheetsHost(
         song?.let { currentSong ->
             val playbackSpeed by playbackViewModel.playbackSpeed.collectAsStateWithLifecycle()
             val instantMixSeed by playbackViewModel.instantMixSeed.collectAsStateWithLifecycle()
+            val canLike by playbackViewModel.canLikeCurrentSong.collectAsStateWithLifecycle()
             NowPlayingActionsSheet(
                 song = currentSong,
                 isFavorite = isFavorite,
                 sleepTimerEndMs = sleepTimerEndMs,
                 listeningRoomState = listeningRoom,
                 playbackSpeed = playbackSpeed,
-                onToggleFavorite = { playbackViewModel.toggleFavoriteForCurrentSong() },
+                onToggleFavorite = playbackViewModel::toggleFavoriteForCurrentSong.takeIf { canLike },
                 onShare = { sheetState.showScreenshotSuggestion = true },
                 onShareFile = { scope.launch { shareAudioFile(context, currentSong) } },
                 onAddToQueue = { playbackViewModel.addToUpNext(listOf(currentSong)) },
