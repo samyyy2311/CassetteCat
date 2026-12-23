@@ -12,6 +12,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.SavedSong
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import `in`.caffeinelabs.cassettecat.ui.screens.library.AlbumGroup
 import `in`.caffeinelabs.cassettecat.ui.screens.library.AlbumSortOrder
+import `in`.caffeinelabs.cassettecat.ui.screens.library.SongSortOrder
 import `in`.caffeinelabs.cassettecat.ui.screens.library.SortDirection
 import `in`.caffeinelabs.cassettecat.ui.screens.library.comparator
 import `in`.caffeinelabs.cassettecat.ui.screens.library.groupedByAlbum
@@ -81,6 +82,8 @@ class AlbumOrderTest {
         assertEquals(listOf("C", "B", "A", "D"), sorted(AlbumSortOrder.DURATION, SortDirection.ASCENDING))
         assertEquals(listOf("D", "A", "B", "C"), sorted(AlbumSortOrder.DURATION, SortDirection.DESCENDING))
         assertEquals(listOf("D", "C", "B", "A"), sorted(AlbumSortOrder.ALBUM, SortDirection.DESCENDING))
+        val bySongDuration = albums.map { it.songs.single() }.sortedWith(SongSortOrder.DURATION.comparator())
+        assertEquals(listOf("C", "B", "A", "D"), bySongDuration.map { it.title })
     }
 
     @Test
