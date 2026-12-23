@@ -93,13 +93,14 @@ internal fun NowPlayingScreenSheetsHost(
         song?.let { currentSong ->
             val playbackSpeed by playbackViewModel.playbackSpeed.collectAsStateWithLifecycle()
             val instantMixSeed by playbackViewModel.instantMixSeed.collectAsStateWithLifecycle()
+            val canLike by playbackViewModel.canLikeCurrentSong.collectAsStateWithLifecycle()
             NowPlayingActionsSheet(
                 song = currentSong,
                 isFavorite = isFavorite,
                 sleepTimerEndMs = sleepTimerEndMs,
                 listeningRoomState = listeningRoom,
                 playbackSpeed = playbackSpeed,
-                onToggleFavorite = { playbackViewModel.toggleFavoriteForCurrentSong() },
+                onToggleFavorite = playbackViewModel::toggleFavoriteForCurrentSong.takeIf { canLike },
                 onShare = { sheetState.showScreenshotSuggestion = true },
                 onShareFile = { scope.launch { shareAudioFile(context, currentSong) } },
                 onAddToQueue = { playbackViewModel.addToUpNext(listOf(currentSong)) },

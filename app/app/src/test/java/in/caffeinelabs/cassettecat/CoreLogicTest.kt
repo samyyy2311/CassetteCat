@@ -181,6 +181,7 @@ import `in`.caffeinelabs.cassettecat.data.device.findAllInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.matchInLibrary
 import `in`.caffeinelabs.cassettecat.data.device.movedDesktop
 import `in`.caffeinelabs.cassettecat.data.device.planLikesSync
+import `in`.caffeinelabs.cassettecat.data.device.likesSyncFor
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.playback.spectrumBands
 import `in`.caffeinelabs.cassettecat.ui.screens.home.onThisDay
@@ -251,7 +252,15 @@ import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.preferencesOf
 import `in`.caffeinelabs.cassettecat.data.library.LIKES_STARTED_OVER
 import `in`.caffeinelabs.cassettecat.data.library.recoverLikesFromDesktop
+import `in`.caffeinelabs.cassettecat.data.library.agreeWithDesktop
+import `in`.caffeinelabs.cassettecat.data.library.findLikesAgain
+import `in`.caffeinelabs.cassettecat.data.library.likeChangesSoFar
+import `in`.caffeinelabs.cassettecat.data.library.mirrorDesktop
+import `in`.caffeinelabs.cassettecat.data.library.mirrorServer
+import `in`.caffeinelabs.cassettecat.data.library.moveLikesToServer
 import `in`.caffeinelabs.cassettecat.data.library.savedLikes
+import `in`.caffeinelabs.cassettecat.data.library.setLike
+import `in`.caffeinelabs.cassettecat.data.library.startDesktopSync
 import `in`.caffeinelabs.cassettecat.data.scrobble.OutboxItem
 import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleAccount
 import `in`.caffeinelabs.cassettecat.data.scrobble.itemsStillWanted
@@ -434,6 +443,76 @@ class CoreLogicTest {
     }
 
     @Test
+    fun likesChangedByHandAreRememberedForTheNextSync() {
+        val prefs = mutablePreferencesOf()
+        prefs.setLike("local:1", true)
+        prefs.setLike("local:2", false)
+        assertEquals(setOf("local:1"), prefs.savedLikes().ids)
+        assertEquals(setOf("local:1", "local:2"), prefs.savedLikes().edited)
+    }
+
+    @Test
+    fun aLikeChangedByHandWhileASyncWaitsIsKeptForTheNextOne() {
+        val prefs = mutablePreferencesOf()
+        prefs.setLike("jellyfin:1", false)
+        prefs.setLike("jellyfin:2", true)
+        prefs.startDesktopSync()
+        assertEquals(setOf("jellyfin:1", "jellyfin:2"), prefs.savedLikes().edited)
+        prefs.setLike("jellyfin:1", true)
+
+        assertEquals(setOf("jellyfin:1"), prefs.mirrorDesktop(like = setOf("jellyfin:3"), unlike = setOf("jellyfin:1", "jellyfin:2")))
+        prefs.agreeWithDesktop(setOf("jellyfin:1", "jellyfin:2", "jellyfin:3"))
+        assertEquals(setOf("jellyfin:1", "jellyfin:3"), prefs.savedLikes().ids)
+        assertEquals(setOf("jellyfin:1"), prefs.savedLikes().edited)
+    }
+
+    @Test
+    fun aLikeChangedWhileTheLibraryRefreshesIsNotPutBackByTheOlderList() {
+        val prefs = mutablePreferencesOf()
+        prefs.setLike("jellyfin:1", true)
+        prefs.setLike("jellyfin:3", true)
+        val before = likeChangesSoFar()
+        prefs.setLike("jellyfin:1", false)
+        prefs.setLike("jellyfin:2", true)
+        prefs.mirrorDesktop(like = setOf("jellyfin:4"), unlike = emptySet())
+
+        val songs = setOf("jellyfin:1", "jellyfin:2", "jellyfin:3", "jellyfin:4", "jellyfin:5")
+        val changed = prefs.mirrorServer(songs, likedIds = setOf("jellyfin:1", "jellyfin:5"), before)
+        assertEquals(setOf("jellyfin:1", "jellyfin:2", "jellyfin:4"), changed)
+        assertEquals(setOf("jellyfin:2", "jellyfin:4", "jellyfin:5"), prefs.savedLikes().ids)
+
+        prefs.mirrorServer(songs, likedIds = setOf("jellyfin:1"), likeChangesSoFar())
+        assertEquals(setOf("jellyfin:1"), prefs.savedLikes().ids)
+    }
+
+    @Test
+    fun aSyncThatDoesNotFinishKeepsItsEdits() {
+        val prefs = mutablePreferencesOf()
+        prefs.setLike("local:1", false)
+        prefs.startDesktopSync()
+        prefs.startDesktopSync()
+        assertEquals(setOf("local:1"), prefs.savedLikes().edited)
+    }
+
+    @Test
+    fun anUnlikeTheComputerHasNotHeardOfFollowsItsSongToAnotherServer() {
+        val prefs = mutablePreferencesOf()
+        prefs.setLike("subsonic:1", false)
+        prefs.setLike("local:1", false)
+        val old = listOf(serverSong(1, "Song"), serverSong(2, "Kept"))
+        val there = serverMatch(old, listOf(serverSong(7, "Song")))
+        val moved = mutablePreferencesOf().apply { setLike("subsonic:1", false); moveLikesToServer(there::isFrom, there::newId, there::isInLibrary) }
+        assertEquals(setOf("subsonic:7"), moved.savedLikes().edited)
+
+        val left = serverMatch(old, emptyList())
+        prefs.moveLikesToServer(left::isFrom, left::newId, left::isInLibrary)
+        val back = serverMatch(emptyList(), listOf(serverSong(9, "Song")))
+        assertEquals(emptySet<String>(), prefs.findLikesAgain(back::isSetAside, back::foundAgain))
+        assertEquals(setOf("subsonic:9", "local:1"), prefs.savedLikes().edited)
+        assertEquals(emptySet<String>(), prefs.savedLikes().ids)
+    }
+
+    @Test
     fun oldLikesAreKeptUntilTheAccountSignedInToAgainHasThem() {
         val old = OutboxItem(1L, OutboxItem.Kind.LOVE, "Artist", "Title", "Album")
         val now = System.currentTimeMillis()
@@ -461,6 +540,91 @@ class CoreLogicTest {
 
         val songMissingForNow = planLikesSync(setOf("b"), setOf("b"), shared = setOf("b"), lastAgreed = setOf("b", "gone"))
         assertEquals(setOf("b", "gone"), songMissingForNow.agreed)
+    }
+
+    @Test
+    fun likesSyncCarriesServerSongsBothWaysAndKeepsThemWhileTheServerIsMissing() {
+        fun song(id: String, title: String, source: MusicSource) = localSong(id, title, 1_000L).copy(source = source)
+        val songs = listOf(
+            song("local:1", "File", MusicSource.Local),
+            song("jellyfin:2", "Jelly", MusicSource.Jellyfin),
+            song("local:3", "Both", MusicSource.Local),
+            song("subsonic:3", "Both", MusicSource.Subsonic)
+        )
+        val withServer = songs.groupBy { songMatchKey(it.title, it.artist) }
+        val filesOnly = songs.filter { it.source == MusicSource.Local }.groupBy { songMatchKey(it.title, it.artist) }
+        val jelly = songMatchKey("Jelly", "Artist")
+        val both = songMatchKey("Both", "Artist")
+        val library = setOf(songMatchKey("File", "Artist"), jelly, both)
+        val none = emptySet<String>()
+        val keyOf = songs.associate { it.id to songMatchKey(it.title, it.artist) }
+        fun ids(found: List<Song>) = found.map { it.id }.toSet()
+        fun sync(liked: Set<String>, desktop: Set<String>, agreed: Set<String>?, agreedIds: Set<String>?, unsent: Set<String> = none, byKey: Map<String, List<Song>> = withServer, edited: Set<String> = none) =
+            likesSyncFor(byKey, liked, library, desktop, agreed, agreedIds?.associateWith(keyOf::getValue), edited, unsent)
+
+        val first = sync(setOf("jellyfin:2"), none, agreed = null, agreedIds = null)
+        assertEquals(setOf(jelly), first.plan.likeOnDesktop)
+        assertEquals(setOf("jellyfin:2"), first.agreedCopies.keys)
+        assertEquals(setOf("jellyfin:2"), ids(sync(none, setOf(jelly), none, none).toLike))
+        assertEquals(setOf("jellyfin:2"), ids(sync(setOf("jellyfin:2"), none, setOf(jelly), setOf("jellyfin:2")).toUnlike))
+        assertEquals(setOf(jelly), sync(none, setOf(jelly), setOf(jelly), setOf("jellyfin:2")).plan.unlikeOnDesktop)
+
+        val likedFromDesktop = sync(none, setOf(both), none, none)
+        assertEquals(setOf("local:3", "subsonic:3"), ids(likedFromDesktop.toLike))
+        val oneCopyUnliked = sync(setOf("subsonic:3"), setOf(both), likedFromDesktop.plan.agreed, likedFromDesktop.agreedCopies.keys)
+        assertEquals(setOf(both), oneCopyUnliked.plan.unlikeOnDesktop)
+        assertEquals(setOf("subsonic:3"), ids(oneCopyUnliked.toUnlike))
+        assertFalse("subsonic:3" in oneCopyUnliked.agreedCopies.keys)
+
+        val copySeenSince = sync(setOf("local:3"), setOf(both), setOf(both), setOf("local:3"))
+        assertEquals(none, copySeenSince.plan.unlikeOnDesktop + copySeenSince.plan.unlikeOnPhone)
+        assertEquals(setOf("subsonic:3"), ids(copySeenSince.toLike))
+        val newCopyUnliked = sync(setOf("local:3"), setOf(both), setOf(both), setOf("local:3"), edited = setOf("subsonic:3"))
+        assertEquals(setOf(both), newCopyUnliked.plan.unlikeOnDesktop)
+        assertEquals(setOf("local:3"), ids(newCopyUnliked.toUnlike))
+        val idOfAnotherSongBefore = likesSyncFor(withServer, setOf("local:3"), library, setOf(both), setOf(both), mapOf("local:3" to both, "subsonic:3" to jelly))
+        assertEquals(none, idOfAnotherSongBefore.plan.unlikeOnDesktop)
+        assertEquals(setOf("subsonic:3"), ids(idOfAnotherSongBefore.toLike))
+        val copyRefused = sync(setOf("local:3"), setOf(both), setOf(both), setOf("local:3"), unsent = setOf(both))
+        assertEquals(emptyList<Song>(), copyRefused.toLike + copyRefused.toUnlike)
+        assertEquals(setOf("local:3"), copyRefused.agreedCopies.keys)
+        assertTrue(both in copyRefused.plan.agreed)
+
+        val replacementOnly = filesOnly.filterKeys { it == both }
+        val copyReplaced = sync(none, setOf(both), setOf(both), setOf("subsonic:3"), byKey = replacementOnly)
+        assertEquals(setOf("local:3"), ids(copyReplaced.toLike))
+        assertEquals(none, copyReplaced.plan.unlikeOnDesktop)
+        val replacementUnliked = sync(none, setOf(both), setOf(both), setOf("subsonic:3"), byKey = replacementOnly, edited = setOf("local:3"))
+        assertEquals(setOf(both), replacementUnliked.plan.unlikeOnDesktop)
+        assertEquals(emptyList<Song>(), replacementUnliked.toLike)
+
+        val unlikedWhileHidden = sync(setOf("subsonic:3"), setOf(both), setOf(both), setOf("local:3", "subsonic:3"), byKey = filesOnly)
+        assertEquals(setOf(both), unlikedWhileHidden.plan.unlikeOnDesktop)
+        val hiddenCopyBack = sync(setOf("subsonic:3"), none, unlikedWhileHidden.plan.agreed, unlikedWhileHidden.agreedCopies.keys)
+        assertEquals(setOf("subsonic:3"), ids(hiddenCopyBack.toUnlike))
+        assertEquals(none, hiddenCopyBack.plan.likeOnDesktop + hiddenCopyBack.agreedCopies.keys)
+        val likedAgainByHand = sync(setOf("subsonic:3"), none, unlikedWhileHidden.plan.agreed, unlikedWhileHidden.agreedCopies.keys, edited = setOf("subsonic:3"))
+        assertEquals(setOf(both), likedAgainByHand.plan.likeOnDesktop)
+        val retagged = likesSyncFor(withServer, setOf("jellyfin:2"), library, none, setOf("oldkey"), mapOf("jellyfin:2" to "oldkey"))
+        assertEquals(setOf(jelly), retagged.plan.likeOnDesktop)
+
+        val serverMissing = sync(setOf("local:3", "subsonic:3"), setOf(jelly, both), setOf(jelly, both), setOf("jellyfin:2", "local:3", "subsonic:3"), byKey = filesOnly)
+        assertEquals(none, serverMissing.plan.unlikeOnDesktop + serverMissing.plan.likeOnPhone + serverMissing.plan.unlikeOnPhone)
+        assertEquals(setOf(jelly, both), serverMissing.plan.agreed)
+        assertEquals(setOf("jellyfin:2", "local:3", "subsonic:3"), serverMissing.agreedCopies.keys)
+
+        val beforeIdsWereKept = sync(setOf("subsonic:3"), setOf(both), setOf(both), agreedIds = null)
+        assertEquals(setOf(both), beforeIdsWereKept.plan.unlikeOnDesktop)
+        val stillLikedAsFile = sync(setOf("local:3"), setOf(both), setOf(both), agreedIds = null)
+        assertEquals(none, stillLikedAsFile.plan.unlikeOnDesktop + stillLikedAsFile.plan.unlikeOnPhone)
+        assertEquals(setOf("subsonic:3"), ids(stillLikedAsFile.toLike))
+
+        val likeNotTaken = sync(none, setOf(jelly), none, none, unsent = setOf(jelly))
+        assertEquals(emptyList<Song>(), likeNotTaken.toLike)
+        assertEquals(setOf("jellyfin:2"), ids(sync(none, setOf(jelly), likeNotTaken.plan.agreed, likeNotTaken.agreedCopies.keys).toLike))
+        val unlikeNotTaken = sync(setOf("jellyfin:2"), none, setOf(jelly), setOf("jellyfin:2"), unsent = setOf(jelly))
+        assertEquals(emptyList<Song>(), unlikeNotTaken.toUnlike)
+        assertEquals(setOf("jellyfin:2"), ids(sync(setOf("jellyfin:2"), none, unlikeNotTaken.plan.agreed, unlikeNotTaken.agreedCopies.keys).toUnlike))
     }
 
     @Test

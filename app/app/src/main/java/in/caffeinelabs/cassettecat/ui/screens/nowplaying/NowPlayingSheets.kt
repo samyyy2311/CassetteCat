@@ -140,7 +140,7 @@ internal fun NowPlayingActionsSheet(
     sleepTimerEndMs: Long?,
     listeningRoomState: ListeningRoomState,
     playbackSpeed: Float,
-    onToggleFavorite: () -> Unit,
+    onToggleFavorite: (() -> Unit)?,
     onShare: () -> Unit,
     onShareFile: () -> Unit,
     onAddToQueue: () -> Unit,
@@ -263,15 +263,17 @@ internal fun NowPlayingActionsSheet(
                     .padding(horizontal = 24.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                QuickActionButton(
-                    iconRes = R.drawable.lucide_ic_heart,
-                    label = stringResource(
-                        if (isFavorite) AppR.string.now_playing_liked else AppR.string.now_playing_favorite
-                    ),
-                    accented = isFavorite,
-                    modifier = Modifier.weight(1f),
-                    onClick = onToggleFavorite
-                )
+                if (onToggleFavorite != null) {
+                    QuickActionButton(
+                        iconRes = R.drawable.lucide_ic_heart,
+                        label = stringResource(
+                            if (isFavorite) AppR.string.now_playing_liked else AppR.string.now_playing_favorite
+                        ),
+                        accented = isFavorite,
+                        modifier = Modifier.weight(1f),
+                        onClick = onToggleFavorite
+                    )
+                }
                 QuickActionButton(
                     iconRes = R.drawable.lucide_ic_share_2,
                     label = stringResource(AppR.string.now_playing_share),
