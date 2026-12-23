@@ -175,6 +175,14 @@ fun ScrobbleSettingsScreen(
                 onDisconnect = { scope.launch { repository.disconnectAccount(account) } },
                 onConnect = { signingInTo = account }
             )
+            if (account == ScrobbleAccount.LAST_FM) {
+                Text(
+                    stringResource(AppR.string.scrobbling_lastfm_no_likes),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp)
+                )
+            }
             Spacer(Modifier.height(24.dp))
         }
         // Builds without the Last.fm API key, like F-Droid's, leave it out.

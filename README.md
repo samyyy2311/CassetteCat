@@ -5,15 +5,16 @@
 <h1 align="center">CassetteCat</h1>
 
 <p align="center">
-  <strong>An Android music player for the music on your phone and on your own server. No ads, no tracking.</strong>
+  <strong>An Android music player for the music you own.</strong>
 </p>
 
 <p align="center">
-  Desktop app: <a href="https://github.com/samyyy2311/CassetteCat-Desktop">CassetteCat Desktop</a> (Windows and Linux)
+  The music on your phone, your Subsonic or Jellyfin server, and internet radio.<br />
+  Free and open source, with no account, no ads and no tracking. Pair it with <a href="https://github.com/samyyy2311/CassetteCat-Desktop">CassetteCat Desktop</a> and your phone becomes a remote for your computer.
 </p>
 
 <p align="center">
-  Website: <a href="https://cassettecat.caffeinelabs.in">cassettecat.caffeinelabs.in</a> · User guide: <a href="https://cassettecat.caffeinelabs.in/docs">cassettecat.caffeinelabs.in/docs</a> · Community: <a href="https://discord.gg/5Ejyj72uUk">Discord</a>
+  <a href="https://cassettecat.caffeinelabs.in">Website</a> · <a href="https://cassettecat.caffeinelabs.in/docs">User guide</a> · <a href="https://discord.gg/5Ejyj72uUk">Discord</a>
 </p>
 
 <p align="center">
@@ -41,15 +42,37 @@
     <td align="center"><a href="https://play.google.com/store/apps/details?id=in.caffeinelabs.cassettecat"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" height="45" /></a></td>
     <td align="center"><a href="https://github.com/samyyy2311/CassetteCat/releases/latest"><img src="assets/badge_github.png" alt="Download APK from GitHub Releases" height="31" /></a></td>
     <td align="center"><a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/samyyy2311/CassetteCat"><img src="assets/badge_obtainium.png" alt="Install CassetteCat with Obtainium" height="45" /></a></td>
-    <td align="center"><img src="assets/badge_fdroid.png" alt="F-Droid (pending)" height="45" /></td>
-    <td align="center"><img src="assets/badge_openapk.png" alt="OpenAPK (pending)" height="45" /></td>
+    <td align="center"><a href="https://f-droid.org/packages/in.caffeinelabs.cassettecat/"><img src="assets/badge_fdroid.png" alt="Get it on F-Droid" height="45" /></a></td>
+    <td align="center"><a href="https://www.openapk.net/cassettecat/in.caffeinelabs.cassettecat/"><img src="assets/badge_openapk.png" alt="Get it on OpenAPK" height="45" /></a></td>
   </tr>
 </table>
 
-<p align="center">
-  <strong>Android 8.0+</strong><br />
-  Download the latest APK directly from GitHub or use Obtainium for automatic update tracking. F-Droid and OpenAPK listings are pending.
-</p>
+CassetteCat needs Android 8.0 or newer.
+
+| Get it from | Updates |
+| :--- | :--- |
+| [Google Play](https://play.google.com/store/apps/details?id=in.caffeinelabs.cassettecat) | Through the Play Store |
+| [F-Droid](https://f-droid.org/packages/in.caffeinelabs.cassettecat/) | Through F-Droid, usually a little after the other sources |
+| [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/samyyy2311/CassetteCat) | Tracks the GitHub releases for you |
+| [GitHub](https://github.com/samyyy2311/CassetteCat/releases/latest) | Download the new APK yourself |
+
+On a computer? Get [CassetteCat Desktop](https://github.com/samyyy2311/CassetteCat-Desktop) for Windows and Linux.
+
+> [!NOTE]
+> The F-Droid version doesn't include Last.fm scrobbling. ListenBrainz and Libre.fm work in every version.
+
+> [!IMPORTANT]
+> F-Droid signs its own copy, so it can't update one from GitHub, or the other way round. To switch, save a backup in the app's Settings first, then uninstall, install the other version and restore the backup.
+
+---
+
+## Get started
+
+1. Open CassetteCat and allow it to read the music on your phone. Your songs, albums and artists appear in the Library.
+2. Have a server? Sign in to Subsonic or Jellyfin to play its music, and download songs to keep offline.
+3. To control your computer, install [CassetteCat Desktop](https://github.com/samyyy2311/CassetteCat-Desktop), connect both to the same Wi-Fi, pick the computer from the devices button and click **Allow** on it.
+
+The [user guide](https://cassettecat.caffeinelabs.in/docs) covers every feature.
 
 ---
 
@@ -133,7 +156,8 @@ Any year or month of your listening played back as a show of cards, each one rea
 
 ### Planned Companion Hardware
 
-> The companion protocol is present in the Android app, but the `firmware/` and
+> [!IMPORTANT]
+> The hardware player isn't available yet. The companion protocol is present in the Android app, but the `firmware/` and
 > `hardware/` directories currently contain design placeholders rather than
 > buildable firmware or fabrication files.
 
@@ -175,7 +199,9 @@ Home Feed, Now Playing & Mini-Player, Gestures, Sound, Playback and Lyrics.
   controls, shuffle, repeat, and like, in your accent colour. Play works even
   after the app is closed.
 
-### Privacy
+---
+
+## Private by default
 
 - No analytics, no tracking, and no Google Play Services.
 - Server passwords are encrypted with AES-256 using the phone's

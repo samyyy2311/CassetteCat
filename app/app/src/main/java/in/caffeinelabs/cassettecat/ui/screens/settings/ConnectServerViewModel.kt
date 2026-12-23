@@ -30,10 +30,12 @@ import java.net.ConnectException
 import java.net.UnknownHostException
 import java.net.SocketTimeoutException
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.library.serverLikes
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerSwitch
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.allSongs
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.allSongs
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 sealed interface ConnectionState {
@@ -92,13 +94,22 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         decline: suspend () -> Unit = {},
         saveSignIn: () -> Unit
     ): ConnectionState {
-        suspend fun connect(): ConnectionState {
-            saveSignIn()
-            serverRepository.setConfig(protocol, config)
+        suspend fun connect(before: suspend () -> Unit = {}, after: suspend () -> Unit = {}): ConnectionState {
+            // Together, or a like or a sync could mix the old account with the new one.
+            serverLikes.withLock {
+                withContext(NonCancellable) {
+                    before()
+                    saveSignIn()
+                    serverRepository.setConfig(protocol, config)
+                    after()
+                }
+            }
             return ConnectionState.Connected(config.username)
         }
         val switch = ServerSwitch.prepare(getApplication(), protocol, config, library) ?: return connect()
-        pendingSwitch = PendingSwitch(accept = { switch.apply(); connect() }, decline = decline)
+        if (!switch.asks) return connect(after = switch::moveLikes)
+        // Encrypting is what can stop a sign-in from being saved, so it's tried before anything moves.
+        pendingSwitch = PendingSwitch(accept = { connect(before = { credentialStore.encrypt("test"); switch.apply() }) }, decline = decline)
         return ConnectionState.DifferentServer(switch.found, switch.total, switch.downloads)
     }
 
