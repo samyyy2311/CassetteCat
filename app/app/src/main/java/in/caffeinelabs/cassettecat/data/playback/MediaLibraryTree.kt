@@ -102,12 +102,13 @@ class MediaLibraryTree(private val context: Context) {
     // From the list saved at the last library load, so the car doesn't wait for the server.
     private suspend fun serverSongs(): List<Song> = savedServerSongs(context, servers)
 
-    // With the covers, genres, years and likes that autoplay picks by and shows.
+    // With the covers, genres and years that autoplay picks by and shows. Likes may have changed since the list was saved.
     private suspend fun serverLibrarySongs(): List<Song> = withContext(Dispatchers.Default) {
+        val liked = favoritesRepository.favoriteIds.first()
         serverLibraries.flatMap { (protocol, library) ->
             val saved = ServerSongs.load(context, protocol).libraryOf(servers.config(protocol).first())
             runCatching { library.fromSaved(saved) }.getOrDefault(emptyList())
-        }
+        }.map { it.copy(isFavorite = it.id in liked) }
     }
 
     private suspend fun serverSongItem(mediaId: String): MediaItem? {
