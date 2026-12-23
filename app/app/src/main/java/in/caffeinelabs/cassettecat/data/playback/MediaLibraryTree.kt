@@ -5,6 +5,7 @@ import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import `in`.caffeinelabs.cassettecat.R
+import `in`.caffeinelabs.cassettecat.data.library.inAlbumOrder
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.PlaylistRepository
@@ -14,14 +15,20 @@ import `in`.caffeinelabs.cassettecat.data.library.local.LocalLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.radio.RadioBrowserApiClient
 import `in`.caffeinelabs.cassettecat.data.radio.RadioFavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.radio.toSong
+import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
+import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.libraryOf
 import `in`.caffeinelabs.cassettecat.data.streaming.savedServerSongs
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicLibraryRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 private const val ROOT_ID = "root"
 private const val LIKED_SONGS_ID = "liked_songs"
@@ -95,6 +102,15 @@ class MediaLibraryTree(private val context: Context) {
     // From the list saved at the last library load, so the car doesn't wait for the server.
     private suspend fun serverSongs(): List<Song> = savedServerSongs(context, servers)
 
+    // With the covers, genres and years that autoplay picks by and shows. Likes may have changed since the list was saved.
+    private suspend fun serverLibrarySongs(): List<Song> = withContext(Dispatchers.Default) {
+        val liked = favoritesRepository.favoriteIds.first()
+        serverLibraries.flatMap { (protocol, library) ->
+            val saved = ServerSongs.load(context, protocol).libraryOf(servers.config(protocol).first())
+            runCatching { library.fromSaved(saved) }.getOrDefault(emptyList())
+        }.map { it.copy(isFavorite = it.id in liked) }
+    }
+
     private suspend fun serverSongItem(mediaId: String): MediaItem? {
         val song = serverSongs().firstOrNull { it.id == mediaId } ?: return null
         val protocol = if (song.source == MusicSource.Subsonic) StreamingProtocol.SUBSONIC else StreamingProtocol.JELLYFIN
@@ -108,7 +124,9 @@ class MediaLibraryTree(private val context: Context) {
     }
 
     suspend fun autoplayItems(seed: Song, exclude: Set<String>): List<MediaItem> {
-        val songs = localLibrary.getSongs()
+        val blackout = ServiceSettingsRepository(context).settings.first().offlineBlackoutMode
+        val songs = (localLibrary.getSongs() + if (blackout) emptyList() else serverLibrarySongs())
+            .fromChosenSource(AppPreferencesRepository(context).preferences.first().librarySourceFilter, servers.signedIn())
         val known = songs.firstOrNull { it.id == seed.id } ?: seed
         return autoplayPicker.pick(songs, known, exclude + seed.id, previous = known).map { it.toMediaItem(context) }
     }
@@ -172,7 +190,7 @@ class MediaLibraryTree(private val context: Context) {
                 .sortedBy { it.mediaMetadata.title?.toString()?.lowercase() }
 
             parentId.startsWith(ALBUM_PREFIX) ->
-                songs.filter { it.albumId == parentId.removePrefix(ALBUM_PREFIX) }.map { it.toMediaItem(context) }
+                songs.filter { it.albumId == parentId.removePrefix(ALBUM_PREFIX) }.inAlbumOrder().map { it.toMediaItem(context) }
 
             parentId == ARTISTS_ID -> songs.map { it.artist }.distinct().sortedBy { it.lowercase() }
                 .map { folderItem(ARTIST_PREFIX + it, it) }

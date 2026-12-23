@@ -738,7 +738,7 @@ class PlaybackService : MediaLibraryService() {
         serviceScope.launch { PlaybackStateRepository(this@PlaybackService).saveQueue(ids, index, positionMs) }
     }
 
-    // With the app closed, only phone songs are picked, the same ones that can be resumed.
+    // With the app closed, picks follow the source chosen in the Library, as in the app.
     private fun autoplayWhileAppClosed(player: SequentialNavigationPlayer) {
         val current = player.currentMediaItem ?: return
         if (queueOwners.isNotEmpty() || !player.autoplayEnabled || player.repeatMode != Player.REPEAT_MODE_OFF) return

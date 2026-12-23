@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,8 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
-import `in`.caffeinelabs.cassettecat.ui.components.color
-import `in`.caffeinelabs.cassettecat.ui.components.label
+import `in`.caffeinelabs.cassettecat.ui.components.SourceTag
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.screens.library.AlbumGroup
 import `in`.caffeinelabs.cassettecat.ui.screens.library.FolderGroup
@@ -223,14 +223,14 @@ internal fun SearchGenreTile(
         Column(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .fillMaxWidth(0.72f)
         ) {
             Text(
                 text = genreGroup.genre,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = MaterialTheme.typography.titleMedium.fontSize)
             )
             Spacer(Modifier.height(2.dp))
             Text(
@@ -272,21 +272,7 @@ internal fun SearchAlbumCard(
             if (sampleSong != null) {
                 AlbumArt(song = sampleSong, modifier = Modifier.fillMaxSize())
                 if (sampleSong.source == MusicSource.Subsonic || sampleSong.source == MusicSource.Jellyfin) {
-                    Text(
-                        text = sampleSong.source.label(),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = IbmPlexMonoFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 9.sp
-                        ),
-                        color = Color.White,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(6.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(sampleSong.source.color().copy(alpha = 0.85f))
-                            .padding(horizontal = 5.dp, vertical = 2.dp)
-                    )
+                    SourceTag(sampleSong.source, Modifier.align(Alignment.BottomStart).padding(8.dp), overArt = true)
                 }
             }
         }

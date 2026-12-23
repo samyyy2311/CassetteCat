@@ -79,5 +79,8 @@ data class SubsonicSong(
     val duration: Long = 0,
     val coverArt: String? = null,
     val starred: String? = null,
-    val genre: String? = null
+    val genre: String? = null,
+    val track: Int? = null,
+    val discNumber: Int? = null,
+    val created: String? = null
 )

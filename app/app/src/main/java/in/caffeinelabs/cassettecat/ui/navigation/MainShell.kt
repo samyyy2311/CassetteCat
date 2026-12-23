@@ -3,6 +3,7 @@
 package `in`.caffeinelabs.cassettecat.ui.navigation
 
 import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
+import `in`.caffeinelabs.cassettecat.data.library.byAlbumInOrder
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.ResetSettings
 import androidx.compose.material3.AlertDialog
@@ -184,6 +185,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationStorageScr
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationThemeScreen
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import `in`.caffeinelabs.cassettecat.ui.util.LocalPlayingSong
 import `in`.caffeinelabs.cassettecat.ui.util.PlayingSong
 import `in`.caffeinelabs.cassettecat.ui.theme.CassetteCatTheme
@@ -306,14 +308,14 @@ private fun resolvePlayMediaQueue(
     when (mediaType?.uppercase()) {
         "PLAYLIST" -> return resolvePlaylistMatch(q, songs, playlists).orEmpty()
         "ARTIST" -> return songs.filter { it.artist.contains(q, ignoreCase = true) }
-        "ALBUM" -> return songs.filter { it.album.contains(q, ignoreCase = true) }
+        "ALBUM" -> return songs.filter { it.album.contains(q, ignoreCase = true) }.byAlbumInOrder()
         "SONG", "TRACK" -> return songs.filter {
             it.title.contains(q, ignoreCase = true) && (artist == null || it.artist.contains(artist, ignoreCase = true))
         }
     }
     resolvePlaylistMatch(q, songs, playlists)?.let { return it }
     songs.filter { it.artist.contains(q, ignoreCase = true) }.takeIf { it.isNotEmpty() }?.let { return it }
-    songs.filter { it.album.contains(q, ignoreCase = true) }.takeIf { it.isNotEmpty() }?.let { return it }
+    songs.filter { it.album.contains(q, ignoreCase = true) }.takeIf { it.isNotEmpty() }?.let { return it.byAlbumInOrder() }
     return songs.filter { it.title.contains(q, ignoreCase = true) }
 }
 
@@ -585,6 +587,10 @@ fun MainShell(
     val isSheetExpanded = scaffoldState.bottomSheetState.currentValue == SheetValue.Expanded ||
             scaffoldState.bottomSheetState.targetValue == SheetValue.Expanded ||
             fraction > 0.4f
+
+    // Otherwise the keyboard from Search or another page stays open over Now Playing.
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(isSheetExpanded) { if (isSheetExpanded) focusManager.clearFocus() }
 
     // Only when fully collapsed, so views don't flip mid-animation.
     LaunchedEffect(fraction) {

@@ -1,6 +1,7 @@
 package `in`.caffeinelabs.cassettecat
 
 import `in`.caffeinelabs.cassettecat.data.playback.sleepFade
+import `in`.caffeinelabs.cassettecat.data.playback.fromChosenSource
 import `in`.caffeinelabs.cassettecat.data.device.checkInDelayMs
 import `in`.caffeinelabs.cassettecat.data.backup.RestorePutBackException
 import `in`.caffeinelabs.cassettecat.data.backup.applyOrPutBack
@@ -64,7 +65,9 @@ import `in`.caffeinelabs.cassettecat.data.library.tagChanges
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongMatch
 import `in`.caffeinelabs.cassettecat.data.streaming.isSameAccountAs
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
+import `in`.caffeinelabs.cassettecat.data.streaming.libraryOf
 import `in`.caffeinelabs.cassettecat.data.streaming.ofAccount
+import `in`.caffeinelabs.cassettecat.data.streaming.saved
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.stats.withSongIds
 import `in`.caffeinelabs.cassettecat.data.device.TypedCode
@@ -1038,6 +1041,22 @@ class CoreLogicTest {
         assertTrue(saved.ofAccount(home.copy(connected = false), MusicSource.Subsonic, noAddress).isEmpty())
         assertTrue(saved.ofAccount(home.copy(username = "Alex"), MusicSource.Subsonic, noAddress).isEmpty())
         assertTrue(null.ofAccount(home, MusicSource.Subsonic, noAddress).isEmpty())
+    }
+
+    @Test
+    fun autoplayWithTheAppClosedKnowsASavedSongsGenreYearAndLike() {
+        val home = StreamingServerConfig(serverUrl = "http://192.168.1.5:4533", username = "Sam", connected = true)
+        val uri = org.mockito.Mockito.mock(Uri::class.java)
+        val song = localSong("subsonic:7", "Song", 1_000).copy(source = MusicSource.Subsonic, genres = listOf("Jazz"), releaseYear = 1999, isFavorite = true)
+        val saved = ServerSongs(home, emptyList(), listOf(song.saved()))
+        val restored = saved.libraryOf(home).single().toSong(MusicSource.Subsonic, uri, uri)
+        assertEquals(listOf("Jazz"), restored.genres)
+        assertEquals(1999, restored.releaseYear)
+        assertTrue(restored.isFavorite)
+        assertEquals(uri, restored.artUri)
+        assertTrue(saved.libraryOf(home.copy(connected = false)).isEmpty())
+        assertTrue(saved.libraryOf(home.copy(username = "Alex")).isEmpty())
+        assertTrue(null.libraryOf(home).isEmpty())
     }
 
     @Test
@@ -2388,6 +2407,22 @@ class CoreLogicTest {
         assertTrue(LibrarySourceFilter.LOCAL.showsPhoneSongs())
         assertFalse(LibrarySourceFilter.SUBSONIC.showsPhoneSongs())
         assertFalse(LibrarySourceFilter.JELLYFIN.showsPhoneSongs())
+    }
+
+    @Test
+    fun autoplayKeepsToTheSourceChosenInTheLibrary() {
+        val phone = localSong("p", "P", 1_000)
+        val jellyfin = phone.copy(id = "j", source = MusicSource.Jellyfin)
+        val subsonic = phone.copy(id = "s", source = MusicSource.Subsonic)
+        val all = listOf(phone, jellyfin, subsonic)
+        val both = StreamingProtocol.entries.toSet()
+        assertEquals(listOf(phone), all.fromChosenSource("LOCAL", both))
+        assertEquals(listOf(jellyfin), all.fromChosenSource("JELLYFIN", both))
+        assertEquals(listOf(subsonic), all.fromChosenSource("SUBSONIC", both))
+        assertEquals(all, all.fromChosenSource("ALL", both))
+        assertEquals(all, all.fromChosenSource("SOMETHING_OLD", both))
+        assertEquals(listOf(phone, jellyfin), listOf(phone, jellyfin).fromChosenSource("SUBSONIC", setOf(StreamingProtocol.JELLYFIN)))
+        assertEquals(emptyList<Song>(), listOf(phone).fromChosenSource("SUBSONIC", both))
     }
 
     @Test

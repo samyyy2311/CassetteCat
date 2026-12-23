@@ -77,6 +77,10 @@ internal fun ServerSongs?.ofAccount(current: StreamingServerConfig, source: Musi
     if (this == null || !current.connected || !server.isSameAccountAs(current)) emptyList()
     else songs.map { Song(it.id, it.title, it.artist, it.album, it.album, it.durationMs, noAddress, source) }
 
+/** The whole library as last loaded, if [current] is still the account it came from. */
+internal fun ServerSongs?.libraryOf(current: StreamingServerConfig): List<SavedSong> =
+    if (this == null || !current.connected || !server.isSameAccountAs(current)) emptyList() else library
+
 /** A server song as last loaded, without the signed-in links, which are made again from the account when it's read. */
 @Serializable
 data class SavedSong(
@@ -90,13 +94,19 @@ data class SavedSong(
     val isFavorite: Boolean = false,
     val genres: List<String> = emptyList(),
     val releaseYear: Int? = null,
-    val filePath: String? = null
+    val filePath: String? = null,
+    val trackNumber: Int? = null,
+    val discNumber: Int? = null,
+    val dateAddedMs: Long = 0L
 ) {
-    internal fun toSong(source: MusicSource, contentUri: Uri, artUri: Uri?) =
-        Song(id, title, artist, album, albumId, durationMs, contentUri, source, artUri, isFavorite, genres, releaseYear, filePath = filePath)
+    internal fun toSong(source: MusicSource, contentUri: Uri, artUri: Uri?) = Song(
+        id, title, artist, album, albumId, durationMs, contentUri, source, artUri, isFavorite, genres, releaseYear,
+        dateAddedMs = dateAddedMs, filePath = filePath, trackNumber = trackNumber, discNumber = discNumber
+    )
 }
 
-internal fun Song.saved() = SavedSong(id, title, artist, album, albumId, durationMs, coverId(artUri?.toString()), isFavorite, genres, releaseYear, filePath)
+internal fun Song.saved() =
+    SavedSong(id, title, artist, album, albumId, durationMs, coverId(artUri?.toString()), isFavorite, genres, releaseYear, filePath, trackNumber, discNumber, dateAddedMs)
 
 // Subsonic names the cover by its id parameter, Jellyfin by the item in its path.
 internal fun coverId(link: String?): String? {

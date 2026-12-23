@@ -53,11 +53,14 @@ fun List<Song>.filterBySource(filter: LibrarySourceFilter): List<Song> = when (f
     LibrarySourceFilter.JELLYFIN -> filter { it.source == MusicSource.Jellyfin }
 }
 
-enum class SortKind(@DrawableRes val iconRes: Int) {
+enum class SortKind(@DrawableRes val iconRes: Int, val numeric: Boolean = false) {
     TEXT(R.drawable.lucide_ic_arrow_up_down),
-    COUNT(R.drawable.lucide_ic_hash),
+    COUNT(R.drawable.lucide_ic_hash, numeric = true),
     ALBUM(R.drawable.lucide_ic_disc_3),
-    ARTIST(R.drawable.lucide_ic_mic_vocal)
+    ARTIST(R.drawable.lucide_ic_mic_vocal),
+    YEAR(R.drawable.lucide_ic_calendar_days, numeric = true),
+    DURATION(R.drawable.lucide_ic_timer, numeric = true),
+    DATE(R.drawable.lucide_ic_clock, numeric = true)
 }
 
 interface SortOption {
@@ -72,7 +75,10 @@ enum class ArtistSortOrder(override val labelRes: Int, override val kind: SortKi
 enum class AlbumSortOrder(override val labelRes: Int, override val kind: SortKind) : SortOption {
     ALBUM(AppR.string.library_sort_album, SortKind.ALBUM),
     ARTIST(AppR.string.library_sort_artist, SortKind.ARTIST),
-    SONG_COUNT(AppR.string.library_sort_song_count, SortKind.COUNT)
+    SONG_COUNT(AppR.string.library_sort_song_count, SortKind.COUNT),
+    YEAR(AppR.string.library_sort_year, SortKind.YEAR),
+    DURATION(AppR.string.library_sort_duration, SortKind.DURATION),
+    DATE_ADDED(AppR.string.library_sort_date_added, SortKind.DATE)
 }
 enum class GenreSortOrder(override val labelRes: Int, override val kind: SortKind) : SortOption {
     NAME(AppR.string.library_sort_name, SortKind.TEXT),
@@ -95,10 +101,26 @@ fun FolderSortOrder.comparator(): Comparator<FolderGroup> = when (this) {
     FolderSortOrder.SONG_COUNT -> compareBy { it.songs.size }
 }
 
-fun AlbumSortOrder.comparator(): Comparator<AlbumGroup> = when (this) {
-    AlbumSortOrder.ALBUM -> compareBy { it.album.sortKey() }
-    AlbumSortOrder.ARTIST -> compareBy { it.artist.sortKey() }
-    AlbumSortOrder.SONG_COUNT -> compareBy { it.songs.size }
+internal fun AlbumGroup.year(): Int? = songs.mapNotNull { it.releaseYear }.maxOrNull()
+internal fun AlbumGroup.addedMs(): Long? = songs.maxOf { it.dateAddedMs }.takeIf { it > 0 }
+
+/** Albums with no year or date added go last either way. */
+fun AlbumSortOrder.comparator(direction: SortDirection): Comparator<AlbumGroup> {
+    val byKey: Comparator<AlbumGroup> = when (this) {
+        AlbumSortOrder.ALBUM -> compareBy { it.album.sortKey() }
+        AlbumSortOrder.ARTIST -> compareBy { it.artist.sortKey() }
+        AlbumSortOrder.SONG_COUNT -> compareBy { it.songs.size }
+        AlbumSortOrder.YEAR -> compareBy { it.year() }
+        AlbumSortOrder.DURATION -> compareBy { group -> group.songs.sumOf { it.durationMs } }
+        AlbumSortOrder.DATE_ADDED -> compareBy { it.addedMs() }
+    }
+    val missing: (AlbumGroup) -> Boolean = when (this) {
+        AlbumSortOrder.YEAR -> { group -> group.year() == null }
+        AlbumSortOrder.DATE_ADDED -> { group -> group.addedMs() == null }
+        else -> { _ -> false }
+    }
+    return compareBy(missing).then(if (direction == SortDirection.DESCENDING) byKey.reversed() else byKey)
+        .thenBy { it.album.sortKey() }
 }
 
 fun GenreSortOrder.comparator(): Comparator<GenreGroup> = when (this) {

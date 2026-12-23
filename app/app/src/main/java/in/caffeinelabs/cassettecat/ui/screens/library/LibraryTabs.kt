@@ -301,11 +301,7 @@ internal fun AlbumsTabContent(
     val preferences by appPreferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = AppPreferences())
     val gridColumns = adaptiveColumns(preferences.gridColumnCount)
 
-    val albums = remember(groups, sortOrder, sortDirection) {
-        val comparator = sortOrder.comparator()
-            .let { if (sortDirection == SortDirection.DESCENDING) it.reversed() else it }
-        groups.sortedWith(comparator)
-    }
+    val albums = remember(groups, sortOrder, sortDirection) { groups.sortedWith(sortOrder.comparator(sortDirection)) }
 
     if (albums.isEmpty()) {
         EmptyState(

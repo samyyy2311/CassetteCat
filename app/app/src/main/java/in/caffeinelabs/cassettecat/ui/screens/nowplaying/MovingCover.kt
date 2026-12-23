@@ -31,6 +31,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import `in`.caffeinelabs.cassettecat.data.library.MusicSource
+import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.rememberSystemAnimationsOff
@@ -39,7 +41,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
-/** Moving covers the listener picked, by album id. The app keeps read access to each file it was given. */
+/** Two servers can use the same album id, so a server album's name is part of its key. */
+internal val Song.movingCoverKey: String
+    get() = if (source == MusicSource.Subsonic || source == MusicSource.Jellyfin) "$albumId\n${album.trim().lowercase()}" else albumId
+
+/** Covers saved before the name was part of the key go to the first album shown with that id. */
+internal fun Map<String, String>.withCoverMovedTo(song: Song): Map<String, String> {
+    val old = this[song.albumId] ?: return this
+    val key = song.movingCoverKey
+    return if (key == song.albumId || key in this) this else this - song.albumId + (key to old)
+}
+
+/** Moving covers the listener picked, by [movingCoverKey]. The app keeps read access to each file it was given. */
 internal object MovingCovers {
     private var covers: MutableStateFlow<Map<String, String>>? = null
 
@@ -50,18 +63,27 @@ internal object MovingCovers {
         prefs(context).all.mapNotNull { (album, uri) -> (uri as? String)?.let { album to it } }.toMap()
     ).also { covers = it }
 
-    fun set(context: Context, albumId: String, uri: Uri) {
-        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        remove(context, albumId)
-        prefs(context).edit { putString(albumId, uri.toString()) }
-        (all(context) as MutableStateFlow).value += albumId to uri.toString()
+    @Synchronized
+    fun moveOldKey(context: Context, song: Song) {
+        val flow = all(context) as MutableStateFlow
+        val moved = flow.value.withCoverMovedTo(song)
+        if (moved === flow.value) return
+        prefs(context).edit { remove(song.albumId).putString(song.movingCoverKey, moved[song.movingCoverKey]) }
+        flow.value = moved
     }
 
-    fun remove(context: Context, albumId: String) {
+    fun set(context: Context, key: String, uri: Uri) {
+        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        remove(context, key)
+        prefs(context).edit { putString(key, uri.toString()) }
+        (all(context) as MutableStateFlow).value += key to uri.toString()
+    }
+
+    fun remove(context: Context, key: String) {
         val flow = all(context) as MutableStateFlow
-        val old = flow.value[albumId] ?: return
-        prefs(context).edit { remove(albumId) }
-        flow.value -= albumId
+        val old = flow.value[key] ?: return
+        prefs(context).edit { remove(key) }
+        flow.value -= key
         if (old !in flow.value.values) {
             runCatching { context.contentResolver.releasePersistableUriPermission(old.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         }
@@ -70,10 +92,10 @@ internal object MovingCovers {
 
 /** Drawn over the cover; moves only while [playing], and stays still under battery saver or reduced motion. */
 @Composable
-internal fun MovingCover(albumId: String, playing: Boolean, modifier: Modifier = Modifier) {
+internal fun MovingCover(song: Song, playing: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val covers by remember { MovingCovers.all(context) }.collectAsStateWithLifecycle()
-    val uri = covers[albumId]?.toUri() ?: return
+    val uri = covers[song.movingCoverKey]?.toUri() ?: return
     val powerManager = remember { context.getSystemService(PowerManager::class.java) }
     var powerSaving by remember { mutableStateOf(powerManager.isPowerSaveMode) }
     DisposableEffect(Unit) {

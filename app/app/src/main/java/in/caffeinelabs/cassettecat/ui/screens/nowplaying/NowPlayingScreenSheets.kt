@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +81,7 @@ internal fun NowPlayingScreenSheetsHost(
 ) {
     val scope = rememberCoroutineScope()
     val movingCovers by remember { MovingCovers.all(context) }.collectAsStateWithLifecycle()
+    LaunchedEffect(song?.movingCoverKey) { song?.let { MovingCovers.moveOldKey(context, it) } }
     var movingCoverAlbum by rememberSaveable { mutableStateOf<String?>(null) }
     val pickMovingCover = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val album = movingCoverAlbum
@@ -114,14 +116,14 @@ internal fun NowPlayingScreenSheetsHost(
                 onOpenSleepTimer = { sheetState.showSleepTimerPicker = true },
                 onOpenDriveMode = onNavigateToDriveMode,
                 onSearchCoverOnline = { sheetState.showCoverSearch = true },
-                hasMovingCover = currentSong.albumId in movingCovers,
+                hasMovingCover = currentSong.movingCoverKey in movingCovers,
                 onPickMovingCover = {
-                    movingCoverAlbum = currentSong.albumId
+                    movingCoverAlbum = currentSong.movingCoverKey
                     // Moving GIF and WebP need Android 9's image decoder.
                     val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) arrayOf("video/mp4", "image/gif", "image/webp") else arrayOf("video/mp4")
                     pickMovingCover.launch(types)
                 },
-                onRemoveMovingCover = { MovingCovers.remove(context, currentSong.albumId) },
+                onRemoveMovingCover = { MovingCovers.remove(context, currentSong.movingCoverKey) },
                 onDismiss = { sheetState.showMenu = false }
             )
         }
