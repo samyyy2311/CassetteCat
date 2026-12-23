@@ -143,7 +143,6 @@ fun CustomizationScreen(
 
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_title), onBack)
-        Spacer(Modifier.height(16.dp))
         SettingsSection {
             NavigationRow(
                 title = stringResource(AppR.string.customization_theme),
@@ -253,7 +252,7 @@ object CustomizationRoute {
 private fun Modifier.categoryModifier(listBottomPadding: Dp) = this
     .fillMaxSize()
     .verticalScroll(rememberScrollState())
-    .padding(top = 8.dp, bottom = listBottomPadding + 32.dp)
+    .padding(bottom = listBottomPadding + 32.dp)
 
 @Composable
 fun CustomizationThemeScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier, listBottomPadding: Dp = 0.dp) {
@@ -261,7 +260,6 @@ fun CustomizationThemeScreen(viewModel: SettingsViewModel, onBack: () -> Unit, m
     val prefs = uiState.preferences
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_theme), onBack)
-        Spacer(Modifier.height(16.dp))
         SettingsSection {
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_effects),
@@ -526,7 +524,6 @@ fun CustomizationStartupLibraryScreen(
     val visibleNavTabs = prefs.navTabOrder.count { it !in prefs.hiddenNavTabs }
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_startup_library), onBack)
-        Spacer(Modifier.height(16.dp))
         SettingsSection {
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_start_screen),
@@ -591,7 +588,6 @@ fun CustomizationNowPlayingScreen(viewModel: SettingsViewModel, onBack: () -> Un
     val prefs = uiState.preferences
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_now_playing), onBack)
-        Spacer(Modifier.height(16.dp))
         SettingsSection(title = stringResource(AppR.string.customization_section_player)) {
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_player_controls),
@@ -688,7 +684,6 @@ fun CustomizationAudioEngineScreen(viewModel: SettingsViewModel, onBack: () -> U
     val prefs = uiState.preferences
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_audio_engine), onBack)
-        Spacer(Modifier.height(16.dp))
         SettingsSection {
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_crossfade_duration),
@@ -786,7 +781,6 @@ fun CustomizationGesturesScreen(viewModel: SettingsViewModel, onBack: () -> Unit
     val prefs = uiState.preferences
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_gestures), onBack)
-        Spacer(Modifier.height(16.dp))
         SettingsSection {
             ToggleRow(
                 title = stringResource(AppR.string.customization_mini_swipe),
@@ -864,7 +858,6 @@ fun CustomizationPlaybackScreen(
     val prefs = uiState.preferences
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_playback), onBack)
-        Spacer(Modifier.height(16.dp))
         SettingsSection {
             NavigationRow(
                 title = stringResource(AppR.string.settings_sleep_timer),
@@ -930,7 +923,6 @@ fun CustomizationLyricsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, 
     val prefs = uiState.preferences
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_lyrics), onBack)
-        Spacer(Modifier.height(16.dp))
         SettingsSection {
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_lyrics_font_size),
@@ -1047,7 +1039,6 @@ fun CustomizationStorageScreen(
 
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_storage), onBack)
-        Spacer(Modifier.height(16.dp))
         SettingsSection {
             ToggleRow(
                 title = stringResource(AppR.string.download_rules_liked),
@@ -1188,7 +1179,6 @@ fun CustomizationHomeFeedScreen(viewModel: SettingsViewModel, onBack: () -> Unit
     val prefs = uiState.preferences
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_home_feed), onBack)
-        Spacer(Modifier.height(16.dp))
         SettingsSection {
             prefs.homeSectionOrder.forEachIndexed { index, section ->
                 val checked = when (section) {
@@ -1227,7 +1217,6 @@ fun CustomizationLibraryTabsScreen(viewModel: SettingsViewModel, onBack: () -> U
     val visibleTabs = prefs.libraryTabOrder.filterNot { it in prefs.hiddenLibraryTabs }
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_library_tabs), onBack)
-        Spacer(Modifier.height(16.dp))
         SettingsSection {
             prefs.libraryTabOrder.forEachIndexed { index, tab ->
                 OrderableToggleRow(
@@ -1252,7 +1241,6 @@ fun CustomizationNavTabsScreen(viewModel: SettingsViewModel, onBack: () -> Unit,
     val prefs = uiState.preferences
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_nav_tabs), onBack)
-        Spacer(Modifier.height(16.dp))
         SettingsSection {
             prefs.navTabOrder.forEachIndexed { index, tab ->
                 OrderableToggleRow(
@@ -1430,31 +1418,10 @@ fun <T> SheetPickerRow(
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.38f)
             .then(if (enabled) Modifier.tapScale { open = true } else Modifier)
-            .padding(horizontal = 24.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
-        }
+        SettingLabel(iconRes, iconTint, title, subtitle)
         Spacer(Modifier.width(10.dp))
         Row(
             modifier = Modifier

@@ -386,7 +386,8 @@ fun LibraryScreen(
                                 val offlineText = stringResource(AppR.string.library_offline)
                                 val subtitleText = when {
                                     isOffline -> "$baseCountText · $offlineText"
-                                    sourceFilter != LibrarySourceFilter.ALL -> "$baseCountText · ${sourceFilter.displayName()}"
+                                    // The picker below already names the source when it's shown.
+                                    sourceFilter != LibrarySourceFilter.ALL && availableSources.size <= 1 -> "$baseCountText · ${sourceFilter.displayName()}"
                                     else -> baseCountText
                                 }
                                 Text(

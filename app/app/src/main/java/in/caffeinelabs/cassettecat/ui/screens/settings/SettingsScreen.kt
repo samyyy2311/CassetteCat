@@ -193,7 +193,7 @@ fun SettingsScreen(
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
 
         SettingsSection(title = stringResource(AppR.string.settings_library_section)) {
             NavigationRow(
@@ -251,7 +251,7 @@ fun SettingsScreen(
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
 
         SettingsSection(title = stringResource(AppR.string.settings_servers_section)) {
             OfflineBlackoutRow(uiState.services.offlineBlackoutMode, viewModel::setOfflineBlackoutMode)
@@ -307,7 +307,7 @@ fun SettingsScreen(
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
 
         SettingsSection(title = stringResource(AppR.string.settings_devices_section)) {
             NavigationRow(
@@ -327,7 +327,7 @@ fun SettingsScreen(
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
 
         SettingsSection(title = stringResource(AppR.string.settings_privacy_data_section)) {
             NavigationRow(
@@ -390,7 +390,7 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
 
         SettingsSection(title = stringResource(AppR.string.settings_support_about_section)) {
             NavigationRow(
@@ -508,13 +508,13 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsHeader(modifier: Modifier = Modifier) {
-    Column(modifier = modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
-        Text(stringResource(AppR.string.settings_title), style = MaterialTheme.typography.headlineMedium)
+    Column(modifier = modifier.padding(horizontal = 24.dp)) {
+        Text(stringResource(AppR.string.settings_title), style = MaterialTheme.typography.headlineSmall)
         Text(
             stringResource(AppR.string.settings_subtitle),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp)
+            modifier = Modifier.padding(top = 2.dp)
         )
     }
 }
@@ -722,7 +722,8 @@ private fun RowsSheet(title: String, onDismiss: () -> Unit, content: @Composable
     ) {
         Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-            content()
+            // The rows' own 20 dp comes to the title's 24.
+            Column(Modifier.padding(horizontal = 4.dp), content = content)
         }
     }
 }

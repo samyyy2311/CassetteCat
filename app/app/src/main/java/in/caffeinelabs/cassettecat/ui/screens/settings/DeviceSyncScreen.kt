@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,11 +43,9 @@ import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
-import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryUiState
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryViewModel
 import `in`.caffeinelabs.cassettecat.ui.screens.onboarding.PairingViewModel
-import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 
 @Composable
 fun DeviceSyncScreen(
@@ -73,29 +72,16 @@ fun DeviceSyncScreen(
     val pendingIds = remember(pending) { pending?.map { it.id }?.toSet() }
 
     Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, end = 24.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PressDepthIconButton(
-                iconRes = R.drawable.lucide_ic_chevron_left,
-                contentDescription = stringResource(AppR.string.action_back),
-                onClick = onBack
+        PageHeader(
+            stringResource(AppR.string.device_sync_title),
+            onBack,
+            subtitle = if (pending == null) "" else pluralStringResource(
+                AppR.plurals.device_sync_summary,
+                localSongs.size,
+                localSongs.size - missing.size,
+                localSongs.size
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(AppR.string.device_sync_title), style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    if (pending == null) "" else pluralStringResource(
-                        AppR.plurals.device_sync_summary,
-                        localSongs.size,
-                        localSongs.size - missing.size,
-                        localSongs.size
-                    ),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        )
 
         if (localSongs.isEmpty()) {
             EmptyState(

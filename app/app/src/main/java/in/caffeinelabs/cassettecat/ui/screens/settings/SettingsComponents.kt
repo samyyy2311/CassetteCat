@@ -55,23 +55,29 @@ import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 
 @Composable
+internal fun SettingsSectionTitle(title: String) {
+    Text(
+        text = title.uppercase(),
+        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.2.sp),
+        color = MaterialTheme.colorScheme.tertiary,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
+    )
+}
+
+@Composable
 fun SettingsSection(
     title: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         if (title != null) {
-            Text(
-                text = title.uppercase(),
-                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.2.sp),
-                color = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
-            )
+            SettingsSectionTitle(title)
             Spacer(Modifier.height(2.dp))
         }
         Column(
             modifier = Modifier
                 .padding(horizontal = 16.dp)
+                .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
@@ -93,7 +99,13 @@ fun SettingsDivider(
 }
 
 @Composable
-private fun RowScope.SettingLabel(iconRes: Int, iconTint: Color, title: String, subtitle: String) {
+internal fun RowScope.SettingLabel(
+    iconRes: Int,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
+) {
     Icon(
         painter = painterResource(iconRes),
         contentDescription = null,
@@ -106,7 +118,7 @@ private fun RowScope.SettingLabel(iconRes: Int, iconTint: Color, title: String, 
         Text(
             subtitle,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = subtitleColor
         )
     }
 }

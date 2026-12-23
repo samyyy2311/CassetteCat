@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
 import androidx.compose.ui.semantics.Role
 import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
 import androidx.compose.foundation.background
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,12 +63,14 @@ import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryUiState
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryViewModel
-import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticToggle
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import kotlinx.coroutines.launch
 
 private val downloadLimitOptions = DOWNLOAD_CACHE_LIMIT_OPTIONS_MB.map { it * 1024L * 1024 }
+
+// Lines a button's icon up with the plain icons in the rows; the button keeps its size.
+private val ICON_INSET = 12.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -125,32 +129,17 @@ fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modi
     var showStorageLimitPicker by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, end = 24.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+        PageHeader(
+            stringResource(AppR.string.downloads_title),
+            onBack,
+            subtitle = stringResource(AppR.string.downloads_storage_used, formatBytes(totalBytes), formatBytes(maxCacheBytes))
         ) {
-            PressDepthIconButton(
-                iconRes = R.drawable.lucide_ic_chevron_left,
-                contentDescription = stringResource(AppR.string.action_back),
-                onClick = onBack
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(AppR.string.downloads_title), style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    stringResource(
-                        AppR.string.downloads_storage_used,
-                        formatBytes(totalBytes),
-                        formatBytes(maxCacheBytes)
-                    ),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
             if (completed.isNotEmpty()) {
                 PressDepthIconButton(
                     iconRes = R.drawable.lucide_ic_trash_2,
                     contentDescription = stringResource(AppR.string.downloads_remove_all_description),
-                    onClick = { showRemoveAllConfirm = true }
+                    onClick = { showRemoveAllConfirm = true },
+                    modifier = Modifier.offset(x = ICON_INSET)
                 )
             }
         }
@@ -456,7 +445,8 @@ private fun ActiveDownloadRow(song: Song, download: Download, onRemove: () -> Un
         PressDepthIconButton(
             iconRes = R.drawable.lucide_ic_x,
             contentDescription = stringResource(AppR.string.downloads_cancel_download),
-            onClick = onRemove
+            onClick = onRemove,
+            modifier = Modifier.offset(x = ICON_INSET)
         )
     }
 }
@@ -485,7 +475,8 @@ private fun DownloadedSongRow(song: Song, bytes: Long, onRemove: () -> Unit) {
         PressDepthIconButton(
             iconRes = R.drawable.lucide_ic_trash_2,
             contentDescription = stringResource(AppR.string.downloads_remove_download),
-            onClick = onRemove
+            onClick = onRemove,
+            modifier = Modifier.offset(x = ICON_INSET)
         )
     }
 }

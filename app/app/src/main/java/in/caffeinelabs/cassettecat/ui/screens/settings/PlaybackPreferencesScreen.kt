@@ -49,7 +49,7 @@ fun PlaybackPreferencesScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(top = 8.dp, bottom = listBottomPadding + 40.dp)
+            .padding(bottom = listBottomPadding + 40.dp)
     ) {
         PageHeader(stringResource(AppR.string.sleep_timer_title), onBack)
 
@@ -57,8 +57,10 @@ fun PlaybackPreferencesScreen(
             text = stringResource(AppR.string.sleep_timer_description),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = 24.dp)
         )
+
+        Spacer(Modifier.height(24.dp))
 
         SettingsSection(title = stringResource(AppR.string.sleep_timer_set_section)) {
             SleepTimerRow(
@@ -75,6 +77,8 @@ fun PlaybackPreferencesScreen(
                 if (index != sleepDurations.lastIndex) SettingsDivider(startPadding = 24.dp)
             }
         }
+
+        Spacer(Modifier.height(24.dp))
 
         SettingsSection(title = stringResource(AppR.string.sleep_timer_behavior_section)) {
             ToggleRow(
@@ -105,6 +109,7 @@ fun PlaybackPreferencesScreen(
         }
 
         if (sleepTimerEndMs != null) {
+            Spacer(Modifier.height(24.dp))
             SettingsSection(title = stringResource(AppR.string.sleep_timer_active_section)) {
                 SleepTimerRow(
                     label = stringResource(AppR.string.sleep_timer_active),

@@ -97,6 +97,8 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
             }
         }
 
+        Spacer(Modifier.height(24.dp))
+
         SettingsSection(title = stringResource(AppR.string.privacy_server_credentials), content = {
             Text(
                 stringResource(AppR.string.privacy_server_credentials_description),
@@ -112,7 +114,7 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
             }
         })
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(24.dp))
 
         SettingsSection(title = stringResource(AppR.string.privacy_diagnostics)) {
             ActionRow(
@@ -125,7 +127,7 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
             )
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(24.dp))
 
         SettingsSection(title = stringResource(AppR.string.privacy_online_policy)) {
             NavigationRow(
