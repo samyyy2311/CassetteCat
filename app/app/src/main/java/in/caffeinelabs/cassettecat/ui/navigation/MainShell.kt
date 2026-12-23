@@ -1325,6 +1325,7 @@ fun MainShell(
                 },
                 onSetUpDesktop = {
                     showDevices = false
+                    if (isSheetExpanded) scope.launch { scaffoldState.bottomSheetState.partialExpand() }
                     navController.navigate(MainRoute.DESKTOP_REMOTE) { launchSingleTop = true }
                 },
                 onDismiss = { showDevices = false }
