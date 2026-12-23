@@ -1082,6 +1082,22 @@
         <item quantity="one">Sent to your computer: %1$d of %2$d song</item>
         <item quantity="other">Sent to your computer: %1$d of %2$d songs</item>
     </plurals>
+    <string name="playlist_action_save_to_listenbrainz">Save to ListenBrainz</string>
+    <string name="playlist_action_save_to_listenbrainz_desc">Makes a new private playlist there</string>
+    <string name="toast_listenbrainz_saving">Saving to ListenBrainz…</string>
+    <plurals name="toast_listenbrainz_saved">
+        <item quantity="one">Saved %1$d of %2$d song to ListenBrainz</item>
+        <item quantity="other">Saved %1$d of %2$d songs to ListenBrainz</item>
+    </plurals>
+    <plurals name="toast_listenbrainz_partial">
+        <item quantity="one">Saving stopped partway. The playlist on ListenBrainz has at least %1$d of %2$d song.</item>
+        <item quantity="other">Saving stopped partway. The playlist on ListenBrainz has at least %1$d of %2$d songs.</item>
+    </plurals>
+    <string name="toast_listenbrainz_none_found">ListenBrainz doesn’t know any of these songs, so nothing was saved.</string>
+    <string name="toast_listenbrainz_sign_in">ListenBrainz didn’t accept your sign-in, so nothing was saved. Connect again in Settings, Scrobbling.</string>
+    <string name="toast_listenbrainz_unreachable">Couldn’t reach ListenBrainz, so nothing was saved.</string>
+    <string name="toast_listenbrainz_failed">ListenBrainz couldn’t save this playlist. Try again later.</string>
+    <string name="toast_listenbrainz_unknown">ListenBrainz didn’t answer. Check there for the playlist before you try again.</string>
     <string name="library_share">Share</string>
     <string name="library_select_all">Select All</string>
     <string name="library_queue">Queue</string>

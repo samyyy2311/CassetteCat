@@ -8,6 +8,7 @@ The full privacy policy for CassetteCat, covering the Android app, the desktop a
 - **Online services.** Lyrics (LRCLIB), artwork and artist details (Deezer, TheAudioDB, MusicBrainz, Cover Art Archive, Apple iTunes search, Wikipedia), internet radio (Radio Browser) and update checks (GitHub) get only the song, artist, album or search the request needs. Each can be switched off in **Settings**.
 - **Scrobbling.** Last.fm, Libre.fm and ListenBrainz are off until you sign in, and then receive the songs you play. Libre.fm and ListenBrainz also receive the loves for songs you like.
 - **On your own network.** The Listening Room, the paired computer (playback, likes, playlists, one Listening Record and a daily backup) and the CassetteCat Player talk over your Wi-Fi only.
+- **Playlists you save to ListenBrainz.** Only when you choose Save to ListenBrainz: the playlist's name and its songs' titles, artists and albums are sent there, and the new playlist is private.
 - **Offline Blackout Mode** turns off every online request at once.
 - **Deleting your data:** **Settings > Privacy & Security** deletes your Listening Record or every saved server login, and clearing the app's storage or uninstalling removes everything.
 

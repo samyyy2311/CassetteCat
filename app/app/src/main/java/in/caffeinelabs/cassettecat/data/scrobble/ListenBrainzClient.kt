@@ -21,7 +21,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
 
 private const val API_BASE = "https://api.listenbrainz.org/1"
 private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
@@ -66,6 +68,20 @@ private data class SubmitListenRequest(
     @SerialName("listen_type") val listenType: String,
     val payload: List<ListenPayload>
 )
+
+internal const val LOOKUP_PATH = "metadata/lookup/"
+
+/** Only a lookup may be sent again after a dropped connection, as others could make a playlist or add its songs twice. */
+internal fun playlistRequestBody(path: String, json: String): RequestBody {
+    val body = json.toRequestBody(JSON_MEDIA_TYPE)
+    if (path == LOOKUP_PATH) return body
+    return object : RequestBody() {
+        override fun contentType() = body.contentType()
+        override fun contentLength() = body.contentLength()
+        override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
+        override fun isOneShot() = true
+    }
+}
 
 class ListenBrainzClient {
 
@@ -163,6 +179,18 @@ class ListenBrainzClient {
             } while (offset < total)
             keys
         }.onFailure { Log.w("ListenBrainz", "Couldn't read the loved recordings", it) }.getOrNull()
+    }
+
+    internal suspend fun post(token: String, path: String, body: String): ListenBrainzAnswer = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("$API_BASE/$path")
+            .header("Authorization", "Token ${token.trim()}")
+            .post(playlistRequestBody(path, body))
+            .build()
+        sharedHttpClient.newCall(request).execute().use {
+            if (!it.isSuccessful) Log.w("ListenBrainz", "Playlist request refused: ${it.code}")
+            ListenBrainzAnswer(it.code, it.body.string(), it.header("X-RateLimit-Reset-In")?.toLongOrNull())
+        }
     }
 
     /** [problem] is empty on success; [retry] is set for a refused token. */

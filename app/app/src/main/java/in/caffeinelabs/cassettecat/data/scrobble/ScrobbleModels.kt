@@ -8,7 +8,9 @@ data class ListenBrainzConfig(
     val userToken: String = "",
     val userName: String = "",
     val problem: String = ""
-)
+) {
+    val canSavePlaylists: Boolean get() = enabled && userToken.isNotBlank()
+}
 
 enum class ScrobbleAccount(val id: String) {
     LIBRE_FM("librefm"),
