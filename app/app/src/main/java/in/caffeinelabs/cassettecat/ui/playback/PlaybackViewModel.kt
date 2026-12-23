@@ -9,6 +9,7 @@ import android.os.SystemClock
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.Player
 import `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
@@ -32,6 +33,7 @@ import `in`.caffeinelabs.cassettecat.data.playback.EmbeddedLyricsLoader
 import `in`.caffeinelabs.cassettecat.data.playback.LocalLrcLoader
 import `in`.caffeinelabs.cassettecat.data.playback.LrcLibClient
 import `in`.caffeinelabs.cassettecat.data.playback.LyricLine
+import `in`.caffeinelabs.cassettecat.data.playback.AUTOPLAY_REFILL_AT
 import `in`.caffeinelabs.cassettecat.data.playback.AutoplayPicker
 import `in`.caffeinelabs.cassettecat.data.playback.fromChosenSource
 import `in`.caffeinelabs.cassettecat.data.playback.PlaybackRepository
@@ -88,7 +90,6 @@ private const val QUEUE_UNDO_MS = 5_000L
 
 private data class LyricsRequest(val song: Song?, val embeddedLyrics: String?, val lrcLibEnabled: Boolean, val tracksLoaded: Boolean)
 
-private const val HANDOFF_QUEUE_LIMIT = 100
 // Guests leave a room whose messages are too long for them.
 private const val ROOM_QUEUE_LIMIT = 100
 
@@ -447,7 +448,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             desktop.setControlling(false)
             return false
         }
-        if (desktop.handOff(songs.take(HANDOFF_QUEUE_LIMIT), 0, true)) return true
+        if (handOff(songs, 0, true)) return true
         stopControllingDesktop()
         return false
     }
@@ -473,7 +474,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         mixStart?.cancel()
         mixStart = viewModelScope.launch {
             val seed = pickSeed()
-            val picks = pickSongs(seed, setOf(seed.id) + repository.skipTracker.skippedSongIds(), seed, soundsAlike(seed))
+            val picks = pickSongs(listOf(seed), emptySet(), repository.skipTracker.skippedSongIds(), seed, soundsAlike(seed))
             if (!isActive) return@launch
             // Set first, so the mix's own first song isn't read as leaving it.
             mix = InstantMix(seed, picks.mapTo(mutableSetOf(seed.id)) { it.id })
@@ -564,15 +565,30 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val local = localState.value
         val current = local.currentSong
         val handedOver = current == null || current.source == MusicSource.Radio || current.isFromAnotherDevice ||
-            desktop.handOff(listOf(current) + local.upNext.take(HANDOFF_QUEUE_LIMIT), repository.currentPositionMs(), local.isPlaying)
+            handOff(listOf(current) + local.upNext, repository.currentPositionMs(), local.isPlaying)
         if (handedOver) desktop.setControlling(true)
         return handedOver
     }
 
-    fun transferToPhone(library: List<Song>) {
+    private suspend fun handOff(songs: List<Song>, positionMs: Long, playing: Boolean): Boolean {
+        val taken = desktop.handOff(songs, positionMs, playing)
+        if (taken in 1 until songs.size) {
+            val message = getApplication<Application>().getString(R.string.toast_some_queued_on_computer, taken, songs.size)
+            Toast.makeText(getApplication(), message, Toast.LENGTH_SHORT).show()
+        }
+        return taken > 0
+    }
+
+    suspend fun transferToPhone(library: List<Song>) {
         mixStart?.cancel()
+        var queue: List<Song>?
+        // Again if the song changed meanwhile, so the queue is the one after it.
+        do {
+            val song = desktop.controlledState.value?.currentSong
+            queue = desktop.wholeQueue()
+        } while (queue != null && desktop.controlledState.value?.currentSong != song)
         val remote = desktop.controlledState.value
-        val matched = remote?.currentSong?.let { matchInLibrary(listOf(it) + remote.upNext, library) }.orEmpty()
+        val matched = remote?.currentSong?.let { matchInLibrary(listOf(it) + (queue ?: remote.upNext), library) }.orEmpty()
         desktop.setControlling(false)
         if (matched.isEmpty() || isFollowingRoomHost()) return
         desktop.sendAction("pause")
@@ -581,6 +597,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         givenStartId = matched.first().id
         viewModelScope.launch {
             repository.playQueue(matched, startIndex = 0, startPositionMs = positionMs, playWhenReady = playing)
+            _positionMs.value = repository.currentPositionMs()
         }
     }
 
@@ -604,22 +621,51 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         if (!desktop.playFromQueue(song) && !isFollowingRoomHost()) repository.playFromQueue(song)
     }
 
+    fun loadMoreUpNext() {
+        if (controlledDesktop.value != null) desktop.loadMoreQueue()
+    }
+
     fun moveInUpNext(fromIndex: Int, toIndex: Int) {
         when {
             controlledDesktop.value != null -> desktop.moveInQueue(fromIndex, toIndex)
             !isFollowingRoomHost() -> repository.moveInUpNext(fromIndex, toIndex)
         }
     }
+    // True once added to the phone's queue; the computer's answer comes later, with its own message.
     // Kept even while a mix is picked, which would otherwise replace the queue.
     fun addToUpNext(songs: List<Song>): Boolean {
         mixStart?.cancel()
+        if (controlledDesktop.value != null) {
+            queueOnDesktop(songs, last = false)
+            return false
+        }
         return !isFollowingRoomHost() && repository.addToUpNext(songs)
     }
 
     fun addToEndOfQueue(songs: List<Song>): Boolean {
         mixStart?.cancel()
+        if (controlledDesktop.value != null) {
+            queueOnDesktop(songs, last = true)
+            return false
+        }
         return !isFollowingRoomHost() && repository.addToEndOfQueue(songs)
     }
+
+    fun queueOnDesktop(songs: List<Song>, last: Boolean) {
+        if (songs.isEmpty()) return
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val queued = desktop.addToQueue(songs, last)
+            val message = when {
+                queued == null -> app.getString(R.string.toast_computer_unreachable)
+                queued == 0 -> app.getString(R.string.toast_not_queued_on_computer)
+                queued < songs.size -> app.getString(R.string.toast_some_queued_on_computer, queued, songs.size)
+                else -> app.getString(if (last) R.string.toast_added_to_computer_queue else R.string.toast_playing_next_on_computer)
+            }
+            Toast.makeText(getApplication(), message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun removeFromUpNext(songId: String) {
         val song = playbackState.value.upNext.firstOrNull { it.id == songId }
         if (song != null && desktop.removeFromQueue(song)) return
@@ -810,7 +856,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         // Autoplay doesn't run in a room; a host's mix does.
         val role = listeningRoom.value.role
         if (role == ListeningRoomRole.GUEST || (role == ListeningRoomRole.HOST && mix == null)) return
-        if (localState.value.upNext.size > 1) return
+        val state = localState.value
+        if (state.upNext.size > AUTOPLAY_REFILL_AT || state.repeatMode != Player.REPEAT_MODE_OFF) return
+        if (state.currentSong?.source == MusicSource.Radio) return
         autoplayInFlight = true
         var picksDropped = false
         var endedWhilePicking = false
@@ -828,20 +876,21 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val state = localState.value
         val mix = mix
         val queue = repository.queueGeneration
-        val exclude = (state.history.map { it.id } + state.upNext.map { it.id } + repository.skipTracker.skippedSongIds() +
-            listOfNotNull(state.currentSong?.id)).toSet()
-        val seed = mix?.seed ?: state.currentSong
+        val earlier = repository.earlierInQueue()
+        val exclude = (listOfNotNull(state.currentSong) + state.upNext).mapTo(mutableSetOf()) { it.id }
+        val heard = (state.history + earlier).mapTo(mutableSetOf()) { it.id } + repository.skipTracker.skippedSongIds() + mix?.songIds.orEmpty()
+        // Only songs heard in this queue count, so a new one sets its own mood.
+        val seeds = mix?.let { listOf(it.seed) }
+            ?: (listOfNotNull(state.currentSong) + state.history.filter { it != state.currentSong && it in earlier }.take(4))
         val previous = state.upNext.lastOrNull() ?: state.currentSong
-        val soundsAlike = soundsAlike(seed)
-        val picks = pickSongs(seed, exclude + mix?.songIds.orEmpty(), previous, soundsAlike)
-            .ifEmpty { if (mix != null) pickSongs(seed, exclude, previous, soundsAlike) else emptyList() }
+        val picks = pickSongs(seeds, exclude, heard, previous, soundsAlike(seeds.firstOrNull()))
         if (mix !== this.mix || queue != repository.queueGeneration) return false
         mix?.songIds?.addAll(picks.map { it.id })
         if (picks.isNotEmpty()) {
             val latest = localState.value
             val isActivelyPlayingOrPreparing = latest.currentSong != null && (latest.isPlaying || latest.playWhenReady || latest.isBuffering)
             if (!(queueEnded || queueEndedWhilePicking) || isActivelyPlayingOrPreparing) {
-                repository.addToEndOfQueue(picks)
+                repository.addAutoplayPicks(picks)
             } else {
                 repository.continueWithAutoplay(picks)
             }
@@ -849,12 +898,14 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    private suspend fun pickSongs(seed: Song?, exclude: Set<String>, previous: Song?, soundsAlike: Map<String, Double>): List<Song> {
+    private suspend fun pickSongs(
+        seeds: List<Song>, exclude: Set<String>, heard: Set<String>, previous: Song?, soundsAlike: Map<String, Double>
+    ): List<Song> {
         val source = appPreferences.value.librarySourceFilter
         val library = librariesBySource.values.flatMap { library -> runCatching { library.getSongs() }.getOrDefault(emptyList()) }
             .fromChosenSource(source, streamingServerRepository.signedIn())
-        val picks = autoplayPicker.pick(library, seed, exclude, previous, soundsAlike)
-        return if (source == appPreferences.value.librarySourceFilter) picks else pickSongs(seed, exclude, previous, soundsAlike)
+        val picks = autoplayPicker.pick(library, seeds, exclude, heard, previous, soundsAlike)
+        return if (source == appPreferences.value.librarySourceFilter) picks else pickSongs(seeds, exclude, heard, previous, soundsAlike)
     }
 
     private suspend fun soundsAlike(seed: Song?): Map<String, Double> =

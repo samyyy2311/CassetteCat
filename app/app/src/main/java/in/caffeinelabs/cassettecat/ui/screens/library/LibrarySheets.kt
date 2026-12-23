@@ -31,7 +31,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -456,7 +455,9 @@ internal fun SongOptionsSheet(
     val context = activityContext.applicationContext
     val desktop = remember { DesktopRemoteRepository.getInstance(context) }
     val desktopState by desktop.state.collectAsStateWithLifecycle()
-    val canSendToDesktop = desktopState.address != null && !desktopState.offlineBlackout &&
+    val controlledDesktop by playbackViewModel.controlledDesktop.collectAsStateWithLifecycle()
+    // While controlling the computer, Play Next itself goes there.
+    val canSendToDesktop = desktopState.address != null && !desktopState.offlineBlackout && controlledDesktop == null &&
         song.source != MusicSource.Radio && song.source != MusicSource.Desktop
     val favoriteIds by remember { FavoritesRepository(context) }.favoriteIds.collectAsStateWithLifecycle(initialValue = emptySet())
     val isFavorite = song.isFavorite || song.id in favoriteIds
@@ -508,10 +509,7 @@ internal fun SongOptionsSheet(
                         title = stringResource(AppR.string.library_play_next_on_computer),
                         subtitle = stringResource(AppR.string.library_play_next_on_computer_description),
                         onClick = {
-                            desktop.playNext(song) { sent ->
-                                val message = if (sent) AppR.string.toast_playing_next_on_computer else AppR.string.toast_computer_unreachable
-                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                            }
+                            playbackViewModel.queueOnDesktop(listOf(song), last = false)
                             onDismiss()
                         }
                     )

@@ -22,6 +22,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.util.UUID
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.security.MessageDigest
 import java.security.cert.X509Certificate
 
@@ -103,6 +104,13 @@ data class PhoneCheckIn(
 
 @Serializable
 data class SharedLook(val theme: String, val accent: String? = null, val customColor: String? = null, val changedAt: Long)
+
+// Title and artist repeat the first song for older computers, which take only one.
+@Serializable
+private data class QueueSongsRequest(val title: String, val artist: String, val tracks: List<HandoffTrack>, val last: Boolean)
+
+@Serializable
+private data class QueueSongsReply(val queued: Int)
 
 @Serializable
 private data class HandoffReply(val played: Boolean = true)
@@ -359,10 +367,10 @@ class DeviceControlApiClient(
                 .getOrDefault(false)
         }
 
-    suspend fun getQueue(host: String, port: Int, token: String): List<DesktopQueueTrack>? =
+    suspend fun getQueue(host: String, port: Int, token: String, count: Int): List<DesktopQueueTrack>? =
         withContext(Dispatchers.IO) {
             runCatching {
-                val request = Request.Builder().url("${baseUrl(host, port, token)}/api/queue").withPairingCode(token).build()
+                val request = Request.Builder().url("${baseUrl(host, port, token)}/api/queue?count=$count").withPairingCode(token).build()
                 client(null).newCall(request).execute().use {
                     if (it.isSuccessful) sharedJson.decodeFromString<DesktopQueue>(it.body.string()).tracks else null
                 }
@@ -448,7 +456,8 @@ class DeviceControlApiClient(
             }.getOrDefault(PhoneCheckInReply())
         }
 
-    suspend fun handOff(host: String, port: Int, token: String, tracks: List<HandoffTrack>, positionMs: Long, playing: Boolean): Boolean =
+    /** Null when the computer refused the queue as too long. */
+    suspend fun handOff(host: String, port: Int, token: String, tracks: List<HandoffTrack>, positionMs: Long, playing: Boolean): Boolean? =
         withContext(Dispatchers.IO) {
             val handoff = HandoffRequest(tracks, index = 0, positionMs = positionMs, playing = playing)
             runCatching {
@@ -460,15 +469,33 @@ class DeviceControlApiClient(
                 client(null).newCall(request).execute().use {
                     // Older computers reply without a body.
                     val body = it.body.string()
-                    it.isSuccessful && (body.isBlank() || sharedJson.decodeFromString<HandoffReply>(body).played)
+                    if (it.code == 413) null
+                    else it.isSuccessful && (body.isBlank() || sharedJson.decodeFromString<HandoffReply>(body).played)
                 }
-            }.getOrDefault(false)
+            // Older computers can hang up before the phone reads that answer. A timeout isn't that.
+            }.getOrElse { error -> if (error is IOException && error !is InterruptedIOException) null else false }
         }
 
-    suspend fun playNextOnDesktop(host: String, port: Int, token: String, track: HandoffTrack): Boolean =
+    /** How many of [tracks] the computer had and queued, or null when it couldn't be reached. */
+    suspend fun queueOnDesktop(host: String, port: Int, token: String, tracks: List<HandoffTrack>, last: Boolean): Int? =
         withContext(Dispatchers.IO) {
-            runCatching { postJson(host, port, "/api/queue/next", track, HandoffTrack.serializer(), null, token) }
-                .getOrDefault(false)
+            val songs = QueueSongsRequest(tracks.first().title, tracks.first().artist, tracks, last)
+            runCatching {
+                val request = Request.Builder()
+                    .url("${baseUrl(host, port, token)}/api/queue/next")
+                    .post(sharedJson.encodeToString(QueueSongsRequest.serializer(), songs).toRequestBody("application/json".toMediaType()))
+                    .withPairingCode(token)
+                    .build()
+                client(null).newCall(request).execute().use {
+                    val body = it.body.string()
+                    when {
+                        !it.isSuccessful -> null
+                        // Older computers reply without a body.
+                        body.isBlank() -> 1
+                        else -> sharedJson.decodeFromString<QueueSongsReply>(body).queued
+                    }
+                }
+            }.getOrNull()
         }
 
     suspend fun getLikes(host: String, port: Int, token: String): DesktopLikes? =

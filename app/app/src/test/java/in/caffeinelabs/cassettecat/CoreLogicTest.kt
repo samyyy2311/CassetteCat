@@ -167,7 +167,8 @@ import kotlinx.coroutines.runBlocking
 import `in`.caffeinelabs.cassettecat.data.playback.AutoplayPicker
 import `in`.caffeinelabs.cassettecat.data.playback.ROOM_SONG_PREFIX
 import `in`.caffeinelabs.cassettecat.data.playback.carriesOnWhenClosed
-import `in`.caffeinelabs.cassettecat.data.playback.playedNear
+import `in`.caffeinelabs.cassettecat.data.playback.endOfChosen
+import `in`.caffeinelabs.cassettecat.data.playback.listeningAround
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.ui.screens.library.isExtendedCut
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.isSeekablePlayback
@@ -1223,8 +1224,8 @@ class CoreLogicTest {
     fun countsSongsPlayedWithinHalfAnHourOfTheSeed() {
         val seed = testSong("seed", artist = "A", title = "Seed")
         fun listen(minute: Long, title: String, artist: String = "B") = Listen(at = minute * 60_000L, title = title, artist = artist, ms = 1L)
-        val near = playedNear(
-            seed,
+        val hints = listeningAround(
+            listOf(seed),
             listOf(
                 listen(0, "Before"),
                 listen(20, "Seed", "A"),
@@ -1232,10 +1233,14 @@ class CoreLogicTest {
                 listen(60, "Too late"),
                 listen(100, "Seed", "A"),
                 listen(110, "After"),
-                listen(115, "Total", "B").copy(plays = 3)
-            )
+                listen(115, "Total", "B").copy(plays = 3),
+                listen(118, "After").copy(counted = false)
+            ),
+            now = 24 * 60 * 60_000L + 50 * 60_000L
         )
-        assertEquals(mapOf(songMatchKey("Before", "B") to 1, songMatchKey("After", "B") to 2), near)
+        assertEquals(mapOf(songMatchKey("Before", "B") to 1, songMatchKey("After", "B") to 2), hints.playedTogether.single())
+        assertEquals(setOf(songMatchKey("Too late", "B"), songMatchKey("Seed", "A"), songMatchKey("After", "B")), hints.playedRecently)
+        assertEquals(mapOf(songMatchKey("After", "B") to 1 / 7.0), hints.skipRates)
     }
 
     @Test
@@ -1258,8 +1263,29 @@ class CoreLogicTest {
         org.mockito.Mockito.`when`(stats.monthlyStats).thenReturn(flowOf(emptyMap()))
         val songs = (1..5).map { testSong("$it", title = "Song $it") }
         val picker = AutoplayPicker(stats)
-        assertEquals(listOf("3", "4", "5"), picker.pick(songs, songs[1], setOf("1", "2"), songs[1]).map { it.id }.sorted())
-        assertEquals(emptyList<Song>(), picker.pick(songs, songs[1], songs.map { it.id }.toSet(), songs[1]))
+        assertEquals(listOf("3", "4", "5"), picker.pick(songs, listOf(songs[1]), setOf("1"), emptySet(), songs[1]).map { it.id }.sorted())
+        assertEquals(emptyList<Song>(), picker.pick(songs, listOf(songs[1]), songs.map { it.id }.toSet(), emptySet(), songs[1]))
+        assertEquals(listOf("5"), picker.pick(songs, listOf(songs[1]), setOf("1"), setOf("3", "4"), songs[1]).map { it.id })
+        assertEquals(listOf("3", "4", "5"), picker.pick(songs, listOf(songs[1]), setOf("1"), setOf("3", "4", "5"), songs[1]).map { it.id }.sorted())
+        val ann = (100..139).map { testSong("$it", title = "Song $it", artist = "Ann") }
+        val related = (200..229).map { testSong("$it", title = "Song $it", artist = "Artist $it").copy(genres = listOf("Jazz")) }
+        val far = (300..499).map { testSong("$it", title = "Song $it", artist = "Artist $it") }
+        val seed = testSong("seed", artist = "Ann").copy(genres = listOf("Jazz"))
+        val mix = picker.pick(far + ann + related, listOf(seed), emptySet(), emptySet(), null)
+        assertEquals(20, mix.size)
+        assertTrue(mix.none { it in far })
+        assertTrue(mix.count { it in ann } <= 6)
+        val soundsAlike = ann.associate { it.id to 0.9 }
+        assertTrue(picker.pick(far + ann + related, listOf(seed), emptySet(), emptySet(), null, soundsAlike).count { it in ann } <= 6)
+    }
+
+    @Test
+    fun songsAddedByHandGoAheadOfAutoplayPicks() {
+        val queue = ('a'..'e').map { testSong("$it") }
+        assertEquals(3, endOfChosen(queue, 0, setOf("d", "e")))
+        assertEquals(5, endOfChosen(queue, 0, emptySet()))
+        assertEquals(5, endOfChosen(queue, 4, setOf("d", "e")))
+        assertEquals(5, endOfChosen(queue, 0, setOf("c")))
     }
 
     @Test

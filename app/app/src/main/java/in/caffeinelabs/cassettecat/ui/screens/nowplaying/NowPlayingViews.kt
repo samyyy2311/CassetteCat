@@ -457,6 +457,7 @@ internal fun NowPlayingQueueView(
                 onSaveQueue = onSaveQueue,
                 instantMixSeed = playbackViewModel.instantMixSeed.collectAsStateWithLifecycle().value,
                 onScrollDelta = onQueueScrollDelta,
+                onNearEnd = playbackViewModel::loadMoreUpNext,
                 bottomPaddingDp = 200.dp,
                 controlsVisible = chromeVisible,
                 onInteraction = onQueueInteraction,
