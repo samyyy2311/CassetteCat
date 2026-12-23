@@ -3,25 +3,25 @@ package `in`.caffeinelabs.cassettecat.data.stats
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.AppShortcutAction
 import `in`.caffeinelabs.cassettecat.BuildConfig
-import `in`.caffeinelabs.cassettecat.MainActivity
+import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.notifications.appNotification
+import `in`.caffeinelabs.cassettecat.data.playback.MediaLibraryTree
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.update.UpdateCheckResult
 import `in`.caffeinelabs.cassettecat.data.update.markUpdateNotified
 import `in`.caffeinelabs.cassettecat.data.update.updateToNotify
+import `in`.caffeinelabs.cassettecat.ui.components.loadSongArtwork
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.MIN_REWIND_MS
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.RecordPeriod
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.dueRewind
@@ -32,6 +32,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import `in`.caffeinelabs.cassettecat.R as AppR
 
@@ -104,7 +105,8 @@ class ListeningNotificationWorker(context: Context, params: WorkerParameters) : 
             val months = stats.monthlyStats.first().filterKeys { it.startsWith(prefix) }.values
             val ms = months.sumOf { it.listeningMs }
             if (ms >= MIN_REWIND_MS && months.any { month -> month.songPlayCounts.values.any { it > 0 } }) {
-                notifications.notify(REWIND_NOTIFICATION, rewindNotification(period, ms))
+                val topId = months.flatMap { it.songPlayCounts.entries }.groupBy({ it.key }, { it.value }).maxBy { it.value.sum() }.key
+                notifications.notify(REWIND_NOTIFICATION, rewindNotification(period, ms, librarySong(topId)))
                 preferences.setRewindNotified(period.key)
             }
         }
@@ -114,61 +116,54 @@ class ListeningNotificationWorker(context: Context, params: WorkerParameters) : 
             val week = stats.listens.first().filter { it.at >= since }
             val top = week.filter { it.counted }.groupBy { it.statsSongId }.maxByOrNull { (_, plays) -> plays.size }?.value?.first()
             val minutes = week.sumOf { it.ms } / 60_000
-            if (top != null && minutes > 0) notifications.notify(WEEKLY_NOTIFICATION, weeklyNotification(minutes, top.title))
+            if (top != null && minutes > 0) notifications.notify(WEEKLY_NOTIFICATION, weeklyNotification(minutes, top.title, librarySong(top.statsSongId)))
         }
     }
 
-    private fun rewindNotification(period: RecordPeriod, ms: Long): Notification {
+    private suspend fun rewindNotification(period: RecordPeriod, ms: Long, top: Song?): Notification {
         val context = applicationContext
         val name = when (period) {
             is RecordPeriod.InMonth -> period.month.month.getDisplayName(TextStyle.FULL_STANDALONE, Locale.getDefault())
             else -> period.year.toString()
         }
         val minutes = (ms / 60_000).toInt()
-        return NotificationCompat.Builder(context, REWIND_CHANNEL)
-            .setSmallIcon(R.drawable.lucide_ic_disc_3)
-            .setContentTitle(context.getString(AppR.string.notification_rewind_title, name))
-            .setContentText(context.resources.getQuantityString(AppR.plurals.home_rewind_minutes, minutes, NumberFormat.getIntegerInstance().format(minutes)))
-            .setContentIntent(openApp(REWIND_NOTIFICATION, AppShortcutAction.OPEN_REWIND, period.key))
-            .setAutoCancel(true)
-            .build()
+        val heard = context.resources.getQuantityString(AppR.plurals.home_rewind_minutes, minutes, NumberFormat.getIntegerInstance().format(minutes))
+        val text = listOfNotNull(heard, top?.let { context.getString(AppR.string.notification_most_played, it.title, it.artist) }).joinToString("\n")
+        return appNotification(
+            context, REWIND_CHANNEL, REWIND_NOTIFICATION,
+            context.getString(AppR.string.notification_rewind_title, name), text, AppShortcutAction.OPEN_REWIND, period.key
+        ).withCover(top).build()
     }
 
-    private fun weeklyNotification(minutes: Long, topSong: String): Notification {
+    private suspend fun weeklyNotification(minutes: Long, topSong: String, song: Song?): Notification {
         val context = applicationContext
-        return NotificationCompat.Builder(context, WEEKLY_CHANNEL)
-            .setSmallIcon(R.drawable.lucide_ic_disc_3)
-            .setContentTitle(context.getString(AppR.string.notification_weekly_title))
-            .setContentText(
-                context.resources.getQuantityString(
-                    AppR.plurals.notification_weekly_text,
-                    minutes.toInt(),
-                    NumberFormat.getIntegerInstance().format(minutes),
-                    topSong
-                )
+        return appNotification(
+            context, WEEKLY_CHANNEL, WEEKLY_NOTIFICATION,
+            context.getString(AppR.string.notification_weekly_title),
+            context.resources.getQuantityString(
+                AppR.plurals.notification_weekly_text,
+                minutes.toInt(),
+                NumberFormat.getIntegerInstance().format(minutes),
+                topSong
             )
-            .setContentIntent(openApp(WEEKLY_NOTIFICATION, null))
-            .setAutoCancel(true)
-            .build()
+        ).withCover(song).build()
     }
+
+    private suspend fun NotificationCompat.Builder.withCover(song: Song?) = apply {
+        song?.let { loadSongArtwork(applicationContext, it, thumbnail = true) }?.let(::setLargeIcon)
+    }
+
+    // Imported plays may have no song in the library, and music access can be off.
+    private suspend fun librarySong(id: String): Song? = runCatching { MediaLibraryTree(applicationContext).song(id) }
+        .onFailure { if (it is CancellationException) throw it }
+        .getOrNull()
 
     private fun updateNotification(update: UpdateCheckResult.UpdateAvailable): Notification {
         val context = applicationContext
         val message = context.getString(AppR.string.update_prompt_message, update.version)
         val notes = update.notes.flatMap { it.notes }.take(5).map { "• $it" }
-        return NotificationCompat.Builder(context, UPDATE_CHANNEL)
-            .setSmallIcon(R.drawable.lucide_ic_download)
-            .setContentTitle(context.getString(AppR.string.update_prompt_title))
-            .setContentText(message)
-            .setStyle(NotificationCompat.BigTextStyle().bigText((listOf(message) + notes).joinToString("\n")))
-            .setContentIntent(openApp(UPDATE_NOTIFICATION, AppShortcutAction.OPEN_UPDATE))
-            .setAutoCancel(true)
-            .build()
-    }
-
-    private fun openApp(id: Int, action: String?, query: String? = null): PendingIntent {
-        val intent = Intent(applicationContext, MainActivity::class.java).setAction(action).putExtra("query", query)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        return PendingIntent.getActivity(applicationContext, id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return appNotification(
+            context, UPDATE_CHANNEL, UPDATE_NOTIFICATION, context.getString(AppR.string.update_prompt_title), message, AppShortcutAction.OPEN_UPDATE
+        ).setStyle(NotificationCompat.BigTextStyle().bigText((listOf(message) + notes).joinToString("\n"))).build()
     }
 }

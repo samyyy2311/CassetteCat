@@ -130,7 +130,8 @@ class PlaybackRepository(private val context: Context) {
             // The player wraps to the first song itself, so reshuffle here.
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
                 val c = controller ?: return
-                if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION || !shuffleEnabled || c.repeatMode != Player.REPEAT_MODE_ALL) return
+                val movedOn = reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION || reason == Player.DISCONTINUITY_REASON_SEEK
+                if (!movedOn || !shuffleEnabled || c.repeatMode != Player.REPEAT_MODE_ALL) return
                 if (new.mediaItemIndex == 0 && old.mediaItemIndex > 0 && old.mediaItemIndex == currentQueue.lastIndex) {
                     shuffleUpNext(c)
                     updateState()

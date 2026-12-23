@@ -255,8 +255,7 @@ internal fun RowScope.SongListRowContent(
     val audioFormat = remember(song.filePath, song.source) {
         val ext = song.filePath?.substringAfterLast('.', "")?.uppercase().orEmpty()
         when (ext) {
-            "FLAC", "WAV", "ALAC" -> "FLAC"
-            "MP3" -> "MP3"
+            "FLAC", "WAV", "ALAC", "MP3" -> ext
             "M4A", "AAC" -> "AAC"
             "OGG", "OPUS" -> "OPUS"
             else -> if (song.source != MusicSource.Local) "STREAM" else null
@@ -363,7 +362,7 @@ internal fun RowScope.SongListRowContent(
                         fontFamily = IbmPlexMonoFontFamily,
                         fontSize = 9.sp
                     ),
-                    color = if (audioFormat == "FLAC") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (audioFormat in setOf("FLAC", "WAV", "ALAC")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Spacer(Modifier.width(6.dp))
@@ -1385,6 +1384,7 @@ fun SourceFilterRow(
                 modifier = Modifier
                     .clip(RoundedCornerShape(7.dp))
                     .background(if (isSelected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+                    .border(1.dp, if (isSelected) MaterialTheme.colorScheme.tertiary else Color.Transparent, RoundedCornerShape(7.dp))
                     .tapScaleChoice(isSelected, Role.RadioButton) { onSelect(source) }
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center

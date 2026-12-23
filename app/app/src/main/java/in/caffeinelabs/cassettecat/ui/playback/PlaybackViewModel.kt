@@ -9,6 +9,7 @@ import android.os.SystemClock
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import `in`.caffeinelabs.cassettecat.data.download.SongDownloadRepository
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
@@ -278,7 +279,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             serviceSettingsRepository.settings.map { it.offlineBlackoutMode }
                 .combine(localState.map { it.currentSong }) { offline, song -> offline to song }
                 .collect { (offline, song) ->
-                    if (offline && song != null && song.source != MusicSource.Local) {
+                    if (offline && song != null && song.source != MusicSource.Local && !SongDownloadRepository.getInstance(app).isDownloaded(song.id)) {
                         pause()
                         repository.stop()
                     }

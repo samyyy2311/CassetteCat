@@ -32,6 +32,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +44,10 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R as LucideR
@@ -230,27 +235,39 @@ internal fun MonthlyListeningChart(
             )
         }
         Spacer(Modifier.height(4.dp))
-        LevelBars(
-            values = listening,
-            modifier = Modifier.fillMaxWidth().height(120.dp),
-            spacing = 6.dp,
-            litColor = { index ->
-                when {
-                    months[index] == selected -> MaterialTheme.colorScheme.tertiary
-                    index == busiest -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.75f)
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+        BoxWithConstraints {
+            val spacing = 6.dp
+            val style = MaterialTheme.typography.labelSmall
+            val names = months.map { it.month.getDisplayName(TextStyle.SHORT, locale) }
+            val room = with(LocalDensity.current) { ((maxWidth - spacing * (months.size - 1)) / months.size).toPx() }
+            val measurer = rememberTextMeasurer()
+            // Large text leaves room for initials only.
+            val shownNames = if (names.all { measurer.measure(it, style, maxLines = 1).size.width <= room }) names
+            else months.map { it.month.getDisplayName(TextStyle.NARROW_STANDALONE, locale) }
+            LevelBars(
+                values = listening,
+                modifier = Modifier.fillMaxWidth().height(120.dp),
+                spacing = spacing,
+                litColor = { index ->
+                    when {
+                        months[index] == selected -> MaterialTheme.colorScheme.tertiary
+                        index == busiest -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.75f)
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    }
+                },
+                onTap = onSelect?.let { select -> { index: Int -> select(months[index]) } },
+                label = { index ->
+                    val fullName = months[index].month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
+                    Text(
+                        shownNames[index],
+                        modifier = Modifier.semantics { contentDescription = fullName },
+                        style = style,
+                        color = if (months[index] == selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
                 }
-            },
-            onTap = onSelect?.let { select -> { index: Int -> select(months[index]) } },
-            label = { index ->
-                Text(
-                    months[index].month.getDisplayName(TextStyle.SHORT, locale),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (months[index] == selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-            }
-        )
+            )
+        }
     }
 }
 

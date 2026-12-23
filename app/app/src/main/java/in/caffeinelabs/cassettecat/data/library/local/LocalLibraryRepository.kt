@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val SHORT_CLIP_MAX_MS = 29_999L
@@ -45,18 +47,23 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
     /** Including songs the folder and short-clip settings hide. */
     suspend fun allSongs(): List<Song> = withContext(Dispatchers.IO) {
         ensureContentObserverRegistered(context)
-        val favoriteIds = favoritesRepository.favoriteIds.first()
-        val rawSongs = cachedRawSongs ?: run {
-            val generation = cacheGeneration
-            try {
-                publishScan(generation, scanMediaStore())
-            } catch (e: SecurityException) {
-                // Before Android 10 reading without access throws; later versions return nothing.
-                Log.w("LocalLibraryRepository", "The phone's songs can't be read", e)
-                emptyList()
+        // One scan at a time, as an older one finishing last would move likes back to ids that are gone.
+        val rawSongs = cachedRawSongs ?: scanning.withLock {
+            cachedRawSongs ?: run {
+                val generation = cacheGeneration
+                try {
+                    val songs = scanMediaStore()
+                    if (followMovedSongs(context, songs)) publishScan(generation, songs)
+                    songs
+                } catch (e: SecurityException) {
+                    // Before Android 10 reading without access throws; later versions return nothing.
+                    Log.w("LocalLibraryRepository", "The phone's songs can't be read", e)
+                    emptyList()
+                }
             }
         }
 
+        val favoriteIds = favoritesRepository.favoriteIds.first()
         overridesRepository.applyTo(rawSongs.map { it.copy(isFavorite = it.id in favoriteIds) })
     }
 
@@ -129,8 +136,8 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
                 songs += Song(
                     id = songId,
                     title = cursor.getString(titleCol) ?: "Unknown",
-                    artist = cursor.getString(artistCol) ?: "Unknown artist",
-                    album = cursor.getString(albumCol) ?: "Unknown album",
+                    artist = cursor.getString(artistCol)?.takeIf { it != MediaStore.UNKNOWN_STRING } ?: "Unknown artist",
+                    album = cursor.getString(albumCol)?.takeIf { it != MediaStore.UNKNOWN_STRING } ?: "Unknown album",
                     albumId = "local:${cursor.getLong(albumIdCol)}",
                     durationMs = cursor.getLong(durationCol),
                     contentUri = ContentUris.withAppendedId(
@@ -191,6 +198,7 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
         @Volatile private var cachedRawSongs: List<Song>? = null
         @Volatile private var cacheGeneration: Int = 0
         @Volatile private var observerRegistered = false
+        private val scanning = Mutex()
 
         private val _changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         val changes: SharedFlow<Unit> = _changes.asSharedFlow()
@@ -203,11 +211,10 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
         }
 
         // Drops results from scans started before the latest invalidation.
-        private fun publishScan(generation: Int, songs: List<Song>): List<Song> {
+        private fun publishScan(generation: Int, songs: List<Song>) {
             synchronized(this) {
                 if (generation == cacheGeneration) cachedRawSongs = songs
             }
-            return songs
         }
 
         private fun ensureContentObserverRegistered(context: Context) {

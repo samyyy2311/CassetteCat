@@ -1,7 +1,5 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.nowplaying
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +37,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
@@ -57,32 +54,12 @@ import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 internal fun AudioQualityBadge(audioFormat: AudioTrackFormat, modifier: Modifier = Modifier) {
     var showSheet by remember { mutableStateOf(false) }
 
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(3.dp))
-            .background(
-                if (audioFormat.isLossless) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f)
-                else MaterialTheme.colorScheme.surfaceContainerHigh
-            )
-            .border(
-                0.5.dp,
-                if (audioFormat.isLossless) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
-                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                RoundedCornerShape(3.dp)
-            )
-            .clickable(onClick = hapticClick { showSheet = true })
-            .padding(horizontal = 5.dp, vertical = 1.5.dp)
-    ) {
-        Text(
-            text = audioFormat.badgeLabel,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 9.5.sp,
-                fontWeight = if (audioFormat.isLossless) FontWeight.SemiBold else FontWeight.Medium,
-                letterSpacing = 0.3.sp
-            ),
-            color = if (audioFormat.isLossless) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-        )
-    }
+    Text(
+        text = audioFormat.badgeLabel,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.clickable(onClick = hapticClick { showSheet = true })
+    )
 
     if (showSheet) {
         AudioDetailsSheet(audioFormat = audioFormat, onDismiss = { showSheet = false })

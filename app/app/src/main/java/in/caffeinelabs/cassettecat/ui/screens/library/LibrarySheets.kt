@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.library
 
+import androidx.annotation.DrawableRes
 import androidx.compose.ui.semantics.Role
 import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
@@ -137,14 +138,11 @@ internal fun <T : SortOption> LibraryRefineSheet(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
                 )
 
-                SourceFilterRow(
-                    sources = availableSources,
-                    selected = sourceFilter,
-                    onSelect = onSourceFilterSelect,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 6.dp)
-                )
+                RefineChips {
+                    availableSources.forEach { source ->
+                        RefineChip(source.displayName(), source == sourceFilter, { onSourceFilterSelect(source) })
+                    }
+                }
 
                 Spacer(Modifier.height(8.dp))
             }
@@ -156,44 +154,9 @@ internal fun <T : SortOption> LibraryRefineSheet(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            RefineChips {
                 SongFilter.entries.forEach { option ->
-                    val isSelected = option == filter
-                    val bg = if (isSelected) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLow
-                    val border = if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                    val tint = if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
-                    val textTint = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(bg)
-                            .border(1.dp, border, RoundedCornerShape(14.dp))
-                            .tapScaleChoice(isSelected, Role.RadioButton) { onFilterSelect(option) }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(option.iconRes()),
-                            contentDescription = null,
-                            tint = tint,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            stringResource(option.labelRes),
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                            ),
-                            color = textTint
-                        )
-                    }
+                    RefineChip(stringResource(option.labelRes), option == filter, { onFilterSelect(option) }, option.iconRes())
                 }
             }
 
@@ -214,7 +177,7 @@ internal fun <T : SortOption> LibraryRefineSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                    .padding(horizontal = 24.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 sortOptions.forEach { option ->
@@ -227,6 +190,50 @@ internal fun <T : SortOption> LibraryRefineSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RefineChips(content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        content = content
+    )
+}
+
+@Composable
+private fun RefineChip(label: String, selected: Boolean, onClick: () -> Unit, @DrawableRes icon: Int? = null) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .background(if (selected) colors.surfaceContainerHighest else colors.surfaceContainerLow)
+            .border(1.dp, if (selected) colors.tertiary else colors.outlineVariant.copy(alpha = 0.35f), shape)
+            .tapScaleChoice(selected, Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (icon != null) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                tint = if (selected) colors.tertiary else colors.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            ),
+            color = if (selected) colors.onSurface else colors.onSurfaceVariant
+        )
     }
 }
 
@@ -258,7 +265,7 @@ fun <T : SortOption> SortOptionsSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                    .padding(horizontal = 24.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 options.forEach { option ->
