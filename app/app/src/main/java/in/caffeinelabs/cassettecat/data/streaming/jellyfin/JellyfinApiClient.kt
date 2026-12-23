@@ -1,7 +1,9 @@
 package `in`.caffeinelabs.cassettecat.data.streaming.jellyfin
 
 import `in`.caffeinelabs.cassettecat.BuildConfig
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerBusyException
 import `in`.caffeinelabs.cassettecat.data.streaming.await
+import `in`.caffeinelabs.cassettecat.data.streaming.serverBusy
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedHttpClient
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import `in`.caffeinelabs.cassettecat.data.playback.lyricsText
@@ -128,6 +130,7 @@ class JellyfinApiClient(serverUrl: String, private val deviceId: String) {
         val response = sharedHttpClient.newCall(request).await()
         if (!response.isSuccessful) {
             response.close()
+            if (serverBusy(response.code)) throw ServerBusyException(response.code)
             throw JellyfinApiException("Failed to update favorite (${response.code})")
         }
         response.close()

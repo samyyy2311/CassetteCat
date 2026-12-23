@@ -63,6 +63,7 @@ fun DriveModeScreen(
 
     val playbackState by playbackViewModel.playbackState.collectAsStateWithLifecycle()
     val isFavorite by playbackViewModel.isCurrentSongFavorite.collectAsStateWithLifecycle()
+    val canLike by playbackViewModel.canLikeCurrentSong.collectAsStateWithLifecycle()
     val positionMs by playbackViewModel.positionMs.collectAsStateWithLifecycle()
 
     val song = playbackState.currentSong
@@ -168,7 +169,7 @@ fun DriveModeScreen(
                             isFavorite = isFavorite,
                             showThumbnail = false,
                             audioFormat = playbackState.audioFormat,
-                            onToggleFavorite = { playbackViewModel.toggleFavoriteForCurrentSong() },
+                            onToggleFavorite = playbackViewModel::toggleFavoriteForCurrentSong.takeIf { canLike },
                             onShowMenu = null,
                             onArtistClick = {}
                         )
@@ -206,7 +207,7 @@ fun DriveModeScreen(
                         isFavorite = isFavorite,
                         showThumbnail = false,
                         audioFormat = playbackState.audioFormat,
-                        onToggleFavorite = { playbackViewModel.toggleFavoriteForCurrentSong() },
+                        onToggleFavorite = playbackViewModel::toggleFavoriteForCurrentSong.takeIf { canLike },
                         onShowMenu = null,
                         onArtistClick = {}
                     )
