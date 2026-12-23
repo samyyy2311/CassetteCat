@@ -9,6 +9,8 @@
         <exclude domain="file" path="datastore/onboarding.preferences_pb" />
         <exclude domain="file" path="datastore/scrobble_settings.preferences_pb" />
         <exclude domain="file" path="datastore/desktop_remote.preferences_pb" />
+        <exclude domain="file" path="datastore/auto_backup.preferences_pb" />
+        <exclude domain="file" path="auto_backup/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="credentials.xml" />
@@ -19,5 +21,7 @@
         <exclude domain="file" path="datastore/onboarding.preferences_pb" />
         <exclude domain="file" path="datastore/scrobble_settings.preferences_pb" />
         <exclude domain="file" path="datastore/desktop_remote.preferences_pb" />
+        <exclude domain="file" path="datastore/auto_backup.preferences_pb" />
+        <exclude domain="file" path="auto_backup/" />
     </device-transfer>
 </data-extraction-rules>
