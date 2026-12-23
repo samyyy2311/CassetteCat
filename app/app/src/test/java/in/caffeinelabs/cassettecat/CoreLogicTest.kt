@@ -1267,9 +1267,14 @@ class CoreLogicTest {
         assertEquals(emptyList<Song>(), picker.pick(songs, listOf(songs[1]), songs.map { it.id }.toSet(), emptySet(), songs[1]))
         assertEquals(listOf("5"), picker.pick(songs, listOf(songs[1]), setOf("1"), setOf("3", "4"), songs[1]).map { it.id })
         assertEquals(listOf("3", "4", "5"), picker.pick(songs, listOf(songs[1]), setOf("1"), setOf("3", "4", "5"), songs[1]).map { it.id }.sorted())
-        val close = (100..129).map { testSong("$it", title = "Close $it", artist = "Ann & $it") }
-        val far = (200..399).map { testSong("$it", title = "Far $it", artist = "Artist $it") }
-        assertTrue(picker.pick(far + close, listOf(testSong("seed", artist = "Ann")), emptySet(), emptySet(), null).all { it in close })
+        val ann = (100..139).map { testSong("$it", title = "Song $it", artist = "Ann") }
+        val related = (200..229).map { testSong("$it", title = "Song $it", artist = "Artist $it").copy(genres = listOf("Jazz")) }
+        val far = (300..499).map { testSong("$it", title = "Song $it", artist = "Artist $it") }
+        val seed = testSong("seed", artist = "Ann").copy(genres = listOf("Jazz"))
+        val mix = picker.pick(far + ann + related, listOf(seed), emptySet(), emptySet(), null)
+        assertEquals(20, mix.size)
+        assertTrue(mix.none { it in far })
+        assertTrue(mix.count { it in ann } <= 6)
     }
 
     @Test
