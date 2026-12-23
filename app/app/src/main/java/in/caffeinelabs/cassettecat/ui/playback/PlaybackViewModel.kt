@@ -57,8 +57,6 @@ import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.savingLike
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicLibraryRepository
-import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -84,7 +82,6 @@ import kotlin.math.abs
 private const val POSITION_TICK_ACTIVE_MS = 250L
 private const val POSITION_TICK_IDLE_MS = 1000L
 private const val SAVE_EVERY_N_TICKS = 40 // ~10s at POSITION_TICK_ACTIVE_MS.
-// A song started past this was started there on purpose.
 private const val GIVEN_START_MS = 3_000L
 private const val QUEUE_UNDO_MS = 5_000L
 
@@ -101,10 +98,8 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private val listeningRoomRepository = LocalListeningRoomRepository(app)
     private val desktop = DesktopRemoteRepository.getInstance(app)
 
-    // Saving and autoplay always read the phone's own state.
     private val localState: StateFlow<PlaybackUiState> = repository.state
 
-    // The paired computer while the phone controls it.
     val playbackState: StateFlow<PlaybackUiState> = combine(localState, desktop.controlledState) { local, remote ->
         remote?.copy(history = local.history) ?: local
     }.stateIn(viewModelScope, SharingStarted.Eagerly, repository.state.value)
@@ -132,7 +127,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _isCurrentSongFavorite = MutableStateFlow(false)
     val isCurrentSongFavorite: StateFlow<Boolean> = _isCurrentSongFavorite.asStateFlow()
-    // A song playing on the computer is liked through the phone's copies of it, keyed by the song's id.
     private val phoneCopies = MutableStateFlow<Pair<String, PhoneCopies>?>(null)
     val canLikeCurrentSong: StateFlow<Boolean> = combine(playbackState.map { it.currentSong }.distinctUntilChanged(), phoneCopies) { song, copies ->
         song != null && (song.source != MusicSource.Desktop || copies?.takeIf { it.first == song.id }?.second?.songs.orEmpty().isNotEmpty())
@@ -178,12 +172,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private var resumeServers: Map<MusicSource, String> = emptyMap()
     private fun resumeKey(song: Song) = resumeServers[song.source]?.let { "$it ${song.id}" } ?: song.id
     private var lastHeard: HeardPlace? = null
-    // Kept only after the song has had its chance to resume; by id and account.
     private var resumeChecked: String? = null
-    // Taken at start, so a server settings change can't move the place.
     private var resumeCheckedKey: String? = null
     private fun placeKey(song: Song) = resumeCheckedKey?.takeIf { song.checkedAs() == resumeChecked } ?: resumeKey(song)
-    // A song given a start place, as from the computer, doesn't jump to its saved one.
     private var givenStartId: String? = null
 
     // Media3 doesn't push position updates, so poll while playing.
@@ -192,7 +183,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         repository.onQueueExhausted = { viewModelScope.launch { maybeAutoplay(queueEnded = true) } }
-        // Only tops up, so a paused or restored queue stays put.
         repository.onQueueLowWatermark = { viewModelScope.launch { maybeAutoplay(queueEnded = false) } }
         connection = viewModelScope.launch {
             repository.connect()
@@ -287,14 +277,12 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             playbackState.map { Triple(it.currentSong, it.currentLyrics, it.tracksLoaded) }
                 .combine(serviceSettingsRepository.settings) { (song, embedded, tracksLoaded), settings ->
-                    // Only phone songs wait for their file's tags before going online.
                     LyricsRequest(song, embedded, settings.isEnabled(ExternalService.LRCLIB), tracksLoaded || song?.source != MusicSource.Local)
                 }
                 .distinctUntilChanged()
                 .collectLatest { request ->
                     val song = request.song
                     val embedded = request.embeddedLyrics
-                    // Avoids flashing stale lyrics or the instrumental view.
                     if (song?.id != _lyricsSongId.value) {
                         _syncedLyrics.value = null
                         _fallbackLyrics.value = null
@@ -303,7 +291,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                         _lyricsSongId.value = song?.id
                     }
                     val localSong = song?.takeIf { it.source == MusicSource.Local }
-                    // Lyrics picked meanwhile are newer, so they stay.
                     val picksBefore = manualLyricsPicks
                     suspend fun loadLocalFile(): Boolean {
                         val lrc = localSong?.let { localLrcLoader.loadFor(it) } ?: return false
@@ -323,7 +310,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
                         _lyricsProvider.value = "Embedded metadata"
                         return true
                     }
-                    // Hand-picked first, so a pick isn't undone by the song's own lyrics.
                     suspend fun loadChosen(): Boolean {
                         val (chosen, provider) = song?.let {
                             withContext(Dispatchers.IO) { lrcLibClient.chosenLyrics(it.artist, it.title, it.album) }
@@ -398,7 +384,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** [onFirstPlay] runs when nothing was playing. */
     fun play(songs: List<Song>, startIndex: Int = 0, shuffle: Boolean = false, onFirstPlay: () -> Unit) {
         if (songs.isEmpty()) return
         val wasIdle = playbackState.value.currentSong == null
@@ -414,7 +399,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun saveLike(song: Song, liked: Boolean, account: StreamingServerConfig? = null) {
         when (song.source) {
-            // The computer keeps its own likes.
             MusicSource.Desktop -> return
             MusicSource.Radio -> if (liked) {
                 radioFavoritesRepository.add(song.toRadioStation())
@@ -456,7 +440,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // Songs the computer lacks play here instead, and the computer stops.
     private suspend fun playOnControlledDesktop(songs: List<Song>): Boolean {
         val first = songs.firstOrNull()
         if (controlledDesktop.value == null || first == null || first.source == MusicSource.Radio || first.isFromAnotherDevice) {
@@ -475,7 +458,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     fun playInstantMix(seed: Song) = startMix { seed }
 
-    /** Starts from the most-played of [songs]. */
     fun playInstantMix(songs: List<Song>) {
         val mixable = songs.filterNot { it.isFromAnotherDevice }
         if (mixable.isEmpty()) return
@@ -485,14 +467,12 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // Part of the pending start, so a newer queue cancels it too.
     private fun startMix(pickSeed: suspend () -> Song) {
         if (isFollowingRoomHost()) return
         mixStart?.cancel()
         mixStart = viewModelScope.launch {
             val seed = pickSeed()
             val picks = pickSongs(seed, setOf(seed.id) + repository.skipTracker.skippedSongIds(), seed, soundsAlike(seed))
-            // Something queued meanwhile wins.
             if (!isActive) return@launch
             // Set first, so the mix's own first song isn't read as leaving it.
             mix = InstantMix(seed, picks.mapTo(mutableSetOf(seed.id)) { it.id })
@@ -505,18 +485,15 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         if (mix != null || mixStart?.isActive == true) stopInstantMix() else playInstantMix(song)
     }
 
-    /** The songs already queued stay. */
     private fun stopInstantMix() {
         mixStart?.cancel()
         mix = null
     }
 
-    // Once per process.
     fun restoreIfNeeded(allSongs: List<Song>) {
         if (allSongs.isEmpty() || hasAttemptedRestore) return
         hasAttemptedRestore = true
         viewModelScope.launch {
-            // May already be playing from the notification.
             connection.join()
             val songsById = allSongs.associateBy { it.id }
             val resume = appPreferencesRepository.preferences.first().resumeQueueOnLaunch
@@ -585,7 +562,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun transferToDesktop(): Boolean {
         val local = localState.value
         val current = local.currentSong
-        // Control moves only once the computer has the song.
         val handedOver = current == null || current.source == MusicSource.Radio || current.isFromAnotherDevice ||
             desktop.handOff(listOf(current) + local.upNext.take(HANDOFF_QUEUE_LIMIT), repository.currentPositionMs(), local.isPlaying)
         if (handedOver) desktop.setControlling(true)
@@ -676,7 +652,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         if (isFollowingRoomHost()) return
         repository.seekTo(positionMs)
         _positionMs.value = positionMs
-        // While playing, the half-minute save picks up the place.
         val state = localState.value
         val current = state.currentSong
         if (playedSinceLaunch && !state.isPlaying && current?.source == MusicSource.Subsonic) {
@@ -709,7 +684,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         _isCurrentSongFavorite.value = newValue
         viewModelScope.launch {
             runCatching { songs.forEach { saveLike(it, newValue, copies?.accounts?.get(it.source)) } }.onFailure {
-                // Some copies may have saved before the failure.
                 if (playbackState.value.currentSong?.id == song.id) _isCurrentSongFavorite.value =
                     if (song.source == MusicSource.Desktop) favoritesRepository.favoriteIds.first().let { ids -> songs.any { it.id in ids } } else !newValue
                 showLikeFailed()
@@ -793,7 +767,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun savePlaybackState() {
-        // Radio keeps its own queue.
         if (localState.value.currentSong?.source == MusicSource.Radio) return
         val snapshot = repository.snapshotForSave() ?: return
         viewModelScope.launch { stateRepository.save(snapshot) }
@@ -813,7 +786,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    // Tops up from its seed whether or not Autoplay is on.
     private class InstantMix(val seed: Song, val songIds: MutableSet<String>)
     private val _instantMixSeed = MutableStateFlow<Song?>(null)
     val instantMixSeed: StateFlow<Song?> = _instantMixSeed.asStateFlow()
@@ -826,7 +798,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private val likeEdits = Mutex()
 
     private var autoplayInFlight = false
-    // The queue ran out while picking, so the picks must start playing.
     private var queueEndedWhilePicking = false
 
     private suspend fun maybeAutoplay(queueEnded: Boolean) {
@@ -849,11 +820,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             autoplayInFlight = false
             queueEndedWhilePicking = false
         }
-        // The replaced queue's own request was turned away meanwhile.
         if (picksDropped) maybeAutoplay(endedWhilePicking)
     }
 
-    /** False when the picks were dropped as stale. */
     private suspend fun performAutoplay(queueEnded: Boolean): Boolean {
         val state = localState.value
         val mix = mix
@@ -862,11 +831,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             listOfNotNull(state.currentSong?.id)).toSet()
         val seed = mix?.seed ?: state.currentSong
         val previous = state.upNext.lastOrNull() ?: state.currentSong
-        // A long mix runs out of fresh songs and may return to older ones.
         val soundsAlike = soundsAlike(seed)
         val picks = pickSongs(seed, exclude + mix?.songIds.orEmpty(), previous, soundsAlike)
             .ifEmpty { if (mix != null) pickSongs(seed, exclude, previous, soundsAlike) else emptyList() }
-        // Something else started meanwhile.
         if (mix !== this.mix || queue != repository.queueGeneration) return false
         mix?.songIds?.addAll(picks.map { it.id })
         if (picks.isNotEmpty()) {
@@ -886,7 +853,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val library = librariesBySource.values.flatMap { library -> runCatching { library.getSongs() }.getOrDefault(emptyList()) }
             .fromChosenSource(source, streamingServerRepository.signedIn())
         val picks = autoplayPicker.pick(library, seed, exclude, previous, soundsAlike)
-        // Another source was chosen meanwhile.
         return if (source == appPreferences.value.librarySourceFilter) picks else pickSongs(seed, exclude, previous, soundsAlike)
     }
 
@@ -903,7 +869,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { library.getSongs() }.getOrDefault(emptyList())
         }.also { cachedGuestLibrary = it }
         val hostIp = listeningRoomRepository.guestHostAddress
-        // Matched to the library only when the queue changes, off the main thread.
         val sentQueue = listOf(snapshot.tracks, snapshot.audioPort, snapshot.roomToken, hostIp)
         val resolved = guestQueue?.takeIf { it.first == sentQueue }?.second ?: withContext(Dispatchers.Default) {
             val own = matchRoomTracks(snapshot.tracks, available)
@@ -920,7 +885,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val hostSpeed = snapshot.speed ?: 1f
         val elapsedMs = when {
             !snapshot.isPlaying -> 0L
-            // With the host's clock known, network time counts too.
             hostNowMs != null && snapshot.capturedAtMs != null -> hostNowMs - snapshot.capturedAtMs
             else -> SystemClock.elapsedRealtime() - receivedAtElapsedMs
         }
@@ -937,7 +901,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _queueElsewhere = MutableStateFlow<QueueElsewhere?>(null)
     val queueElsewhere: StateFlow<QueueElsewhere?> = _queueElsewhere.asStateFlow()
-    // Each offer is made once.
     private val answeredQueues = mutableSetOf<String>()
     // A restored queue isn't saved until it plays, so it can't replace another device's.
     private var playedSinceLaunch = false
@@ -980,7 +943,6 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         _queueElsewhere.value = null
     }
 
-    // So a load started before a pick doesn't restore older lyrics.
     private var manualLyricsPicks = 0
 
     fun applyManualLyrics(song: Song, synced: List<LyricLine>?, plain: String?, provider: String = "LRCLIB") {
@@ -1040,6 +1002,5 @@ private fun RoomTrack.toRelaySong(hostIp: String, audioPort: Int, roomToken: Str
 
 private const val QUEUE_SAVE_INTERVAL_MS = 30_000L
 
-// Includes the server and, for Subsonic or Jellyfin, the account.
 private fun Song.checkedAs() = "$id ${contentUri.authority} " +
     (contentUri.getQueryParameter("u") ?: contentUri.getQueryParameter("apiKey") ?: contentUri.getQueryParameter("ApiKey") ?: contentUri.getQueryParameter("api_key"))

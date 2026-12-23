@@ -17,7 +17,6 @@ private val Context.playbackStateDataStore by preferencesDataStore(name = "playb
 private val PLAYBACK_STATE_KEY = stringPreferencesKey("playback_state_json")
 private val RESUME_POSITIONS = SavedJson("resume_positions_json", MapSerializer(String.serializer(), Long.serializer()), emptyMap()) { old, new -> old + new }
 
-// Longer tracks, like mixes and audiobooks, resume where left.
 internal const val LONG_TRACK_MS = 20 * 60_000L
 private const val RESUME_MARGIN_MS = 60_000L
 

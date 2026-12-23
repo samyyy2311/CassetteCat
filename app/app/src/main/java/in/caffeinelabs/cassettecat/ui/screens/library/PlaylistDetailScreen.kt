@@ -95,7 +95,6 @@ private enum class PlaylistSortOrder(override val labelRes: Int, override val ki
     ALBUM(AppR.string.library_sort_album, SortKind.ALBUM)
 }
 
-// Each song comes with which copy it is in playlist order.
 private fun List<Pair<Song, Int>>.sortedForPlaylist(order: PlaylistSortOrder, direction: SortDirection): List<Pair<Song, Int>> {
     val comparator = when (order) {
         PlaylistSortOrder.PLAYLIST_ORDER -> null

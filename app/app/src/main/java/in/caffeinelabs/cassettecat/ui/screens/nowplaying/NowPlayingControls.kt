@@ -11,7 +11,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -37,7 +36,6 @@ import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.MutableFloatState
@@ -66,7 +64,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import com.composables.icons.lucide.R
@@ -89,7 +86,6 @@ import kotlin.math.sin
 
 private const val SEEK_HAPTIC_TICK_INTERVAL_MS = 250L
 private const val POSITION_JUMP_MS = 1_000f
-// Longer is gentler.
 private const val POSITION_CATCH_UP_MS = 400f
 
 internal fun isSeekablePlayback(durationMs: Long): Boolean = durationMs > 0L
@@ -301,7 +297,6 @@ internal fun ScrubberControl(
     val safeDuration = durationMs.coerceAtLeast(0L).toFloat()
 
     val targetSliderValue = effectivePositionMs.toFloat().coerceIn(0f, safeDuration.coerceAtLeast(1f))
-    // Time held isn't counted as playing.
     var shownPositionMs by rememberFramePosition(targetSliderValue, isPlaying && shown, safeDuration, held = isDragging || pendingSeekMs != null)
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -322,7 +317,6 @@ internal fun ScrubberControl(
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
                 if (target != null) {
-                    // A seek jumps rather than easing.
                     shownPositionMs = target.toFloat()
                     pendingSeekMs = target
                     onSeek(target)
@@ -480,7 +474,6 @@ private fun LineTrack(sliderState: SliderState, isActive: Boolean) {
 private fun WavyTrack(sliderState: SliderState, isActive: Boolean, isPlaying: Boolean) {
     val fraction = sliderFraction(sliderState)
     val amplitude by animateDpAsState(if (isPlaying && !isActive) 3.dp else 0.dp, tween(400), label = "wavyAmplitude")
-    // It lies flat once paused.
     val phase = if (isPlaying && LocalNowPlayingShown.current && LocalEffectsLevel.current == EffectsLevel.FULL) {
         rememberInfiniteTransition(label = "wavyPhase").animateFloat(
             initialValue = 0f,
@@ -505,7 +498,6 @@ private fun WavyTrack(sliderState: SliderState, isActive: Boolean, isPlaying: Bo
                 moveTo(0f, mid)
                 var x = 0f
                 while (x < waveEnd) {
-                    // Eases in over its first half-length.
                     val ease = (x / (wavelength / 2f)).coerceAtMost(1f)
                     lineTo(x, mid + amplitude.toPx() * ease * sin(x / wavelength * 2f * PI.toFloat() - phase))
                     x += 1.5f

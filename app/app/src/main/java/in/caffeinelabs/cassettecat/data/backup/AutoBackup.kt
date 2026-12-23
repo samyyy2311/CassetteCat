@@ -91,7 +91,6 @@ private fun holdsBackup(bytes: ByteArray?): Boolean = backupIn(bytes)?.isEmpty()
 
 private fun BackupBundle.undescribedSongIds() = localSongIds() - localSongs.mapTo(mutableSetOf()) { it.id }
 
-/** Songs that can't be read now, as on a card that's out, stay described as they were in an [earlier] backup. */
 private fun BackupBundle.withSongsDescribedIn(earlier: ByteArray?): BackupBundle {
     val missing = undescribedSongIds()
     if (missing.isEmpty()) return this
@@ -142,7 +141,6 @@ internal suspend fun saveAutoBackup(
     return if (runCatching(read).getOrNull()?.contentEquals(bytes) == true) null else AutoBackupProblem.FAILED
 }
 
-/** Another place can be chosen during a backup, and the result only belongs to the one it was made for. */
 internal fun MutablePreferences.saveResult(place: String, problem: AutoBackupProblem?, nowMs: Long, hasPhoneCopy: Boolean) {
     this[PHONE_COPY] = hasPhoneCopy
     if (this[PLACE] != place) return
@@ -176,7 +174,6 @@ class AutoBackupRepository(private val context: Context) {
             work.cancelUniqueWork(WORK)
             return
         }
-        // Daily, checking whether one is due; it stays booked across restarts and updates.
         val request = PeriodicWorkRequestBuilder<AutoBackupWorker>(1, TimeUnit.DAYS)
             .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
             .build()
@@ -188,7 +185,6 @@ class AutoBackupRepository(private val context: Context) {
         context.contentResolver.takePersistableUriPermission(uri, flags)
         val old = settings.first().place
         context.autoBackupDataStore.edit {
-            // The last backup was made elsewhere, so one is due here even if the app closes first.
             if (it[PLACE] != uri.toString()) {
                 it.remove(LAST_AT)
                 it.remove(PROBLEM)

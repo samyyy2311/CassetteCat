@@ -47,7 +47,6 @@ internal class ListenTracker(
         current?.positionMs = positionMs
     }
 
-    // Skips count toward listening time but aren't plays.
     fun finish(nowMs: Long) {
         val done = current ?: return
         current = null

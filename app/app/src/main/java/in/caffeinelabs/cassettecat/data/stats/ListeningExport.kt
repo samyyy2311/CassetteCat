@@ -28,7 +28,6 @@ fun writeListensCsv(listens: List<Listen>, out: Writer) {
     }
 }
 
-/** Skips aren't plays. */
 fun writeListensJsonl(listens: List<Listen>, out: Writer) {
     listens.filter { it.isSingle && it.counted }.sortedBy { it.startSeconds }.forEach { listen ->
         val line = buildJsonObject {

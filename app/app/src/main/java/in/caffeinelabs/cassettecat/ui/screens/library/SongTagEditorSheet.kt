@@ -1,6 +1,5 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.library
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.library.Song
-import `in`.caffeinelabs.cassettecat.data.library.SongMetadataOverride
 import `in`.caffeinelabs.cassettecat.data.library.SongMetadataOverridesRepository
 import `in`.caffeinelabs.cassettecat.data.library.TagEdits
 import `in`.caffeinelabs.cassettecat.data.library.applyTagEdits
@@ -73,7 +71,6 @@ fun SongTagEditorSheet(
     val batch = songs.size > 1
     val songIds = songs.map { it.id }
 
-    // Prefilled only when every song agrees.
     fun shared(value: (Song) -> String): String? = songs.map(value).distinct().singleOrNull()
     val initialTitle = remember(songIds) { shared { it.title } ?: "" }
     val initialArtist = remember(songIds) { shared { it.artist } }
@@ -231,7 +228,6 @@ fun SongTagEditorSheet(
                                     found == null -> AppR.string.tag_editor_musicbrainz_off
                                     found.isFailure -> AppR.string.tag_editor_musicbrainz_unreachable
                                     tags == null -> AppR.string.tag_editor_musicbrainz_no_match
-                                    // Edits made while waiting are newer than the answer.
                                     listOf(title, artist, album, yearText) != asked -> null
                                     else -> {
                                         val before = asked

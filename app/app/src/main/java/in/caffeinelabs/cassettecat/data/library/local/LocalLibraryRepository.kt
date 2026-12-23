@@ -42,7 +42,6 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
         }
     }
 
-    /** Including songs the folder and short-clip settings hide. */
     suspend fun allSongs(): List<Song> = withContext(Dispatchers.IO) {
         ensureContentObserverRegistered(context)
         val favoriteIds = favoritesRepository.favoriteIds.first()
@@ -202,7 +201,6 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
             }
         }
 
-        // Drops results from scans started before the latest invalidation.
         private fun publishScan(generation: Int, songs: List<Song>): List<Song> {
             synchronized(this) {
                 if (generation == cacheGeneration) cachedRawSongs = songs

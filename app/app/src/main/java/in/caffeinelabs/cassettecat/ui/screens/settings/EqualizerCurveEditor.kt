@@ -4,20 +4,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +25,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -39,7 +33,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -79,14 +72,12 @@ private class CurveGeometry(private val width: Float, height: Float, density: De
     private val middle = (height - labelArea) / 2
     val plotHeight = height - labelArea
 
-    // Inset so edge points aren't cut by the rounded corner.
     fun x(hz: Double) = inset + (ln(hz / 20) / ln(1000.0)).toFloat() * (width - 2 * inset)
     fun y(db: Double) = middle - (db.coerceIn(-CURVE_RANGE_DB.toDouble(), CURVE_RANGE_DB.toDouble()) / CURVE_RANGE_DB).toFloat() * (middle - inset)
     fun hz(x: Float) = 20f * 1000f.pow(((x - inset) / (width - 2 * inset)).coerceIn(0f, 1f))
     fun db(y: Float) = ((middle - y) / (middle - inset) * CURVE_RANGE_DB).coerceIn(-CURVE_RANGE_DB, CURVE_RANGE_DB)
 }
 
-// Below 100 Hz steps are under a hertz apart.
 private fun roundHz(hz: Float) = when {
     hz < 100 -> (hz * 10).roundToInt() / 10f
     hz < 1000 -> hz.roundToInt().toFloat()
@@ -96,10 +87,8 @@ private fun roundHz(hz: Float) = when {
 @Composable
 internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewModel: EqualizerViewModel) {
     var selected by rememberSaveable { mutableIntStateOf(0) }
-    // The curve follows the drag before anything is saved.
     var dragged by remember { mutableStateOf<List<EqFilter>?>(null) }
     val filters = dragged ?: levels.filters
-    // Turning off or switching output cancels the drag.
     LaunchedEffect(enabled, levels.output) { dragged = null }
     // Leaving mid-drag drops the unsaved sound too.
     val output by rememberUpdatedState(levels.output)
@@ -318,7 +307,6 @@ private fun EqualizerCurve(
                 // Without a pointer, filters are picked through accessibility actions.
                 customActions = selectLabels.mapIndexed { i, label -> CustomAccessibilityAction(label) { onSelect(i); true } }
             }
-            // A new output cancels the drag, so it isn't saved there.
             .pointerInput(enabled, output) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
@@ -332,13 +320,11 @@ private fun EqualizerCurve(
                         .filter { it.second <= reach }
                         .sortedBy { it.second }
                     val closest = near.firstOrNull()?.second ?: return@awaitEachGesture
-                    // Stacked points are picked in turn by tapping again.
                     val stacked = near.filter { it.second <= closest + 1f }.map { it.first }.sorted()
                     val hit = stacked.getOrNull(stacked.indexOf(currentSelected) + 1) ?: stacked.first()
                     onSelect(hit)
                     down.consume()
                     var working = start
-                    // Keeps its offset from the finger.
                     var grab = pointOf(start[hit]) - down.position
                     var startSpan: Float? = null
                     var startQ = 0f
@@ -349,12 +335,10 @@ private fun EqualizerCurve(
                         event.changes.forEach { it.consume() }
                         val filter = working[hit]
                         val moved = if (pressed.size >= 2) {
-                            // Spreading widens the filter.
                             val span = (pressed[0].position - pressed[1].position).getDistance().coerceAtLeast(1f)
                             val first = startSpan ?: span.also { startSpan = it; startQ = filter.q }
                             filter.copy(q = (startQ * first / span).coerceIn(EQ_FILTER_Q))
                         } else {
-                            // After a pinch, the remaining finger moves the point.
                             if (startSpan != null) grab = pointOf(filter) - pressed[0].position
                             startSpan = null
                             val at = pressed[0].position + grab
@@ -383,7 +367,6 @@ private fun EqualizerCurve(
             drawText(measured, topLeft = Offset(x - measured.size.width / 2f, size.height - measured.size.height - 4.dp.toPx()))
         }
 
-        // Without the preamp, so points sit on the part they shape.
         val line = Path()
         for (i in 0 until CURVE_POINTS) {
             val hz = 20.0 * 1000.0.pow(i / (CURVE_POINTS - 1.0))

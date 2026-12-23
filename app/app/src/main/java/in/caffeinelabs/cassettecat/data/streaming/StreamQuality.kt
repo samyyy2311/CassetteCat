@@ -14,7 +14,6 @@ object StreamQuality {
     @Volatile
     var mobileKbps = 0
 
-    /** A metered connection counts as mobile. */
     fun currentKbps(context: Context): Int =
         if (context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) mobileKbps else wifiKbps
 
@@ -24,7 +23,6 @@ object StreamQuality {
         val path = parsed.encodedPath
         val limits = when {
             path.endsWith("/rest/stream.view") -> listOf("maxBitRate" to "$kbps", "format" to "mp3")
-            // Converts to MP3 at audioBitRate when the file is over the limit.
             path.contains("/Audio/") && path.endsWith("/universal") ->
                 listOf("maxStreamingBitrate" to "${kbps * 1000}", "audioBitRate" to "${kbps * 1000}")
             else -> return url

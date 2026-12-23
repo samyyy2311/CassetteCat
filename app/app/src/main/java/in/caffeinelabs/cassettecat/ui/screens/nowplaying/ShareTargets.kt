@@ -54,7 +54,6 @@ import kotlinx.coroutines.withContext
 
 private const val SHARED_FILE_KEPT_MS = 24 * 60 * 60_000L
 
-/** Cleared of files shared more than a day ago. */
 internal fun sharedFilesDir(context: Context, name: String): File = File(context.cacheDir, name).apply {
     mkdirs()
     val oldest = System.currentTimeMillis() - SHARED_FILE_KEPT_MS

@@ -76,7 +76,6 @@ internal fun librarySongFinder(songs: Collection<Song>): (String, String) -> Son
     }
 }
 
-/** Outside the screen, so leaving can't stop it halfway; an unreadable file stops the whole import. */
 class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = ListeningStatsRepository(app)
 
@@ -100,7 +99,6 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
                     if (_playlistOffer.value == null) ImportOutcome.NothingFound else null
                 } else {
                     val added = repository.addImported(listens)
-                    // The computer skips listens it already has.
                     if (added > 0) DesktopRemoteRepository.getInstance(getApplication()).resendHistory()
                     ImportOutcome.Added(added)
                 }
@@ -109,7 +107,6 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: HistoryTooLargeException) {
                 ImportOutcome.TooLarge
             } catch (e: Exception) {
-                // Nothing from this import is kept.
                 ImportOutcome.Failed
             } catch (e: OutOfMemoryError) {
                 ImportOutcome.TooLarge
@@ -129,7 +126,6 @@ class HistoryImportViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Nothing was saved, so the offer can be taken again.
                 if (_playlistOffer.value == null) _playlistOffer.value = offer
             }
         }
@@ -209,7 +205,6 @@ internal fun rememberHistoryImporter(songs: Collection<Song>, viewModel: History
             onDismiss = viewModel::declinePlaylists,
             dismissLabel = stringResource(AppR.string.action_skip),
             confirmLabel = stringResource(AppR.string.stats_import_playlists_confirm),
-            // None of the songs are in the library.
             confirmEnabled = offer.count > 0,
             onConfirm = viewModel::importPlaylists
         )

@@ -147,7 +147,6 @@ internal fun parseDesktopAddress(text: String): DesktopAddress? {
     return DesktopAddress(host, port, code)
 }
 
-/** Any computer can take the name, so [isPaired] decides. */
 internal suspend fun movedDesktop(
     sameName: List<DiscoveredDesktop>,
     address: DesktopAddress,
@@ -167,7 +166,6 @@ internal class EncryptPairingCode(private val encrypt: (String) -> String?) : Da
     override suspend fun migrate(currentData: Preferences): Preferences {
         val address = currentData[DESKTOP_ADDRESS] ?: return currentData
         val code = currentData[DESKTOP_CODE] ?: parseDesktopAddress(address)?.code ?: return currentData
-        // Left as it is until the phone can encrypt, and tried again at the next start.
         val encrypted = encrypt(code) ?: return currentData
         return currentData.toMutablePreferences().also { prefs ->
             prefs[DESKTOP_ADDRESS] = address.substringBefore('#')
@@ -214,7 +212,6 @@ internal fun planLikesSync(phoneLiked: Set<String>, desktopLiked: Set<String>, s
 internal fun likesSyncWanted(revision: Int, synced: Int?, retryDue: Boolean, liked: Set<String>? = null, syncedLiked: Set<String>? = null) =
     revision != synced || retryDue || (liked != null && liked != syncedLiked)
 
-// A sync that didn't finish is tried at the next check; a quiet server a little later.
 internal fun likesRetryAt(finished: Boolean, quietServer: Boolean, nowMs: Long): Long? = when {
     !finished -> nowMs + LIKES_CHECK_MS
     quietServer -> nowMs + LIKES_RETRY_MS
@@ -226,7 +223,6 @@ internal fun phoneCopiesOf(title: String, artist: String, songs: List<Song>): Li
     return songs.filter { songMatchKey(it.title, it.artist) == key }
 }
 
-/** Songs on the phone matching one on the computer, and the server [accounts] their ids belong to. */
 data class PhoneCopies(val songs: List<Song>, val accounts: Map<MusicSource, StreamingServerConfig>)
 
 internal data class LikesSync(val plan: LikesSyncPlan, val toLike: List<Song>, val toUnlike: List<Song>, val agreedCopies: Map<String, String>, val settledIds: Set<String>)
@@ -410,12 +406,10 @@ class DesktopRemoteRepository private constructor(context: Context) {
     }
 
     private val networkChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    // One sync at a time, with at most one waiting, so a change during a run is still picked up.
     private val likesSyncRequests = Channel<Unit>(Channel.CONFLATED)
 
     init {
         scope.launch { likesSyncRequests.consumeEach { syncLikes(onlyIfChanged = true) } }
-        // While the app is open, likes made on the computer are looked for unless check-ins or the playback status bring them.
         scope.launch {
             _inFront.collectLatest { inFront ->
                 while (inFront) {
@@ -488,7 +482,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
     }
 
     private fun Preferences.desktopAddress(): DesktopAddress? {
-        // An older pairing keeps its code in the address until the phone can encrypt it.
         val saved = this[DESKTOP_CODE] ?: return this[DESKTOP_ADDRESS]?.let(::parseDesktopAddress)
         val code = decrypted?.takeIf { it.first == saved }?.second
             ?: (if (':' in saved) credentials.decrypt(saved) else saved)?.also { decrypted = saved to it }
@@ -552,7 +545,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
         scope.launch {
             dataStore.edit {
                 if (it.desktopAddress() == address && it[DESKTOP_CERTIFICATE] == fingerprint) {
-                    // An older pairing still keeps its code in the address.
                     it[DESKTOP_ADDRESS] = "${moved.host}:${moved.port}" + if (it[DESKTOP_CODE] == null) "#${address.code}" else ""
                     it[DESKTOP_NAME] = moved.name
                 }
@@ -607,7 +599,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
     }
 
-    // A certificate trusted while pairing is forgotten when pairing ends, unless it was saved.
     private inline fun <T> pairing(block: () -> T): T {
         val attempt = ++pairingAttempt
         return try {
@@ -645,7 +636,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
     }
 
-    // Computers paired before encryption have no saved certificate and must pair again.
     private fun certificateUntrusted(code: String) {
         scope.launch {
             if (dataStore.data.first()[DESKTOP_CERTIFICATE] == null) codeRejected(code) else refindSoon()
@@ -681,7 +671,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
         return true
     }
 
-    /** Whether the app's screens are open to carry out a transfer. */
     val handlesTransfers: Boolean get() = _transferRequest.subscriptionCount.value > 0
 
     fun requestTransfer(toDesktop: Boolean) {
@@ -786,7 +775,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
         if (!finished) likesRetryAtMs = likesRetryAt(finished = false, quietServer = false, SystemClock.elapsedRealtime())
     }
 
-    /** False when it stopped before the likes were agreed. */
     private suspend fun syncLikesNow(onlyIfChanged: Boolean): Boolean {
         val desktop = connectedDesktop() ?: return false
         val remote = apiClient.getLikes(desktop.host, desktop.port, desktop.code) ?: return false
@@ -814,7 +802,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
             if (song.source in quiet) return@filterNot false
             runCatching {
                 serverLikes.withLock {
-                    // The server already has the like changed by hand.
                     if (favoritesRepository.editedSinceSyncStarted(song.id)) return@withLock true
                     val like = song in planned.toLike
                     val sent = server.setFavorite(song.id, like, accounts[song.source])
@@ -844,7 +831,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
                 it[DESKTOP_AGREED_LIKE_COPIES] = sync.agreedCopies.mapTo(HashSet()) { (id, key) -> "$id\n$key" }
                 syncedLikesRevision = remote.revision
                 syncedLiked = desktopLiked
-                // A refused song waits for the next change.
                 likesRetryAtMs = likesRetryAt(finished = true, quietServer = quiet.isNotEmpty(), SystemClock.elapsedRealtime())
                 agreed = true
             }
@@ -1044,7 +1030,6 @@ class DesktopRemoteRepository private constructor(context: Context) {
         scope.launch { onResult(apiClient.playLibrary(desktop.host, desktop.port, desktop.code, tracks.map { it.id }, index)) }
     }
 
-    /** The URLs carry the code, as the player can't send headers. */
     fun computerSongs(tracks: List<DesktopLibraryTrack>): List<Song> {
         val desktop = connectedDesktop() ?: return emptyList()
         val base = "https://${desktop.host}:${desktop.port}/api"

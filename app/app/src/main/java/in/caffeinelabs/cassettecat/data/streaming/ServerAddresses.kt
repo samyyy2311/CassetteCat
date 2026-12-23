@@ -24,7 +24,6 @@ import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** Uses whichever of home or away answers, home first, rechecked on network changes. */
 object ServerAddresses {
     private class Server(val protocol: StreamingProtocol, val home: String, val away: String, val active: String?)
 
@@ -85,7 +84,6 @@ object ServerAddresses {
         scope.launch {
             while (true) {
                 recheck.receive()
-                // A network change comes as several callbacks a moment apart.
                 delay(SETTLE_MS)
                 refresh(repository)
             }
@@ -120,21 +118,18 @@ object ServerAddresses {
             if (protocol == StreamingProtocol.JELLYFIN && config.serverId == null && checked != null) repository.learnServerId(protocol, config, checked)
             val found = picked?.address
             answered[protocol] = found.takeIf { picked?.answers == true }
-            // Nothing answering, as between networks, keeps the current address.
             val previous = servers.firstOrNull { it.protocol == protocol && it.home == home && it.away == away }
             Server(protocol, home, away, nextActive(picked, previous != null, previous?.active, home))
         }
         misses.keys.retainAll(answered.keys)
         answered.forEach { (protocol, found) -> misses[protocol] = if (found != null) 0 else (misses[protocol] ?: 0) + 1 }
         _offline.value = misses.filterValues { it >= OFFLINE_AFTER_MISSES }.keys
-        // Retried soon after a first miss, then every half minute while offline.
         val retryMs = when {
             _offline.value.isNotEmpty() -> OFFLINE_RETRY_MS
             misses.values.any { it > 0 } -> CONFIRM_MS
             answered.isNotEmpty() -> HEALTHY_RECHECK_MS
             else -> return
         }
-        // Only the latest check schedules the next.
         nextCheck?.cancel()
         nextCheck = scope.launch {
             delay(retryMs)
@@ -187,7 +182,6 @@ object ServerAddresses {
         return probeClient.newCall(request).execute().use { if (it.isSuccessful) serverIdentity(protocol, it.peekBody(MAX_PROBE_BYTES).string()) else null }
     }
 
-    /** Null when it isn't a music server's answer. */
     internal fun serverIdentity(protocol: StreamingProtocol, body: String): String? = when {
         protocol == StreamingProtocol.JELLYFIN ->
             if ("\"ServerName\"" in body) JELLYFIN_ID.find(body)?.groupValues?.get(1).orEmpty() else null
@@ -195,7 +189,6 @@ object ServerAddresses {
         else -> null
     }
 
-    // Kept so Settings can offer to trust it.
     private fun noteAwayCertificate(protocol: StreamingProtocol, untrusted: UntrustedCertificateException?) =
         _untrustedAway.update { if (untrusted?.host != null) it + (protocol to untrusted) else it - protocol }
 
@@ -204,7 +197,6 @@ object ServerAddresses {
         checkAgain()
     }
 
-    /** Fails on an untrusted certificate; returns whether it answered. */
     suspend fun checkCertificate(address: String): Boolean = withContext(Dispatchers.IO) {
         try {
             probeClient.newCall(Request.Builder().url(normalizedBase(address)).tag(Probe::class.java, Probe).build()).execute().close()
@@ -219,7 +211,6 @@ object ServerAddresses {
 
     private val probeClient by lazy { sharedHttpClient.newBuilder().callTimeout(PROBE_TIMEOUT_S, TimeUnit.SECONDS).build() }
 
-    /** A probe goes where it was asked to. */
     internal object Rewriter : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
             val request = chain.request()
@@ -234,7 +225,6 @@ object ServerAddresses {
     internal fun startsWithBase(url: String, base: String): Boolean =
         url.startsWith(base) && (url.length == base.length || url[base.length] in "/?#")
 
-    // Lower-case host, no default port, to match how requests write it.
     internal fun normalizedBase(url: String): String = (url.trim().toHttpUrlOrNull()?.toString() ?: url).trimEnd('/')
 
     private fun hostOf(url: String): String {

@@ -6,8 +6,6 @@ import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import `in`.caffeinelabs.cassettecat.data.library.byAlbumInOrder
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.ResetSettings
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.core.net.toUri
 import `in`.caffeinelabs.cassettecat.BuildConfig
 import `in`.caffeinelabs.cassettecat.data.settings.ExternalService
@@ -23,7 +21,6 @@ import `in`.caffeinelabs.cassettecat.ui.components.DiscordInviteSheet
 import `in`.caffeinelabs.cassettecat.ui.components.WhatsNewSheet
 import `in`.caffeinelabs.cassettecat.ui.components.LoadingBar
 import `in`.caffeinelabs.cassettecat.data.update.updateToPrompt
-import androidx.compose.material3.Text
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.media.MediaMetadataRetriever
@@ -60,7 +57,6 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -90,7 +86,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -161,13 +156,11 @@ import `in`.caffeinelabs.cassettecat.ui.screens.stats.StatsScreen
 import java.time.LocalDate
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.ui.screens.stats.RewindReadySheet
-import `in`.caffeinelabs.cassettecat.data.settings.AppPreferences
 import androidx.compose.foundation.isSystemInDarkTheme
 import `in`.caffeinelabs.cassettecat.data.settings.shownTheme
 import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.DefaultStartScreen
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
-import `in`.caffeinelabs.cassettecat.data.settings.NavTab
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationAudioEngineScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationHomeFeedScreen
 import `in`.caffeinelabs.cassettecat.ui.util.isCarAudioDevice
@@ -324,7 +317,6 @@ private val SHEET_CORNER_RADIUS = 28.dp
 // Keep in sync with BottomNavBar, or a seam shows under the mini player.
 private val NAV_BAR_TOTAL_HEIGHT = 68.dp
 private val NAV_RAIL_WIDTH = 80.dp
-// From this width the tabs move to a side rail.
 private const val NAV_RAIL_MIN_WIDTH_DP = 600
 // Lets the saved device choice catch up before the next move.
 private const val TRANSFER_SETTLE_MS = 5_000L
@@ -350,11 +342,9 @@ fun MainShell(
     val preferences = LocalAppPreferences.current
     val scope = rememberCoroutineScope()
 
-    // Tabs replace each other; back from any other tab goes to the start tab before leaving.
     var startTab by rememberSaveable { mutableStateOf(MainRoute.LIBRARY) }
     // Pages opened from Home are library pages, so the route can't say which tab they're under.
     var currentTab by rememberSaveable { mutableStateOf(MainRoute.LIBRARY) }
-    // Listening Record is also a Settings page.
     LaunchedEffect(currentRoute) {
         if (currentRoute in MainRoute.BOTTOM_TABS && (currentRoute != MainRoute.STATS || currentRoute == startTab)) {
             currentTab = currentRoute ?: return@LaunchedEffect
@@ -407,12 +397,10 @@ fun MainShell(
         desktopRemote.setInFront(true)
         onPauseOrDispose { desktopRemote.setInFront(false) }
     }
-    // Polled only while controlling it and in front.
     LifecycleResumeEffect(desktopState.controlling) {
         if (desktopState.controlling) desktopRemote.startPolling()
         onPauseOrDispose { if (desktopState.controlling) desktopRemote.stopPolling() }
     }
-    // Offered once per version; Settings keeps showing it after Later.
     var updatePrompt by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
     var whatsNew by remember { mutableStateOf(emptyList<ReleaseSection>()) }
     var discordInvite by remember { mutableStateOf(false) }
@@ -442,10 +430,8 @@ fun MainShell(
         resetSettings = withContext(Dispatchers.IO) { ResetSettings.read() }
         whatsNew = unseenReleaseNotes(context, BuildConfig.VERSION_NAME)
         if (BuildConfig.UPDATE_CHECKS && ServiceSettingsRepository(context).settings.first().isEnabled(ExternalService.GITHUB_UPDATES)) {
-            // Kept when the check fails, so a sheet a notification opened stays.
             updateToPrompt(context, BuildConfig.VERSION_NAME)?.let { updatePrompt = it }
         }
-        // Never stacked on another launch sheet.
         val installedAt = context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
         val now = System.currentTimeMillis()
         if (resetSettings.isEmpty() && whatsNew.isEmpty() && updatePrompt == null && rewindOffer == null &&
@@ -501,12 +487,10 @@ fun MainShell(
         }
     }
     val density = LocalDensity.current
-    // Yields to the keyboard so the bar doesn't float above it.
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
     val navigationBarInset = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
 
     val useRail = LocalConfiguration.current.screenWidthDp >= NAV_RAIL_MIN_WIDTH_DP
-    // Sideways, system bars and cutout sit at the sides.
     val safeDrawing = WindowInsets.safeDrawing.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
     val startInset = safeDrawing.calculateStartPadding(layoutDirection)
@@ -588,7 +572,6 @@ fun MainShell(
             scaffoldState.bottomSheetState.targetValue == SheetValue.Expanded ||
             fraction > 0.4f
 
-    // Otherwise the keyboard from Search or another page stays open over Now Playing.
     val focusManager = LocalFocusManager.current
     LaunchedEffect(isSheetExpanded) { if (isSheetExpanded) focusManager.clearFocus() }
 
@@ -1116,7 +1099,6 @@ fun MainShell(
                         PrivacyScreen(viewModel = viewModel(), onBack = { navController.popBackStack() }, listBottomPadding = contentPadding.calculateBottomPadding())
                     }
                     composable(MainRoute.STATS) {
-                        // Opened from Settings, Settings is behind it.
                         val openedAsTab = currentTab == MainRoute.STATS &&
                             (startTab == MainRoute.SETTINGS || navController.previousBackStackEntry?.destination?.route != MainRoute.SETTINGS)
                         StatsScreen(
@@ -1173,7 +1155,6 @@ fun MainShell(
                                 launchSingleTop = true
                             }
                         }
-                        // Only once picked, so a shell rebuilt meanwhile picks again.
                         initialTabHandled = true
                     }
                 }
@@ -1271,7 +1252,6 @@ fun MainShell(
                     updatePrompt = null
                     scope.launch { markUpdatePrompted(context, update.version) }
                 },
-                // Shown again on the next daily check until downloaded.
                 onDismiss = { updatePrompt = null }
             )
         }

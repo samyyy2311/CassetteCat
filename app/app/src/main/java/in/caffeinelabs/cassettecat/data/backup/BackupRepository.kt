@@ -41,7 +41,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-// Stops a wrongly picked large file from being read whole.
 private const val MAX_BACKUP_BYTES = 64 * 1024 * 1024
 
 private val restoreLock = Mutex()

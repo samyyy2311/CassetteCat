@@ -69,7 +69,6 @@ import kotlinx.coroutines.launch
 
 private val downloadLimitOptions = DOWNLOAD_CACHE_LIMIT_OPTIONS_MB.map { it * 1024L * 1024 }
 
-// Lines a button's icon up with the plain icons in the rows; the button keeps its size.
 private val ICON_INSET = 12.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -93,7 +92,6 @@ fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modi
         if (libraryState is LibraryUiState.Loading) emptyList()
         else downloads.values.map { download ->
             val id = download.request.id
-            // Listed by its saved title once its song left the library.
             val song = songsById[id] ?: Song(
                 id = id,
                 title = String(download.request.data).ifEmpty { id },

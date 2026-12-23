@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -40,7 +39,6 @@ import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.FullOpenBottomSheet
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.draw.blur
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -460,7 +458,6 @@ private fun ArtistCatalogHero(
         pluralStringResource(AppR.plurals.library_albums, albumCount, albumCount),
         durationText.takeIf { it.isNotBlank() }
     ).joinToString(" · ")
-    // Matches the status bar icons on the same wash.
     val topIconTint = if (MaterialTheme.colorScheme.artScrim == Color.Black) Color.White else MaterialTheme.colorScheme.onSurface
 
     Box(modifier = Modifier.fillMaxWidth().height(430.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
@@ -469,7 +466,6 @@ private fun ArtistCatalogHero(
             modifier = Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
                     listOf(
-                        // Dark icons on a pale wash on Light, light on black otherwise.
                         MaterialTheme.colorScheme.artScrim.copy(alpha = if (MaterialTheme.colorScheme.artScrim == Color.Black) 0.35f else 0.6f),
                         Color.Transparent,
                         Color.Transparent,
@@ -566,7 +562,6 @@ private fun CatalogPlaybackActions(
     modifier: Modifier = Modifier,
     onMix: (() -> Unit)? = null,
     liked: Boolean = false,
-    // Only artists can be liked.
     onToggleLike: (() -> Unit)? = null
 ) {
     Row(
@@ -686,7 +681,6 @@ fun AlbumDetailScreen(
     val library = (uiState as? LibraryUiState.Loaded)?.songs.orEmpty()
     val allSongs = library.filter { it.albumId == albumId }
     val songs = allSongs.filterBySource(sourceFilter).ifEmpty { allSongs }.inAlbumOrder()
-    // Albums credited to several names rarely have others under all of them.
     val mainArtist = songs.firstOrNull()?.artist?.splitArtists()?.firstOrNull()
     val moreByArtist = remember(library, albumId, mainArtist) {
         library.filter { song -> mainArtist != null && song.albumId != albumId && mainArtist in song.artist.splitArtists() }
@@ -881,7 +875,6 @@ private fun LibraryGroupDetailScreen(
     val albumCoverRepo = remember { AlbumCoverRepository.getInstance(context) }
     val customCovers by albumCoverRepo.albumCovers.collectAsStateWithLifecycle()
 
-    // Only folder track lists sort and filter.
     val songs = remember(songs, folderHeroPath, songFilter, sortOrder, sortDirection, favoriteIds, downloads) {
         if (folderHeroPath == null) songs
         else {

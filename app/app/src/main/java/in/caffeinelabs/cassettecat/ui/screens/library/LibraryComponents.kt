@@ -24,8 +24,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -43,7 +41,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -61,7 +58,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -431,12 +427,10 @@ fun SongRow(
     onClick = onClick
 )
 
-/** Right plays next, left adds to the end; the row springs back. */
 @Composable
 fun QueueSwipeBox(song: Song, playbackViewModel: PlaybackViewModel, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    // Only for this phone's own queue and songs playable now.
     val playing = playbackViewModel.playbackState.collectAsStateWithLifecycle().value.currentSong != null
     val controllingDesktop = playbackViewModel.controlledDesktop.collectAsStateWithLifecycle().value != null
     val roomGuest = playbackViewModel.listeningRoom.collectAsStateWithLifecycle().value.role == ListeningRoomRole.GUEST
@@ -1403,7 +1397,6 @@ fun SourceFilterRow(
 
 private const val UNAVAILABLE_ALPHA = 0.4f
 
-// Wider windows add columns rather than stretching them.
 @Composable
 internal fun adaptiveColumns(phoneColumns: Int): Int =
     maxOf(phoneColumns, phoneColumns * LocalConfiguration.current.screenWidthDp / UPRIGHT_PHONE_WIDTH_DP)

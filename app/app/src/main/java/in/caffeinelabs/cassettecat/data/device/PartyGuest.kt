@@ -29,7 +29,6 @@ data class PartyGuestState(
     val notice: PartyNotice? = null
 )
 
-/** The guest code lives only in memory; a guest who leaves must be let in again. */
 object PartyGuest {
     // Only the computer being joined is trusted, so a late reply from one the guest left can't replace it.
     private val apiClient = DeviceControlApiClient(trustPairingCertificate = { certificate ->
@@ -64,7 +63,6 @@ object PartyGuest {
             }
             val status = apiClient.awaitPairingAnswer(desktop, ask.id) ?: return@launch stop(desktop, PartyNotice.UNREACHABLE)
             val code = status.code.takeIf { status.status == "allowed" } ?: return@launch stop(desktop, PartyNotice.NOT_LET_IN)
-            // Leaving can race the answer, so it's only taken while still waiting at this computer.
             stillIn(desktop, null) { PartyGuestState(desktop = desktop, code = code) }
         }
     }
@@ -92,7 +90,6 @@ object PartyGuest {
         }
     }
 
-    /** Null when the computer didn't answer, shown as a notice rather than no results. */
     suspend fun search(query: String): List<DesktopLibraryTrack>? {
         val (desktop, code) = joined() ?: return null
         val result = apiClient.getLibrary(desktop.host, desktop.port, code, query, offset = 0, limit = PARTY_SEARCH_LIMIT)

@@ -208,7 +208,6 @@ class PlaybackService : MediaLibraryService() {
             // During a call the earbuds may carry only the call.
             val left = getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             if (left.any { it.type in HEADPHONE_OUTPUTS || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }) return
-            // Otherwise music resumes through the speaker when the call ends.
             pausedForCall = false
             mediaSession?.player?.takeIf { it.playWhenReady }?.pause()
         }
@@ -220,7 +219,6 @@ class PlaybackService : MediaLibraryService() {
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = useCurrentOutput()
     }
 
-    // Cleared if saving fails, so the next change tries again.
     private var requestedOutput: String? = null
 
     private fun useCurrentOutput() {
@@ -327,7 +325,6 @@ class PlaybackService : MediaLibraryService() {
         watchCalls()
         getSystemService(AudioManager::class.java).registerAudioPlaybackCallback(otherSounds, Handler(Looper.getMainLooper()))
         navigationPlayer.addListener(object : Player.Listener {
-            // Music restarted during a call is no longer the call's to resume.
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (playWhenReady) pausedForCall = false
             }
@@ -420,13 +417,11 @@ class PlaybackService : MediaLibraryService() {
                 times = 0
             }
 
-            // Repeated seeks to one place aren't the decoder stalling.
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) times = 0
             }
         })
 
-        // Skips songs from an offline server, stopping once every song was tried.
         player.addListener(object : Player.Listener {
             private var skipped = 0
             // The player reports this move only after the call returns, so it's told apart by position.
@@ -623,7 +618,6 @@ class PlaybackService : MediaLibraryService() {
         serviceScope.launch { checkIns.run() }
     }
 
-    // The phone's session stays, so the app's own controller keeps working.
     private suspend fun presentControlledDesktop(sessionActivity: PendingIntent, bitmapLoader: BitmapLoader) {
         val desktop = DesktopRemoteRepository.getInstance(this)
         desktop.state.map { it.controlling }.distinctUntilChanged().collectLatest { controlling ->
@@ -667,7 +661,6 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    // Without audio focus the player isn't paused for calls.
     private fun watchCalls() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val audioManager = getSystemService(AudioManager::class.java)
@@ -725,7 +718,6 @@ class PlaybackService : MediaLibraryService() {
         val heardMs = heardUntilMs?.let { now - it } ?: 0L
         val playing = player.isPlaying
         heardUntilMs = now.takeIf { playing }
-        // A song only loaded hasn't been listened to.
         if (!playing && heardMs == 0L) return
         val song = player.currentMediaItem?.takeUnless { it.mediaId.startsWith("radio:") }
             ?.let { SongMetadataOverridesRepository.getInstance(this).applyTo(it.toSessionSong()) }
@@ -743,7 +735,6 @@ class PlaybackService : MediaLibraryService() {
         serviceScope.launch { PlaybackStateRepository(this@PlaybackService).saveQueue(ids, index, positionMs) }
     }
 
-    // With the app closed, picks follow the source chosen in the Library, as in the app.
     private fun autoplayWhileAppClosed(player: SequentialNavigationPlayer) {
         val current = player.currentMediaItem ?: return
         if (queueOwners.isNotEmpty() || !player.autoplayEnabled || player.repeatMode != Player.REPEAT_MODE_OFF) return
@@ -828,7 +819,6 @@ class PlaybackService : MediaLibraryService() {
         val saved = PlaybackStateRepository(this).load() ?: return null
         val found = libraryTree.localSongItems(saved.queueSongIds)
         val (items, index) = resumableQueue(saved.queueSongIds, saved.currentIndex, found) ?: return null
-        // A stand-in song starts from the beginning.
         val positionMs = if (saved.queueSongIds.getOrNull(saved.currentIndex) in found) saved.positionMs else 0L
         return MediaSession.MediaItemsWithStartPosition(items, index, positionMs)
     }
@@ -991,7 +981,6 @@ class PlaybackService : MediaLibraryService() {
                     )
                 )
             }
-            // Nothing is loaded after the app closed, so pick up the saved queue.
             val future = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
             serviceScope.launch {
                 val queue = runCatching { savedQueue() }
@@ -1217,7 +1206,6 @@ class PlaybackService : MediaLibraryService() {
         private const val DESKTOP_SESSION_ID = "desktop"
         const val ACTION_CUSTOM_FAVORITE = "in.caffeinelabs.cassettecat.action.CUSTOM_FAVORITE"
         const val ACTION_CUSTOM_SHUFFLE = "in.caffeinelabs.cassettecat.action.CUSTOM_SHUFFLE"
-        // Marks the app's own controller, which shuffles the queue itself.
         const val QUEUE_OWNER_HINT = "in.caffeinelabs.cassettecat.QUEUE_OWNER"
         const val UNSHUFFLED_ORDER = "in.caffeinelabs.cassettecat.UNSHUFFLED_ORDER"
     }
@@ -1294,7 +1282,6 @@ private const val FADE_STEPS = 10
 private const val CROSSFADE_TICK_MS = 100L
 private const val DUCK_VOLUME = 0.2f
 private const val DUCK_MS = 300L
-// Videos and games play as media, so music carries on over them.
 private val DUCK_FOR = setOf(
     C.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE, C.USAGE_NOTIFICATION, C.USAGE_NOTIFICATION_EVENT, C.USAGE_ASSISTANT, C.USAGE_ALARM
 )
@@ -1311,14 +1298,12 @@ private val MUSIC_ATTRIBUTES = AudioAttributes.Builder()
     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
     .build()
 
-/** A room's songs come from the host, and the room ends with the app. */
 internal fun carriesOnWhenClosed(enabled: Boolean, playWhenReady: Boolean, playbackState: Int, mediaId: String?): Boolean =
     enabled && playWhenReady && (playbackState == Player.STATE_READY || playbackState == Player.STATE_BUFFERING) &&
         mediaId?.startsWith(ROOM_SONG_PREFIX) == false
 
 private class SequentialNavigationPlayer(player: Player, private val scope: CoroutineScope) : ForwardingPlayer(player) {
     var autoplayEnabled: Boolean = false
-    // With the app closed, as from the widget, the songs to come are shuffled here.
     var appOwnsQueue: Boolean = false
     private val listeners = CopyOnWriteArraySet<Player.Listener>()
     private var internalShuffleModeEnabled: Boolean = false
@@ -1332,7 +1317,6 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
     private var fadeMultiplier = 1f
     private var sleepMultiplier = 1f
     private var fadeJob: Job? = null
-    // Faded here so songs fade with the app closed.
     var crossfadeMs = 0L
         set(value) {
             field = value
@@ -1385,7 +1369,6 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
     }
 
     override fun pause() {
-        // Already silent, as at the end of the sleep timer, so skip the fade.
         if (baseVolume * sleepMultiplier == 0f) return super.pause()
         if (pausing) return
         if (!isPlaying) return super.pause()
@@ -1422,7 +1405,6 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
         }
     }
 
-    // Fades out and in rather than overlapping songs.
     private fun updateCrossfade() {
         crossfadeJob?.cancel()
         if (crossfadeMs <= 0L) {
@@ -1433,7 +1415,6 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
         if (!wrappedPlayer.isPlaying) return
         crossfadeJob = scope.launch {
             while (true) {
-                // A stream may not know its length yet.
                 val duration = duration.takeIf { it != C.TIME_UNSET } ?: currentMediaItem?.mediaMetadata?.durationMs ?: C.TIME_UNSET
                 val position = currentPosition
                 crossfadeMultiplier = if (duration == C.TIME_UNSET) 1f else {
@@ -1487,7 +1468,6 @@ private class SequentialNavigationPlayer(player: Player, private val scope: Coro
             unshuffledIds = items.map { it.mediaId }
             upcoming.shuffled()
         } else {
-            // Copies of a song queued twice are told apart by how many came before.
             val positions = unshuffledIds.withIndex().groupBy({ it.value }, { it.index })
             val seen = items.take(index + 1).groupingBy { it.mediaId }.eachCount().toMutableMap()
             val keys = upcoming.map { item ->
@@ -1667,7 +1647,6 @@ internal fun <T> resumableQueue(ids: List<String>, currentIndex: Int, found: Map
     return items to ids.take(currentIndex).count { it in found }.coerceAtMost(items.lastIndex)
 }
 
-/** Blackout pauses everything not on the phone, whatever started it. */
 internal fun streamingDataSourceFactory(context: Context): DataSource.Factory =
     ResolvingDataSource.Factory(DefaultDataSource.Factory(context)) { spec ->
         if (spec.uri.scheme != "http" && spec.uri.scheme != "https") return@Factory spec

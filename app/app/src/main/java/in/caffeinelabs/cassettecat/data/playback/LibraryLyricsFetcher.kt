@@ -63,7 +63,6 @@ object LibraryLyricsFetcher {
         }
     }
 
-    // Metered networks count only when mobile data is allowed.
     private suspend fun waitForAllowedNetwork(connectivity: ConnectivityManager, onMobileData: Boolean) {
         fun allowed(capabilities: NetworkCapabilities?) = capabilities != null &&
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&

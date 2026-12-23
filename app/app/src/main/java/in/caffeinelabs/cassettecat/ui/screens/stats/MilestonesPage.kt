@@ -8,7 +8,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,11 +79,9 @@ internal fun MilestonesPage(page: MilestonesPageData, onShare: (Milestone) -> Un
             Text(page.title, style = MaterialTheme.typography.titleMedium)
         }
         LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)) {
-            // Each artist once, at their best.
             item(key = "readout") { MilestonesReadout(page.copy(reached = overall + artists), numbers) }
             for (type in listOf(MilestoneType.MINUTES_PLAYED, MilestoneType.SONGS_PLAYED)) {
                 val reachedOfType = overall.filter { it.type == type }.associateBy { it.thresholdValue }
-                // With totals known the whole ladder shows; for a month, only what it reached.
                 val rungs = if (page.totals != null) MILESTONE_THRESHOLDS else reachedOfType.keys.sorted()
                 if (rungs.isEmpty()) continue
                 val total = page.totals?.get(type)

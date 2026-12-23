@@ -39,7 +39,6 @@ private val THEME_ACCENT_CUSTOM_COLOR = longPreferencesKey("theme_accent_custom_
 private val AMOLED_DARK_THEME = booleanPreferencesKey("amoled_dark_theme")
 private val APP_THEME = stringPreferencesKey("app_theme")
 private val MATCH_COMPUTER_LOOK = booleanPreferencesKey("match_computer_look")
-// So the newer change wins between phone and computer.
 private val LOOK_CHANGED_AT = longPreferencesKey("look_changed_at")
 private val SYSTEM_DARK_THEME = stringPreferencesKey("system_dark_theme")
 private val DEFAULT_LIBRARY_TAB = stringPreferencesKey("default_library_tab")
@@ -104,7 +103,6 @@ private val REWIND_OFFERED_YEAR = intPreferencesKey("rewind_offered_year")
 private val DISCORD_INVITE_OFFERED = booleanPreferencesKey("discord_invite_offered")
 private val DISCORD_INVITE_SHOWN = intPreferencesKey("discord_invite_shown")
 private val DISCORD_INVITE_NEXT_AT = longPreferencesKey("discord_invite_next_at")
-// Later brings it back a week on, twice; Join ends it.
 private const val DISCORD_INVITE_TIMES = 3
 private const val DISCORD_INVITE_AGAIN_MS = 7 * 24 * 60 * 60 * 1000L
 private val HOME_REWIND_DISMISSED = stringPreferencesKey("home_rewind_dismissed")
@@ -158,7 +156,6 @@ enum class ThemeAccent(val colorValue: Long, val containerValue: Long) {
 
 enum class AppTheme { SYSTEM, PURE_BLACK, DARK, LIGHT }
 
-// Unknown values stay null and unchanged.
 data class ComputerLook(val theme: AppTheme?, val accent: ThemeAccent?, val customColor: Long?, val changedAt: Long)
 
 fun AppPreferences.shownTheme(systemDark: Boolean): AppTheme = when {
@@ -175,7 +172,6 @@ enum class NavTab {
     // Back returns to Library and Settings undoes this, so neither can be hidden.
     val canHide: Boolean get() = this != LIBRARY && this != SETTINGS
 
-    // Off by default, as a phone's bar has little room.
     val optional: Boolean get() = this == STATS
 }
 
@@ -337,7 +333,6 @@ data class AppPreferences(
     val volumeLimit: Float get() = if (volumeLimitEnabled) (maxVolumePercent / 100f).let { it * it } else 1f
 }
 
-// Wallpaper accents exist from Android 12.
 fun wallpaperAccentColor(context: Context): Long? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         context.getColor(android.R.color.system_accent1_200).toLong() and 0xFFFFFFFFL
@@ -501,7 +496,6 @@ class AppPreferencesRepository(private val context: Context) {
     // Keeps the computer's time, so it isn't sent back as a new change.
     suspend fun applyComputerLook(look: ComputerLook) {
         context.appPreferencesDataStore.edit {
-            // Matching may have been turned off while asking.
             if (it[MATCH_COMPUTER_LOOK] != true || (it[LOOK_CHANGED_AT] ?: 0L) >= look.changedAt) return@edit
             look.theme?.let { theme -> it.putAppTheme(theme) }
             look.accent?.let { accent -> it[THEME_ACCENT] = accent.name }
@@ -604,7 +598,6 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[NOW_PLAYING_VISUALIZER] = style.name }
     }
 
-    /** Null for Automatic. */
     suspend fun setEffects(level: EffectsLevel?) {
         context.appPreferencesDataStore.edit {
             it[EFFECTS_AUTOMATIC] = level == null
@@ -770,7 +763,6 @@ class AppPreferencesRepository(private val context: Context) {
         return prefs.discordInviteShown() < DISCORD_INVITE_TIMES && now >= (prefs[DISCORD_INVITE_NEXT_AT] ?: firstDueAt)
     }
 
-    /** Saved as shown, so closing over it doesn't bring it straight back. */
     suspend fun setDiscordInviteShown(now: Long) {
         context.appPreferencesDataStore.edit {
             it[DISCORD_INVITE_SHOWN] = it.discordInviteShown() + 1
@@ -874,7 +866,6 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[HOME_SECTION_ORDER] = sections.joinToString(",") { section -> section.name } }
     }
 
-    // Edits the saved list, so quick changes don't undo each other.
     suspend fun updateMiniPlayerButtons(change: (List<MiniPlayerButton>) -> List<MiniPlayerButton>) {
         context.appPreferencesDataStore.edit {
             it[MINI_PLAYER_BUTTONS] = sharedJson.encodeToString(MINI_PLAYER_BUTTONS_SERIALIZER, change(it.miniPlayerButtons()))
@@ -1138,7 +1129,6 @@ class AppPreferencesRepository(private val context: Context) {
 internal fun <T : Enum<T>> orderedEnumValues(raw: String?, entries: List<T>): List<T> {
     val byName = entries.associateBy { it.name }
     val order = raw.orEmpty().split(',').mapNotNull(byName::get).distinct().toMutableList()
-    // A section missing from the save goes after the one it follows in the default order.
     entries.forEachIndexed { i, entry ->
         if (entry !in order) order.add(if (i == 0) 0 else order.indexOf(entries[i - 1]) + 1, entry)
     }

@@ -65,7 +65,6 @@ class RemoteAlbumArtLoader {
 
         private fun signedIn(url: String): String = signedAddresses[url] ?: url
 
-        /** The app still loads from it, as it keeps the sign-in. */
         fun withoutSignIn(artUri: Uri): Uri {
             val url = artUri.toString()
             val shown = withoutSignIn(url)

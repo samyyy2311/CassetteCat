@@ -119,7 +119,6 @@ fun SettingsScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchShown by remember { mutableStateOf(false) }
     val revealDistance = with(LocalDensity.current) { 56.dp.toPx() }
-    // Pulled down to reveal, as most visits don't search.
     val revealSearch = remember(revealDistance) {
         object : NestedScrollConnection {
             var pulled = 0f
@@ -538,7 +537,6 @@ private fun serverStatus(
 
     if (warning != null) {
         val message = warning.substringAfter(':').trim()
-        // The server answered with only some albums.
         if (loaded.songs.any { it.source == source }) return message
         return if (checkedAt != null) {
             stringResource(AppR.string.settings_server_unavailable_checked, message, checkedAt)
@@ -722,7 +720,6 @@ private fun RowsSheet(title: String, onDismiss: () -> Unit, content: @Composable
     ) {
         Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-            // The rows' own 20 dp comes to the title's 24.
             Column(Modifier.padding(horizontal = 4.dp), content = content)
         }
     }

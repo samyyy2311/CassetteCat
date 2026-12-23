@@ -105,7 +105,6 @@ class FlipDetector(
         val isPhysicallyFaceDown = gz < FACE_DOWN_GZ_THRESHOLD && lateralForceSq < FACE_DOWN_MAX_LATERAL_FORCE_SQ
         if (isFirstReading) {
             isFirstReading = false
-            // Started while already lying face down, which isn't a flip.
             if (isPhysicallyFaceDown) isFaceDown = true
         }
         val isConfirmedFaceDown = if (isProximityRegistered) {

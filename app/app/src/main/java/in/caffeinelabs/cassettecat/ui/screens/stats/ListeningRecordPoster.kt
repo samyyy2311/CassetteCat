@@ -5,13 +5,11 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.LinearEasing
@@ -28,7 +26,6 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.LinearGradient
 import android.graphics.Path
 import android.graphics.Picture
 import android.graphics.Rect
@@ -60,7 +57,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -112,7 +108,6 @@ import `in`.caffeinelabs.cassettecat.ui.theme.extractArtworkAtmospherePalette
 import `in`.caffeinelabs.cassettecat.ui.util.CanvasTypefaces
 import `in`.caffeinelabs.cassettecat.ui.util.loadCanvasTypefaces
 import java.text.NumberFormat
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -139,7 +134,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
 import `in`.caffeinelabs.cassettecat.ui.theme.SilkscreenFontFamily
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.TextButton
@@ -170,7 +164,6 @@ internal data class CardArt(val song: Song? = null, val artist: String? = null) 
     val key: String get() = artist?.let { "artist:$it" } ?: song?.id?.let { "song:$it" } ?: ""
 }
 
-/** [tone] picks a colour from a set, else taken from [art]; [song] plays while shown. */
 internal data class RecordCard(
     val label: String,
     val art: List<CardArt>,
@@ -241,7 +234,6 @@ internal const val CARD_HEIGHT = 1920
 
 private class CardColours(val panel: Int, val accent: Int, val text: Int, val muted: Int, val line: Int, val dim: Int)
 
-// Ordered so neighbouring cards differ.
 private val TONES = listOf(262f, 192f, 338f, 252f, 146f, 220f, 352f, 110f, 322f)
 
 private fun coloursFrom(bitmap: Bitmap?, tone: Int = -1): CardColours {
@@ -306,7 +298,6 @@ private fun drawBands(
         val step = if (round) size * 0.82f else size + 28f
         val period = step * art.size
         val y = bands.top + index * (size + BAND_GAP)
-        // Repeats past both edges, so it wraps without a seam.
         val shift = (seconds * BAND_SPEED * way + index * step / 2f).mod(period)
         var x = shift - period
         var at = 0
@@ -333,11 +324,9 @@ private const val FOOTER_HEIGHT = 96f + 60f
 private const val MIN_PHOTO = 560f
 
 private class CardPaints(type: CanvasTypefaces, val colours: CardColours) {
-    // So the story can reveal words a row at a time.
     val breaks = mutableListOf<Float>()
     fun mark(y: Float) { breaks += y }
 
-    // The story animates charts separately.
     var live = false
     var chart: ((Canvas, Float) -> Unit)? = null
 
@@ -353,11 +342,6 @@ private class CardPaints(type: CanvasTypefaces, val colours: CardColours) {
     fun pixel(size: Float, color: Int = colours.accent) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = pixelFace; textSize = size; this.color = color }
 }
 
-/**
- * Draws [card] with [pictures] by art key, at [height] for the screen
- * or a story's. Its words are measured first, so the whole card sits balanced in whatever height it's drawn at: a photo
- * across the top grows to meet them, and anything else is centred with them.
- */
 // Larger only costs memory. A full-card photo is cropped from a taller picture, so it's kept whole.
 private fun RecordCard.largestArt(): Int {
     val framed = CARD_WIDTH - 2 * MARGIN
@@ -373,7 +357,6 @@ private fun RecordCard.largestArt(): Int {
     return size?.let { kotlin.math.ceil(it).toInt() } ?: Int.MAX_VALUE
 }
 
-// Cards crop square from the middle, so the shorter side keeps [size].
 private fun Bitmap.fittedWithin(size: Int): Bitmap {
     val shortest = minOf(width, height)
     if (shortest <= size) return this
@@ -524,7 +507,6 @@ internal fun drawRecordCard(
     card: RecordCard,
     pictures: Map<String, Bitmap?>,
     height: Int = CARD_HEIGHT,
-    // Moving parts are left off and drawn live.
     live: ((LiveCard) -> Unit)? = null
 ): Bitmap {
     val bitmap = createBitmap(CARD_WIDTH, height)
@@ -558,12 +540,10 @@ internal fun drawRecordCard(
             .also { words.endRecording() }
     }
     var wordsHeight = record(if (photo) bottom - MIN_PHOTO else bottom - top)
-    // A grid gives way to the words; a single picture is the card's point, so the words make room.
     if (framed && bottom - top - 60f - wordsHeight < frameMin) {
         if (spotlight) wordsHeight = record(bottom - top - 60f - frameMin) else framed = false
     }
 
-    // Drawn separately so the story can animate it.
     var artDraw: ((Canvas, Float) -> Unit)? = null
     val wordsTop = when {
         banded != null -> {
@@ -645,7 +625,6 @@ internal fun drawRecordCard(
     return bitmap
 }
 
-// Returns its height.
 private fun drawWords(
     canvas: Canvas,
     card: RecordCard,
@@ -689,7 +668,6 @@ private fun washOf(art: Bitmap, height: Int): Bitmap {
     val small = cropped.scale(width, (width / aspect).toInt().coerceAtLeast(1)).copy(Bitmap.Config.ARGB_8888, true)
     val pixels = IntArray(small.width * small.height)
     small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
-    // A few box blurs approximate a gaussian.
     repeat(3) {
         boxBlur(pixels, small.width, small.height, horizontal = true)
         boxBlur(pixels, small.width, small.height, horizontal = false)
@@ -949,10 +927,8 @@ private fun drawBody(
     }
 }
 
-// Returns where what follows starts.
 private fun counterText(counter: CardCounter) = counter.headline ?: NumberFormat.getIntegerInstance().format(counter.value)
 
-// A word headline can be wider than a number.
 private fun counterPaint(text: String, paints: CardPaints, room: Float): TextPaint = paints.light(210f).apply {
     while (measureText(text) > room && textSize > 96f) textSize -= 6f
 }
@@ -962,7 +938,6 @@ private fun drawCounter(canvas: Canvas, counter: CardCounter, left: Float, top: 
     val number = counterPaint(text, paints, canvas.width - left - MARGIN)
     var y = top + number.textSize * 0.82f
     if (!counter.hidden) canvas.drawText(text, left, y, number)
-    // Clear of descenders, as in "pm" or "September".
     val below = Rect().also { number.getTextBounds(text, 0, text.length, it) }.bottom
     paints.mark(y + below + 14f)
     y += 64f + below
@@ -992,7 +967,6 @@ private fun drawStack(canvas: Canvas, art: List<CardArt>, left: Float, top: Floa
     }
 }
 
-// Returns where the list ends.
 private fun drawNameList(
     canvas: Canvas,
     section: RowSection,
@@ -1006,13 +980,10 @@ private fun drawNameList(
     val colours = paints.colours
     canvas.drawText(section.title, left, top + 30f, paints.label(30f))
     var y = top + 56f
-    // Only rows that fit above the foot.
     val fit = ((bottom - y) / 64f).toInt().coerceAtLeast(1)
     val rows = section.rows.take(minOf(section.shown, fit))
-    // Two lists side by side don't grow.
     val rowHeight = ((bottom - y) / rows.size.coerceAtLeast(1)).coerceIn(64f, if (values) 132f else 88f)
     val scale = (rowHeight / 88f).coerceAtLeast(1f)
-    // Right-aligned, so two-digit ranks don't hit the name.
     val rank = paints.bold(40f * scale, colours.accent).apply { textAlign = Paint.Align.RIGHT }
     val name = paints.bold(46f * scale)
     val value = paints.label(30f).apply { textAlign = Paint.Align.RIGHT }
@@ -1042,7 +1013,6 @@ private fun drawPictureList(
     val colours = paints.colours
     canvas.drawText(section.title, left, top + 30f, paints.label(30f))
     val listTop = top + 60f
-    // Long rankings, like twelve months, keep every row and tighten instead.
     val tightest = if (section.shown > 10) 60f else 80f
     val fit = ((bottom - listTop) / tightest).toInt().coerceAtLeast(1)
     val rows = section.rows.take(minOf(section.shown, fit))
@@ -1179,7 +1149,6 @@ private fun drawFan(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape: Dr
         color = colours.panel
         setShadowLayer(28f, 0f, 10f, 0x66000000)
     }
-    // Outer cards first, so inner ones lie over them.
     val turns = listOf(0f, -10f, 10f, -19f, 19f)
     covers.zip(turns).sortedByDescending { abs(it.second) }.forEach { (cover, turn) ->
         val rect = RectF(pivotX - size / 2f, area.top + area.height() * 0.08f, pivotX + size / 2f, area.top + area.height() * 0.08f + size)
@@ -1210,7 +1179,6 @@ private fun drawMosaic(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape:
 private const val COLLAGE_HEIGHT = 0.9f
 private const val COLLAGE_MAX = 828f
 
-// The first spot is drawn last, so it's in front.
 private fun drawCollage(canvas: Canvas, covers: List<Bitmap?>, area: RectF, tape: Drawable?, colours: CardColours, spots: List<CollageSpot>, reveal: Float = 1f) {
     val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = colours.panel
@@ -1308,7 +1276,6 @@ private fun RecordCard.spoken(): String {
     return (listOf(label) + shows).joinToString(", ")
 }
 
-/** Its own art large; rows' and repeat song's small. */
 private fun RecordCard.artKeys(): Pair<List<CardArt>, List<CardArt>> {
     val small = when (val body = body) {
         is CardBody.Total -> (body.covers + body.faces).map { CardRow("", null, null, it) }
@@ -1335,7 +1302,6 @@ internal fun RecordCardSheet(
     show: Boolean = false,
     showTitle: String = title,
     wall: List<CardArt> = emptyList(),
-    // Cards are rebuilt when this changes.
     cardsKey: Any? = null
 ) {
     val context = LocalContext.current
@@ -1354,7 +1320,6 @@ internal fun RecordCardSheet(
     val pager = rememberPagerState { cards.size }
     val picker = rememberPagerState { cards.size }
 
-    // All loaded before drawing, so no card shows a gap or the previous ranking's art.
     val loadedPictures by produceState<Pair<List<RecordCard>, Map<String, Bitmap?>>?>(null, cards) {
         val (large, small) = cards.map { it.artKeys() }.let { all ->
             all.flatMap { it.first }.distinctBy { it.key } to (all.flatMap { it.second } + wall.takeIf { show }.orEmpty()).distinctBy { it.key }
@@ -1403,7 +1368,6 @@ internal fun RecordCardSheet(
         }
     }
 
-    // Drawn ahead, so paging never waits; a redrawn card keeps its old drawing until ready.
     val window = LocalWindowInfo.current.containerSize
     val viewHeight = if (window.width > 0) maxOf(CARD_HEIGHT, CARD_WIDTH * window.height / window.width) else CARD_HEIGHT
     val drawn = remember(cards) { mutableStateMapOf<Int, Bitmap>() }
@@ -1413,7 +1377,6 @@ internal fun RecordCardSheet(
     LaunchedEffect(cards, pictures, viewHeight, pager.currentPage, stage) {
         val loaded = pictures ?: return@LaunchedEffect
         if (!show) return@LaunchedEffect
-        // Full-screen cards are drawn again for Watch again.
         if (stage == SheetStage.END) {
             drawn.clear()
             liveCards.clear()
@@ -1461,7 +1424,6 @@ internal fun RecordCardSheet(
         if (page < cards.lastIndex) pager.animateScrollToPage(page + 1) else finishShow()
     }
 
-    // So a quick tap doesn't flash the controls.
     var clear by remember { mutableStateOf(false) }
     LaunchedEffect(held) {
         if (held) delay(250)
@@ -1598,7 +1560,6 @@ internal fun RecordCardSheet(
                             }
                         }
                     }
-                    // Keeps the controls readable over light art.
                     Column(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -1714,9 +1675,7 @@ internal fun RecordCardSheet(
                     }
                     Spacer(Modifier.height(16.dp))
                     val card = cards.getOrNull(picker.currentPage)
-                    // One share at a time, so a second tap can't open a second chooser.
                     val ready = thumbs[picker.currentPage] != null && !sharing
-                    // Redrawn at full story size for sharing.
                     suspend fun story(): Bitmap? {
                         val loaded = pictures ?: return null
                         card ?: return null
@@ -1894,7 +1853,6 @@ private fun CoverWall(covers: List<Bitmap>, modifier: Modifier) {
                 }
         ) {
             repeat(4) { row ->
-                // Repeated so its slide loops without a seam.
                 val rowCovers = List(6) { covers[(row * 6 + it) % covers.size] }
                 val span = with(density) { (coverSize + gap).toPx() } * rowCovers.size
                 val offset = if (row % 2 == 0) -shift * span else (shift - 1f) * span
@@ -1918,13 +1876,11 @@ private fun CoverWall(covers: List<Bitmap>, modifier: Modifier) {
 
 private const val FADE_STEPS = 12
 
-/** Own player, so the queue is untouched; whatever was playing resumes on close. Silent for server songs in blackout. */
 @Composable
 private fun cardSoundtrack(song: Song?, playback: PlaybackViewModel, paused: Boolean): MutableState<Boolean> {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("share_cards", Context.MODE_PRIVATE) }
     val muted = remember { mutableStateOf(prefs.getBoolean("muted", false)) }
-    // Never louder than the Volume Limit.
     val limit = LocalAppPreferences.current.volumeLimit
     val player = remember {
         ExoPlayer.Builder(context)
@@ -1932,7 +1888,6 @@ private fun cardSoundtrack(song: Song?, playback: PlaybackViewModel, paused: Boo
             .build()
             .apply { repeatMode = Player.REPEAT_MODE_ONE }
     }
-    // So closing resumes that song, not one played meanwhile.
     var pausedSongId by remember { mutableStateOf<String?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val held by rememberUpdatedState(paused)
@@ -1964,7 +1919,6 @@ private fun cardSoundtrack(song: Song?, playback: PlaybackViewModel, paused: Boo
         player.setMediaItem(MediaItem.fromUri(song.contentUri))
         player.prepare()
         player.seekTo(song.durationMs / 3)
-        // Stays quiet until let go or resumed.
         if (!held && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) player.play()
         repeat(FADE_STEPS) { step ->
             player.volume = limit * (step + 1f) / FADE_STEPS

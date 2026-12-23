@@ -187,11 +187,9 @@ internal fun LyricsView(
     val lyricsAlpha = remember { Animatable(1f) }
     LaunchedEffect(target.isLoading, target.source, target.plain) {
         if (target.sameContentAs(held)) {
-            // Lookups returning the lyrics already held fade back in.
             lyricsAlpha.animateTo(1f, tween(LYRICS_FADE_MS))
             return@LaunchedEffect
         }
-        // The loading view starts blank.
         if (held.isLoading) lyricsAlpha.snapTo(0f) else lyricsAlpha.animateTo(0f, tween(LYRICS_FADE_MS))
         // So old lyrics can't be tapped and the loading hint can appear.
         held = target
@@ -268,13 +266,11 @@ internal fun LyricsView(
 
                 val activeLineIndex by remember(shown.synced, effectivePositionMs) {
                     derivedStateOf {
-                        // -1 during the intro, so the first line reads as next.
                         shown.synced.indexOfLast { it.timestampMs <= effectivePositionMs }
                     }
                 }
 
                 val activeLineTop = 124.dp
-                // So the credits come into view only after the last line.
                 val density = LocalDensity.current
                 var listHeightPx by remember { mutableIntStateOf(0) }
                 val endRoom = with(density) { (listHeightPx * 0.7f).toDp() }
@@ -409,7 +405,6 @@ internal fun LyricsView(
                         when (item) {
                             is LyricDisplayItem.Gap -> {
                                 val isInGap = effectivePositionMs in item.fromMs..item.toMs
-                                // Takes space only while on.
                                 AnimatedVisibility(
                                     visible = isInGap,
                                     enter = expandVertically(tween(220, easing = SmoothEasing)),
@@ -438,7 +433,6 @@ internal fun LyricsView(
                                 val index = item.originalIndex
                                 val isSelected = selectedIndices.contains(index)
                                 val ahead = index - activeLineIndex
-                                // A short intro has no break, so the first line isn't lit until it starts.
                                 val isActive = !selectionMode &&
                                     currentActiveItem is LyricDisplayItem.Line &&
                                     currentActiveItem.originalIndex == index &&
@@ -455,7 +449,6 @@ internal fun LyricsView(
                                         selectionMode -> if (isSelected) 1.00f else 0.35f
                                         isActive -> 1.00f
                                         userIsDragging -> 0.45f
-                                        // Lines just sung stay dim as they scroll out.
                                         ahead > 0 -> maxOf(0.12f, 0.45f - (ahead - 1) * 0.1f)
                                         else -> maxOf(0f, 0.3f + (ahead + 1) * 0.15f)
                                     },
@@ -569,7 +562,6 @@ internal fun LyricsView(
             }
 
             shown.isLoading -> {
-                // Only shown for a slow lookup.
                 var showHint by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) {
                     delay(LOADING_HINT_DELAY_MS)
@@ -599,7 +591,6 @@ internal fun LyricsView(
     }
 }
 
-// [source] is as loaded; [synced] has the offset applied.
 private data class ShownLyrics(
     val synced: List<LyricLine>?,
     val source: List<LyricLine>?,
@@ -729,7 +720,6 @@ private fun ActiveLyricLine(
                     val progress = ((shownPositionMs.floatValue - line.timestampMs) / safeDuration).coerceIn(0f, 1f)
                     bounds.forEachIndexed { wordIdx, rects ->
                         val (slotStart, slotEnd) = wordWeights.getOrElse(wordIdx) { 0f to 1f }
-                        // At least a quarter second per word, so it fades rather than blinks.
                         val span = maxOf(slotEnd - slotStart, 250f / safeDuration).coerceAtMost(1f)
                         val start = minOf(slotStart, 1f - span)
                         val linear = ((progress - start) / span).coerceIn(0f, 1f)
@@ -757,7 +747,6 @@ private val PIXEL_LYRICS_FONTS = setOf(LyricsFontFamily.SILKSCREEN, LyricsFontFa
 
 private class LineFill(val text: String, val wordRanges: List<IntRange>, val slots: List<Pair<Float, Float>>)
 
-// From word times when present, otherwise by word length.
 private fun lineFill(line: LyricLine, durationMs: Long): LineFill {
     val timed = line.words
     if (timed != null) {

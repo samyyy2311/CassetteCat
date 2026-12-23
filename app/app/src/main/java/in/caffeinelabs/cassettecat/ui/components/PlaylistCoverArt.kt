@@ -1,7 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.components
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -36,7 +35,6 @@ private val coverCache = object : LruCache<String, Bitmap>(COVER_CACHE_BYTES) {
     override fun sizeOf(key: String, value: Bitmap) = value.byteCount
 }
 
-// Cheap to reread from disk.
 fun trimPlaylistCovers(level: Int) {
     if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) coverCache.evictAll()
 }

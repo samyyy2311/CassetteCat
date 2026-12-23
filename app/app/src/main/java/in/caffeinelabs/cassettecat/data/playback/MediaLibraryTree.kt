@@ -63,7 +63,6 @@ class MediaLibraryTree(private val context: Context) {
         )
     }
 
-    // Resolves stations from recent browsing that aren't favorites.
     @Volatile private var cachedRadioResults: Map<String, Song> = emptyMap()
 
     val rootItem: MediaItem = folderItem(ROOT_ID, "CassetteCat")
@@ -102,7 +101,6 @@ class MediaLibraryTree(private val context: Context) {
     // From the list saved at the last library load, so the car doesn't wait for the server.
     private suspend fun serverSongs(): List<Song> = savedServerSongs(context, servers)
 
-    // With the covers, genres and years that autoplay picks by and shows. Likes may have changed since the list was saved.
     private suspend fun serverLibrarySongs(): List<Song> = withContext(Dispatchers.Default) {
         val liked = favoritesRepository.favoriteIds.first()
         serverLibraries.flatMap { (protocol, library) ->

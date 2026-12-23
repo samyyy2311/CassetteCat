@@ -152,7 +152,6 @@ private fun DesktopPairingForm(
     title: String,
     onBack: () -> Unit,
     desktop: DesktopRemoteRepository,
-    // Kept when the computer changed its code.
     previousName: String?,
     modifier: Modifier,
     listBottomPadding: Dp

@@ -52,7 +52,6 @@ internal fun Map<String, String>.withCoverMovedTo(song: Song): Map<String, Strin
     return if (key == song.albumId || key in this) this else this - song.albumId + (key to old)
 }
 
-/** Moving covers the listener picked, by [movingCoverKey]. The app keeps read access to each file it was given. */
 internal object MovingCovers {
     private var covers: MutableStateFlow<Map<String, String>>? = null
 
@@ -90,7 +89,6 @@ internal object MovingCovers {
     }
 }
 
-/** Drawn over the cover; moves only while [playing], and stays still under battery saver or reduced motion. */
 @Composable
 internal fun MovingCover(song: Song, playing: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current

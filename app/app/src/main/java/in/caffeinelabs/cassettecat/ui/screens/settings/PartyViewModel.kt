@@ -31,14 +31,12 @@ class PartyViewModel(app: Application) : AndroidViewModel(app) {
     // Snapshot state, so the field updates in the same frame.
     var query by mutableStateOf("")
     private val _results = MutableStateFlow<List<DesktopLibraryTrack>?>(null)
-    /** Kept while the next search waits, so the list doesn't flick. */
     val results: StateFlow<List<DesktopLibraryTrack>?> = _results.asStateFlow()
     private val failed = MutableStateFlow(false)
     private val retries = MutableStateFlow(0)
 
     init {
         viewModelScope.launch {
-            // Restarts per keystroke, so only the latest search is sent.
             snapshotFlow { query }.combine(retries) { typed, _ -> typed }.collectLatest { typed ->
                 failed.value = false
                 if (typed.isBlank()) {
@@ -51,9 +49,7 @@ class PartyViewModel(app: Application) : AndroidViewModel(app) {
                 failed.value = songs == null
             }
         }
-        // Retries once the computer answers again.
         viewModelScope.launch { PartyGuest.answers.collect { if (failed.value) retries.value++ } }
-        // Another party starts with an empty search.
         viewModelScope.launch { state.map { it.code }.distinctUntilChanged().drop(1).collect { query = "" } }
     }
 
@@ -65,7 +61,6 @@ class PartyViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun follow() = PartyGuest.follow()
 
-    /** Keeps looking, so a computer started later shows up. */
     suspend fun keepDiscovering() {
         while (true) {
             desktop.refind()

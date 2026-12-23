@@ -56,7 +56,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -126,7 +125,6 @@ internal fun NowPlayingPlayerView(
     val preferences = LocalAppPreferences.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val isClickWheel = preferences.playerControlsStyle == PlayerControlsStyle.CLICK_WHEEL
-    // Needs full effects; skipped with system animations off.
     val animationsOff = rememberSystemAnimationsOff()
     val visualizerStyle = preferences.nowPlayingVisualizer
         .takeUnless { animationsOff || LocalEffectsLevel.current != EffectsLevel.FULL } ?: VisualizerStyle.OFF
@@ -174,7 +172,6 @@ internal fun NowPlayingPlayerView(
             Spacer(Modifier.height(8.dp))
             StatusPill(R.drawable.lucide_ic_users, listeningRoomStatus(listeningRoomState))
         }
-        // The scrubber's touch area already adds space.
         Spacer(Modifier.height(8.dp))
         val chromeDragAlpha = ((expandFraction - CHROME_DRAG_FADE_FLOOR) / (1f - CHROME_DRAG_FADE_FLOOR))
             .coerceIn(0f, 1f)
@@ -237,7 +234,6 @@ internal fun NowPlayingPlayerView(
                 .padding(horizontal = 20.dp)
         ) {
             if (isClickWheel) {
-                // The wheel needs a fixed height, so the artwork gives up room.
                 Spacer(Modifier.height(16.dp))
                 art(
                     Modifier
@@ -258,7 +254,6 @@ internal fun NowPlayingPlayerView(
                 Spacer(Modifier.weight(3f))
             }
             info()
-            // The bottom row's touch targets add 12 dp.
             Spacer(Modifier.height(if (isClickWheel) 8.dp else 64.dp))
             LyricsQueueToggleRow(activeView, onActiveViewChange, onOpenDevices, deviceName)
         }
@@ -283,7 +278,6 @@ private fun ColumnScope.CoverVisualizer(style: VisualizerStyle, width: Dp, liste
     var frameNanos by remember { mutableLongStateOf(0L) }
     LaunchedEffect(listening) {
         var last = 0L
-        // Eases to flat on pause rather than vanishing.
         while (listening || levels.any { it > VISUALIZER_FLAT }) {
             withFrameNanos { now ->
                 val seconds = if (last == 0L) 0f else (now - last) / 1e9f
@@ -303,7 +297,6 @@ private fun ColumnScope.CoverVisualizer(style: VisualizerStyle, width: Dp, liste
     }
     val accent = MaterialTheme.colorScheme.tertiary
     val peakColor = MaterialTheme.colorScheme.onSurface
-    // Space stays while paused, so the controls don't jump.
     Canvas(
         Modifier
             .align(Alignment.CenterHorizontally)
@@ -321,7 +314,6 @@ private fun ColumnScope.CoverVisualizer(style: VisualizerStyle, width: Dp, liste
     }
 }
 
-// The top segment is partly lit so small changes show.
 private fun DrawScope.drawMeter(levels: FloatArray, peaks: FloatArray, accent: Color, peakColor: Color) {
     val columnGap = 3.dp.toPx()
     val rowGap = 3.dp.toPx()
@@ -359,7 +351,6 @@ private fun DrawScope.drawMirroredDots(levels: FloatArray, accent: Color) {
         for (row in 1..DOT_ROWS) {
             val fill = (lit - row + 1).coerceIn(0f, 1f)
             if (fill <= 0f) break
-            // Outer dots fainter, so the shape reads from the centre.
             val color = accent.copy(alpha = fill * (1f - 0.12f * (row - 1)))
             drawCircle(color, radius, Offset(x, middle - row * rowStep))
             drawCircle(color, radius, Offset(x, middle + row * rowStep))
@@ -380,7 +371,6 @@ private fun DrawScope.drawLayeredLines(levels: FloatArray, accent: Color, frameN
             val low = position.toInt().coerceAtMost(bands.last)
             val high = (low + 1).coerceAtMost(bands.last)
             val level = levels[low] + (levels[high] - levels[low]) * (position - low)
-            // Tapered so each line starts and ends on the centre.
             val envelope = sin(PI * u).toFloat()
             val wave = sin(u * (4 + index * 3) * PI + seconds * (2.4 + index * 0.9) + index).toFloat()
             val x = u * size.width
@@ -640,7 +630,6 @@ internal fun NowPlayingLyricsView(
 
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     Row(modifier = Modifier.fillMaxSize()) {
-        // Sideways the cover sits beside the lyrics.
         if (isLandscape) {
             AlbumArt(
                 song = song,

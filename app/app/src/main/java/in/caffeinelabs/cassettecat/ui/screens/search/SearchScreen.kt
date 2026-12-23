@@ -11,14 +11,12 @@ import kotlinx.coroutines.withContext
 import androidx.compose.runtime.produceState
 import `in`.caffeinelabs.cassettecat.ui.navigation.AppBackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,8 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -98,7 +94,6 @@ import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import kotlinx.coroutines.launch
 
-/** Whole name, start, word start, then anywhere. Null when no match. */
 internal fun nameMatchRank(name: String, query: String): Int? {
     val n = name.trim().lowercase()
     val q = query.trim().lowercase()
@@ -112,12 +107,10 @@ internal fun nameMatchRank(name: String, query: String): Int? {
     }
 }
 
-// Albums matched by artist sort after ones matched by name.
 private const val ALBUM_BY_ARTIST = 10
 
 private const val SEARCH_DEBOUNCE_MS = 150L
 
-/** Albums and folders group only once there's a query. */
 internal class LibraryGroups(val songs: List<Song>) {
     val artists = songs.groupedByArtist()
     val albums by lazy { songs.groupedByAlbum() }
@@ -254,7 +247,6 @@ fun SearchScreen(
     val matchedGenres = results.genres
     val matchedFolders = results.folders
 
-    // Released when the query is cleared.
     val lrcLibClient = remember { LrcLibClient(context) }
     var lyricsIndex by remember(allSongs) { mutableStateOf<List<SongLyrics>?>(null) }
     val searchingLyrics = trimmed.length >= 3
@@ -446,7 +438,6 @@ fun SearchScreen(
 
             matchedSongs.isEmpty() && matchedArtists.isEmpty() && matchedAlbums.isEmpty() && matchedGenres.isEmpty() &&
                 matchedFolders.isEmpty() && lyricHits.isEmpty() -> {
-                // Still looking.
                 if (results.query != trimmed) Spacer(Modifier.weight(1f)) else SearchPrompt(
                     iconRes = R.drawable.lucide_ic_search_x,
                     title = stringResource(AppR.string.search_no_matches_title),
@@ -560,7 +551,6 @@ fun SearchScreen(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
-                                                // Aligns with SongRow's title.
                                                 modifier = Modifier.padding(start = lyricLineIndent, end = 24.dp, bottom = 8.dp)
                                             )
                                         }

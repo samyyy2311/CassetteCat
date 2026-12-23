@@ -30,7 +30,6 @@ data class LyricLine(val timestampMs: Long, val text: String, val words: List<Ti
 data class CachedLyrics(
     val syncedLyrics: String? = null,
     val plainLyrics: String? = null,
-    // The library fetch skips the song until MISSING_RETRY_MS has passed.
     val missingAt: Long? = null,
     // Hand-picked lyrics win over the song's own and are never replaced by a lookup.
     val chosenFrom: String? = null
@@ -41,7 +40,6 @@ enum class LibraryLookup { FOUND, MISSING, FAILED }
 // Shared by every client, as they write the same files.
 private val cacheLock = Any()
 
-// LRCLIB keeps growing, so misses are retried.
 private const val MISSING_RETRY_MS = 30L * 24 * 60 * 60 * 1000
 
 data class LyricsLookupResult(val syncedLyrics: List<LyricLine>? = null, val plainLyrics: String? = null)
@@ -145,7 +143,6 @@ class LrcLibClient(context: Context) {
                         LibraryLookup.FOUND
                     } else {
                         synchronized(cacheLock) {
-                            // Lyrics saved by hand during the lookup win.
                             if (readFromCache(cacheKey) == null) {
                                 writeToCache(cacheKey, CachedLyrics(missingAt = System.currentTimeMillis()))
                             }
@@ -351,7 +348,6 @@ fun parseLrc(lrc: String): List<LyricLine> =
         .mapNotNull { LRC_LINE_REGEX.find(it) }
         .flatMap { match ->
             val (stamps, text) = match.destructured
-            // A repeated line has one time per repeat.
             val times = LRC_TIME_REGEX.findAll(stamps).map { time ->
                 val (min, sec, fraction) = time.destructured
                 stampMs(min, sec, fraction)

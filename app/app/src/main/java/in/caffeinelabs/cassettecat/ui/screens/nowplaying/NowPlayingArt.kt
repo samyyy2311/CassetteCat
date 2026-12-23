@@ -216,7 +216,6 @@ private const val VINYL_ROTATION_MS = 6000
 
 private const val TONEARM_PLAYING_DEGREES = 12.6f
 
-/** Only the label turns, so the light on the grooves stays put. */
 @Composable
 private fun TurningRecord(isPlaying: Boolean, isCurrentSong: Boolean) {
     val still = LocalEffectsLevel.current != EffectsLevel.FULL || rememberSystemAnimationsOff()
@@ -281,7 +280,6 @@ internal fun NowPlayingBackdrop(song: Song) {
         }
     }
 
-    // On Light the cover is pushed toward the page colour so dark text reads.
     val scrim = MaterialTheme.colorScheme.artScrim
     val light = scrim != Color.Black
     fun tint(color: Color) = if (light) lerp(color, scrim, 0.45f) else color
@@ -352,7 +350,6 @@ internal fun NowPlayingBackdrop(song: Song) {
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    // Heavier on Light, as dark text needs more cover.
                                     if (light) {
                                         listOf(scrim.copy(alpha = 0.7f), scrim.copy(alpha = 0.85f))
                                     } else {

@@ -22,7 +22,6 @@ internal class ArtworkCache(thumbnailBytes: Int, fullBytes: Int) {
 
     fun get(key: String, thumbnail: Boolean): Bitmap? = cacheFor(thumbnail).get(key)
 
-    /** [keep] can reject a result that went stale while loading. */
     suspend fun getOrLoad(
         key: String,
         thumbnail: Boolean,

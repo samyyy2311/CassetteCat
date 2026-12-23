@@ -89,7 +89,6 @@ class SubsonicLibraryRepository(
     }
 }
 
-/** Fails if any album is missing. */
 internal suspend fun SubsonicApiClient.allSongs(): List<Song> {
     val turns = Semaphore(ALBUMS_AT_ONCE)
     return coroutineScope {
@@ -128,7 +127,6 @@ private const val ALBUMS_AT_ONCE = 8
 private const val GIVE_UP_AFTER = 2 * ALBUMS_AT_ONCE
 // Short enough for the request's address.
 private const val MAX_SAVED_QUEUE = 200
-// A mix takes 20 at a time, leaving room for skips and songs already queued.
 private const val SOUNDS_ALIKE_COUNT = 50
 
 private fun SubsonicSong.toSong(client: SubsonicApiClient, album: SubsonicAlbum): Song {

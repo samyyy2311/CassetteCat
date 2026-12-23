@@ -48,10 +48,8 @@ fun trackAndDisc(track: Int?, disc: Int? = null): Pair<Int?, Int?> {
 /** Tags like "2/3" give the disc or track before the total. */
 fun leadingNumber(text: String?): Int? = text?.trim()?.takeWhile { it.isDigit() }?.toIntOrNull()?.takeIf { it > 0 }
 
-/** Disc 1 when a numbered song doesn't say; null without a track number. */
 val Song.albumDisc: Int? get() = if (trackNumber == null) null else discNumber ?: 1
 
-/** By disc then track, with songs that have no track number last by title. */
 val albumOrder: Comparator<Song> = compareBy<Song> { it.trackNumber == null }
     .thenBy { it.albumDisc }
     .thenBy { it.trackNumber ?: 0 }
@@ -59,7 +57,6 @@ val albumOrder: Comparator<Song> = compareBy<Song> { it.trackNumber == null }
 
 fun List<Song>.inAlbumOrder(): List<Song> = sortedWith(albumOrder)
 
-/** Each album's songs together and in track order, albums as they first appear. */
 fun List<Song>.byAlbumInOrder(): List<Song> = groupBy { it.albumId }.values.flatMap { it.inAlbumOrder() }
 
 fun songMatchKey(title: String, artist: String): String = title.trim().lowercase() + "\u001f" + artist.trim().lowercase()

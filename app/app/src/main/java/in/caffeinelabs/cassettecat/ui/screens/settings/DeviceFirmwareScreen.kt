@@ -67,7 +67,6 @@ private const val ESP32_IMAGE_START = 0xE9
 // 16 MB flash holding two programs.
 internal const val MAX_FIRMWARE_BYTES = 8 * 1024 * 1024
 
-/** Stops copying as soon as the file isn't firmware. */
 internal fun InputStream.copyFirmwareTo(output: OutputStream): Boolean {
     val start = read()
     if (start != ESP32_IMAGE_START) return false
@@ -97,7 +96,6 @@ fun DeviceFirmwareScreen(
     var checkState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Checking) }
     var pendingRemoteUpdate by remember { mutableStateOf<FirmwareUpdateInfo?>(null) }
     var pendingLocalFile by remember { mutableStateOf<File?>(null) }
-    // Only the latest pick reaches the dialog.
     var latestPick by remember { mutableIntStateOf(0) }
     var isBusy by remember { mutableStateOf(false) }
     var resultMessage by remember { mutableStateOf<String?>(null) }
@@ -123,7 +121,6 @@ fun DeviceFirmwareScreen(
 
     LaunchedEffect(Unit) { runCheck() }
 
-    // An unconfirmed file is deleted with the screen.
     DisposableEffect(Unit) { onDispose { pendingLocalFile?.delete() } }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -136,7 +133,6 @@ fun DeviceFirmwareScreen(
             val cacheFile = withContext(Dispatchers.IO) {
                 runCatching { File.createTempFile("ota_upload", ".bin", context.cacheDir) }.getOrNull()
             }
-            // Removed unless handed to the dialog.
             var kept = false
             try {
                 val isFirmware = withContext(Dispatchers.IO) {

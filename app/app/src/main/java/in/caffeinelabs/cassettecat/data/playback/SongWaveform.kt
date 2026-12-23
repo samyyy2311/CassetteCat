@@ -17,7 +17,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 const val WAVEFORM_BARS = 64
 
-// About a tenth of a second at 44.1 kHz.
 private const val SAMPLES_PER_BAR = 4096
 private const val DEQUEUE_TIMEOUT_US = 10_000L
 private const val READ_TIMEOUT_MS = 30_000L
@@ -34,7 +33,6 @@ object SongWaveforms {
         }
     }
 
-    // Decodes a slice per point, not the whole song.
     private suspend fun read(context: Context, song: Song): FloatArray? {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
@@ -90,7 +88,6 @@ object SongWaveforms {
                 }
                 peaks[bar] = peak / Short.MAX_VALUE.toFloat()
             }
-            // Scaled to the loudest point, so quiet masters fill the bar.
             val loudest = peaks.maxOrNull()?.takeIf { it > 0f } ?: return null
             return FloatArray(WAVEFORM_BARS) { (peaks[it] / loudest).coerceIn(0f, 1f) }
         } finally {

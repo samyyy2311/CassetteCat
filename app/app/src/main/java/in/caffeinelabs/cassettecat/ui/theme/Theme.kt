@@ -98,16 +98,13 @@ private fun darkScheme(accent: ThemeAccent, accentColor: Color, isAmoled: Boolea
     )
 }
 
-// Warm paper tones, as on the desktop Light theme.
 private fun lightScheme(accentColor: Color): ColorScheme {
     val background = Color(0xFFF1EBE2)
     val text = Color(0xFF1A1612)
-    // Accents look flatter on light pages, so they're deepened.
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(accentColor.toArgb(), hsv)
     hsv[1] = (hsv[1] * 1.15f).coerceAtMost(1f)
     hsv[2] *= 0.92f
-    // Bright accents are darkened until they read as text.
     var accentText = Color(android.graphics.Color.HSVToColor(hsv))
     while (contrast(accentText, background) < 4.5f) accentText = lerp(accentText, Color.Black, 0.1f)
     val onAccent = if (accentText.luminance() > 0.18f) Color.Black else Color.White
@@ -146,7 +143,6 @@ private fun lightScheme(accentColor: Color): ColorScheme {
     )
 }
 
-// Black on dark themes, the page colour on Light.
 val ColorScheme.artScrim: Color
     get() = if (background.luminance() > 0.5f) background else Color.Black
 

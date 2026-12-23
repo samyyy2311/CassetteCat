@@ -232,7 +232,6 @@ fun QueueList(
                 )
                 LaunchedEffect(dismissed) {
                     if (dismissed) {
-                        // Waits for the shrink animation.
                         delay(280)
                         // Already hidden, and the swipe is saved with the row, so an undo would bring it back swiped.
                         dismissState.snapTo(SwipeToDismissBoxValue.Settled)

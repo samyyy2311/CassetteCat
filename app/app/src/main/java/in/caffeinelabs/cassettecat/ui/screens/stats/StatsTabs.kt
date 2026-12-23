@@ -1,6 +1,5 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.stats
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +24,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.tween
@@ -51,7 +49,6 @@ import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.MonthlyStats
-import `in`.caffeinelabs.cassettecat.data.stats.monthKey
 import `in`.caffeinelabs.cassettecat.data.stats.statsSongId
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.ArtistImage
@@ -107,11 +104,9 @@ internal sealed interface RecordPeriod {
     }
 }
 
-/** Ties keep play order; by plays, unplayed time is left out. */
 internal fun <T> List<T>.rankedBy(byMinutes: Boolean, plays: (T) -> Int, listeningMs: (T) -> Long): List<T> =
     if (byMinutes) sortedByDescending(listeningMs) else filter { plays(it) > 0 }
 
-/** Library songs count by id, others by their listens; ranked like the computer. */
 internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen>, songsById: Map<String, Song>): PeriodRecord {
     val counts = mutableMapOf<String, Int>()
     val listeningMs = mutableMapOf<String, Long>()
@@ -139,7 +134,6 @@ internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen
         false
     }
 
-    // Time without a counted play still ranks by minutes.
     val playedSongs = (songPlays.keys + songMs.keys).mapNotNull { id ->
         songsById[id]?.let { SongStat(it, songPlays[id] ?: 0, songMs[id] ?: 0L) }
     }
@@ -180,7 +174,6 @@ internal fun periodRecord(months: Collection<MonthlyStats>, listens: List<Listen
     return PeriodRecord(stats, MonthComputed(topArtists, topAlbums, topSongs, topGenres, history), periodInsights(listens))
 }
 
-// Services name the same genre differently.
 private val GENRE_FAMILIES = mapOf(
     "hiphop" to "hiphoprap", "rap" to "hiphoprap", "raphiphop" to "hiphoprap",
     "rb" to "rbsoul", "rnb" to "rbsoul", "randb" to "rbsoul", "rnbsoul" to "rbsoul"
@@ -189,7 +182,6 @@ private val GENRE_FAMILIES = mapOf(
 internal fun genreKey(genre: String): String =
     genre.lowercase().filter { it.isLetterOrDigit() }.let { GENRE_FAMILIES[it] ?: it }
 
-// Overview ranks by plays, so unplayed time isn't listed.
 internal fun MonthComputed.summary() = copy(
     topSongs = topSongs.filter { it.playCount > 0 },
     topArtists = topArtists.filter { it.playCount > 0 }.take(10),
@@ -212,7 +204,6 @@ internal fun MonthlyListeningChart(
     val locale = LocalLocale.current.platformLocale
     val months = Month.entries.map { YearMonth.of(year, it) }
     val listening = months.map { monthlyStats[it.toString()]?.listeningMs ?: 0L }
-    // With no month picked, the busiest stands out.
     val busiest = if (selected == null && listening.any { it > 0 }) listening.indexOf(listening.max()) else -1
 
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
@@ -254,7 +245,6 @@ internal fun MonthlyListeningChart(
     }
 }
 
-/** An empty column can't be tapped. */
 @Composable
 internal fun LevelBars(
     values: List<Long>,
@@ -322,7 +312,6 @@ internal fun StatRankRow(
     onClick: () -> Unit,
     art: @Composable (Modifier) -> Unit,
     artShape: RoundedCornerShape = RoundedCornerShape(6.dp),
-    // Shown instead of plays when ranked by time.
     listeningMs: Long? = null
 ) {
     Row(

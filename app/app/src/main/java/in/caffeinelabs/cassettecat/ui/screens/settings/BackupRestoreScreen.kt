@@ -369,7 +369,6 @@ class ListeningExportViewModel(application: Application) : AndroidViewModel(appl
 
     fun export(uri: Uri, write: (List<Listen>, Writer) -> Unit) {
         viewModelScope.launch {
-            // The write or close can fail halfway too, as can the first log read.
             _exported.value = try {
                 val listens = ListeningStatsRepository(getApplication()).listens.first()
                 withContext(Dispatchers.IO) {

@@ -48,7 +48,6 @@ class CassetteWidgetProvider : AppWidgetProvider() {
         for (appWidgetId in appWidgetIds) {
             updateAppWidget(context, appWidgetManager, appWidgetId, state)
         }
-        // The cover is only looked up while widgets exist.
         onWidgetsAdded?.invoke()
         // A widget can be added before the app is opened.
         val pending = goAsync()
@@ -62,7 +61,6 @@ class CassetteWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        // After the app closes the saved song shows as paused.
         @Volatile private var current: WidgetState? = null
         private var appliedGeneration = 0L
 
@@ -111,7 +109,6 @@ class CassetteWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        /** Kept for after a reboot. */
         fun setAccent(context: Context, color: Int) {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             if (prefs.contains(KEY_ACCENT) && prefs.getInt(KEY_ACCENT, 0) == color) return

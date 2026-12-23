@@ -38,7 +38,6 @@ private object ArtistImageLoaderHolder {
         loaded ?: synchronized(this) {
             loaded ?: ArtistImageLoader(
                 File(context.applicationContext.cacheDir, "artist_images"),
-                // Chosen photos live where the system doesn't clear them.
                 File(context.applicationContext.filesDir, "artist_photos")
             ).also { loaded = it }
         }
@@ -86,7 +85,6 @@ fun ArtistImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     thumbnail: Boolean = true,
-    // Tells apart artists sharing a name.
     songTitles: List<String> = emptyList()
 ) {
     val context = LocalContext.current

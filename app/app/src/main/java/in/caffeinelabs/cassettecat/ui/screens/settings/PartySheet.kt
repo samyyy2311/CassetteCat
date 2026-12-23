@@ -25,8 +25,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
-import `in`.caffeinelabs.cassettecat.data.device.DesktopLibraryTrack
-import `in`.caffeinelabs.cassettecat.data.device.PartyGuest
 import `in`.caffeinelabs.cassettecat.data.device.PartyGuestState
 import `in`.caffeinelabs.cassettecat.data.device.PartyNotice
 import `in`.caffeinelabs.cassettecat.data.device.deviceName
@@ -68,7 +66,6 @@ fun PartySheet(onDismiss: () -> Unit, viewModel: PartyViewModel = viewModel()) {
 @Composable
 private fun PickComputer(state: PartyGuestState, viewModel: PartyViewModel) {
     val found by viewModel.found.collectAsStateWithLifecycle()
-    // Each look probes the local network.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.keepDiscovering() } }
     PartyText(stringResource(AppR.string.party_pick_computer))

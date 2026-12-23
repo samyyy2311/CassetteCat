@@ -78,7 +78,6 @@ class WikipediaInfoLoader {
                 }
                 sharedJson.decodeFromString<WikipediaExtractResponse>(body)
                     .query?.pages?.values?.firstOrNull()
-                    // A disambiguation page.
                     ?.takeUnless { it.pageprops.orEmpty().containsKey("disambiguation") }
                     ?.extract?.trim()?.ifEmpty { null }
             }.getOrNull()

@@ -64,7 +64,6 @@ internal fun biquadFor(filter: EqFilter, sampleRate: Int): DoubleArray {
 
 fun responseDb(filters: List<EqFilter>, hz: Double, sampleRate: Int = 48_000): Double {
     val w = 2 * PI * hz / sampleRate
-    // z^-1 and z^-2 on the unit circle.
     val c1 = cos(w); val s1 = -sin(w)
     val c2 = cos(2 * w); val s2 = -sin(2 * w)
     return filters.sumOf { filter ->

@@ -64,7 +64,6 @@ class PlaybackRepository(private val context: Context) {
     var onQueueLowWatermark: (() -> Unit)? = null
 
     private val _state = MutableStateFlow(PlaybackUiState())
-    // Lets an undo tell it's still the queue a song came from.
     var queueGeneration = 0
         private set
     private var tracksSongId: String? = null
@@ -75,7 +74,6 @@ class PlaybackRepository(private val context: Context) {
         controller = MediaController.Builder(context, token)
             .setConnectionHints(Bundle().apply { putBoolean(PlaybackService.QUEUE_OWNER_HINT, true) })
             .buildAsync().awaitController(context)
-        // Tracks reported before connecting belong to the current song.
         tracksSongId = controller?.currentMediaItem?.mediaId
         controller?.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -207,7 +205,6 @@ class PlaybackRepository(private val context: Context) {
             songsById[item.mediaId] ?: item.toSessionSong()
         }
         currentQueue = songs
-        // Shuffled by the service while the app was closed; shuffle off goes back to this order.
         val unshuffled = c.sessionExtras.getStringArrayList(PlaybackService.UNSHUFFLED_ORDER)
             ?.takeIf { c.shuffleModeEnabled && it.sorted() == songs.map { song -> song.id }.sorted() }
         originalQueue = unshuffled?.let { ids -> songs.associateBy { it.id }.let { byId -> ids.map(byId::getValue) } } ?: songs
@@ -238,7 +235,6 @@ class PlaybackRepository(private val context: Context) {
         val c = controller ?: return
         // Addresses too, as another room serves the same song from a new one.
         val sameQueue = currentQueue.map { it.id to it.contentUri } == songs.map { it.id to it.contentUri }
-        // The host sets the pace, so the guest's speed setting can't pull it out of step.
         val baseSpeed = hostSpeed ?: currentSpeed
         var catchUp = 0f
         if (!sameQueue) {
@@ -290,7 +286,6 @@ class PlaybackRepository(private val context: Context) {
                 }
             }
         }
-        // Only the newest song waits, or a skipped one would keep its listener.
         readyListener?.let(c::removeListener)
         readyListener = listener
         c.addListener(listener)
@@ -492,7 +487,6 @@ class PlaybackRepository(private val context: Context) {
         updateState()
     }
 
-    /** False while nothing is loaded. */
     fun addToUpNext(songs: List<Song>): Boolean {
         if (songs.isEmpty()) return false
         val c = controller ?: return false
@@ -513,7 +507,6 @@ class PlaybackRepository(private val context: Context) {
         return true
     }
 
-    /** False while nothing is loaded. */
     fun addToEndOfQueue(songs: List<Song>): Boolean {
         if (songs.isEmpty()) return false
         val c = controller ?: return false
@@ -560,7 +553,6 @@ class PlaybackRepository(private val context: Context) {
     }
 
     fun restoreToUpNext(removal: QueueRemoval) {
-        // A newer queue doesn't take the song back.
         if (removal.queueGeneration != queueGeneration) return
         val c = controller ?: return
         val currentIndex = c.currentMediaItemIndex
@@ -653,17 +645,14 @@ class PlaybackRepository(private val context: Context) {
         controller = null
     }
 
-    // Follows queue changes made outside the app, such as from a car or watch.
     private fun followPlayerQueue() {
         val c = controller ?: return
-        // Empty until the app adopts the session queue.
         if (currentQueue.isEmpty()) return
         val items = (0 until c.mediaItemCount).map(c::getMediaItemAt)
         if (items.map { it.mediaId } == currentQueue.map { it.id }) return
         val known = (currentQueue + originalQueue + history).associateBy { it.id }
         val songs = items.map { known[it.mediaId] ?: it.toSessionSong() }
         if (songs.map { it.id }.sorted() != originalQueue.map { it.id }.sorted()) {
-            // Songs only added leave the unshuffled order as it was.
             val added = songs.filterNot { song -> originalQueue.any { it.id == song.id } }
             originalQueue = if (shuffleEnabled && originalQueue.size + added.size == songs.size) originalQueue + added else songs
         }
@@ -887,7 +876,6 @@ internal fun MediaItem.toSessionSong(): Song {
     )
 }
 
-// Avoids a Guava coroutines dependency.
 internal suspend fun ListenableFuture<MediaController>.awaitController(context: Context): MediaController =
     suspendCancellableCoroutine { cont ->
         addListener({

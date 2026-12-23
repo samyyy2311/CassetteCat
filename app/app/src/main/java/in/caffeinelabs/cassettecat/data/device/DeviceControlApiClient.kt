@@ -56,7 +56,6 @@ data class DesktopQueueTrack(
 @Serializable
 private data class DesktopQueue(val tracks: List<DesktopQueueTrack>)
 
-/** [id] doesn't reveal the file's path. */
 @Serializable
 data class DesktopLibraryTrack(
     val id: String,
@@ -305,7 +304,6 @@ class DeviceControlApiClient(
             if (answer.exceptionOrNull() is OtherComputerException) CodeAnswer.OtherComputer else answer.getOrNull()
         }
 
-    /** Only checks the certificate; the code isn't sent and nothing new is trusted. */
     suspend fun hasCertificate(host: String, port: Int, fingerprint: String): Boolean = withContext(Dispatchers.IO) {
         runCatching { onlyTo { it == fingerprint }.newCall(Request.Builder().url("https://$host:$port/").build()).execute().close() }
             .fold({ true }, { it.findUntrustedCertificateCause()?.fingerprint == fingerprint })
@@ -671,7 +669,6 @@ internal var installId = ""
 
 internal fun giveThisInstallItsId(context: Context) {
     val file = File(context.noBackupFilesDir, "install_id")
-    // A full phone keeps a new ID for this run only, rather than not opening.
     installId = runCatching { file.readText() }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
         ?: UUID.randomUUID().toString().also { runCatching { file.writeText(it) } }
 }

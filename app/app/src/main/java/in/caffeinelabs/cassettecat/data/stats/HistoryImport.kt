@@ -44,19 +44,16 @@ private const val MAX_CSV_FIELD = 64 * 1024
 
 internal class HistoryTooLargeException : IOException("The file is too large to import")
 
-/** In zips only history files are read, as downloads hold much else. */
 class HistoryImport(private val findSong: (title: String, artist: String) -> Song?) {
 
     private val found = Found()
 
-    /** Files chosen together are one import, as their plays may overlap. */
     fun add(name: String, input: InputStream) {
         if (name.endsWith(".zip", ignoreCase = true)) readZip(input, found, depth = 0) else readFile(input, found)
     }
 
     fun listens(): List<Listen> = found.listens()
 
-    /** Apple's list songs by library id. */
     fun playlists(): List<ImportedPlaylist> = found.playlists + found.applePlaylists.map { (name, ids) ->
         ImportedPlaylist(name, ids.mapNotNull(found.appleTracks::get), listed = ids.size)
     }
@@ -174,7 +171,6 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
                     val title = record.text("Title") ?: return@let
                     found.appleTracks[id] = title to record.text("Artist").orEmpty()
                 }
-                // Only playlists the person made.
                 "Container Type" in record -> if (record.text("Container Type") == "Playlist") {
                     val name = record.text("Title") ?: return@forEach
                     val ids = (record["Playlist Item Identifiers"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.longOrNull }
@@ -185,7 +181,6 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         }
     }
 
-    // Songs from elsewhere and podcasts have no track.
     private fun spotifyPlaylists(record: JsonObject, found: Found) {
         (record["playlists"] as? JsonArray)?.filterIsInstance<JsonObject>()?.forEach { playlist ->
             val name = playlist.text("name") ?: return@forEach
@@ -198,7 +193,6 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         }
     }
 
-    // Guards against damaged files and zip bombs.
     private class Limited(input: InputStream, var limit: Long) : FilterInputStream(input) {
         private var count = 0L
 
@@ -316,7 +310,6 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             val ms = row.cell(played)?.number()?.takeIf { it > 0 } ?: return@forEach
             val at = row.cell(start)?.let(::parseTime) ?: return@forEach
             found.exactStarts.getOrPut("${name.lowercase()}:${at - at % HOUR_MS}") { ArrayDeque() } += at
-            // No artist here, so ask the library.
             val by = row.cell(artist) ?: findSong(name, "")?.artist ?: return@forEach
             found.eachPlay += play(at, name, by, row.cell(album), ms, row.cell(length)?.number())
         }
@@ -337,7 +330,6 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         )
     }
 
-    // Without a length, the library's stands in.
     private fun counted(at: Long, title: String, artist: String, album: String?, ms: Long?, ownExport: Boolean = false): Listen? {
         if (title.isBlank() || (artist.isBlank() && !ownExport)) return null
         val song = findSong(title, artist)
@@ -359,7 +351,6 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
         /** Two downloads time the same plays differently, so plays starting before the earlier is half over are the same one. */
         fun withoutRepeats(imported: List<Listen>, existing: List<Listen>): List<Listen> {
             val seen = HashMap<String, java.util.TreeMap<Long, Seen>>()
-            // So the search reaches as far as half of one can.
             val longestSeen = HashMap<String, Long>()
             fun mark(listen: Listen, entry: Seen) = keys(listen).forEach { key ->
                 seen.getOrPut(key) { java.util.TreeMap() }[listen.at] = entry
@@ -372,7 +363,6 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
                 // A logged play ends at its time, so comparing by start would merge a quick replay.
                 if (listen.imported) mark(listen, Seen(listen.ms, listen.counted, index = -1))
                 val ms = listen.ms.coerceAtLeast(0)
-                // Its last moment belongs to the next play.
                 val (start, end) = if (listen.imported) listen.at to listen.at + ms - 1 else listen.at - ms to listen.at
                 keys(listen).forEach { key ->
                     logged.getOrPut(key) { java.util.TreeMap() }[end] = Span(start, listen.counted)
@@ -405,7 +395,6 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
                         added += listen
                     }
                     !listen.counted || near.counted -> Unit
-                    // A skip and a play this close are one listen, a play.
                     near.index >= 0 -> {
                         val skip = added[near.index]
                         added[near.index] = listen
@@ -421,7 +410,6 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
             return added
         }
 
-        /** An import timed inside a play, past its first moments, is that play. */
         fun withoutImportedCopies(played: List<Listen>, existing: List<Listen>): List<Listen> {
             val imported = HashMap<String, java.util.TreeSet<Long>>()
             val exported = HashSet<Triple<String, Long, Long>>()
@@ -451,7 +439,6 @@ class HistoryImport(private val findSong: (title: String, artist: String) -> Son
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
-// A number past any real time is a broken field.
 private fun String.number(): Long? = toLongOrNull()?.takeIf { it in SANE_NUMBERS }
 
 private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)
