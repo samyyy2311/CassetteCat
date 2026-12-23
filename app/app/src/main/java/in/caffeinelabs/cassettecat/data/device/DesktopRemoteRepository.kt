@@ -106,6 +106,8 @@ internal val DESKTOP_TOTALS_SENT_TO = stringPreferencesKey("listen_totals_all_ti
 internal const val COMPUTER_SONG_PREFIX = "computer:"
 private const val MAX_PENDING_LISTENS = 2_000
 private const val LISTENS_PER_REQUEST = 5_000
+// The computer takes at most 64 KB a request here.
+private const val QUEUE_SONGS_PER_REQUEST = 100
 private const val QUEUE_SONG_PREFIX = "desktop:queue:"
 private const val BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000L
 private const val LIKES_SYNC_DELAY_MS = 2_000L
@@ -842,8 +844,11 @@ class DesktopRemoteRepository private constructor(context: Context) {
 
     suspend fun handOff(songs: List<Song>, positionMs: Long, playing: Boolean): Boolean {
         val desktop = connectedDesktop() ?: return false
-        val tracks = songs.map { HandoffTrack(it.title, it.artist) }
-        return apiClient.handOff(desktop.host, desktop.port, desktop.code, tracks, positionMs, playing)
+        val tracks = songs.take(QUEUE_SONGS_PER_REQUEST).map { HandoffTrack(it.title, it.artist) }
+        if (!apiClient.handOff(desktop.host, desktop.port, desktop.code, tracks, positionMs, playing)) return false
+        val rest = songs.drop(QUEUE_SONGS_PER_REQUEST)
+        if (rest.isNotEmpty()) scope.launch { addToQueue(rest, last = true) }
+        return true
     }
 
     suspend fun backUp(createBackup: suspend () -> String): Boolean {
@@ -867,9 +872,15 @@ class DesktopRemoteRepository private constructor(context: Context) {
         backUp(createBackup)
     }
 
-    fun playNext(song: Song, onResult: (Boolean) -> Unit) {
-        val desktop = connectedDesktop() ?: return onResult(false)
-        scope.launch { onResult(apiClient.playNextOnDesktop(desktop.host, desktop.port, desktop.code, HandoffTrack(song.title, song.artist))) }
+    /** How many of [songs] the computer queued, or null when it couldn't be reached. */
+    suspend fun addToQueue(songs: List<Song>, last: Boolean): Int? {
+        val desktop = connectedDesktop() ?: return null
+        val parts = songs.map { HandoffTrack(it.title, it.artist) }.chunked(QUEUE_SONGS_PER_REQUEST)
+        // The last part goes first when playing next, so the first ends up in front.
+        val queued = (if (last) parts else parts.reversed())
+            .map { apiClient.queueOnDesktop(desktop.host, desktop.port, desktop.code, it, last) }
+        refreshQueue()
+        return queued.filterNotNull().takeIf { it.isNotEmpty() }?.sum()
     }
 
     fun queueListen(listen: Listen) {

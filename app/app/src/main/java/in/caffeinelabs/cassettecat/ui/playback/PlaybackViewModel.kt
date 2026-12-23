@@ -88,7 +88,6 @@ private const val QUEUE_UNDO_MS = 5_000L
 
 private data class LyricsRequest(val song: Song?, val embeddedLyrics: String?, val lrcLibEnabled: Boolean, val tracksLoaded: Boolean)
 
-private const val HANDOFF_QUEUE_LIMIT = 100
 // Guests leave a room whose messages are too long for them.
 private const val ROOM_QUEUE_LIMIT = 100
 
@@ -447,7 +446,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             desktop.setControlling(false)
             return false
         }
-        if (desktop.handOff(songs.take(HANDOFF_QUEUE_LIMIT), 0, true)) return true
+        if (desktop.handOff(songs, 0, true)) return true
         stopControllingDesktop()
         return false
     }
@@ -564,7 +563,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         val local = localState.value
         val current = local.currentSong
         val handedOver = current == null || current.source == MusicSource.Radio || current.isFromAnotherDevice ||
-            desktop.handOff(listOf(current) + local.upNext.take(HANDOFF_QUEUE_LIMIT), repository.currentPositionMs(), local.isPlaying)
+            desktop.handOff(listOf(current) + local.upNext, repository.currentPositionMs(), local.isPlaying)
         if (handedOver) desktop.setControlling(true)
         return handedOver
     }
@@ -581,6 +580,7 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
         givenStartId = matched.first().id
         viewModelScope.launch {
             repository.playQueue(matched, startIndex = 0, startPositionMs = positionMs, playWhenReady = playing)
+            _positionMs.value = repository.currentPositionMs()
         }
     }
 
@@ -610,16 +610,38 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
             !isFollowingRoomHost() -> repository.moveInUpNext(fromIndex, toIndex)
         }
     }
+    // True once added to the phone's queue; the computer's answer comes later, with its own message.
     // Kept even while a mix is picked, which would otherwise replace the queue.
     fun addToUpNext(songs: List<Song>): Boolean {
         mixStart?.cancel()
+        if (controlledDesktop.value != null) {
+            queueOnDesktop(songs, last = false)
+            return false
+        }
         return !isFollowingRoomHost() && repository.addToUpNext(songs)
     }
 
     fun addToEndOfQueue(songs: List<Song>): Boolean {
         mixStart?.cancel()
+        if (controlledDesktop.value != null) {
+            queueOnDesktop(songs, last = true)
+            return false
+        }
         return !isFollowingRoomHost() && repository.addToEndOfQueue(songs)
     }
+
+    fun queueOnDesktop(songs: List<Song>, last: Boolean) {
+        if (songs.isEmpty()) return
+        viewModelScope.launch {
+            val message = when (desktop.addToQueue(songs, last)) {
+                null -> R.string.toast_computer_unreachable
+                0 -> R.string.toast_not_queued_on_computer
+                else -> if (last) R.string.toast_added_to_computer_queue else R.string.toast_playing_next_on_computer
+            }
+            Toast.makeText(getApplication(), message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun removeFromUpNext(songId: String) {
         val song = playbackState.value.upNext.firstOrNull { it.id == songId }
         if (song != null && desktop.removeFromQueue(song)) return

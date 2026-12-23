@@ -35,7 +35,6 @@ private const val IDLE_CHECK_IN_MS = 30_000L
 private const val IDLE_AFTER_MS = 10 * 60 * 1000L
 // The computer accepts check-ins up to 64 KB.
 private const val ARTWORK_MAX_CHARS = 48_000
-private const val HANDOFF_QUEUE_LIMIT = 100
 
 internal fun checkInDelayMs(pausedForMs: Long, inFront: Boolean): Long = when {
     pausedForMs >= IDLE_AFTER_MS -> IDLE_CHECK_IN_MS
@@ -100,7 +99,7 @@ internal class PhoneCheckIns(
 
     private suspend fun handOffHere() {
         val (song, isPlaying) = nowPlaying() ?: return
-        val upNext = (player.currentMediaItemIndex + 1 until player.mediaItemCount).take(HANDOFF_QUEUE_LIMIT)
+        val upNext = (player.currentMediaItemIndex + 1 until player.mediaItemCount)
             .map { edited(player.getMediaItemAt(it).toSessionSong()) }
         // Not cancelled by the next song's check-in, so a song the computer took is always let go of here.
         withContext(NonCancellable) {
