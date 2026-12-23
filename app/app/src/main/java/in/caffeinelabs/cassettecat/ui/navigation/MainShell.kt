@@ -531,7 +531,9 @@ fun MainShell(
     val btDevice = rememberConnectedBluetoothDevice()
     val isCarConnected = remember(btDevice) { isCarAudioDevice(btDevice, context) }
     var previousCarConnected by remember { mutableStateOf(isCarConnected) }
-    LaunchedEffect(isCarConnected, preferences.autoDriveModeBluetooth) {
+    LaunchedEffect(isCarConnected, preferences.autoDriveModeBluetooth, pagesReady) {
+        // Pages can't be opened before the start tab is known.
+        if (!pagesReady) return@LaunchedEffect
         if (preferences.autoDriveModeBluetooth && isCarConnected && !previousCarConnected) {
             if (currentRoute != MainRoute.DRIVE_MODE) {
                 navController.navigate(MainRoute.DRIVE_MODE)

@@ -74,8 +74,10 @@ class SongDownloadService : DownloadService(
 
     override fun getForegroundNotification(downloads: MutableList<Download>, notMetRequirements: Int): Notification {
         val current = downloads.firstOrNull { it.state == Download.STATE_DOWNLOADING }
-        val done = outcomes.size
-        val total = done + downloads.count { it.state != Download.STATE_REMOVING }
+        val waiting = downloads.filter { it.state != Download.STATE_REMOVING }.map { it.request.id }
+        // A failed song being tried again is waiting, not done.
+        val done = (outcomes.keys - waiting.toSet()).size
+        val total = done + waiting.size
         val title = if (current == null) getString(AppR.string.downloads_title) else getString(AppR.string.notification_downloading, done + 1, total)
         val text = when {
             current != null -> current.request.data.decodeToString()
@@ -89,7 +91,11 @@ class SongDownloadService : DownloadService(
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             .apply {
-                if (current != null) setProgress(total * 100, done * 100 + current.percentDownloaded.toInt().coerceAtLeast(0), false)
+                if (current != null) {
+                    // Negative while the server hasn't given the song's size.
+                    val percent = current.percentDownloaded.toInt()
+                    setProgress(total * 100, done * 100 + percent.coerceAtLeast(0), percent < 0)
+                }
             }
             .build()
     }

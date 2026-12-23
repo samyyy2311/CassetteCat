@@ -45,6 +45,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -255,8 +257,10 @@ internal fun MonthlyListeningChart(
                 },
                 onTap = onSelect?.let { select -> { index: Int -> select(months[index]) } },
                 label = { index ->
+                    val fullName = months[index].month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
                     Text(
                         shownNames[index],
+                        modifier = Modifier.semantics { contentDescription = fullName },
                         style = style,
                         color = if (months[index] == selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1

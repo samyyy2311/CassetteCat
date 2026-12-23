@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectIndexed
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -307,6 +308,17 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 // Copying an album sends a change per file.
                 .debounce(2_000)
                 .collect { reloadPhoneSongs() }
+        }
+        viewModelScope.launch {
+            // Blackout lists only downloaded songs, so one removed meanwhile has to go.
+            isOfflineMode.collectLatest { offline ->
+                if (!offline) return@collectLatest
+                val songDownloads = SongDownloadRepository.getInstance(app)
+                songDownloads.downloads
+                    .map { it.keys.filterTo(HashSet(), songDownloads::isDownloaded) }
+                    .distinctUntilChanged().drop(1)
+                    .collect { refresh() }
+            }
         }
         viewModelScope.launch {
             favoritesRepository.favoriteIds.collect {
