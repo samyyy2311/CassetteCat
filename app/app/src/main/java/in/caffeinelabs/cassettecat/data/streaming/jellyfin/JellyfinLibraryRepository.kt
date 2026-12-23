@@ -82,7 +82,7 @@ private fun JellyfinItem.toSong(client: JellyfinApiClient, accessToken: String):
         artUri = artItemId?.let { client.imageUrl(it, accessToken).toUri() },
         isFavorite = UserData?.IsFavorite ?: false,
         genres = Genres,
-        releaseYear = ProductionYear,
+        releaseYear = ProductionYear?.takeIf { it > 0 },
         dateAddedMs = DateCreated?.let(::parseTime) ?: 0L,
         filePath = Path,
         trackNumber = IndexNumber?.takeIf { it > 0 },

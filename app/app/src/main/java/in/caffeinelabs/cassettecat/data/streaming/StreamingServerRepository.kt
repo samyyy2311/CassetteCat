@@ -49,6 +49,8 @@ class StreamingServerRepository(private val context: Context) {
             )
         }
 
+    suspend fun signedIn(): Set<StreamingProtocol> = StreamingProtocol.entries.filterTo(mutableSetOf()) { config(it).first().connected }
+
     suspend fun setConfig(protocol: StreamingProtocol, config: StreamingServerConfig) {
         context.streamingDataStore.edit { prefs ->
             prefs[urlKey(protocol)] = config.serverUrl

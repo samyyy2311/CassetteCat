@@ -95,7 +95,6 @@ internal object MovingCovers {
 internal fun MovingCover(song: Song, playing: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val covers by remember { MovingCovers.all(context) }.collectAsStateWithLifecycle()
-    LaunchedEffect(song.movingCoverKey) { MovingCovers.moveOldKey(context, song) }
     val uri = covers[song.movingCoverKey]?.toUri() ?: return
     val powerManager = remember { context.getSystemService(PowerManager::class.java) }
     var powerSaving by remember { mutableStateOf(powerManager.isPowerSaveMode) }

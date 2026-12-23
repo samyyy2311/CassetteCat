@@ -3,6 +3,7 @@ package `in`.caffeinelabs.cassettecat
 import android.net.Uri
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.library.albumDisc
 import `in`.caffeinelabs.cassettecat.data.library.byAlbumInOrder
 import `in`.caffeinelabs.cassettecat.data.library.inAlbumOrder
 import `in`.caffeinelabs.cassettecat.data.library.leadingNumber
@@ -45,6 +46,11 @@ class AlbumOrderTest {
             song("a2", 2, 1), song("b1", 1, 2), song("noDisc1", 1)
         )
         assertEquals(listOf("noDisc1", "a2", "a10", "b1", "b2", "Apple", "Zed"), songs.inAlbumOrder().map { it.title })
+    }
+
+    @Test
+    fun aNumberedSongWithNoDiscCountsAsDiscOne() {
+        assertEquals(listOf(1, 1, 2, null), listOf(song("a", 1), song("b", 2, 1), song("c", 1, 2), song("d", disc = 2)).map { it.albumDisc })
     }
 
     @Test

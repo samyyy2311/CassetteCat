@@ -2233,11 +2233,14 @@ class CoreLogicTest {
         val jellyfin = phone.copy(id = "j", source = MusicSource.Jellyfin)
         val subsonic = phone.copy(id = "s", source = MusicSource.Subsonic)
         val all = listOf(phone, jellyfin, subsonic)
-        assertEquals(listOf(phone), all.fromChosenSource("LOCAL"))
-        assertEquals(listOf(jellyfin), all.fromChosenSource("JELLYFIN"))
-        assertEquals(listOf(subsonic), all.fromChosenSource("SUBSONIC"))
-        assertEquals(all, all.fromChosenSource("ALL"))
-        assertEquals(all, all.fromChosenSource("SOMETHING_OLD"))
+        val both = StreamingProtocol.entries.toSet()
+        assertEquals(listOf(phone), all.fromChosenSource("LOCAL", both))
+        assertEquals(listOf(jellyfin), all.fromChosenSource("JELLYFIN", both))
+        assertEquals(listOf(subsonic), all.fromChosenSource("SUBSONIC", both))
+        assertEquals(all, all.fromChosenSource("ALL", both))
+        assertEquals(all, all.fromChosenSource("SOMETHING_OLD", both))
+        assertEquals(listOf(phone, jellyfin), listOf(phone, jellyfin).fromChosenSource("SUBSONIC", setOf(StreamingProtocol.JELLYFIN)))
+        assertEquals(emptyList<Song>(), listOf(phone).fromChosenSource("SUBSONIC", both))
     }
 
     @Test

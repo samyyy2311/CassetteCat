@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +81,7 @@ internal fun NowPlayingScreenSheetsHost(
 ) {
     val scope = rememberCoroutineScope()
     val movingCovers by remember { MovingCovers.all(context) }.collectAsStateWithLifecycle()
+    LaunchedEffect(song?.movingCoverKey) { song?.let { MovingCovers.moveOldKey(context, it) } }
     var movingCoverAlbum by rememberSaveable { mutableStateOf<String?>(null) }
     val pickMovingCover = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val album = movingCoverAlbum
