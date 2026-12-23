@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -38,7 +39,6 @@ import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.screens.onboarding.PairingViewModel
 import `in`.caffeinelabs.cassettecat.ui.navigation.AppBackHandler
-import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 
 @Composable
@@ -72,24 +72,11 @@ fun DeviceStorageScreen(
     AppBackHandler(enabled = currentPath.isNotEmpty(), onBack = ::openParent)
 
     Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, end = 24.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PressDepthIconButton(
-                iconRes = R.drawable.lucide_ic_chevron_left,
-                contentDescription = stringResource(AppR.string.action_back),
-                onClick = { if (currentPath.isEmpty()) onBack() else openParent() }
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(AppR.string.device_storage_title), style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    currentPath.ifEmpty { "/" },
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = IbmPlexMonoFontFamily),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        PageHeader(
+            stringResource(AppR.string.device_storage_title),
+            onBack = { if (currentPath.isEmpty()) onBack() else openParent() },
+            subtitle = currentPath.ifEmpty { "/" }
+        )
 
         when {
             isLoading -> Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

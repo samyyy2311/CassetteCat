@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
 import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.data.playback.CustomEqualizerPreset
 import androidx.compose.animation.AnimatedVisibility
@@ -121,22 +122,7 @@ fun EqualizerScreen(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 8.dp, top = 20.dp, end = 24.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PressDepthIconButton(
-                iconRes = R.drawable.lucide_ic_chevron_left,
-                contentDescription = stringResource(AppR.string.action_back),
-                onClick = onBack
-            )
-            Text(
-                stringResource(AppR.string.equalizer_title),
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.weight(1f)
-            )
+        PageHeader(stringResource(AppR.string.equalizer_title), onBack) {
             AnimatedVisibility(visible = hasCustomModifications) {
                 PressDepthIconButton(
                     iconRes = R.drawable.lucide_ic_rotate_ccw,
@@ -166,18 +152,18 @@ fun EqualizerScreen(
                 .alpha(contentAlpha)
                 .padding(bottom = listBottomPadding + 32.dp)
         ) {
-            SheetPickerRow(
-                title = stringResource(AppR.string.equalizer_mode),
-                subtitle = stringResource(
-                    if (levels.advanced) AppR.string.equalizer_mode_advanced_description else AppR.string.equalizer_mode_simple_description
-                ),
-                iconRes = R.drawable.lucide_ic_sliders_horizontal,
-                options = listOf(false, true),
-                selected = levels.advanced,
-                label = { stringResource(if (it) AppR.string.equalizer_mode_advanced else AppR.string.equalizer_mode_simple) },
-                onSelect = viewModel::setAdvanced
-            )
             Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                SheetPickerRow(
+                    title = stringResource(AppR.string.equalizer_mode),
+                    subtitle = stringResource(
+                        if (levels.advanced) AppR.string.equalizer_mode_advanced_description else AppR.string.equalizer_mode_simple_description
+                    ),
+                    iconRes = R.drawable.lucide_ic_sliders_horizontal,
+                    options = listOf(false, true),
+                    selected = levels.advanced,
+                    label = { stringResource(if (it) AppR.string.equalizer_mode_advanced else AppR.string.equalizer_mode_simple) },
+                    onSelect = viewModel::setAdvanced
+                )
                 ToggleRow(
                     title = stringResource(AppR.string.equalizer_per_output),
                     subtitle = stringResource(AppR.string.equalizer_per_output_description),
