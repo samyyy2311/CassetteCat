@@ -77,6 +77,10 @@ internal fun ServerSongs?.ofAccount(current: StreamingServerConfig, source: Musi
     if (this == null || !current.connected || !server.isSameAccountAs(current)) emptyList()
     else songs.map { Song(it.id, it.title, it.artist, it.album, it.album, it.durationMs, noAddress, source) }
 
+/** The whole library as last loaded, if [current] is still the account it came from. */
+internal fun ServerSongs?.libraryOf(current: StreamingServerConfig): List<SavedSong> =
+    if (this == null || !current.connected || !server.isSameAccountAs(current)) emptyList() else library
+
 /** A server song as last loaded, without the signed-in links, which are made again from the account when it's read. */
 @Serializable
 data class SavedSong(

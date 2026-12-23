@@ -19,12 +19,16 @@ import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.jellyfin.JellyfinLibraryRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.libraryOf
 import `in`.caffeinelabs.cassettecat.data.streaming.savedServerSongs
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicLibraryRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 private const val ROOT_ID = "root"
 private const val LIKED_SONGS_ID = "liked_songs"
@@ -98,11 +102,16 @@ class MediaLibraryTree(private val context: Context) {
     // From the list saved at the last library load, so the car doesn't wait for the server.
     private suspend fun serverSongs(): List<Song> = savedServerSongs(context, servers)
 
-    private suspend fun serverSongItem(mediaId: String): MediaItem? =
-        serverSongs().firstOrNull { it.id == mediaId }?.let { serverSongItem(it) }
+    // With the covers, genres, years and likes that autoplay picks by and shows.
+    private suspend fun serverLibrarySongs(): List<Song> = withContext(Dispatchers.Default) {
+        serverLibraries.flatMap { (protocol, library) ->
+            val saved = ServerSongs.load(context, protocol).libraryOf(servers.config(protocol).first())
+            runCatching { library.fromSaved(saved) }.getOrDefault(emptyList())
+        }
+    }
 
-    private suspend fun serverSongItem(song: Song): MediaItem? {
-        val mediaId = song.id
+    private suspend fun serverSongItem(mediaId: String): MediaItem? {
+        val song = serverSongs().firstOrNull { it.id == mediaId } ?: return null
         val protocol = if (song.source == MusicSource.Subsonic) StreamingProtocol.SUBSONIC else StreamingProtocol.JELLYFIN
         val address = runCatching { serverLibraries.getValue(protocol).streamUrl(mediaId) }.getOrNull() ?: return null
         return song.copy(contentUri = address.toUri()).toMediaItem(context)
@@ -115,11 +124,10 @@ class MediaLibraryTree(private val context: Context) {
 
     suspend fun autoplayItems(seed: Song, exclude: Set<String>): List<MediaItem> {
         val blackout = ServiceSettingsRepository(context).settings.first().offlineBlackoutMode
-        val songs = (localLibrary.getSongs() + if (blackout) emptyList() else serverSongs())
+        val songs = (localLibrary.getSongs() + if (blackout) emptyList() else serverLibrarySongs())
             .fromChosenSource(AppPreferencesRepository(context).preferences.first().librarySourceFilter, servers.signedIn())
         val known = songs.firstOrNull { it.id == seed.id } ?: seed
-        return autoplayPicker.pick(songs, known, exclude + seed.id, previous = known)
-            .mapNotNull { if (it.source == MusicSource.Local) it.toMediaItem(context) else serverSongItem(it) }
+        return autoplayPicker.pick(songs, known, exclude + seed.id, previous = known).map { it.toMediaItem(context) }
     }
 
     suspend fun children(parentId: String): List<MediaItem>? {

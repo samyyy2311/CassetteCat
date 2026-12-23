@@ -65,7 +65,9 @@ import `in`.caffeinelabs.cassettecat.data.library.tagChanges
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongMatch
 import `in`.caffeinelabs.cassettecat.data.streaming.isSameAccountAs
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
+import `in`.caffeinelabs.cassettecat.data.streaming.libraryOf
 import `in`.caffeinelabs.cassettecat.data.streaming.ofAccount
+import `in`.caffeinelabs.cassettecat.data.streaming.saved
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.stats.withSongIds
 import `in`.caffeinelabs.cassettecat.data.device.TypedCode
@@ -1039,6 +1041,22 @@ class CoreLogicTest {
         assertTrue(saved.ofAccount(home.copy(connected = false), MusicSource.Subsonic, noAddress).isEmpty())
         assertTrue(saved.ofAccount(home.copy(username = "Alex"), MusicSource.Subsonic, noAddress).isEmpty())
         assertTrue(null.ofAccount(home, MusicSource.Subsonic, noAddress).isEmpty())
+    }
+
+    @Test
+    fun autoplayWithTheAppClosedKnowsASavedSongsGenreYearAndLike() {
+        val home = StreamingServerConfig(serverUrl = "http://192.168.1.5:4533", username = "Sam", connected = true)
+        val uri = org.mockito.Mockito.mock(Uri::class.java)
+        val song = localSong("subsonic:7", "Song", 1_000).copy(source = MusicSource.Subsonic, genres = listOf("Jazz"), releaseYear = 1999, isFavorite = true)
+        val saved = ServerSongs(home, emptyList(), listOf(song.saved()))
+        val restored = saved.libraryOf(home).single().toSong(MusicSource.Subsonic, uri, uri)
+        assertEquals(listOf("Jazz"), restored.genres)
+        assertEquals(1999, restored.releaseYear)
+        assertTrue(restored.isFavorite)
+        assertEquals(uri, restored.artUri)
+        assertTrue(saved.libraryOf(home.copy(connected = false)).isEmpty())
+        assertTrue(saved.libraryOf(home.copy(username = "Alex")).isEmpty())
+        assertTrue(null.libraryOf(home).isEmpty())
     }
 
     @Test
