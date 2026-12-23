@@ -1001,7 +1001,8 @@ class PlaybackService : MediaLibraryService() {
                     future.set(queue)
                 } else {
                     future.setException(IllegalStateException("No saved queue to resume"))
-                    if (startedByButton) closeWithNothingToPlay()
+                    // The app may have started playing something while the queue loaded.
+                    if (startedByButton && player.currentMediaItem == null) closeWithNothingToPlay()
                 }
             }
             return future
