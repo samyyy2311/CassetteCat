@@ -132,7 +132,7 @@ fun QueueList(
     }
 
     LaunchedEffect(state, upNext) {
-        snapshotFlow { state.layoutInfo.run { (visibleItemsInfo.lastOrNull()?.index ?: 0) > totalItemsCount - 30 } }
+        snapshotFlow { state.layoutInfo.run { visibleItemsInfo.isNotEmpty() && visibleItemsInfo.last().index > totalItemsCount - 30 } }
             .first { it }
         onNearEnd()
     }
