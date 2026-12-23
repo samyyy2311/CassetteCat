@@ -1685,6 +1685,7 @@
     <string name="listening_room_following_notice">Following the host on this Wi-Fi network.</string>
     <string name="listening_room_reconnecting">Reconnecting…</string>
     <string name="listening_room_code_refused">Couldn’t join this room. Check the room code with the host. The room may also be full.</string>
+    <string name="listening_room_host_ended">The host ended the room.</string>
     <string name="listening_room_lost_host">Lost connection to the host.</string>
 
     <!-- Lyrics search -->

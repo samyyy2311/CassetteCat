@@ -391,6 +391,10 @@ class LocalListeningRoomRepository(context: Context) {
                 stopRoom(appContext.getString(R.string.listening_room_code_refused))
                 return
             }
+            if (ended.getOrDefault(false)) {
+                stopRoom(appContext.getString(R.string.listening_room_host_ended))
+                return
+            }
 
             var reconnected = false
             for (attempt in 1..MAX_RECONNECT_ATTEMPTS) {
@@ -497,13 +501,15 @@ class LocalListeningRoomRepository(context: Context) {
         }
     }
 
-    private fun readGuestMessages(socket: Socket, onMessage: () -> Unit) {
+    /** Whether the host ended the room, rather than the connection dropping. */
+    private fun readGuestMessages(socket: Socket, onMessage: () -> Unit): Boolean {
         BufferedReader(InputStreamReader(socket.getInputStream())).use { reader ->
             while (true) {
-                val line = reader.readLineBounded(MAX_WIRE_LINE_LENGTH) ?: return
+                val line = reader.readLineBounded(MAX_WIRE_LINE_LENGTH) ?: return false
                 val message = runCatching { json.decodeFromString<WireMessage>(line) }.getOrNull() ?: continue
                 onMessage()
                 when (message.type) {
+                    "ended" -> return true
                     "snapshot" -> message.snapshot?.let(_snapshots::tryEmit)
                     "pong" -> {
                         val sentAtMs = message.sentAtMs ?: continue
@@ -528,7 +534,8 @@ class LocalListeningRoomRepository(context: Context) {
         audioServer?.stop()
         audioServer = null
         audioPort = null
-        hostGuests.toList().forEach(::removeHostGuest)
+        hostGuests.toList().forEach(::sayRoomEnded)
+        updateParticipantCount()
         guestSocket?.let { runCatching { it.close() } }
         guestSocket = null
         serverSocket?.let { runCatching { it.close() } }
@@ -577,6 +584,19 @@ class LocalListeningRoomRepository(context: Context) {
             connectivity.getLinkProperties(network)?.linkAddresses?.firstNotNullOfOrNull { (it.address as? Inet4Address)?.hostAddress }
         }
     }.getOrNull()
+
+    private fun sayRoomEnded(guest: HostGuest) {
+        if (!hostGuests.remove(guest)) return
+        guestSlots.release()
+        // Outside this class's scope, which may be cancelled right after.
+        CoroutineScope(Dispatchers.IO).launch {
+            guest.writer?.let { writer ->
+                val line = json.encodeToString(WireMessage(type = "ended")) + "\n"
+                runCatching { closingAfter(GUEST_WRITE_TIMEOUT_MS, guest.socket) { synchronized(writer) { writer.write(line); writer.flush() } } }
+            }
+            runCatching { guest.socket.close() }
+        }
+    }
 
     private fun removeHostGuest(guest: HostGuest) {
         if (!hostGuests.remove(guest)) return
