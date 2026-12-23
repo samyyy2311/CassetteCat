@@ -45,11 +45,10 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
     /** Including songs the folder and short-clip settings hide. */
     suspend fun allSongs(): List<Song> = withContext(Dispatchers.IO) {
         ensureContentObserverRegistered(context)
-        val favoriteIds = favoritesRepository.favoriteIds.first()
         val rawSongs = cachedRawSongs ?: run {
             val generation = cacheGeneration
             try {
-                publishScan(generation, scanMediaStore())
+                publishScan(generation, scanMediaStore().also { followMovedSongs(context, it) })
             } catch (e: SecurityException) {
                 // Before Android 10 reading without access throws; later versions return nothing.
                 Log.w("LocalLibraryRepository", "The phone's songs can't be read", e)
@@ -57,6 +56,7 @@ class LocalLibraryRepository(private val context: Context) : LibraryRepository {
             }
         }
 
+        val favoriteIds = favoritesRepository.favoriteIds.first()
         overridesRepository.applyTo(rawSongs.map { it.copy(isFavorite = it.id in favoriteIds) })
     }
 

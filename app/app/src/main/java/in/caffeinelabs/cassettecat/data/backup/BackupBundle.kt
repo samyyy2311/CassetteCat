@@ -46,7 +46,7 @@ data class BackupBundle(
 @Serializable
 data class BackupSong(val id: String, val title: String, val artist: String, val album: String = "", val durationMs: Long = 0L)
 
-private const val SAME_LENGTH_MS = 1_000L
+internal const val SAME_LENGTH_MS = 1_000L
 
 internal fun List<Song>.closestTo(song: BackupSong): Song? = minWithOrNull(
     compareBy(
