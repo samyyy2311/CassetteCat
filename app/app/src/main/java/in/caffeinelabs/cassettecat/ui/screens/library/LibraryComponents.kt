@@ -1385,6 +1385,7 @@ fun SourceFilterRow(
                 modifier = Modifier
                     .clip(RoundedCornerShape(7.dp))
                     .background(if (isSelected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+                    .border(1.dp, if (isSelected) MaterialTheme.colorScheme.tertiary else Color.Transparent, RoundedCornerShape(7.dp))
                     .tapScaleChoice(isSelected, Role.RadioButton) { onSelect(source) }
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center
