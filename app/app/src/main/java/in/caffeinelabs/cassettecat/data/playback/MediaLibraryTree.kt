@@ -124,12 +124,12 @@ class MediaLibraryTree(private val context: Context) {
         return localLibrary.getSongs().filter { it.id in wanted }.associate { it.id to it.toMediaItem(context) }
     }
 
-    suspend fun autoplayItems(seed: Song, exclude: Set<String>): List<MediaItem> {
+    suspend fun autoplayItems(seed: Song, exclude: Set<String>, heard: Set<String>): List<MediaItem> {
         val blackout = ServiceSettingsRepository(context).settings.first().offlineBlackoutMode
         val songs = (localLibrary.getSongs() + if (blackout) emptyList() else serverLibrarySongs())
             .fromChosenSource(AppPreferencesRepository(context).preferences.first().librarySourceFilter, servers.signedIn())
         val known = songs.firstOrNull { it.id == seed.id } ?: seed
-        return autoplayPicker.pick(songs, known, exclude + seed.id, previous = known).map { it.toMediaItem(context) }
+        return autoplayPicker.pick(songs, listOf(known), exclude, heard, previous = known).map { it.toMediaItem(context) }
     }
 
     suspend fun children(parentId: String): List<MediaItem>? {

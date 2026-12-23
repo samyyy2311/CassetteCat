@@ -47,6 +47,10 @@ private const val HISTORY_MIN_PLAYED_MS = 30_000L
 private const val ROOM_SONG_END_MS = 1_500L
 
 @UnstableApi
+// Ahead of upcoming songs autoplay picked, so songs added by hand play first.
+internal fun endOfChosen(queue: List<Song>, currentIndex: Int, picked: Set<String>): Int =
+    (queue.indexOfLast { it.id !in picked } + 1).coerceIn(currentIndex + 1, queue.size)
+
 class PlaybackRepository(private val context: Context) {
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var controller: MediaController? = null
@@ -60,6 +64,7 @@ class PlaybackRepository(private val context: Context) {
     private var historyActiveSinceMs: Long? = null
     private var historySong: Song? = null
     val skipTracker = SessionSkipTracker()
+    private var autoplayIds = emptySet<String>()
     var onQueueExhausted: (() -> Unit)? = null
     var onQueueLowWatermark: (() -> Unit)? = null
 
@@ -79,6 +84,7 @@ class PlaybackRepository(private val context: Context) {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 updateState()
                 if (isPlaying) resumeHistoryTracking() else pauseHistoryTracking()
+                if (isPlaying) reportLowQueue()
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
@@ -95,9 +101,7 @@ class PlaybackRepository(private val context: Context) {
 
                 val c = controller
                 val currentIndex = c?.currentMediaItemIndex ?: C.INDEX_UNSET
-                if (currentIndex != C.INDEX_UNSET && currentIndex >= currentQueue.size - 2) {
-                    onQueueLowWatermark?.invoke()
-                }
+                if (c?.isPlaying == true) reportLowQueue()
                 // Without this each round of a reshuffled repeat starts with the same song.
                 if (c != null && shuffleEnabled && c.repeatMode == Player.REPEAT_MODE_ALL && currentIndex > 1 && currentIndex == currentQueue.lastIndex) {
                     val next = (0 until currentIndex).random()
@@ -183,6 +187,7 @@ class PlaybackRepository(private val context: Context) {
         // Not before, as the old queue is still in use while these are mapped.
         originalQueue = songs
         shuffleEnabled = shuffle
+        autoplayIds = emptySet()
         resetHistoryTracking(finalQueue.getOrNull(targetIndex))
         currentQueue = finalQueue
         queueGeneration++
@@ -508,14 +513,30 @@ class PlaybackRepository(private val context: Context) {
         return true
     }
 
-    fun addToEndOfQueue(songs: List<Song>): Boolean {
+    private fun reportLowQueue() {
+        val index = controller?.currentMediaItemIndex ?: return
+        if (currentQueue.size - index - 1 <= AUTOPLAY_REFILL_AT) onQueueLowWatermark?.invoke()
+    }
+
+    /** Songs already played or passed in this queue. */
+    fun earlierInQueue(): List<Song> = currentQueue.take(controller?.currentMediaItemIndex?.coerceAtLeast(0) ?: 0)
+
+    fun addToEndOfQueue(songs: List<Song>): Boolean = addToEnd(songs, autoplayIds)
+
+    fun addAutoplayPicks(songs: List<Song>) {
+        if (addToEnd(songs, emptySet())) autoplayIds = autoplayIds + songs.map { it.id }
+    }
+
+    private fun addToEnd(songs: List<Song>, picked: Set<String>): Boolean {
         if (songs.isEmpty()) return false
         val c = controller ?: return false
-        if (c.currentMediaItemIndex == C.INDEX_UNSET || currentQueue.isEmpty()) return false
+        val currentSong = currentQueue.getOrNull(c.currentMediaItemIndex) ?: return false
 
-        c.addMediaItems(songs.map { it.toMediaItem(context) })
-        currentQueue = currentQueue + songs
-        originalQueue = originalQueue + songs
+        val insertAt = endOfChosen(currentQueue, c.currentMediaItemIndex, picked)
+        val originalAt = endOfChosen(originalQueue, originalQueue.indexOfFirst { it.id == currentSong.id }, picked)
+        c.addMediaItems(insertAt, songs.map { it.toMediaItem(context) })
+        currentQueue = currentQueue.toMutableList().apply { addAll(insertAt, songs) }
+        originalQueue = originalQueue.toMutableList().apply { addAll(originalAt, songs) }
         updateState()
         return true
     }
@@ -528,6 +549,7 @@ class PlaybackRepository(private val context: Context) {
         c.addMediaItems(insertAt, songs.map { it.toMediaItem(context) })
         currentQueue = currentQueue.toMutableList().apply { addAll(insertAt, songs) }
         originalQueue = originalQueue + songs
+        autoplayIds = autoplayIds + songs.map { it.id }
         val isActivelyPlayingOrBuffering = c.playWhenReady && (c.playbackState == Player.STATE_BUFFERING || c.playbackState == Player.STATE_READY)
         if (!isActivelyPlayingOrBuffering) {
             c.seekTo(insertAt, 0L)

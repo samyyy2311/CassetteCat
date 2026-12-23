@@ -9,14 +9,18 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.LibrarySourceFilter
 import `in`.caffeinelabs.cassettecat.ui.screens.library.filterBySource
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import kotlin.math.abs
-import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
+/** Autoplay adds songs once this few are left. */
+internal const val AUTOPLAY_REFILL_AT = 5
 private const val AUTOPLAY_BATCH_SIZE = 20
+private const val AUTOPLAY_CLOSEST = 30
+private const val AUTOPLAY_SEED_DECAY = 0.6
+private const val AUTOPLAY_SKIP_PENALTY = 0.8
 private const val AUTOPLAY_SAME_ARTIST_WEIGHT = 4.0
 private const val AUTOPLAY_COLLABORATION_WEIGHT = 2.5
 private const val AUTOPLAY_SHARED_GENRE_WEIGHT = 2.0
@@ -24,7 +28,7 @@ private const val AUTOPLAY_RELATED_GENRE_WEIGHT = 1.0
 private const val AUTOPLAY_ERA_PROXIMITY_WEIGHT = 1.0
 private const val AUTOPLAY_FAVORITE_WEIGHT = 1.5
 private const val AUTOPLAY_SOUNDS_ALIKE_WEIGHT = 4.0
-private const val AUTOPLAY_PLAYED_TOGETHER_WEIGHT = 3.0
+private const val AUTOPLAY_PLAYED_TOGETHER_WEIGHT = 8.0
 private const val PLAYED_TOGETHER_WINDOW_MS = 30 * 60 * 1000L
 private const val PLAYED_RECENTLY_FACTOR = 0.2
 private const val PLAYED_RECENTLY_MS = 24 * 60 * 60 * 1000L
@@ -36,23 +40,66 @@ internal fun List<Song>.fromChosenSource(storageKey: String, signedIn: Set<Strea
     return filterBySource(LibrarySourceFilter.entries.firstOrNull { it.storageKey == storageKey && !removed } ?: LibrarySourceFilter.ALL)
 }
 
-internal fun playedNear(seed: Song, listens: List<Listen>): Map<String, Int> {
-    val seedKey = songMatchKey(seed.title, seed.artist)
+internal class ListeningHints(
+    /** How often each song played within half an hour of a seed, per seed. */
+    val playedTogether: List<Map<String, Int>>,
+    val playedRecently: Set<String>,
+    val skipRates: Map<String, Double>
+)
+
+internal fun listeningAround(seeds: List<Song>, listens: List<Listen>, now: Long): ListeningHints {
     // Monthly totals say nothing about what played together.
-    val plays = listens.filter { it.counted && it.plays == null }.sortedBy { it.at }
-    val keys = plays.map { songMatchKey(it.title, it.artist) }
-    val counts = HashMap<String, Int>()
-    keys.forEachIndexed { i, key ->
-        if (key != seedKey) return@forEachIndexed
-        val at = plays[i].at
-        var j = i - 1
-        while (j >= 0 && at - plays[j].at <= PLAYED_TOGETHER_WINDOW_MS) counts.merge(keys[j--], 1, Int::plus)
-        j = i + 1
-        while (j < plays.size && plays[j].at - at <= PLAYED_TOGETHER_WINDOW_MS) counts.merge(keys[j++], 1, Int::plus)
+    val keyed = listens.filter { it.plays == null }.sortedBy { it.at }.map { it to songMatchKey(it.title, it.artist) }
+    val (plays, skips) = keyed.partition { it.first.counted }
+    val playedTogether = seeds.map { seed ->
+        val seedKey = songMatchKey(seed.title, seed.artist)
+        val counts = HashMap<String, Int>()
+        plays.forEachIndexed { i, (listen, key) ->
+            if (key != seedKey) return@forEachIndexed
+            var j = i - 1
+            while (j >= 0 && listen.at - plays[j].first.at <= PLAYED_TOGETHER_WINDOW_MS) counts.merge(plays[j--].second, 1, Int::plus)
+            j = i + 1
+            while (j < plays.size && plays[j].first.at - listen.at <= PLAYED_TOGETHER_WINDOW_MS) counts.merge(plays[j++].second, 1, Int::plus)
+        }
+        counts.remove(seedKey)
+        counts
     }
-    counts.remove(seedKey)
-    return counts
+    val playCounts = plays.groupingBy { it.second }.eachCount()
+    return ListeningHints(
+        playedTogether = playedTogether,
+        playedRecently = keyed.filter { now - it.first.at < PLAYED_RECENTLY_MS }.mapTo(HashSet()) { it.second },
+        // The extra plays keep one early skip from counting for much.
+        skipRates = skips.groupingBy { it.second }.eachCount()
+            .mapValues { (key, count) -> count.toDouble() / (count + (playCounts[key] ?: 0) + 4) }
+    )
 }
+
+private class SeedProfile(val song: Song, val share: Double, val playedTogether: Map<String, Int>) {
+    val artists = song.artist.lowercaseArtists()
+    val genres = song.genres.mapTo(HashSet()) { it.lowercase() }
+    val mostTogether = playedTogether.values.maxOrNull() ?: 1
+
+    fun match(candidate: Song, key: String): Double {
+        var match = AUTOPLAY_PLAYED_TOGETHER_WEIGHT * (playedTogether[key] ?: 0) / mostTogether
+        if (candidate.artist.isNotBlank() && candidate.artist.equals(song.artist, ignoreCase = true)) {
+            match += AUTOPLAY_SAME_ARTIST_WEIGHT
+        } else if (candidate.artist.lowercaseArtists().any { it in artists }) {
+            match += AUTOPLAY_COLLABORATION_WEIGHT
+        }
+        val candidateGenres = candidate.genres.map { it.lowercase() }
+        if (candidateGenres.any { it in genres }) {
+            match += AUTOPLAY_SHARED_GENRE_WEIGHT
+        } else if (candidateGenres.any { genre -> genres.any { it in genre || genre in it } }) {
+            match += AUTOPLAY_RELATED_GENRE_WEIGHT
+        }
+        if (song.releaseYear != null && candidate.releaseYear != null && abs(song.releaseYear - candidate.releaseYear) <= 5) {
+            match += AUTOPLAY_ERA_PROXIMITY_WEIGHT
+        }
+        return match * share
+    }
+}
+
+private fun String.lowercaseArtists(): Set<String> = splitArtists().mapTo(HashSet()) { it.lowercase() }
 
 class AutoplayPicker(private val stats: ListeningStatsRepository) {
     suspend fun playCounts(): Map<String, Int> {
@@ -63,48 +110,33 @@ class AutoplayPicker(private val stats: ListeningStatsRepository) {
         return playCounts
     }
 
+    /** The first of [seeds] counts most. Songs in [heard] come only when nothing else is left. */
     suspend fun pick(
-        library: List<Song>, seed: Song?, exclude: Set<String>, previous: Song?, soundsAlike: Map<String, Double> = emptyMap()
+        library: List<Song>, seeds: List<Song>, exclude: Set<String>, heard: Set<String>, previous: Song?,
+        soundsAlike: Map<String, Double> = emptyMap()
     ): List<Song> = withContext(Dispatchers.Default) {
-        val available = library.filterNot { it.id in exclude }
-        if (available.isEmpty()) return@withContext emptyList()
+        val available = library.filterNot { song -> song.id in exclude || seeds.any { it.id == song.id } }
+        val candidates = available.filterNot { it.id in heard }.ifEmpty { available }
+        if (candidates.isEmpty()) return@withContext emptyList()
 
-        val listens = stats.listens.first()
-        val playedTogether = seed?.let { playedNear(it, listens) }.orEmpty()
-        val now = System.currentTimeMillis()
-        val playedRecently = listens.filter { now - it.at < PLAYED_RECENTLY_MS }.mapTo(HashSet()) { songMatchKey(it.title, it.artist) }
-        val playCounts = playCounts()
-        val seedArtists = seed?.artist?.splitArtists()?.map { it.lowercase() }?.toSet().orEmpty()
-        val seedGenres = seed?.genres?.map { it.lowercase() }?.toSet().orEmpty()
-        val seedYear = seed?.releaseYear
-
-        val weighted = available.map { song ->
-            var weight = 1.0
-            val candidateArtists = song.artist.splitArtists().map { it.lowercase() }.toSet()
-            if (seed != null && song.artist.isNotBlank() && song.artist.equals(seed.artist, ignoreCase = true)) {
-                weight += AUTOPLAY_SAME_ARTIST_WEIGHT
-            } else if (candidateArtists.any { it in seedArtists }) {
-                weight += AUTOPLAY_COLLABORATION_WEIGHT
-            }
-            if (song.genres.any { it.lowercase() in seedGenres }) {
-                weight += AUTOPLAY_SHARED_GENRE_WEIGHT
-            } else if (song.genres.any { cg -> seedGenres.any { sg -> cg.contains(sg, ignoreCase = true) || sg.contains(cg, ignoreCase = true) } }) {
-                weight += AUTOPLAY_RELATED_GENRE_WEIGHT
-            }
-            if (seedYear != null && song.releaseYear != null && abs(seedYear - song.releaseYear) <= 5) {
-                weight += AUTOPLAY_ERA_PROXIMITY_WEIGHT
-            }
+        val hints = listeningAround(seeds, stats.listens.first(), System.currentTimeMillis())
+        val shares = List(seeds.size) { AUTOPLAY_SEED_DECAY.pow(it) }
+        val profiles = seeds.mapIndexed { i, seed -> SeedProfile(seed, shares[i] / shares.sum(), hints.playedTogether[i]) }
+        val weighted = candidates.map { song ->
+            val key = songMatchKey(song.title, song.artist)
+            var weight = profiles.sumOf { it.match(song, key) }
             if (song.isFavorite) weight += AUTOPLAY_FAVORITE_WEIGHT
             weight += AUTOPLAY_SOUNDS_ALIKE_WEIGHT * (soundsAlike[song.id] ?: 0.0)
-            weight += ln((playCounts[song.id] ?: 0) + 1.0)
-            val key = songMatchKey(song.title, song.artist)
-            weight += AUTOPLAY_PLAYED_TOGETHER_WEIGHT * ln((playedTogether[key] ?: 0) + 1.0)
-            if (key in playedRecently) weight *= PLAYED_RECENTLY_FACTOR
-            song to weight
+            weight *= 1 - AUTOPLAY_SKIP_PENALTY * (hints.skipRates[key] ?: 0.0)
+            if (key in hints.playedRecently) weight *= PLAYED_RECENTLY_FACTOR
+            song to weight.coerceAtLeast(0.01)
         }
         val (matched, rest) = weighted.partition { it.first.id in soundsAlike }
+        // Drawing from the whole library instead lets its many weak matches crowd out the good ones.
+        // Shuffled first, so equal matches don't come in library order.
+        val closest = rest.shuffled().sortedByDescending { it.second }.take(AUTOPLAY_CLOSEST)
         val picks = weightedSampleWithoutReplacement(matched, AUTOPLAY_BATCH_SIZE) +
-            weightedSampleWithoutReplacement(rest, AUTOPLAY_BATCH_SIZE)
+            weightedSampleWithoutReplacement(closest, AUTOPLAY_BATCH_SIZE)
         SmartShuffle.spreadArtists(picks.toMutableList(), previous).take(AUTOPLAY_BATCH_SIZE)
     }
 
