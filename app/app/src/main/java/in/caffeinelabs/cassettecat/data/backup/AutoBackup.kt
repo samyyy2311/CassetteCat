@@ -84,16 +84,19 @@ internal fun autoBackupDue(lastAtMs: Long?, every: AutoBackupEvery, everyDays: I
 private fun BackupBundle.isEmpty() =
     favoriteIds.isEmpty() && likedArtists.isNullOrEmpty() && playlists.isEmpty() && listeningLog.isEmpty() && listeningStatsMonthly.isEmpty()
 
-private fun holdsBackup(bytes: ByteArray?): Boolean =
-    bytes != null && runCatching { sharedJson.decodeFromString<BackupBundle>(String(bytes)) }.getOrNull()?.isEmpty() == false
+private fun backupIn(bytes: ByteArray?): BackupBundle? =
+    bytes?.let { runCatching { sharedJson.decodeFromString<BackupBundle>(String(it)) }.getOrNull() }
 
-/** Songs that can't be read now, as on a card that's out, stay described as they were in the backup before. */
-private fun BackupBundle.withSongsDescribedIn(earlier: File): BackupBundle {
-    val missing = localSongIds() - localSongs.mapTo(mutableSetOf()) { it.id }
-    if (missing.isEmpty() || !earlier.exists()) return this
-    val before = runCatching { sharedJson.decodeFromString<BackupBundle>(earlier.readText()) }.getOrNull() ?: return this
+private fun holdsBackup(bytes: ByteArray?): Boolean = backupIn(bytes)?.isEmpty() == false
+
+private fun BackupBundle.undescribedSongIds() = localSongIds() - localSongs.mapTo(mutableSetOf()) { it.id }
+
+/** Songs that can't be read now, as on a card that's out, stay described as they were in an [earlier] backup. */
+private fun BackupBundle.withSongsDescribedIn(earlier: ByteArray?): BackupBundle {
+    val missing = undescribedSongIds()
+    if (missing.isEmpty()) return this
     // Another install's ids belong to other songs.
-    if (before.installId != installId) return this
+    val before = backupIn(earlier)?.takeIf { it.installId == installId } ?: return this
     return copy(localSongs = localSongs + before.localSongs.filter { it.id in missing })
 }
 
@@ -104,13 +107,17 @@ internal suspend fun saveAutoBackup(
     val bundle = runCatching { sharedJson.decodeFromString<BackupBundle>(collected) }.getOrNull() ?: return AutoBackupProblem.FAILED
     if (bundle.localSongIds().isNotEmpty() && bundle.localSongs.isEmpty()) return AutoBackupProblem.NO_MUSIC
     val latest = File(copies, "latest.json")
-    val unchecked = bundle.isEmpty() && offline()
+    val phoneCopy = latest.takeIf { it.exists() }?.readBytes()
+    val describedHere = bundle.withSongsDescribedIn(phoneCopy)
+    // The chosen file can hold the only backup there is, as after a reinstall, or the only description of a song.
+    val looksThere = bundle.isEmpty() || describedHere.undescribedSongIds().isNotEmpty()
+    val unchecked = looksThere && offline()
+    val there = if (looksThere && !unchecked) runCatching(read) else null
     if (bundle.isEmpty()) {
-        // After a reinstall, the chosen file can hold the only backup there is.
-        val there = if (unchecked) null else runCatching(read).getOrElse { return AutoBackupProblem.PLACE_GONE }
-        if (holdsBackup(there) || holdsBackup(latest.takeIf { it.exists() }?.readBytes())) return AutoBackupProblem.NOTHING_YET
+        if (there?.isFailure == true) return AutoBackupProblem.PLACE_GONE
+        if (holdsBackup(there?.getOrNull()) || holdsBackup(phoneCopy)) return AutoBackupProblem.NOTHING_YET
     }
-    val described = bundle.withSongsDescribedIn(latest)
+    val described = describedHere.withSongsDescribedIn(there?.getOrNull())
     val json = if (described == bundle) collected else sharedJson.encodeToString(described)
     copies.mkdirs()
     val next = File(copies, "latest.json.new")
@@ -119,6 +126,7 @@ internal suspend fun saveAutoBackup(
     if (latest.exists()) Files.copy(latest.toPath(), File(copies, "previous.json").toPath(), StandardCopyOption.REPLACE_EXISTING)
     Files.move(next.toPath(), latest.toPath(), StandardCopyOption.ATOMIC_MOVE)
     if (unchecked || offline()) return AutoBackupProblem.OFFLINE
+    if (there?.isFailure == true) return AutoBackupProblem.PLACE_GONE
     val bytes = json.toByteArray()
     try {
         write(bytes)
@@ -201,7 +209,7 @@ class AutoBackupRepository(private val context: Context) {
                     json, copies,
                     offline = { place.authority !in ON_PHONE && ServiceSettingsRepository(context).settings.first().offlineBlackoutMode },
                     write = { bytes -> resolver.openOutputStream(place, "wt")?.use { it.write(bytes) } ?: throw FileNotFoundException() },
-                    read = { resolver.openInputStream(place)?.use { it.readBytes() } }
+                    read = { resolver.openInputStream(place)?.use { it.readBytes() } ?: throw FileNotFoundException() }
                 )
             } catch (e: CancellationException) {
                 throw e

@@ -95,8 +95,19 @@ class AutoBackupTest {
         assertNull(save(backup(4, listOf(one), setOf("local:1")), copies, { place = it }, { place }))
         assertEquals(listOf(one), songs())
 
-        assertNull(save(backup(5, listOf(one, onCard), likes), copies, { place = it }, { place }))
-        assertNull(save(backup(6, listOf(one), likes, installId = "other"), copies, { place = it }, { place }))
+        // With no copy on the phone, from the chosen file, which stays as it is when it can't be looked at.
+        val chosen = backup(5, listOf(one, onCard), likes)
+        val partial = backup(6, listOf(one), likes)
+        copies.deleteRecursively()
+        place = chosen.toByteArray()
+        assertEquals(AutoBackupProblem.OFFLINE, save(partial, copies, { place = it }, { place }, offline = { true }))
+        assertEquals(AutoBackupProblem.PLACE_GONE, save(partial, copies, { place = it }, { throw IOException() }))
+        assertEquals(chosen, String(place))
+        assertEquals(partial, File(copies, "latest.json").readText())
+        assertNull(save(partial, copies, { place = it }, { place }))
+        assertEquals(listOf(one, onCard), songs())
+
+        assertNull(save(backup(7, listOf(one), likes, installId = "other"), copies, { place = it }, { place }))
         assertEquals(listOf(one), songs())
         copies.deleteRecursively()
     }
