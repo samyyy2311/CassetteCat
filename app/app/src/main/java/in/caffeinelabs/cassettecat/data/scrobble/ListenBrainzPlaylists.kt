@@ -113,7 +113,7 @@ internal suspend fun saveToListenBrainz(
     val found = mutableListOf<String>()
     try {
         wanted.filter { it.canBeLookedUp() }.chunked(MAX_LOOKUPS_PER_POST).forEach { batch ->
-            val answer = ask("metadata/lookup/", lookupBody(batch))
+            val answer = ask(LOOKUP_PATH, lookupBody(batch))
             if (!answer.isSuccessful) return if (answer.code == 401) PlaylistSave.SignInRefused else PlaylistSave.Failed
             val matches = sharedJson.decodeFromString<List<LookupMatch>>(answer.body).associate { it.index to it.recordingMbid }
             batch.indices.mapNotNullTo(found) { matches[it] }

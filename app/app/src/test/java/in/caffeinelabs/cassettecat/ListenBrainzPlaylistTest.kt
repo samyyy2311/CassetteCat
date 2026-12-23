@@ -7,8 +7,8 @@ import `in`.caffeinelabs.cassettecat.data.scrobble.ListenBrainzAnswer
 import `in`.caffeinelabs.cassettecat.data.scrobble.PlaylistSave
 import `in`.caffeinelabs.cassettecat.data.scrobble.lookupBody
 import `in`.caffeinelabs.cassettecat.data.scrobble.playlistBody
+import `in`.caffeinelabs.cassettecat.data.scrobble.playlistRequestBody
 import `in`.caffeinelabs.cassettecat.data.scrobble.saveToListenBrainz
-import `in`.caffeinelabs.cassettecat.data.scrobble.sentOnce
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -127,9 +127,12 @@ class ListenBrainzPlaylistTest {
     }
 
     @Test
-    fun aRequestIsNotSentAgainAfterADroppedConnection() {
-        val body = sentOnce("""{"name":"Mix"}""")
-        assertTrue(body.isOneShot())
-        assertEquals("""{"name":"Mix"}""", Buffer().also(body::writeTo).readUtf8())
+    fun onlyALookupMayBeSentAgainAfterADroppedConnection() {
+        val json = """{"name":"Mix"}"""
+        mapOf("metadata/lookup/" to false, "playlist/create" to true, "playlist/new/item/add" to true).forEach { (path, once) ->
+            val body = playlistRequestBody(path, json)
+            assertEquals(path, once, body.isOneShot())
+            assertEquals(json, Buffer().also(body::writeTo).readUtf8())
+        }
     }
 }

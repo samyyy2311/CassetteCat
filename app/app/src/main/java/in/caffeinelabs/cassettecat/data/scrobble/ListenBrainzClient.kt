@@ -69,9 +69,12 @@ private data class SubmitListenRequest(
     val payload: List<ListenPayload>
 )
 
-/** Never sent again by itself after a dropped connection, as that could make a playlist or add its songs twice. */
-internal fun sentOnce(json: String): RequestBody {
+internal const val LOOKUP_PATH = "metadata/lookup/"
+
+/** Only a lookup may be sent again after a dropped connection, as others could make a playlist or add its songs twice. */
+internal fun playlistRequestBody(path: String, json: String): RequestBody {
     val body = json.toRequestBody(JSON_MEDIA_TYPE)
+    if (path == LOOKUP_PATH) return body
     return object : RequestBody() {
         override fun contentType() = body.contentType()
         override fun contentLength() = body.contentLength()
@@ -182,7 +185,7 @@ class ListenBrainzClient {
         val request = Request.Builder()
             .url("$API_BASE/$path")
             .header("Authorization", "Token ${token.trim()}")
-            .post(sentOnce(body))
+            .post(playlistRequestBody(path, body))
             .build()
         sharedHttpClient.newCall(request).execute().use {
             if (!it.isSuccessful) Log.w("ListenBrainz", "Playlist request refused: ${it.code}")
