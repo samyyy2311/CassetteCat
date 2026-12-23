@@ -371,26 +371,34 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         publishLoadedSongs()
     }
 
+    private suspend fun savedSongs(source: LabeledSource, servers: Map<StreamingProtocol, StreamingServerConfig>): List<Song> {
+        val server = servers[source.server ?: return emptyList()] ?: return emptyList()
+        val library = ServerSongs.load(getApplication(), source.server)
+            ?.takeIf { server.connected && it.server.isSameAccountAs(server) }?.library ?: return emptyList()
+        return runCatching { source.repository.fromSaved(library) }.onFailure { if (it is CancellationException) throw it }.getOrNull().orEmpty()
+    }
+
     private suspend fun loadSongs() {
         val offline = isOfflineMode.value
         val activeSources = if (offline) sources.filter { it.label == "Local" } else sources
 
         val servers = StreamingProtocol.entries.associateWith { serverRepository.config(it).first() }
+        // Blackout lists only what's downloaded, so each server's full list is read again afterwards.
+        if (offline) songsFrom.clear()
+        val downloaded = if (offline) {
+            val downloads = SongDownloadRepository.getInstance(getApplication())
+            sources.flatMap { savedSongs(it, servers) }.filter { downloads.isDownloaded(it.id) }
+        } else {
+            emptyList()
+        }
         // The songs saved at the last load show while each server not shown yet is asked again.
-        val shown = rawSongs.mapTo(HashSet()) { it.source }
         val saved = activeSources.flatMap { source ->
-            val protocol = source.server ?: return@flatMap emptyList()
-            if ((if (protocol == StreamingProtocol.SUBSONIC) MusicSource.Subsonic else MusicSource.Jellyfin) in shown) return@flatMap emptyList()
-            val server = servers.getValue(protocol)
-            val songs = ServerSongs.load(getApplication(), protocol)?.takeIf { server.connected && it.server.isSameAccountAs(server) }
-                ?.library?.let { library ->
-                    runCatching { source.repository.fromSaved(library) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
-                }.orEmpty()
-            if (songs.isNotEmpty()) songsFrom[protocol] = server
-            songs
+            val protocol = source.server?.takeIf { it !in songsFrom } ?: return@flatMap emptyList()
+            savedSongs(source, servers).also { if (it.isNotEmpty()) songsFrom[protocol] = servers.getValue(protocol) }
         }
         if (saved.isNotEmpty()) {
-            rawSongs = rawSongs + saved
+            val servedAgain = saved.mapTo(HashSet()) { it.source }
+            rawSongs = rawSongs.filter { it.source !in servedAgain } + saved
             loadedSongs = metadataOverridesRepo.applyTo(rawSongs)
             publishLoadedSongs()
         } else if (loadedSongs.isEmpty()) {
@@ -420,7 +428,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             val protocol = source.server ?: return@forEach
             if (labeled.second.isSuccess) songsFrom[protocol] = servers.getValue(protocol) else if (kept[source.label].isNullOrEmpty()) songsFrom.remove(protocol)
         }
-        val allRaw = results.flatMap { (label, result) -> result.getOrNull()?.songs ?: kept[label].orEmpty() }
+        val allRaw = results.flatMap { (label, result) -> result.getOrNull()?.songs ?: kept[label].orEmpty() } + downloaded
         rawSongs = allRaw
         loadedSongs = metadataOverridesRepo.applyTo(allRaw)
         loadedWarnings = results.mapNotNull { (label, result) ->
@@ -579,7 +587,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             val songs = if (liked == null) loadedSongs else loadedSongs.map { song ->
                 if (song.isFavorite == (song.id in liked)) song else song.copy(isFavorite = song.id in liked)
             }
-            SongDownloadRepository.getInstance(getApplication()).useLibrary(songs)
+            // Download rules pick from the full list.
+            if (!isOfflineMode.value) SongDownloadRepository.getInstance(getApplication()).useLibrary(songs)
             LibraryUiState.Loaded(songs.sortedWith(comparator), loadedWarnings)
         }
     }

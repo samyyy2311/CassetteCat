@@ -152,6 +152,8 @@ class SongDownloadRepository private constructor(private val context: Context) {
         }
     }
 
+    fun isDownloaded(songId: String): Boolean = _downloads.value[songId]?.state == Download.STATE_COMPLETED
+
     fun useLibrary(songs: List<Song>) {
         serverSongs.value = songs.filter { it.source == MusicSource.Subsonic || it.source == MusicSource.Jellyfin }
     }
