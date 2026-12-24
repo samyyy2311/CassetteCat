@@ -59,6 +59,19 @@ All notable changes to CassetteCat are documented in this file.
 * The app fits small phones properly, and every page lines up. It also turns with the phone.
 * Many fixes for playback, the sleep timer, downloads, Android Auto and screen readers.
 
+### Thanks to
+
+* @JusttRando for album sorting (#187), and for reporting Play Next and Add to Queue with a computer (#197).
+* @dallas1295 for albums in track order (#187).
+* @yuerta for the playlist crash (#151).
+* @Majester for finding why songs didn't play from Jellyfin 12 (#169).
+* @curious-liberal for server songs that took too long to show (#181), and AC/DC split into two artists (#168).
+* @lisvandersteen56 for the Radio list (#175).
+* @AhmedHassan8080 for the stuck notification and Keep Playing When Closed (#165).
+* @senolfndk for moving covers (#79).
+* @philibeur for importing AutoEq files into the equalizer (samyyy2311/CassetteCat-Desktop#117).
+* @LarperSirski for the squeezed Library title on small phones (#191).
+
 ## [1.12.0]
 
 ### First-run setup
