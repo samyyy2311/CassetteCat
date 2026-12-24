@@ -1823,6 +1823,7 @@ private fun defaultSortLabel(metric: DefaultSortMetric): String = stringResource
         DefaultSortMetric.TITLE -> AppR.string.customization_sort_title
         DefaultSortMetric.ARTIST -> AppR.string.customization_sort_artist
         DefaultSortMetric.ALBUM -> AppR.string.customization_sort_album
+        DefaultSortMetric.DURATION -> AppR.string.library_sort_duration
     }
 )
 

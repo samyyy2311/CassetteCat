@@ -219,7 +219,7 @@ enum class LyricsFontSize(val scaleMultiplier: Float) {
 
 enum class TrackRowDensity { DETAILED, COMPACT }
 
-enum class DefaultSortMetric { TITLE, ARTIST, ALBUM }
+enum class DefaultSortMetric { TITLE, ARTIST, ALBUM, DURATION }
 
 enum class LyricsAlignment { CENTER, LEFT }
 

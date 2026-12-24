@@ -92,7 +92,8 @@ private enum class PlaylistSortOrder(override val labelRes: Int, override val ki
     PLAYLIST_ORDER(AppR.string.library_sort_playlist_order, SortKind.TEXT),
     TITLE(AppR.string.library_sort_title, SortKind.TEXT),
     ARTIST(AppR.string.library_sort_artist, SortKind.ARTIST),
-    ALBUM(AppR.string.library_sort_album, SortKind.ALBUM)
+    ALBUM(AppR.string.library_sort_album, SortKind.ALBUM),
+    DURATION(AppR.string.library_sort_duration, SortKind.DURATION)
 }
 
 private fun List<Pair<Song, Int>>.sortedForPlaylist(order: PlaylistSortOrder, direction: SortDirection): List<Pair<Song, Int>> {
@@ -101,6 +102,7 @@ private fun List<Pair<Song, Int>>.sortedForPlaylist(order: PlaylistSortOrder, di
         PlaylistSortOrder.TITLE -> SongSortOrder.TITLE.comparator()
         PlaylistSortOrder.ARTIST -> SongSortOrder.ARTIST.comparator()
         PlaylistSortOrder.ALBUM -> SongSortOrder.ALBUM.comparator()
+        PlaylistSortOrder.DURATION -> SongSortOrder.DURATION.comparator()
     }
     val base = if (comparator == null) this else sortedWith { a, b -> comparator.compare(a.first, b.first) }
     return if (direction == SortDirection.DESCENDING) base.reversed() else base

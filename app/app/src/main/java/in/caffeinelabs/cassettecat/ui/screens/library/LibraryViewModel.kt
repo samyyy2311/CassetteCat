@@ -68,7 +68,8 @@ sealed interface LibraryUiState {
 enum class SongSortOrder(override val labelRes: Int, override val kind: SortKind) : SortOption {
     TITLE(AppR.string.library_sort_title, SortKind.TEXT),
     ARTIST(AppR.string.library_sort_artist, SortKind.ARTIST),
-    ALBUM(AppR.string.library_sort_album, SortKind.ALBUM)
+    ALBUM(AppR.string.library_sort_album, SortKind.ALBUM),
+    DURATION(AppR.string.library_sort_duration, SortKind.DURATION)
 }
 
 enum class SortDirection { ASCENDING, DESCENDING }
@@ -101,6 +102,8 @@ fun SongSortOrder.comparator(): Comparator<Song> = when (this) {
         .thenBy { it.title.sortKey() }
     SongSortOrder.ALBUM -> compareBy<Song> { symbolOrNumberFirst(it.album) }
         .thenBy { it.album.sortKey() }
+        .thenBy { it.title.sortKey() }
+    SongSortOrder.DURATION -> compareBy<Song> { it.durationMs }
         .thenBy { it.title.sortKey() }
 }
 
