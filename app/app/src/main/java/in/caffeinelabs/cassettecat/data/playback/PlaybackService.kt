@@ -60,6 +60,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
@@ -73,6 +74,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.session.CommandButton
@@ -105,6 +109,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.AppPreferencesRepository
 import `in`.caffeinelabs.cassettecat.ui.widget.CassetteWidgetProvider
 import `in`.caffeinelabs.cassettecat.ui.widget.PlaybackTileService
 import `in`.caffeinelabs.cassettecat.data.streaming.blackoutActive
+import `in`.caffeinelabs.cassettecat.data.streaming.serverBusy
 import `in`.caffeinelabs.cassettecat.data.streaming.decodeSampledBitmap
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerAddresses
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamQuality
@@ -295,7 +300,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         val player = ExoPlayer.Builder(this, audioOnlyRenderersFactory(this))
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(routedFactory))
+            .setMediaSourceFactory(SteadyServerSongs(this, routedFactory))
             .setLoadControl(
                 DefaultLoadControl.Builder()
                     .setBufferDurationsMs(
@@ -1251,6 +1256,57 @@ private class StreamOnlyCacheDataSource(
         active.close()
     }
 }
+
+/** Waits out a dropped connection on server songs. Everything else keeps the player's own few retries. */
+private class SteadyServerSongs(
+    context: Context,
+    data: DataSource.Factory,
+    private val usual: MediaSource.Factory = DefaultMediaSourceFactory(context).setDataSourceFactory(data)
+) : MediaSource.Factory by usual {
+    private val steady = DefaultMediaSourceFactory(context).setDataSourceFactory(data).setLoadErrorHandlingPolicy(
+        object : DefaultLoadErrorHandlingPolicy() {
+            // getRetryDelayMsFor decides when to give up.
+            override fun getMinimumLoadableRetryCount(dataType: Int) = Int.MAX_VALUE
+
+            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+                if (super.getRetryDelayMsFor(loadErrorInfo) == C.TIME_UNSET) return C.TIME_UNSET
+                // The server may answer on its other address.
+                if (loadErrorInfo.errorCount == 2) ServerAddresses.checkAgain()
+                return serverRetryDelayMs(
+                    loadErrorInfo.errorCount,
+                    dropped = isConnectionDrop(loadErrorInfo.exception),
+                    started = loadErrorInfo.loadEventInfo.dataSpec.position > 0,
+                    serverOffline = ServerAddresses.offline.value.isNotEmpty()
+                ) ?: C.TIME_UNSET
+            }
+        }
+    )
+
+    override fun createMediaSource(mediaItem: MediaItem): MediaSource =
+        (if (isServerSong(mediaItem.mediaId)) steady else usual).createMediaSource(mediaItem)
+}
+
+private fun isServerSong(id: String) = id.startsWith("subsonic:") || id.startsWith("jellyfin:")
+
+private fun isConnectionDrop(error: IOException): Boolean = when (error) {
+    is HttpDataSource.InvalidResponseCodeException -> serverBusy(error.responseCode)
+    else -> error is HttpDataSource.HttpDataSourceException
+}
+
+/**
+ * How long to wait before trying a server song again, or null to give up. A song not [started] on a server known to be
+ * offline fails quickly, so the queue can move on to one that plays.
+ */
+internal fun serverRetryDelayMs(errorCount: Int, dropped: Boolean, started: Boolean, serverOffline: Boolean): Long? {
+    val tries = if (dropped && (started || !serverOffline)) DROPPED_TRIES else USUAL_TRIES
+    if (errorCount > tries) return null
+    return (1_000L shl (errorCount - 1).coerceAtMost(4)).coerceAtMost(LONGEST_RETRY_WAIT_MS)
+}
+
+private const val USUAL_TRIES = 3
+// Over two minutes with the waits between them.
+private const val DROPPED_TRIES = 12
+private const val LONGEST_RETRY_WAIT_MS = 15_000L
 
 private fun audioOnlyRenderersFactory(context: Context): DefaultRenderersFactory =
     object : DefaultRenderersFactory(context) {

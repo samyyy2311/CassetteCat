@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat
 
+import `in`.caffeinelabs.cassettecat.data.playback.serverRetryDelayMs
 import `in`.caffeinelabs.cassettecat.data.playback.sleepFade
 import `in`.caffeinelabs.cassettecat.data.playback.fromSameSource
 import `in`.caffeinelabs.cassettecat.data.device.checkInDelayMs
@@ -2221,6 +2222,17 @@ class CoreLogicTest {
         val pins = setOf("home.example.com aa", "home.example.com bb", "home.example.com.au cc", "other.example.com dd")
         assertEquals(setOf("home.example.com.au cc", "other.example.com dd"), pinsWithout(pins, listOf("Home.example.com")))
         assertEquals(pins, pinsWithout(pins, emptyList()))
+    }
+
+    @Test
+    fun aServerSongWaitsOutADroppedConnection() {
+        fun waits(dropped: Boolean, started: Boolean, offline: Boolean) =
+            generateSequence(1) { it + 1 }.map { serverRetryDelayMs(it, dropped, started, offline) }.takeWhile { it != null }.map { it!! }.toList()
+        assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L, 15_000L), waits(dropped = true, started = true, offline = true).take(6))
+        assertTrue(waits(dropped = true, started = true, offline = true).sum() in 120_000L..180_000L)
+        assertEquals(12, waits(dropped = true, started = false, offline = false).size)
+        assertEquals(3, waits(dropped = true, started = false, offline = true).size)
+        assertEquals(3, waits(dropped = false, started = true, offline = false).size)
     }
 
     @Test
