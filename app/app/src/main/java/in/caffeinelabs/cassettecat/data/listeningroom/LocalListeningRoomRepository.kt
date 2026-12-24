@@ -23,8 +23,10 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.io.IOException
 import java.security.SecureRandom
+import java.security.cert.X509Certificate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.net.ssl.SSLSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +40,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import `in`.caffeinelabs.cassettecat.data.notifications.appNotification
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.DesktopCertificate
+import `in`.caffeinelabs.cassettecat.data.streaming.sha256Fingerprint
+import `in`.caffeinelabs.cassettecat.data.streaming.trustRoomHostCertificate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -75,6 +80,9 @@ private val UNREACHABLE_NETWORKS = listOf("rmnet", "ccmni", "tun", "ppp")
 private val HOTSPOT_NETWORKS = listOf("ap", "swlan", "wlan")
 internal const val MAX_LISTENING_ROOM_GUESTS = 8
 internal const val MAX_WRONG_ROOM_CODES = 20
+
+/** The host was reached but couldn't be spoken to encrypted, as with one from before 1.14. */
+private class RoomNotEncryptedException(cause: IOException) : IOException(cause)
 
 internal class WrongRoomCodes {
     private val from = ConcurrentHashMap<InetAddress, Int>()
@@ -184,6 +192,7 @@ class LocalListeningRoomRepository(context: Context) {
     private var discoveryJob: Job? = null
     private var joinJob: Job? = null
     private var guestSocket: Socket? = null
+    private var hostFingerprint: String? = null
     @Volatile private var hostClock = HostClock()
     private var audioServer: RoomAudioServer? = null
     private var audioPort: Int? = null
@@ -217,7 +226,8 @@ class LocalListeningRoomRepository(context: Context) {
                 return@launch
             }
             runCatching {
-                val server = ServerSocket(0)
+                val serverSockets = newRoomServerSocketFactory()
+                val server = serverSockets.createServerSocket(0)
                 serverSocket = server
                 val code = buildRoomCode()
                 // Announced to the whole network, so it can't hold the code.
@@ -225,7 +235,7 @@ class LocalListeningRoomRepository(context: Context) {
                 registerHost(name, server.localPort)
                 val ip = localIpAddress()
                 val wrongCodes = WrongRoomCodes()
-                val relay = RoomAudioServer(appContext, code, wrongCodes, queueProvider)
+                val relay = RoomAudioServer(appContext, code, serverSockets, wrongCodes, queueProvider)
                 audioServer = relay
                 audioPort = relay.start()
                 _state.value = ListeningRoomState(
@@ -337,7 +347,10 @@ class LocalListeningRoomRepository(context: Context) {
                 return@launch
             }
             val connected = runCatching { openGuestSocket(host, port, roomName, roomCode) }
-                .onFailure { if (isActive) stopRoom(appContext.getString(R.string.listening_room_join_failed)) }
+                .onFailure {
+                    val notice = if (it is RoomNotEncryptedException) R.string.listening_room_needs_update else R.string.listening_room_join_failed
+                    if (isActive) stopRoom(appContext.getString(notice))
+                }
                 .isSuccess
             if (connected) maintainGuestConnection(host, port, roomName, roomCode)
         }
@@ -345,11 +358,18 @@ class LocalListeningRoomRepository(context: Context) {
 
     private suspend fun openGuestSocket(host: String, port: Int, roomName: String, roomCode: String) {
         val job = currentCoroutineContext().job
-        val socket = Socket()
+        val plain = Socket()
         var joined = false
         try {
-            socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
-            socket.soTimeout = HOST_SILENCE_TIMEOUT_MS
+            plain.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+            plain.soTimeout = HOST_SILENCE_TIMEOUT_MS
+            val socket = RoomTrustManager(hostFingerprint).socketFactory().createSocket(plain, host, port, true) as SSLSocket
+            try {
+                scope.closingAfter(CONNECT_TIMEOUT_MS.toLong(), plain) { socket.startHandshake() }
+            } catch (e: IOException) {
+                throw RoomNotEncryptedException(e)
+            }
+            val certificate = (socket.session.peerCertificates.first() as X509Certificate).sha256Fingerprint()
             val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream()))
             writer.write(roomCode)
             writer.newLine()
@@ -358,6 +378,8 @@ class LocalListeningRoomRepository(context: Context) {
                 // Leaving while connecting mustn't put the guest back.
                 job.ensureActive()
                 guestSocket = socket
+                hostFingerprint = certificate
+                trustRoomHostCertificate(DesktopCertificate(plain.inetAddress.hostAddress ?: host, certificate))
                 hostClock = HostClock()
                 _state.value = ListeningRoomState(
                     role = ListeningRoomRole.GUEST,
@@ -370,7 +392,7 @@ class LocalListeningRoomRepository(context: Context) {
             }
             pingHost(socket, writer)
         } finally {
-            if (!joined) runCatching { socket.close() }
+            if (!joined) runCatching { plain.close() }
         }
     }
 
@@ -439,7 +461,8 @@ class LocalListeningRoomRepository(context: Context) {
             serviceName = name
             serviceType = SERVICE_TYPE
             this.port = port
-            setAttribute("version", "1")
+            // Encrypted from version 2.
+            setAttribute("version", "2")
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) = Unit
@@ -531,6 +554,8 @@ class LocalListeningRoomRepository(context: Context) {
         updateParticipantCount()
         guestSocket?.let { runCatching { it.close() } }
         guestSocket = null
+        hostFingerprint = null
+        trustRoomHostCertificate(null)
         serverSocket?.let { runCatching { it.close() } }
         serverSocket = null
         noJoinTimeoutJob?.cancel()

@@ -216,6 +216,12 @@ import java.io.BufferedReader
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.security.cert.CertificateException
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.util.Base64
+import `in`.caffeinelabs.cassettecat.data.listeningroom.RoomTrustManager
+import `in`.caffeinelabs.cassettecat.data.streaming.sha256Fingerprint
 import java.io.StringReader
 import `in`.caffeinelabs.cassettecat.data.stats.identity
 import java.time.Instant
@@ -2388,6 +2394,18 @@ class CoreLogicTest {
         wrongCodes.add(guesser)
         assertTrue(wrongCodes.tooManyFrom(guesser))
         assertFalse(wrongCodes.tooManyFrom(guest))
+    }
+
+    @Test
+    fun aGuestKeepsToTheCertificateTheRoomFirstShowed() {
+        fun certificate(encoded: String) = CertificateFactory.getInstance("X.509")
+            .generateCertificate(ByteArrayInputStream(Base64.getDecoder().decode(encoded))) as X509Certificate
+        val room = certificate("MIIBdTCCARugAwIBAgIUV0IVsL1uE8XCflE6LmdSP8rsqhwwCgYIKoZIzj0EAwIwDzENMAsGA1UEAwwEcm9vbTAgFw0yNjEyMjQxMTQ2MzFaGA8yMTI2MTEzMDExNDYzMVowDzENMAsGA1UEAwwEcm9vbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABPNQmVD/3xSKBUxWg+hgq0v8abW+GovOoE6yGKaZdMw+/AC5g656KCR7+FXhv12kMkFiWfgZgqPKx44uDXUGG4mjUzBRMB0GA1UdDgQWBBSsRHmqrwJIkC2tPx30m2MuIaf2cTAfBgNVHSMEGDAWgBSsRHmqrwJIkC2tPx30m2MuIaf2cTAPBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0gAMEUCIFlYKJStw2KyhCT0IFvH8tcg34f0oOM6D5zkYALNXu6yAiEAuRibb/u9+C4A6qPG7HQeoc5sNF5FaMtJVhXLLw6S6y8=")
+        val another = certificate("MIIBdTCCARugAwIBAgIUINhipS8IDEGuU/a/V6Xlpo/h2CMwCgYIKoZIzj0EAwIwDzENMAsGA1UEAwwEcm9vbTAgFw0yNjEyMjQxMTQ2MzJaGA8yMTI2MTEzMDExNDYzMlowDzENMAsGA1UEAwwEcm9vbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJKraJ6i/wRn32YNPXJvUypGx/QInx+c/viArJUBiQJQG641BuRnURTyV8smWyBuHkJgQDyc7jVKWSuuqKvcaKWjUzBRMB0GA1UdDgQWBBRXDkK7h8b8zf+g6n2h40gGHCESSjAfBgNVHSMEGDAWgBRXDkK7h8b8zf+g6n2h40gGHCESSjAPBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0gAMEUCIERFnsC/B5xtmomeEQ5RyivjkONrZcOrYJ4+XNS8u/1mAiEA80pWoDzHPVOqjqTp+cPjOrP56oX2IJeq1RZ+RYwYgBY=")
+        RoomTrustManager(expectedFingerprint = null).checkServerTrusted(arrayOf(room), "ECDHE_ECDSA")
+        val joined = RoomTrustManager(room.sha256Fingerprint())
+        joined.checkServerTrusted(arrayOf(room), "ECDHE_ECDSA")
+        assertThrows(CertificateException::class.java) { joined.checkServerTrusted(arrayOf(another), "ECDHE_ECDSA") }
     }
 
     @Test

@@ -42,7 +42,7 @@ tailrec fun Throwable.findUntrustedCertificateCause(): UntrustedCertificateExcep
     else -> null
 }
 
-/** Trusted only at the computer's address. */
+/** Trusted only at the address of the computer or Listening Room host it came from. */
 data class DesktopCertificate(val host: String, val fingerprint: String)
 
 private object CertificatePinStore {
@@ -54,6 +54,7 @@ private object CertificatePinStore {
     @Volatile var pairingDesktop: DesktopCertificate? = null
     // Stays trusted after the party, as a resumed TLS session skips the trust check.
     @Volatile var partyDesktop: DesktopCertificate? = null
+    @Volatile var roomHost: DesktopCertificate? = null
 }
 
 fun trustDesktopCertificate(certificate: DesktopCertificate?) {
@@ -74,7 +75,12 @@ fun trustPartyCertificate(certificate: DesktopCertificate?) {
     CertificatePinStore.partyDesktop = certificate
 }
 
-private fun desktopCertificates() = listOfNotNull(CertificatePinStore.desktop, CertificatePinStore.pairingDesktop, CertificatePinStore.partyDesktop)
+fun trustRoomHostCertificate(certificate: DesktopCertificate?) {
+    CertificatePinStore.roomHost = certificate
+}
+
+private fun certificatesByAddress() =
+    listOfNotNull(CertificatePinStore.desktop, CertificatePinStore.pairingDesktop, CertificatePinStore.partyDesktop, CertificatePinStore.roomHost)
 
 private fun pinEntry(host: String, fingerprint: String) = "${host.lowercase()} $fingerprint"
 
@@ -120,7 +126,7 @@ internal class TofuTrustManager(private val systemDefault: X509TrustManager) : X
             val pinned = pinnedHere || fingerprint in CertificatePinStore.pinned
             if (pinned && !pinnedHere && host != null) CertificatePinStore.nameServer(host, fingerprint)
             // Only at its own address, so it can't stand in for a site it names.
-            if (!pinned && desktopCertificates().none { it.fingerprint == fingerprint && it.host.equals(host, ignoreCase = true) }) {
+            if (!pinned && certificatesByAddress().none { it.fingerprint == fingerprint && it.host.equals(host, ignoreCase = true) }) {
                 throw UntrustedCertificateException(fingerprint, host, systemFailure)
             }
         }
@@ -145,7 +151,7 @@ val pinnedHostnameVerifier = HostnameVerifier { host, session ->
     systemHostnameVerifier.verify(host, session) || run {
         val fingerprint = runCatching { (session.peerCertificates.first() as X509Certificate).sha256Fingerprint() }.getOrNull()
             ?: return@run false
-        desktopCertificates().any { it.host.equals(host, ignoreCase = true) && it.fingerprint == fingerprint } ||
+        certificatesByAddress().any { it.host.equals(host, ignoreCase = true) && it.fingerprint == fingerprint } ||
             isPinnedAt(host, fingerprint) || fingerprint in CertificatePinStore.pinned
     }
 }
