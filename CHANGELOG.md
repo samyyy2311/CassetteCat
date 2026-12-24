@@ -2,6 +2,63 @@
 
 All notable changes to CassetteCat are documented in this file.
 
+## [1.13.0]
+
+### Sound
+
+* The equalizer in Settings has ten bands now, and an Advanced mode with up to 10 filters on a curve you can drag.
+* Turn on Separate for Each Output to give the speaker, headphones and each Bluetooth device their own equalizer.
+
+### Now Playing
+
+* Songs and stations without a cover show a record that turns while music plays.
+* Add Moving Cover in the Now Playing menu plays a short video or GIF in place of an album's cover.
+* Pick a Now Playing Visualizer, and choose the mini player's buttons, in Settings > Customisation > Now Playing & Mini-Player.
+* Lyrics light up word by word when the lyrics have the timing.
+
+### Autoplay and queue
+
+* Autoplay adds similar songs when 5 are left, instead of waiting for the queue to end. Songs you add yourself play first.
+* Keep Playing When Closed, in Settings > Customisation > Playback, carries on after you swipe the app away.
+* Long tracks, such as audiobooks and mixes, pick up where you left off.
+
+### Library
+
+* Albums play in track order. Sort them by year, duration or date added, and sort songs and playlists by duration.
+* Songs you add or remove on the phone show up in the library on their own, and keep their likes and playlists when another app moves the file.
+* Radio has a list layout.
+* Opening a playlist that lists a song twice no longer crashes the app.
+
+### Music servers
+
+* Keep liked, most played and recent server songs on the phone, in Settings > Storage & Cache.
+* Server songs show straight away when the app opens, and stay when the server can't be reached.
+* Switching servers keeps your likes, playlists and plays for songs found on the new one.
+* Songs and covers from newer Jellyfin servers play and load again.
+
+### Your computer
+
+* Update the desktop app to 1.3.0 too. Both screens show the same number when you pair, and Play Next and Add to Queue change the computer's queue.
+* Likes sync for server songs too.
+* Join a Party in Devices lets you add songs to a computer's party.
+
+### Listening Rooms
+
+* Phones stay closer together, and Sound Timing lines them up by ear.
+* Joining asks for the code on the host's phone. Phones on 1.12.0 join with the address and code.
+
+### Backups and history
+
+* Auto Backup in Settings > Backup & Restore saves to a file you choose, on the phone or in cloud storage.
+* Compare your Rewind year with a friend's, and see On This Day on Home.
+* Save a playlist to ListenBrainz from its menu.
+* Likes no longer go to Last.fm, as it only accepts plays from this app now.
+
+### Small phones and fixes
+
+* The app fits small phones properly, and every page lines up. It also turns with the phone.
+* Many fixes for playback, the sleep timer, downloads, Android Auto and screen readers.
+
 ## [1.12.0]
 
 ### First-run setup

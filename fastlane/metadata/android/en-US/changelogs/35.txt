@@ -1,0 +1,11 @@
+• Ten-band equalizer with an Advanced mode, one for each output
+• A turning record for songs without a cover, moving covers and a visualizer
+• Autoplay keeps the queue going
+• Keep playing after closing the app
+• Keep liked and most played server songs on the phone
+• Automatic backups
+• Albums in track order, with more ways to sort
+• Closer sync in Listening Rooms
+• Better fit on small phones
+• Update the desktop app to 1.3.0 too
+• Many fixes for playback, servers and the car
