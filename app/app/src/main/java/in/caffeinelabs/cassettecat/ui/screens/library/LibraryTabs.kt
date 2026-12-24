@@ -107,6 +107,7 @@ internal fun <T> UnderlineTabs(
 internal fun SongsTabContent(
     filteredSongs: List<Song>,
     songFilter: SongFilter,
+    sortOrder: SongSortOrder,
     collectionLayout: CollectionLayout,
     selectedIds: Set<String>,
     selectionMode: Boolean,
@@ -193,23 +194,25 @@ internal fun SongsTabContent(
                 }
             }
 
-            FastScrollIndexRail(
-                items = filteredSongs,
-                labelExtractor = { it.title },
-                countLabel = AppR.plurals.library_tracks,
-                bottomPadding = listBottomPadding,
-                firstVisibleIndex = firstVisibleIndex,
-                onScrollToIndex = { index ->
-                    coroutineScope.launch {
-                        if (collectionLayout == CollectionLayout.GRID) {
-                            songGridState.scrollToItem(index)
-                        } else {
-                            songListState.scrollToItem(index)
+            if (!sortOrder.kind.numeric) {
+                FastScrollIndexRail(
+                    items = filteredSongs,
+                    labelExtractor = { it.title },
+                    countLabel = AppR.plurals.library_tracks,
+                    bottomPadding = listBottomPadding,
+                    firstVisibleIndex = firstVisibleIndex,
+                    onScrollToIndex = { index ->
+                        coroutineScope.launch {
+                            if (collectionLayout == CollectionLayout.GRID) {
+                                songGridState.scrollToItem(index)
+                            } else {
+                                songListState.scrollToItem(index)
+                            }
                         }
-                    }
-                },
-                modifier = Modifier.align(Alignment.CenterEnd)
-            )
+                    },
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                )
+            }
         }
     }
 }
@@ -253,6 +256,7 @@ internal fun ArtistsTabContent(
             key = { it.artist },
             label = { it.artist },
             countLabel = AppR.plurals.library_artists,
+            showLetters = !sortOrder.kind.numeric,
             collectionLayout = collectionLayout,
             gridColumns = gridColumns,
             gridState = gridState,
@@ -315,6 +319,7 @@ internal fun AlbumsTabContent(
             key = { it.albumId },
             label = { it.album },
             countLabel = AppR.plurals.library_albums,
+            showLetters = !sortOrder.kind.numeric,
             collectionLayout = collectionLayout,
             gridColumns = gridColumns,
             gridState = gridState,
@@ -382,6 +387,7 @@ internal fun GenresTabContent(
             key = { it.genre },
             label = { it.genre },
             countLabel = AppR.plurals.library_genres,
+            showLetters = !sortOrder.kind.numeric,
             collectionLayout = collectionLayout,
             gridColumns = gridColumns,
             gridState = gridState,
@@ -417,6 +423,7 @@ private fun <T> GroupCollection(
     key: (T) -> Any,
     label: (T) -> String,
     countLabel: Int,
+    showLetters: Boolean,
     collectionLayout: CollectionLayout,
     gridColumns: Int,
     gridState: LazyGridState,
@@ -454,29 +461,32 @@ private fun <T> GroupCollection(
             }
         }
 
-        FastScrollIndexRail(
-            items = groups,
-            labelExtractor = label,
-            countLabel = countLabel,
-            bottomPadding = listBottomPadding,
-            firstVisibleIndex = firstVisibleIndex,
-            onScrollToIndex = { index ->
-                coroutineScope.launch {
-                    if (collectionLayout == CollectionLayout.GRID) {
-                        gridState.scrollToItem(index)
-                    } else {
-                        listState.scrollToItem(index)
+        if (showLetters) {
+            FastScrollIndexRail(
+                items = groups,
+                labelExtractor = label,
+                countLabel = countLabel,
+                bottomPadding = listBottomPadding,
+                firstVisibleIndex = firstVisibleIndex,
+                onScrollToIndex = { index ->
+                    coroutineScope.launch {
+                        if (collectionLayout == CollectionLayout.GRID) {
+                            gridState.scrollToItem(index)
+                        } else {
+                            listState.scrollToItem(index)
+                        }
                     }
-                }
-            },
-            modifier = Modifier.align(Alignment.CenterEnd)
-        )
+                },
+                modifier = Modifier.align(Alignment.CenterEnd)
+            )
+        }
     }
 }
 
 @Composable
 internal fun FoldersTab(
     folders: List<FolderGroup>,
+    sortOrder: FolderSortOrder,
     collectionLayout: CollectionLayout,
     gridColumns: Int = 2,
     gridState: LazyGridState,
@@ -503,6 +513,7 @@ internal fun FoldersTab(
             key = { it.folderPath },
             label = { it.folderName },
             countLabel = AppR.plurals.library_folders,
+            showLetters = !sortOrder.kind.numeric,
             collectionLayout = collectionLayout,
             gridColumns = gridColumns,
             gridState = gridState,

@@ -689,6 +689,7 @@ fun LibraryScreen(
                                         LibraryViewMode.SONGS -> SongsTabContent(
                                             filteredSongs = filteredSongs,
                                             songFilter = songFilter,
+                                            sortOrder = sortOrder,
                                             collectionLayout = collectionLayout,
                                             selectedIds = selectedIds,
                                             selectionMode = selectionMode,
@@ -750,6 +751,7 @@ fun LibraryScreen(
                                             }
                                             FoldersTab(
                                                 folders = folders,
+                                                sortOrder = folderSortOrder,
                                                 collectionLayout = collectionLayout,
                                                 gridState = folderGridState,
                                                 listState = folderListState,
