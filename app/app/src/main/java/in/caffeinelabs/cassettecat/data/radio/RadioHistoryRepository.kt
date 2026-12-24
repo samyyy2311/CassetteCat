@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import kotlinx.coroutines.flow.Flow
@@ -15,7 +16,7 @@ private val Context.radioHistoryDataStore by preferencesDataStore(name = "radio_
 private val RECENT_STATIONS_KEY = stringPreferencesKey("recent_stations_json")
 
 class RadioHistoryRepository(private val context: Context) {
-    val recentStations: Flow<List<RadioStation>> = context.radioHistoryDataStore.data.map { it.decode() }
+    val recentStations: Flow<List<RadioStation>> = context.radioHistoryDataStore.readable().map { it.decode() }
 
     suspend fun recordPlayed(station: RadioStation) {
         context.radioHistoryDataStore.edit { prefs ->

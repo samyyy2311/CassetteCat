@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.first
 import java.io.File
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamagedTo
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.ResetSettings
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
@@ -161,6 +162,11 @@ import `in`.caffeinelabs.cassettecat.ui.theme.normalizeArtworkAccent
 import `in`.caffeinelabs.cassettecat.data.stats.countsAsPlay
 import `in`.caffeinelabs.cassettecat.data.playback.countsAsScrobble
 import kotlinx.coroutines.flow.flowOf
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -2388,6 +2394,18 @@ class CoreLogicTest {
         wrongCodes.add(guesser)
         assertTrue(wrongCodes.tooManyFrom(guesser))
         assertFalse(wrongCodes.tooManyFrom(guest))
+    }
+
+    @Test
+    fun aSettingsFileThatCantBeReadIsReadAgain(): Unit = runBlocking {
+        val blackout = booleanPreferencesKey("offline_blackout_mode")
+        class Store : DataStore<Preferences> {
+            private var reads = 0
+            override val data = flow { if (reads++ == 0) throw IOException("unreadable") else emit(preferencesOf(blackout to false)) }
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = error("unused")
+        }
+        assertEquals(listOf(false), Store().readable().map { it[blackout] }.toList())
+        assertEquals(listOf(true, false), Store().readable(meanwhile = preferencesOf(blackout to true)).map { it[blackout] }.toList())
     }
 
     @Test

@@ -4,9 +4,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.net.Socket
@@ -24,8 +26,9 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509ExtendedTrustManager
 import javax.net.ssl.X509TrustManager
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 
 class UntrustedCertificateException(
     val fingerprint: String,
@@ -158,11 +161,13 @@ private val Context.certificatePinDataStore by preferencesDataStore(name = "cert
 private val PINNED_FINGERPRINTS = stringSetPreferencesKey("pinned_fingerprints")
 
 class CertificatePinRepository(private val context: Context) {
-    suspend fun loadIntoMemory() {
-        CertificatePinStore.pinned =
-            context.certificatePinDataStore.data.map { it[PINNED_FINGERPRINTS] ?: emptySet() }.first()
+    /** Keeps the trusted certificates in memory while collected. Until they can be read, none are trusted. */
+    fun loadIntoMemory(): Flow<Set<String>> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         CertificatePinStore.nameServer = { host, fingerprint -> scope.launch { runCatching { pin(host, fingerprint) } } }
+        return context.certificatePinDataStore.readable(meanwhile = emptyPreferences())
+            .map { it[PINNED_FINGERPRINTS] ?: emptySet() }
+            .onEach { CertificatePinStore.pinned = it }
     }
 
     suspend fun pin(host: String, fingerprint: String) {

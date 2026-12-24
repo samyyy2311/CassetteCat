@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.library
 
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import android.content.Context
 import android.net.Uri
@@ -29,7 +30,7 @@ data class FolderFilterConfig(
 )
 
 class LibraryFolderRepository(private val context: Context) {
-    val folderFilterConfig: Flow<FolderFilterConfig> = context.libraryFolderDataStore.data.map { it.folderFilter() }
+    val folderFilterConfig: Flow<FolderFilterConfig> = context.libraryFolderDataStore.readable().map { it.folderFilter() }
 
     private fun Preferences.folderFilter() = FolderFilterConfig(
         mode = this[FOLDER_MODE]?.let { runCatching { FolderFilterMode.valueOf(it) }.getOrNull() }

@@ -1,12 +1,15 @@
 package `in`.caffeinelabs.cassettecat.data.settings
 
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.ResetSettings
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamagedTo
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
@@ -57,7 +60,7 @@ data class ServiceSettings(
 }
 
 class ServiceSettingsRepository(private val context: Context) {
-    val settings: Flow<ServiceSettings> = context.serviceSettingsDataStore.data.map { prefs ->
+    val settings: Flow<ServiceSettings> = context.serviceSettingsDataStore.readable(meanwhile = preferencesOf(OFFLINE_BLACKOUT_MODE to true)).map { prefs ->
         ServiceSettings(
             offlineBlackoutMode = prefs[OFFLINE_BLACKOUT_MODE] ?: false,
             deezerEnabled = prefs[DEEZER_ENABLED] ?: true,
@@ -68,6 +71,11 @@ class ServiceSettingsRepository(private val context: Context) {
             githubUpdatesEnabled = prefs[GITHUB_UPDATES_ENABLED] ?: true,
             radioBrowserEnabled = prefs[RADIO_BROWSER_ENABLED] ?: true
         )
+    }
+
+    /** Throws when the file can't be read, for a backup that mustn't hold stand-ins. */
+    suspend fun requireReadable() {
+        context.serviceSettingsDataStore.data.first()
     }
 
     suspend fun setOfflineBlackoutMode(enabled: Boolean) {

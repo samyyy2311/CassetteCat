@@ -17,6 +17,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
@@ -150,7 +151,7 @@ internal fun MutablePreferences.saveResult(place: String, problem: AutoBackupPro
 
 /** Kept apart from the backup itself, as a chosen file only works on the phone that chose it. */
 class AutoBackupRepository(private val context: Context) {
-    val settings: Flow<AutoBackupSettings> = context.autoBackupDataStore.data.map { prefs ->
+    val settings: Flow<AutoBackupSettings> = context.autoBackupDataStore.readable().map { prefs ->
         AutoBackupSettings(
             prefs[EVERY]?.let { name -> AutoBackupEvery.entries.firstOrNull { it.name == name } } ?: AutoBackupEvery.OFF,
             prefs[EVERY_DAYS] ?: DEFAULT_EVERY_DAYS,

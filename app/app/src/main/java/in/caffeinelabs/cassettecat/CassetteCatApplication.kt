@@ -17,10 +17,9 @@ import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import `in`.caffeinelabs.cassettecat.data.stats.scheduleListeningNotifications
 import `in`.caffeinelabs.cassettecat.data.streaming.RemoteAlbumArtLoader
 import `in`.caffeinelabs.cassettecat.data.device.giveThisInstallItsId
@@ -36,12 +35,10 @@ class CassetteCatApplication : Application() {
         CrashLogRepository(this).install()
         HttpsURLConnection.setDefaultSSLSocketFactory(tofuSslSocketFactory)
         HttpsURLConnection.setDefaultHostnameVerifier(pinnedHostnameVerifier)
-        runBlocking { CertificatePinRepository(this@CassetteCatApplication).loadIntoMemory() }
-        // Read before any request is made.
+        // Requests wait for blackoutActive, so the certificates are read by then too.
         val blackout = ServiceSettingsRepository(this).settings.map { it.offlineBlackoutMode }
-        blackoutActive = runBlocking { blackout.first() }
-        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
-            blackout.collect {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            combine(CertificatePinRepository(this@CassetteCatApplication).loadIntoMemory(), blackout) { _, on -> on }.collect {
                 blackoutActive = it
                 ServerAddresses.checkAgain()
             }

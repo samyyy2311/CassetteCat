@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.settings
 
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.ResetSettings
 import android.content.Context
 import android.os.Build
@@ -7,6 +8,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -347,7 +349,9 @@ fun AppPreferences.accentColor(wallpaperAccent: Long?): Long = when (themeAccent
 }
 
 class AppPreferencesRepository(private val context: Context) {
-    val preferences: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
+    val preferences: Flow<AppPreferences> = context.appPreferencesDataStore.readable(
+        meanwhile = preferencesOf(LISTENING_STATS_ENABLED to false, WIFI_ONLY_DOWNLOADS to true)
+    ).map { prefs ->
         AppPreferences(
             themeAccent = try {
                 ThemeAccent.valueOf(prefs[THEME_ACCENT] ?: ThemeAccent.RECORD_RED.name)
@@ -749,7 +753,7 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[LAST_OPENED_ROUTE] = route }
     }
 
-    suspend fun rewindOfferedYear(): Int? = context.appPreferencesDataStore.data.first()[REWIND_OFFERED_YEAR]
+    suspend fun rewindOfferedYear(): Int? = context.appPreferencesDataStore.readable().first()[REWIND_OFFERED_YEAR]
 
     suspend fun setRewindOfferedYear(year: Int) {
         context.appPreferencesDataStore.edit { it[REWIND_OFFERED_YEAR] = year }
@@ -759,7 +763,7 @@ class AppPreferencesRepository(private val context: Context) {
     private fun Preferences.discordInviteShown() = this[DISCORD_INVITE_SHOWN] ?: if (this[DISCORD_INVITE_OFFERED] == true) DISCORD_INVITE_TIMES - 1 else 0
 
     suspend fun discordInviteDue(firstDueAt: Long, now: Long): Boolean {
-        val prefs = context.appPreferencesDataStore.data.first()
+        val prefs = context.appPreferencesDataStore.readable().first()
         return prefs.discordInviteShown() < DISCORD_INVITE_TIMES && now >= (prefs[DISCORD_INVITE_NEXT_AT] ?: firstDueAt)
     }
 
@@ -774,13 +778,13 @@ class AppPreferencesRepository(private val context: Context) {
         context.appPreferencesDataStore.edit { it[DISCORD_INVITE_SHOWN] = DISCORD_INVITE_TIMES }
     }
 
-    suspend fun homeRewindDismissed(): String? = context.appPreferencesDataStore.data.first()[HOME_REWIND_DISMISSED]
+    suspend fun homeRewindDismissed(): String? = context.appPreferencesDataStore.readable().first()[HOME_REWIND_DISMISSED]
 
     suspend fun setHomeRewindDismissed(key: String) {
         context.appPreferencesDataStore.edit { it[HOME_REWIND_DISMISSED] = key }
     }
 
-    suspend fun rewindNotified(): String? = context.appPreferencesDataStore.data.first()[REWIND_NOTIFIED]
+    suspend fun rewindNotified(): String? = context.appPreferencesDataStore.readable().first()[REWIND_NOTIFIED]
 
     suspend fun setRewindNotified(key: String) {
         context.appPreferencesDataStore.edit { it[REWIND_NOTIFIED] = key }
@@ -930,6 +934,8 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     suspend fun exportForBackup(): BackupAppPreferences {
+        // Throws when the file can't be read, so a backup never holds stand-ins.
+        context.appPreferencesDataStore.data.first()
         val current = preferences.first()
         return BackupAppPreferences(
             themeAccent = current.themeAccent.name,
