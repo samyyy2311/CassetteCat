@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/v1.12.0-2A2A2A?style=flat-square&logo=git&logoColor=E55B3C" alt="Version 1.12.0" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/v1.13.0-2A2A2A?style=flat-square&logo=git&logoColor=E55B3C" alt="Version 1.13.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/GPL--3.0-2A2A2A?style=flat-square&logo=gnu&logoColor=white" alt="GPL-3.0" /></a>
   <a href="https://developer.android.com"><img src="https://img.shields.io/badge/Android_8.0+-2A2A2A?style=flat-square&logo=android&logoColor=3DDC84" alt="Android 8.0+" /></a>
   <a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-2A2A2A?style=flat-square&logo=kotlin&logoColor=7F52FF" alt="Kotlin" /></a>
@@ -56,7 +56,7 @@ CassetteCat needs Android 8.0 or newer.
 | [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/samyyy2311/CassetteCat) | Tracks the GitHub releases for you |
 | [GitHub](https://github.com/samyyy2311/CassetteCat/releases/latest) | Download the new APK yourself |
 
-On a computer? Get [CassetteCat Desktop](https://github.com/samyyy2311/CassetteCat-Desktop) for Windows and Linux.
+On a computer? Get [CassetteCat Desktop](https://github.com/samyyy2311/CassetteCat-Desktop) for Windows, Linux and Mac (beta).
 
 > [!NOTE]
 > The F-Droid version doesn't include Last.fm scrobbling. ListenBrainz and Libre.fm work in every version.
@@ -120,8 +120,8 @@ Any year or month of your listening played back as a show of cards, each one rea
 
 - **Background playback**: Lock screen and notification controls, and the app
   picks up where you left off when you open it.
-- **Equalizer**: 5-band EQ, bass boost, virtualizer and loudness, with
-  headphone presets from [AutoEq](https://github.com/jaakkopasanen/AutoEq).
+- **Equalizer**: Ten bands, or up to 10 filters on a curve, with bass boost,
+  virtualizer and loudness, and headphone presets from [AutoEq](https://github.com/jaakkopasanen/AutoEq).
 - **ReplayGain**: Evens out the volume between songs.
 - **Volume limit**: Turns all playback down to a level you choose, whatever the
   system volume is.

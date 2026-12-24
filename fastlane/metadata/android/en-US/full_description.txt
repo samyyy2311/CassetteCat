@@ -2,7 +2,7 @@ CassetteCat is a privacy-first, open-source Android music player engineered for 
 
 <b>Features:</b>
 • <b>Audio & Playback</b>: Built on AndroidX Media3 (ExoPlayer) with background playback, lock screen controls, and system media integration.
-• <b>Hardware DSP & EQ</b>: Device-provided multi-band equalizer, bass boost, virtualizer, and loudness enhancer.
+• <b>Equalizer</b>: Ten-band equalizer with an advanced mode, bass boost, virtualizer, and loudness enhancer.
 • <b>Synchronized Lyrics</b>: Real-time karaoke-style lyrics powered by LRCLIB and embedded ID3 tags.
 • <b>Self-Hosted Streaming</b>: Connect seamlessly to your own Subsonic (Navidrome, Gonic, Airsonic) or Jellyfin music server.
 • <b>Internet Radio</b>: Search and browse tens of thousands of live stations from Radio Browser.
