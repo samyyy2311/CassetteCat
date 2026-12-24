@@ -28,6 +28,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
 import `in`.caffeinelabs.cassettecat.data.streaming.DifferentServerException
 import `in`.caffeinelabs.cassettecat.data.streaming.findUntrustedCertificateCause
 import `in`.caffeinelabs.cassettecat.data.streaming.isSameAccountAs
+import `in`.caffeinelabs.cassettecat.data.streaming.isSignedInAs
 import `in`.caffeinelabs.cassettecat.data.streaming.isStill
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
@@ -504,7 +505,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             songIds.forEach { id ->
                 serverLikes.withLock {
                     // The server or the like can change meanwhile.
-                    if (serverRepository.config(protocol).first() != server) return@launch
+                    if (!serverRepository.config(protocol).first().isSignedInAs(server)) return@launch
                     if (id !in favoritesRepository.likesToAddOnServer()) return@forEach
                     runCatching { id in onServer || source.repository.setFavorite(id, true, server) }
                         .onSuccess { sent -> if (sent && serverRepository.config(protocol).first().isStill(server)) favoritesRepository.likeAddedOnServer(id) }
