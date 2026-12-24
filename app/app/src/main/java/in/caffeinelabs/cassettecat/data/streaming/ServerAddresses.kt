@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
@@ -35,6 +37,7 @@ object ServerAddresses {
     private val recheck = Channel<Unit>(Channel.CONFLATED)
     private var started = false
     private var nextCheck: Job? = null
+    private val checking = Mutex()
     private val misses = mutableMapOf<StreamingProtocol, Int>()
     private val _offline = MutableStateFlow<Set<StreamingProtocol>>(emptySet())
 
@@ -90,12 +93,12 @@ object ServerAddresses {
         }
     }
 
-    private suspend fun refresh(repository: StreamingServerRepository) {
+    private suspend fun refresh(repository: StreamingServerRepository) = checking.withLock {
         // Blackout blocking an address isn't the server being down.
         if (blackoutActive) {
             misses.clear()
             _offline.value = emptySet()
-            return
+            return@withLock
         }
         val answered = mutableMapOf<StreamingProtocol, String?>()
         servers = StreamingProtocol.entries.mapNotNull { protocol ->
@@ -115,7 +118,8 @@ object ServerAddresses {
             val picked = if (protocol == StreamingProtocol.SUBSONIC && config.serverId != null) pickSubsonicAddress(addresses, config.serverId, ::identity)
                 else pickAddress(addresses, config.serverId, ::identity)
             // One not asked this time may still be untrusted.
-            if (untrusted != null || _untrusted.value[protocol]?.host in identities.keys.map(::hostOf)) noteUntrusted(protocol, untrusted)
+            val warnedHost = _untrusted.value[protocol]?.host
+            if (untrusted != null || addresses.none { it !in identities && hostOf(it) == warnedHost }) noteUntrusted(protocol, untrusted)
             val checked = identities.entries.firstOrNull { (base, id) -> id != null && base.startsWith("https:") }?.value
             if (protocol == StreamingProtocol.JELLYFIN && config.serverId == null && checked != null) repository.learnServerId(protocol, config, checked)
             val found = picked?.address
@@ -130,7 +134,7 @@ object ServerAddresses {
             _offline.value.isNotEmpty() -> OFFLINE_RETRY_MS
             misses.values.any { it > 0 } -> CONFIRM_MS
             answered.isNotEmpty() -> HEALTHY_RECHECK_MS
-            else -> return
+            else -> return@withLock
         }
         nextCheck?.cancel()
         nextCheck = scope.launch {
@@ -205,9 +209,10 @@ object ServerAddresses {
     private fun noteUntrusted(protocol: StreamingProtocol, untrusted: UntrustedCertificateException?) =
         _untrusted.update { if (untrusted?.host != null) it + (protocol to untrusted) else it - protocol }
 
-    fun certificateTrusted(protocol: StreamingProtocol) {
+    /** Returns once the server can be used again. */
+    suspend fun certificateTrusted(protocol: StreamingProtocol, repository: StreamingServerRepository) {
         noteUntrusted(protocol, null)
-        checkAgain()
+        withContext(Dispatchers.IO) { refresh(repository) }
     }
 
     suspend fun checkCertificate(address: String): Boolean = withContext(Dispatchers.IO) {
@@ -248,7 +253,7 @@ object ServerAddresses {
 
     private val JELLYFIN_ID = Regex(""""Id"\s*:\s*"([^"]*)"""")
     private val SUBSONIC_RESPONSE = Regex("<subsonic-response[^>]*>")
-    private val SUBSONIC_KIND = Regex("""\stype="([^"]+)"""")
+    private val SUBSONIC_KIND = Regex("""\stype\s*=\s*["']([^"']+)""")
     private const val MAX_PROBE_BYTES = 64L * 1024
     private const val SETTLE_MS = 1_000L
     private const val OFFLINE_AFTER_MISSES = 2

@@ -8,10 +8,12 @@ import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
+import `in`.caffeinelabs.cassettecat.data.streaming.DifferentServerException
 import `in`.caffeinelabs.cassettecat.data.streaming.SavedSong
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.findUntrustedCertificateCause
 import `in`.caffeinelabs.cassettecat.data.streaming.isSignedInAs
 import androidx.core.net.toUri
 import kotlinx.coroutines.async
@@ -29,9 +31,10 @@ class SubsonicLibraryRepository(
     override suspend fun getSongs(): List<Song> = load().songs
 
     override suspend fun load(): LibraryLoad {
+        // Read before the client, so what's learned from it is never saved for a server signed in to since.
+        val config = serverRepository.config(StreamingProtocol.SUBSONIC).first()
         val client = client() ?: return LibraryLoad(emptyList())
         val (albums, missing) = loadEach(client.getAllAlbumIds(), client::getAlbum)
-        val config = serverRepository.config(StreamingProtocol.SUBSONIC).first()
         // It took the sign-in, so it's the right server.
         if (config.serverId == null) runCatching { client.ping() }
             .onFailure { if (it is CancellationException) throw it }
@@ -102,7 +105,7 @@ internal suspend fun SubsonicApiClient.allSongs(): List<Song> {
         .flatMap { album -> album.song.map { it.toSong(this, album) } }
 }
 
-/** Fails only when every id did. */
+/** Fails when every id did, or when the server turned out to be a different or untrusted one. */
 internal suspend fun <T> loadEach(ids: List<String>, load: suspend (String) -> T): Pair<List<T>, Int> {
     val turns = Semaphore(ALBUMS_AT_ONCE)
     val failedInARow = AtomicInteger()
@@ -123,7 +126,9 @@ internal suspend fun <T> loadEach(ids: List<String>, load: suspend (String) -> T
         }.awaitAll()
     }
     val loaded = results.mapNotNull { it?.getOrNull() }
-    if (loaded.isEmpty()) results.firstNotNullOfOrNull { it?.exceptionOrNull() }?.let { throw it }
+    val failures = results.mapNotNull { it?.exceptionOrNull() }
+    failures.firstOrNull { it is DifferentServerException || it.findUntrustedCertificateCause() != null }?.let { throw it }
+    if (loaded.isEmpty()) failures.firstOrNull()?.let { throw it }
     return loaded to results.size - loaded.size
 }
 

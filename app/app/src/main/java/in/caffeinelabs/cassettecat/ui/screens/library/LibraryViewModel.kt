@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -297,7 +298,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 serverRepository.config(StreamingProtocol.SUBSONIC),
                 serverRepository.config(StreamingProtocol.JELLYFIN)
             ) { sub, jelly -> sub to jelly }
-                .distinctUntilChanged()
+                // Learning a server's id doesn't change its songs.
+                .distinctUntilChangedBy { (sub, jelly) -> sub.copy(serverId = null) to jelly.copy(serverId = null) }
                 .collectIndexed { index, (sub, jelly) ->
                     updateAvailableSources(sub.connected, jelly.connected)
                     if (index > 0) refresh()

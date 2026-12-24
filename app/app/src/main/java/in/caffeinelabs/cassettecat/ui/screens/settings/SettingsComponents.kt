@@ -1,6 +1,8 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
@@ -246,9 +249,12 @@ fun UntrustedServerRow(protocol: StreamingProtocol, config: StreamingServerConfi
             onConfirm = {
                 asking = false
                 scope.launch {
-                    CertificatePinRepository(context).pin(host, untrusted.fingerprint)
-                    ServerAddresses.certificateTrusted(protocol)
-                    onTrusted()
+                    // Trusting it removes this row, which mustn't stop the rest.
+                    withContext(NonCancellable) {
+                        CertificatePinRepository(context).pin(host, untrusted.fingerprint)
+                        ServerAddresses.certificateTrusted(protocol, StreamingServerRepository(context))
+                        onTrusted()
+                    }
                 }
             }
         )

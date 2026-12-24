@@ -24,6 +24,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.showsPhoneSongs
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import `in`.caffeinelabs.cassettecat.data.streaming.coverId
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibrarySourceFilter
+import `in`.caffeinelabs.cassettecat.data.streaming.DifferentServerException
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.loadEach
 import androidx.datastore.core.CorruptionException
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
@@ -2207,6 +2208,7 @@ class CoreLogicTest {
         assertEquals(ServerAddresses.Picked(home, false), pick(away to tag("gonic")))
         assertEquals(ServerAddresses.Picked(home, true), pick(home to "<subsonic-response status=\"failed\">"))
         assertEquals(ServerAddresses.Picked(null, false), pick(home to tag("gonic"), away to tag("gonic")))
+        assertEquals(ServerAddresses.Picked(away, false), pick(home to "<subsonic-response status='failed' type = 'gonic'>"))
         assertNull(pick())
         assertEquals(ServerAddresses.Picked(null, false), ServerAddresses.pickSubsonicAddress(listOf(home), "navidrome", mapOf(home to tag("gonic"))::get))
     }
@@ -2445,6 +2447,7 @@ class CoreLogicTest {
         assertEquals(1, missing)
         assertThrows(IOException::class.java) { runBlocking { loadEach(ids) { throw IOException("gone") } } }
         assertThrows(CancellationException::class.java) { runBlocking { loadEach(ids) { throw CancellationException() } } }
+        assertThrows(DifferentServerException::class.java) { runBlocking { loadEach(ids) { if (it == "album4") throw DifferentServerException() else it } } }
         var asked = 0
         val (first, rest) = loadEach((1..500).map { "$it" }) { if (++asked > 100) throw IOException("gone") else it }
         assertEquals(100, first.size)
