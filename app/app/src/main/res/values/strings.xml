@@ -1685,6 +1685,8 @@
     <string name="listening_room_enter_address_code">Enter the address and room code as shown by the host.</string>
     <string name="listening_room_enter_address">Enter the address as shown on the host, such as 192.168.1.1:12345</string>
     <string name="listening_room_join_failed">Couldn’t join this room. Check that you’re on the same Wi-Fi as the host.</string>
+    <string name="listening_room_needs_update">Couldn’t join this room. Both phones need CassetteCat 1.14 or later. The room may also be full.</string>
+    <string name="listening_room_encrypted">Rooms are encrypted, so everyone needs CassetteCat 1.14 or later.</string>
     <string name="listening_room_following_notice">Following the host on this Wi-Fi network.</string>
     <string name="listening_room_reconnecting">Reconnecting…</string>
     <string name="listening_room_code_refused">Couldn’t join this room. Check the room code with the host. The room may also be full.</string>

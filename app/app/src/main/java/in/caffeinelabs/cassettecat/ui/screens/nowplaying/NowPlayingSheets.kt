@@ -705,6 +705,14 @@ internal fun ListeningRoomSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
             )
+            if (state.role != ListeningRoomRole.GUEST) {
+                Text(
+                    stringResource(AppR.string.listening_room_encrypted),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+                )
+            }
             Spacer(Modifier.height(12.dp))
             when (state.role) {
                 ListeningRoomRole.HOST -> {

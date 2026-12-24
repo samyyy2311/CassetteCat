@@ -13,6 +13,7 @@ import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import javax.net.ServerSocketFactory
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,7 @@ private val relayHttpClient by lazy {
 internal class RoomAudioServer(
     private val context: Context,
     private val roomToken: String,
+    private val serverSockets: ServerSocketFactory,
     private val wrongCodes: WrongRoomCodes,
     private val queueProvider: () -> List<Song>
 ) {
@@ -44,7 +46,7 @@ internal class RoomAudioServer(
     private val openSockets = ConcurrentHashMap.newKeySet<Socket>()
 
     fun start(): Int {
-        val server = ServerSocket(0)
+        val server = serverSockets.createServerSocket(0)
         serverSocket = server
         scope.launch {
             while (!server.isClosed) {
