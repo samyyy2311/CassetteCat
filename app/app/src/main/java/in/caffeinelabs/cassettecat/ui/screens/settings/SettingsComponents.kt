@@ -223,7 +223,7 @@ fun ActionRow(
 }
 
 @Composable
-fun UntrustedServerRow(protocol: StreamingProtocol, config: StreamingServerConfig) {
+fun UntrustedServerRow(protocol: StreamingProtocol, config: StreamingServerConfig, onTrusted: () -> Unit) {
     val untrusted = ServerAddresses.untrusted.collectAsStateWithLifecycle().value[protocol] ?: return
     val host = untrusted.host ?: return
     val context = LocalContext.current
@@ -248,6 +248,7 @@ fun UntrustedServerRow(protocol: StreamingProtocol, config: StreamingServerConfi
                 scope.launch {
                     CertificatePinRepository(context).pin(host, untrusted.fingerprint)
                     ServerAddresses.certificateTrusted(protocol)
+                    onTrusted()
                 }
             }
         )
