@@ -1302,8 +1302,8 @@
     <string name="library_no_music_title">No music found</string>
     <string name="library_no_music_message">Pull down to rescan, or check your library scan folders.</string>
     <string name="library_server_unreachable">Couldn’t reach the server. Check your connection and refresh.</string>
-    <string name="library_server_different">A different server is answering at this address. If you changed your server, disconnect it in Settings and sign in again.</string>
-    <string name="library_server_untrusted">CassetteCat needs you to trust this server’s certificate again. Go to Settings and tap Server certificate not trusted.</string>
+    <string name="library_server_different">This address reaches a different server now. If it’s yours, disconnect and sign in again in Settings.</string>
+    <string name="library_server_untrusted">Trust this server’s certificate again in Settings to use it.</string>
     <string name="library_server_unreachable_kept">Couldn’t reach the server, so these are its songs from the last time it answered.</string>
     <plurals name="library_albums_missing">
         <item quantity="one">%1$d album couldn’t be loaded</item>
