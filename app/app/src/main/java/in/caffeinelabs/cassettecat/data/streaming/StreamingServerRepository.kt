@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.streaming
 
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -37,7 +38,7 @@ class StreamingServerRepository(private val context: Context) {
     private fun awayUrlKey(protocol: StreamingProtocol) = stringPreferencesKey("${protocol.name}_away_url")
 
     fun config(protocol: StreamingProtocol): Flow<StreamingServerConfig> =
-        context.streamingDataStore.data.map { prefs ->
+        context.streamingDataStore.readable().map { prefs ->
             StreamingServerConfig(
                 serverUrl = prefs[urlKey(protocol)] ?: "",
                 username = prefs[usernameKey(protocol)] ?: "",
@@ -86,7 +87,7 @@ class StreamingServerRepository(private val context: Context) {
     private fun StreamingServerConfig.addresses() = listOf(serverUrl, awayUrl).filter { it.isNotBlank() }
 
     suspend fun deviceId(): String {
-        val existing = context.streamingDataStore.data.map { it[DEVICE_ID] }.first()
+        val existing = context.streamingDataStore.readable().map { it[DEVICE_ID] }.first()
         if (existing != null) return existing
         val generated = UUID.randomUUID().toString()
         context.streamingDataStore.edit { it[DEVICE_ID] = generated }

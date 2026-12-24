@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.streaming
 
+import android.os.Looper
 import `in`.caffeinelabs.cassettecat.BuildConfig
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
@@ -12,13 +13,30 @@ import okhttp3.Response
 import java.io.IOException
 import java.net.InetAddress
 import java.net.UnknownHostException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-// While on, nothing leaves the home network, even from code that forgets to check.
+// Null until the setting is read.
 @Volatile
-var blackoutActive = false
+private var savedBlackout: Boolean? = null
+private val blackoutRead = CountDownLatch(1)
+private const val BLACKOUT_WAIT_S = 5L
+
+/**
+ * While on, nothing leaves the home network, even from code that forgets to check.
+ * Requests wait at startup until it's read. The main thread makes none, so it never waits.
+ */
+var blackoutActive: Boolean
+    get() = savedBlackout ?: if (Looper.myLooper() == Looper.getMainLooper()) false else {
+        blackoutRead.await(BLACKOUT_WAIT_S, TimeUnit.SECONDS)
+        savedBlackout ?: true
+    }
+    set(value) {
+        savedBlackout = value
+        blackoutRead.countDown()
+    }
 
 fun checkBlackout(host: String) {
     if (blackoutActive && !isHomeNetworkHost(host)) throw IOException("Blackout mode is on")

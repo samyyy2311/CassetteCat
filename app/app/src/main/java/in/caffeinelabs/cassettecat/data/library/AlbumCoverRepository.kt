@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.library
 
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.savedCovers
 import android.content.Context
 import androidx.datastore.preferences.core.edit
@@ -19,7 +20,7 @@ private val savedAlbumCovers = savedCovers("album_covers_json")
 class AlbumCoverRepository private constructor(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    val albumCovers: StateFlow<Map<String, String>> = context.albumCoverDataStore.data
+    val albumCovers: StateFlow<Map<String, String>> = context.albumCoverDataStore.readable()
         .map(savedAlbumCovers::read)
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import kotlinx.coroutines.flow.Flow
@@ -34,7 +35,7 @@ class ScrobbleSettingsRepository(private val context: Context) {
 
     val settings: Flow<ScrobbleSettings> = flow {
         migrateLegacyCredentials()
-        emitAll(context.scrobbleDataStore.data.map { prefs ->
+        emitAll(context.scrobbleDataStore.readable().map { prefs ->
             ScrobbleSettings(
                 listenBrainz = ListenBrainzConfig(
                     enabled = prefs[LISTENBRAINZ_ENABLED] ?: false,
@@ -116,7 +117,7 @@ class ScrobbleSettingsRepository(private val context: Context) {
     }
 
     private suspend fun migrateLegacyCredentials() {
-        val prefs = context.scrobbleDataStore.data.first()
+        val prefs = context.scrobbleDataStore.readable().first()
         val listenBrainzToken = prefs[LISTENBRAINZ_TOKEN]
         val libreFmSession = prefs[LIBREFM_SESSION_KEY]
         if (listenBrainzToken.isNullOrEmpty() && libreFmSession.isNullOrEmpty()) return
