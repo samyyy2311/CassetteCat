@@ -1,6 +1,8 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,6 +53,8 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 
@@ -222,14 +226,14 @@ fun ActionRow(
 }
 
 @Composable
-fun UntrustedAwayRow(protocol: StreamingProtocol) {
-    val untrusted = ServerAddresses.untrustedAway.collectAsStateWithLifecycle().value[protocol] ?: return
+fun UntrustedServerRow(protocol: StreamingProtocol, config: StreamingServerConfig, onTrusted: () -> Unit) {
+    val untrusted = ServerAddresses.untrusted.collectAsStateWithLifecycle().value[protocol] ?: return
     val host = untrusted.host ?: return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var asking by remember { mutableStateOf(false) }
     ActionRow(
-        title = stringResource(AppR.string.server_away_untrusted_title),
+        title = stringResource(if (config.serverUrl.toHttpUrlOrNull()?.host == host) AppR.string.server_untrusted_title else AppR.string.server_away_untrusted_title),
         subtitle = stringResource(AppR.string.server_away_untrusted_subtitle, host),
         iconRes = R.drawable.lucide_ic_shield_alert,
         onClick = { asking = true },
@@ -245,8 +249,12 @@ fun UntrustedAwayRow(protocol: StreamingProtocol) {
             onConfirm = {
                 asking = false
                 scope.launch {
-                    CertificatePinRepository(context).pin(host, untrusted.fingerprint)
-                    ServerAddresses.awayCertificateTrusted(protocol)
+                    // Trusting it removes this row, which mustn't stop the rest.
+                    withContext(NonCancellable) {
+                        CertificatePinRepository(context).pin(host, untrusted.fingerprint)
+                        ServerAddresses.certificateTrusted(protocol, StreamingServerRepository(context))
+                        onTrusted()
+                    }
                 }
             }
         )
