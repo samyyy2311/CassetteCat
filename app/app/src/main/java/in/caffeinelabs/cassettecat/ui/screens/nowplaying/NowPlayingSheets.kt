@@ -350,7 +350,6 @@ internal fun NowPlayingActionsSheet(
                 SongActionRow(
                     iconRes = R.drawable.lucide_ic_pencil,
                     label = stringResource(AppR.string.now_playing_edit_details),
-                    subtitle = stringResource(AppR.string.now_playing_edit_details_description),
                     hasChevron = true,
                     onClick = {
                         onOpenTagEditor()
@@ -362,7 +361,6 @@ internal fun NowPlayingActionsSheet(
                 SongActionRow(
                     iconRes = R.drawable.lucide_ic_download,
                     label = stringResource(AppR.string.now_playing_download),
-                    subtitle = stringResource(AppR.string.now_playing_download_description),
                     onClick = {
                         onDownload()
                         onDismiss()
@@ -372,7 +370,6 @@ internal fun NowPlayingActionsSheet(
             SongActionRow(
                 iconRes = R.drawable.lucide_ic_book_open,
                 label = stringResource(AppR.string.now_playing_credits_details),
-                subtitle = stringResource(AppR.string.now_playing_credits_details_description),
                 hasChevron = true,
                 onClick = {
                     onOpenCredits()
@@ -382,7 +379,6 @@ internal fun NowPlayingActionsSheet(
             SongActionRow(
                 iconRes = R.drawable.lucide_ic_image,
                 label = stringResource(AppR.string.now_playing_search_cover),
-                subtitle = stringResource(AppR.string.now_playing_search_cover_description),
                 hasChevron = true,
                 onClick = {
                     onSearchCoverOnline()
@@ -500,7 +496,6 @@ internal fun NowPlayingActionsSheet(
             SongActionRow(
                 iconRes = R.drawable.lucide_ic_car,
                 label = stringResource(AppR.string.drive_mode_title),
-                subtitle = stringResource(AppR.string.now_playing_drive_mode_description),
                 hasChevron = true,
                 onClick = {
                     onOpenDriveMode()
@@ -742,7 +737,6 @@ internal fun ListeningRoomSheet(
                     SongActionRow(
                         iconRes = R.drawable.lucide_ic_x,
                         label = stringResource(AppR.string.listening_room_end),
-                        subtitle = stringResource(AppR.string.listening_room_end_description),
                         accented = false,
                         onClick = {
                             onLeave()
@@ -763,7 +757,6 @@ internal fun ListeningRoomSheet(
                     SongActionRow(
                         iconRes = R.drawable.lucide_ic_x,
                         label = stringResource(AppR.string.listening_room_leave),
-                        subtitle = stringResource(AppR.string.listening_room_leave_description),
                         accented = false,
                         onClick = {
                             onLeave()
@@ -1046,7 +1039,6 @@ internal fun NowPlayingGoToSheet(
                 }
                 GoToMusicDetailRow(
                     title = stringResource(AppR.string.now_playing_search_cover_short),
-                    subtitle = stringResource(AppR.string.now_playing_search_cover_description),
                     onClick = {
                         onSearchCoverOnline()
                         onDismiss()
@@ -1154,7 +1146,7 @@ internal fun NowPlayingPlaylistPicker(
 @Composable
 private fun GoToMusicDetailRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     onClick: () -> Unit,
     artwork: @Composable () -> Unit
 ) {
@@ -1172,13 +1164,15 @@ private fun GoToMusicDetailRow(
         Spacer(Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -1424,11 +1418,6 @@ internal fun SleepTimerPickerSheet(
                             fontWeight = if (isEndOfTrack) FontWeight.SemiBold else FontWeight.Medium
                         ),
                         color = if (isEndOfTrack) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = stringResource(AppR.string.sleep_timer_end_current_description),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 if (isEndOfTrack) {

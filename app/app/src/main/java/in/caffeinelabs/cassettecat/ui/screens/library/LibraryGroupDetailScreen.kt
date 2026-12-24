@@ -547,9 +547,9 @@ private fun ArtistPhotoSheet(onChoose: () -> Unit, onFindAgain: () -> Unit, onSh
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                AlbumActionRow(R.drawable.lucide_ic_image_plus, stringResource(AppR.string.artist_photo_choose), stringResource(AppR.string.artist_photo_choose_desc), onChoose)
-                AlbumActionRow(R.drawable.lucide_ic_rotate_ccw, stringResource(AppR.string.artist_photo_find_again), stringResource(AppR.string.artist_photo_find_again_desc), onFindAgain)
-                AlbumActionRow(R.drawable.lucide_ic_image_off, stringResource(AppR.string.artist_photo_none), stringResource(AppR.string.artist_photo_none_desc), onShowNone)
+                AlbumActionRow(R.drawable.lucide_ic_image_plus, stringResource(AppR.string.artist_photo_choose), onClick = onChoose)
+                AlbumActionRow(R.drawable.lucide_ic_rotate_ccw, stringResource(AppR.string.artist_photo_find_again), onClick = onFindAgain)
+                AlbumActionRow(R.drawable.lucide_ic_image_off, stringResource(AppR.string.artist_photo_none), onClick = onShowNone)
             }
         }
     }
@@ -1548,15 +1548,15 @@ private fun AlbumActionsSheet(
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                AlbumActionRow(R.drawable.lucide_ic_play, stringResource(AppR.string.library_play_next), stringResource(AppR.string.library_album_play_next_desc), onPlayNext)
-                AlbumActionRow(R.drawable.lucide_ic_list_music, stringResource(AppR.string.library_add_to_playlist), stringResource(AppR.string.library_album_add_to_playlist_desc), onAddToPlaylist)
-                AlbumActionRow(R.drawable.lucide_ic_download, stringResource(AppR.string.library_action_download_album), stringResource(AppR.string.library_action_download_album_desc), onDownload)
-                AlbumActionRow(R.drawable.lucide_ic_share_2, stringResource(AppR.string.library_share_album), stringResource(AppR.string.library_share_album_desc), onShare)
+                AlbumActionRow(R.drawable.lucide_ic_play, stringResource(AppR.string.library_play_next), onClick = onPlayNext)
+                AlbumActionRow(R.drawable.lucide_ic_list_music, stringResource(AppR.string.library_add_to_playlist), onClick = onAddToPlaylist)
+                AlbumActionRow(R.drawable.lucide_ic_download, stringResource(AppR.string.library_action_download_album), onClick = onDownload)
+                AlbumActionRow(R.drawable.lucide_ic_share_2, stringResource(AppR.string.library_share_album), onClick = onShare)
                 if (onSearchCoverOnline != null) {
-                    AlbumActionRow(R.drawable.lucide_ic_image, stringResource(AppR.string.library_search_cover), stringResource(AppR.string.library_search_cover_description), onSearchCoverOnline)
+                    AlbumActionRow(R.drawable.lucide_ic_image, stringResource(AppR.string.library_search_cover), onClick = onSearchCoverOnline)
                 }
                 if (onRemoveCustomCover != null) {
-                    AlbumActionRow(R.drawable.lucide_ic_rotate_ccw, stringResource(AppR.string.library_reset_cover), stringResource(AppR.string.library_reset_cover_description), onRemoveCustomCover)
+                    AlbumActionRow(R.drawable.lucide_ic_rotate_ccw, stringResource(AppR.string.library_reset_cover), onClick = onRemoveCustomCover)
                 }
             }
         }

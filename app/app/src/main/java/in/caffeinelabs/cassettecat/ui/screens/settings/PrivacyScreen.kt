@@ -132,7 +132,6 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
         SettingsSection(title = stringResource(AppR.string.privacy_online_policy)) {
             NavigationRow(
                 title = stringResource(AppR.string.privacy_web_policy),
-                subtitle = stringResource(AppR.string.privacy_web_policy_description),
                 iconRes = R.drawable.lucide_ic_globe,
                 iconTint = Color(0xFF10B981),
                 onClick = { openLink(context, "https://cassettecat.caffeinelabs.in/privacy.html") }

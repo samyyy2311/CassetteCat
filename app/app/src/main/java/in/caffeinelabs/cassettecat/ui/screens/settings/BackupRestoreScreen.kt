@@ -174,7 +174,6 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
         SettingsSection(title = stringResource(AppR.string.backup_section)) {
             NavigationRow(
                 title = stringResource(AppR.string.backup_create_title),
-                subtitle = stringResource(AppR.string.backup_create_subtitle),
                 iconRes = R.drawable.lucide_ic_download,
                 onClick = {
                     val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -256,7 +255,6 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
             )
             NavigationRow(
                 title = stringResource(AppR.string.backup_export_listenbrainz_title),
-                subtitle = stringResource(AppR.string.backup_export_listenbrainz_subtitle),
                 iconRes = R.drawable.lucide_ic_file_text,
                 onClick = { jsonlLauncher.launch("CassetteCat_Listening_Record_$date.jsonl") }
             )

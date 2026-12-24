@@ -297,12 +297,6 @@ fun SearchScreen(
                 stringResource(AppR.string.search_title),
                 style = MaterialTheme.typography.headlineSmall
             )
-            Text(
-                stringResource(AppR.string.search_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp)
-            )
         }
         Spacer(Modifier.height(14.dp))
         OutlinedTextField(

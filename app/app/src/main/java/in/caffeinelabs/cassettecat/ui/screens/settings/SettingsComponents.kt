@@ -103,7 +103,7 @@ internal fun RowScope.SettingLabel(
     iconRes: Int,
     iconTint: Color,
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     Icon(
@@ -115,18 +115,20 @@ internal fun RowScope.SettingLabel(
     Spacer(Modifier.width(18.dp))
     Column(modifier = Modifier.weight(1f)) {
         Text(title, style = MaterialTheme.typography.bodyLarge)
-        Text(
-            subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = subtitleColor
-        )
+        if (subtitle != null) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = subtitleColor
+            )
+        }
     }
 }
 
 @Composable
 fun NavigationRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     iconRes: Int,
     onClick: () -> Unit,
     iconTint: Color = MaterialTheme.colorScheme.secondary
@@ -158,7 +160,7 @@ fun OfflineBlackoutRow(enabled: Boolean, onEnabledChange: (Boolean) -> Unit) {
 @Composable
 fun ToggleRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     iconRes: Int,
@@ -201,7 +203,7 @@ fun appSwitchColors(): SwitchColors = SwitchDefaults.colors(
 @Composable
 fun ActionRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     iconRes: Int,
     onClick: () -> Unit,
     iconTint: Color = MaterialTheme.colorScheme.secondary,
@@ -256,7 +258,7 @@ fun UntrustedAwayRow(protocol: StreamingProtocol) {
 @Composable
 fun ServerRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     config: StreamingServerConfig,
     status: String? = null,
     isChecking: Boolean = false,

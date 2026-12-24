@@ -135,7 +135,6 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
         Column(Modifier.padding(horizontal = 4.dp)) {
             SheetPickerRow(
                 title = stringResource(AppR.string.equalizer_filter_type),
-                subtitle = stringResource(AppR.string.equalizer_filter_type_description),
                 iconRes = R.drawable.lucide_ic_audio_lines,
                 options = EqFilterType.entries,
                 selected = filter.type,
@@ -182,7 +181,6 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
         Column(Modifier.padding(horizontal = 4.dp)) {
             ActionRow(
                 title = stringResource(AppR.string.equalizer_filter_remove),
-                subtitle = stringResource(AppR.string.equalizer_filter_remove_description),
                 iconRes = R.drawable.lucide_ic_trash_2,
                 enabled = enabled,
                 onClick = { viewModel.removeFilter(shown) }
@@ -207,7 +205,6 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
         if (filters.size < EQ_MAX_FILTERS) {
             ActionRow(
                 title = stringResource(AppR.string.equalizer_add_filter),
-                subtitle = stringResource(AppR.string.equalizer_add_filter_description),
                 iconRes = R.drawable.lucide_ic_plus,
                 enabled = enabled,
                 onClick = { selected = viewModel.addFilter() }
@@ -222,7 +219,6 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
         )
         ActionRow(
             title = stringResource(AppR.string.equalizer_import),
-            subtitle = stringResource(AppR.string.equalizer_import_description),
             iconRes = R.drawable.lucide_ic_upload,
             enabled = enabled,
             onClick = { importLauncher.launch(arrayOf("text/*")) }
@@ -230,14 +226,12 @@ internal fun AdvancedEqualizer(levels: EqualizerLevels, enabled: Boolean, viewMo
         if (filters.isNotEmpty()) {
             ActionRow(
                 title = stringResource(AppR.string.equalizer_export),
-                subtitle = stringResource(AppR.string.equalizer_export_description),
                 iconRes = R.drawable.lucide_ic_download,
                 enabled = enabled,
                 onClick = { exportLauncher.launch("equalizer.txt") }
             )
             ActionRow(
                 title = stringResource(AppR.string.equalizer_clear),
-                subtitle = stringResource(AppR.string.equalizer_clear_description),
                 iconRes = R.drawable.lucide_ic_rotate_ccw,
                 enabled = enabled,
                 onClick = { viewModel.clearFilters() }

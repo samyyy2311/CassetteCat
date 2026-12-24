@@ -163,7 +163,6 @@ fun EqualizerScreen(
                 )
                 ToggleRow(
                     title = stringResource(AppR.string.equalizer_per_output),
-                    subtitle = stringResource(AppR.string.equalizer_per_output_description),
                     checked = levels.perOutput,
                     onCheckedChange = viewModel::setPerOutput,
                     iconRes = R.drawable.lucide_ic_headphones

@@ -91,7 +91,6 @@ fun PlaybackPreferencesScreen(
             SettingsDivider(startPadding = 24.dp)
             SheetPickerRow(
                 title = stringResource(AppR.string.sleep_timer_fade_duration),
-                subtitle = stringResource(AppR.string.sleep_timer_fade_duration_description),
                 iconRes = R.drawable.lucide_ic_timer,
                 options = fadeDurations,
                 selected = fadeSeconds,
@@ -101,7 +100,6 @@ fun PlaybackPreferencesScreen(
             SettingsDivider(startPadding = 24.dp)
             ToggleRow(
                 title = stringResource(AppR.string.sleep_timer_finish_song),
-                subtitle = stringResource(AppR.string.sleep_timer_finish_song_description),
                 checked = finishTrack,
                 onCheckedChange = { playbackViewModel.setSleepTimerFinishTrack(it) },
                 iconRes = R.drawable.lucide_ic_disc_3

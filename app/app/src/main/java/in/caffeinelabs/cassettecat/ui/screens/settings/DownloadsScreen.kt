@@ -154,11 +154,6 @@ fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modi
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(stringResource(AppR.string.downloads_wifi_only), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(AppR.string.downloads_wifi_only_description),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
             Spacer(Modifier.width(16.dp))
             Switch(
@@ -237,11 +232,6 @@ fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modi
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(stringResource(AppR.string.downloads_remove_oldest), style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        stringResource(AppR.string.downloads_remove_oldest_description),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
                 Icon(
                     painter = painterResource(R.drawable.lucide_ic_trash_2),

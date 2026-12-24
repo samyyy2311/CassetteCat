@@ -145,7 +145,6 @@ private fun JoinedParty(state: PartyGuestState, viewModel: PartyViewModel) {
     SongActionRow(
         iconRes = R.drawable.lucide_ic_x,
         label = stringResource(AppR.string.party_leave),
-        subtitle = stringResource(AppR.string.party_leave_description),
         onClick = viewModel::leave
     )
 }

@@ -113,10 +113,9 @@
 
     <string name="whats_new_title">What’s New</string>
     <string name="whats_new_version">CassetteCat %1$s</string>
-    <string name="settings_whats_new_description">Changes in this version</string>
 
     <string name="onboarding_welcome_headline">Make your library feel like yours.</string>
-    <string name="onboarding_welcome_body">Play, organize, and own your music, no subscription.</string>
+    <string name="onboarding_welcome_body">Your music, without a subscription.</string>
     <string name="onboarding_private_label">WHAT STAYS ON YOUR PHONE</string>
     <string name="onboarding_private_body">Your listening record stays on this device. Covers, lyrics and artist details are looked up online, and you can turn that off during setup.</string>
     <string name="onboarding_setup_library">Set up my library</string>
@@ -124,50 +123,42 @@
     <string name="onboarding_permissions_title">Let CassetteCat find your music</string>
     <string name="onboarding_permissions_body">Only what’s needed to play your music.</string>
     <string name="onboarding_permission_music_title">Music and audio</string>
-    <string name="onboarding_permission_music_description">Find and play music stored on your phone.</string>
+    <string name="onboarding_permission_music_description">To find and play songs on this phone</string>
     <string name="onboarding_permission_notifications_title">Notifications</string>
-    <string name="onboarding_permission_notifications_description">Keep playback controls available outside the app.</string>
+    <string name="onboarding_permission_notifications_description">For playback controls outside the app</string>
 
     <string name="onboarding_library_title">Where’s your music?</string>
-    <string name="onboarding_library_subtitle">Pick music on this phone, on a server, or both. You can change this later in Settings.</string>
+    <string name="onboarding_library_subtitle">On this phone, on a server, or both.</string>
     <string name="onboarding_library_all_music_title">All music</string>
-    <string name="onboarding_library_all_music_description">Every song your phone lets CassetteCat find.</string>
     <string name="onboarding_library_selected_folders_title">Only these folders</string>
-    <string name="onboarding_library_selected_folders_description">Only songs inside the folders you add.</string>
     <string name="onboarding_library_excluded_folders_title">Everything except these folders</string>
-    <string name="onboarding_library_excluded_folders_description">Every song except those in the folders you add.</string>
     <string name="onboarding_library_no_phone_title">Nothing from this phone</string>
-    <string name="onboarding_library_no_phone_description">Play only music from a server.</string>
+    <string name="onboarding_library_no_phone_description">Play only from a server</string>
     <string name="onboarding_library_phone_label">On this phone</string>
     <string name="onboarding_library_server_label">On a server</string>
     <string name="onboarding_library_folder_required">Add at least one folder to continue.</string>
 
     <string name="onboarding_history_title">Keep your listening history</string>
-    <string name="onboarding_history_subtitle">See what you play most over the year, here and on your computer.</string>
+    <string name="onboarding_history_subtitle">See what you play most, here and on your computer.</string>
     <string name="onboarding_lookups_title">Online lookups</string>
     <string name="onboarding_lookups_body">Covers, lyrics and artist details are looked up on Deezer, TheAudioDB, LrcLib, MusicBrainz and Wikipedia. You can turn each one off later in Settings, under External Services.</string>
     <string name="onboarding_scrobbling_label">Scrobbling</string>
     <string name="onboarding_scrobbling_body">To send what you play to Last.fm, ListenBrainz or Libre.fm, connect them later in Settings, under Scrobbling.</string>
 
     <string name="onboarding_customization_title">Make it yours</string>
-    <string name="onboarding_customization_subtitle">Choose a theme, accent, font, and gestures.</string>
+    <string name="onboarding_customization_subtitle">You can change all of this later.</string>
     <string name="onboarding_restore_title">Coming from another phone?</string>
-    <string name="onboarding_restore_subtitle">Restore a CassetteCat backup to bring back your playlists, likes, Listening Record and settings.</string>
+    <string name="onboarding_restore_subtitle">Bring your playlists, likes and settings from a backup.</string>
     <string name="onboarding_restore_choose">Choose backup file</string>
     <string name="onboarding_restore_failed">Restore failed: the file may not be a valid CassetteCat backup.</string>
     <string name="onboarding_accent_label">Accent</string>
     <string name="onboarding_typography_title">Font</string>
-    <string name="onboarding_typography_subtitle">Used for all text in the app</string>
     <string name="onboarding_start_screen_title">Start screen</string>
-    <string name="onboarding_start_screen_subtitle">The page CassetteCat opens on</string>
     <string name="onboarding_finish">Start listening</string>
     <string name="onboarding_gestures_label">Gestures</string>
     <string name="onboarding_shake_skip_title">Shake to skip</string>
-    <string name="onboarding_shake_skip_subtitle">Shake your phone to play the next track</string>
     <string name="onboarding_flip_pause_title">Flip to pause</string>
-    <string name="onboarding_flip_pause_subtitle">Lay your phone face down to pause, pick it up to resume</string>
     <string name="onboarding_wave_skip_title">Wave to skip</string>
-    <string name="onboarding_wave_skip_subtitle">Wave a hand over the top of the screen to play the next track</string>
 
     <string name="pairing_player_title">CassetteCat Player</string>
     <string name="pairing_companion_label">Companion Hardware Sync</string>
@@ -233,7 +224,6 @@
     <string name="privacy_no_crashes">No crashes recorded</string>
     <string name="privacy_online_policy">Online Policy</string>
     <string name="privacy_web_policy">Web Privacy Policy</string>
-    <string name="privacy_web_policy_description">Read it at cassettecat.caffeinelabs.in</string>
     <string name="privacy_remove_credentials_title">Remove server credentials?</string>
     <string name="privacy_remove_credentials_message">This disconnects Subsonic and Jellyfin and removes their saved credentials from this device.</string>
     <string name="privacy_share_crash_log">Share Crash Log</string>
@@ -241,12 +231,11 @@
     <string name="privacy_crash_log_help">Stored on this device only. Share it yourself if you want to report a bug.</string>
 
     <string name="backup_title">Backup &amp; Restore</string>
-    <string name="backup_description">Includes playlists, favorites, listening stats, folder filters, and settings. Listening records are also queued for Android backup when system backup is enabled. Server passwords aren’t included because they’re encrypted with a device-only key that can’t be exported, so you’ll need to re-enter them after a restore.</string>
+    <string name="backup_description">Playlists, likes, Listening Record and settings. Server passwords aren’t included, so you’ll sign in to your server again after a restore.</string>
     <string name="backup_section">BACKUP</string>
     <string name="backup_create_title">Create Backup</string>
-    <string name="backup_create_subtitle">Save your library data to a file</string>
     <string name="backup_restore_title">Restore from Backup</string>
-    <string name="backup_restore_subtitle">Replaces your data with a backup</string>
+    <string name="backup_restore_subtitle">Replaces what’s in the app now</string>
     <string name="backup_restore_confirm_title">Restore backup?</string>
     <string name="backup_restore_confirm_message">Restoring will replace your current playlists, favorites, and settings. This can’t be undone.</string>
     <string name="backup_created">Backup created.</string>
@@ -261,9 +250,8 @@
     <string name="backup_restore_failed">Restore failed: the file may not be a valid CassetteCat backup.</string>
     <string name="backup_listening_section">LISTENING RECORD</string>
     <string name="backup_export_csv_title">Export as CSV</string>
-    <string name="backup_export_csv_subtitle">All your plays, for spreadsheets</string>
+    <string name="backup_export_csv_subtitle">For spreadsheets</string>
     <string name="backup_export_listenbrainz_title">Export for ListenBrainz</string>
-    <string name="backup_export_listenbrainz_subtitle">Your plays, ready for ListenBrainz</string>
     <string name="backup_export_done">Listening record exported.</string>
     <string name="backup_export_failed">Export failed: couldn’t open the destination file.</string>
     <string name="backup_computer_section">COMPUTER</string>
@@ -299,7 +287,7 @@
     <string name="backup_auto_restore_subtitle">Your newest automatic backup</string>
     <string name="backup_computer_last">Last backup: %1$s</string>
     <string name="backup_computer_restore_title">Restore from Computer</string>
-    <string name="backup_computer_restore_subtitle">Replaces your data with your computer’s latest backup</string>
+    <string name="backup_computer_restore_subtitle">Replaces what’s in the app now</string>
     <string name="backup_computer_done">Backed up to your computer.</string>
     <string name="backup_computer_failed">Couldn’t reach your computer. Check that CassetteCat is open on it and you’re on the same Wi-Fi.</string>
     <string name="backup_computer_restore_unavailable">Couldn’t get a backup from your computer. Check that CassetteCat is open on it and that this phone has backed up to it.</string>
@@ -324,7 +312,7 @@
     <string name="server_url">Server URL</string>
     <string name="server_away_url">Away address (optional)</string>
     <string name="server_away_url_placeholder">https://music.example.com</string>
-    <string name="server_away_url_description">Used when the address above doesn’t answer, such as away from home</string>
+    <string name="server_away_url_description">For when you’re away from home</string>
     <string name="server_username">Username</string>
     <string name="server_username_placeholder">Your username</string>
     <string name="server_password">Password</string>
@@ -360,7 +348,6 @@
     <string name="desktop_remote_controlling">Controlling it. Tap to stop</string>
     <string name="desktop_remote_disconnected">Disconnected. Tap to control it</string>
     <string name="desktop_remote_disconnect">Disconnect</string>
-    <string name="desktop_remote_disconnect_description">Phone and computer play separately</string>
     <string name="desktop_remote_set_up">Set up a computer</string>
     <string name="desktop_remote_found">Computers on this Wi-Fi</string>
     <string name="desktop_remote_search_again">Search again</string>
@@ -382,7 +369,6 @@
     <string name="desktop_remote_unreachable">Couldn’t reach the computer. Check it’s on the same Wi-Fi, or wait a minute after several wrong codes.</string>
     <string name="desktop_remote_not_saved">Couldn’t save the pairing on this phone. Try again.</string>
     <string name="desktop_remote_forget">Forget this computer</string>
-    <string name="desktop_remote_forget_description">To pair with a new address or code</string>
     <string name="desktop_remote_forget_title">Forget this computer?</string>
     <string name="desktop_remote_forget_message">You’ll have to pair again to control it or share likes and plays. Nothing already on the phone or the computer is deleted.</string>
     <string name="desktop_remote_forget_confirm">Forget</string>
@@ -422,7 +408,6 @@
     <string name="device_settings_reset_confirm_message">This erases every song and setting on the player. This can’t be undone.</string>
     <string name="device_settings_reset_done">Player reset.</string>
     <string name="device_settings_reset_failed">Couldn’t reset the player.</string>
-    <string name="home_subtitle">Quick picks, recently played, and your favorites</string>
     <string name="home_drive_mode">Drive Mode</string>
     <string name="home_empty_title">Nothing here yet</string>
     <string name="home_empty_message">Scan your device or connect a streaming source to get started.</string>
@@ -435,14 +420,10 @@
     </plurals>
     <string name="home_shuffle_library">Shuffle library</string>
     <string name="home_for_right_now">For right now</string>
-    <string name="home_for_right_now_desc">A few picks from your library</string>
-    <string name="home_section_heavy_rotation_desc">Your most played tracks</string>
-    <string name="home_section_recently_played_desc">Pick up where you left off</string>
-    <string name="home_section_recently_added_desc">Fresh in your library</string>
-    <string name="home_section_forgotten_favorites_desc">Rediscover what you loved</string>
-    <string name="home_section_on_this_day_desc">Played on %1$s in earlier years</string>
+    <string name="home_section_heavy_rotation_desc">Your most played songs</string>
+    <string name="home_section_forgotten_favorites_desc">Liked songs you haven’t played lately</string>
+    <string name="home_section_on_this_day_desc">What you played on %1$s in other years</string>
     <string name="home_favorites">Favorites</string>
-    <string name="home_favorites_desc">Songs you’ve loved</string>
     <string name="home_rewind_title">Your %1$s Rewind</string>
     <plurals name="home_rewind_minutes">
         <item quantity="one">%1$s minute of music</item>
@@ -525,15 +506,11 @@
 
     <!-- Settings home -->
     <string name="settings_title">Settings</string>
-    <string name="settings_subtitle">Playback, library, devices and data</string>
     <string name="settings_search_placeholder">Search settings</string>
     <string name="settings_search_empty">No settings match “%1$s”</string>
     <string name="settings_sleep_timer">Sleep timer</string>
-    <string name="settings_sleep_timer_description">Stop playback after a set time</string>
     <string name="settings_equalizer">Equalizer</string>
-    <string name="settings_equalizer_description">Tune the current audio output</string>
     <string name="settings_listening_record">Listening Record</string>
-    <string name="settings_listening_record_description">Monthly stats, artists and repeats</string>
     <string name="settings_scan_folders">Scan Folders</string>
     <string name="settings_scan_all_music">All music</string>
     <plurals name="settings_scan_folders_included">
@@ -544,7 +521,6 @@
         <item quantity="one">%d folder excluded</item>
         <item quantity="other">%d folders excluded</item>
     </plurals>
-    <string name="settings_downloads_description">Songs saved for offline</string>
     <string name="settings_player_name" translatable="false">CassetteCat Player</string>
     <string name="settings_player_description">Pair, sync music, and hardware telemetry</string>
 
@@ -559,7 +535,6 @@
     <string name="settings_subsonic_name" translatable="false">Subsonic</string>
     <string name="settings_subsonic_description">Navidrome, gonic and others</string>
     <string name="settings_jellyfin_name" translatable="false">Jellyfin</string>
-    <string name="settings_jellyfin_description">Connect to a Jellyfin media server</string>
     <string name="settings_external_services">External Services</string>
     <plurals name="settings_external_services_count">
         <item quantity="one">%1$d of %2$d enabled (Lyrics, Metadata, Radio)</item>
@@ -581,23 +556,15 @@
     <string name="settings_clean_up_library">Clean Up Library</string>
     <string name="settings_clean_up_library_description">Fix tags and find duplicate songs</string>
     <string name="settings_support_cassettecat">Support CassetteCat</string>
-    <string name="settings_support_cassettecat_description">Sponsors, Ko-fi, Buy Me a Coffee</string>
     <string name="settings_privacy_security">Privacy &amp; Security</string>
-    <string name="settings_privacy_security_description">Your listening data and sign-ins</string>
     <string name="settings_backup_restore">Backup &amp; Restore</string>
-    <string name="settings_backup_restore_description">Save or restore your library</string>
 
     <string name="settings_support_about_section">Support &amp; About</string>
     <string name="settings_about_legal">About &amp; Legal</string>
-    <string name="settings_about_legal_description">Privacy, permissions and sources</string>
     <string name="settings_credits">Credits &amp; Attribution</string>
-    <string name="settings_credits_description">People, libraries and fonts</string>
     <string name="settings_github_sponsors" translatable="false">GitHub Sponsors</string>
-    <string name="settings_github_sponsors_description">Support us on GitHub Sponsors</string>
     <string name="settings_kofi" translatable="false">Ko-fi</string>
-    <string name="settings_kofi_description">Support development on Ko-fi</string>
     <string name="settings_buy_me_a_coffee" translatable="false">Buy Me a Coffee</string>
-    <string name="settings_buy_me_a_coffee_description">Support us on Buy Me a Coffee</string>
 
     <string name="settings_service_deezer" translatable="false">Deezer</string>
     <string name="settings_service_audiodb" translatable="false">TheAudioDB</string>
@@ -606,13 +573,13 @@
     <string name="settings_service_wikipedia" translatable="false">Wikipedia</string>
     <string name="settings_service_github" translatable="false">GitHub</string>
     <string name="settings_service_radio_browser" translatable="false">Radio Browser</string>
-    <string name="settings_service_deezer_description">Artist images and album artwork</string>
-    <string name="settings_service_audiodb_description">Fallback for artist images</string>
-    <string name="settings_service_lrclib_description">Lyrics for songs that have none</string>
-    <string name="settings_service_cover_art_archive_description">Covers and details from MusicBrainz, Cover Art Archive and iTunes</string>
+    <string name="settings_service_deezer_description">Artist photos and album covers</string>
+    <string name="settings_service_audiodb_description">More artist photos</string>
+    <string name="settings_service_lrclib_description">Lyrics</string>
+    <string name="settings_service_cover_art_archive_description">Album covers and song details</string>
     <string name="settings_service_wikipedia_description">About artists and albums</string>
-    <string name="settings_service_github_description">Check for newer app releases</string>
-    <string name="settings_service_radio_browser_description">Find internet radio stations</string>
+    <string name="settings_service_github_description">App updates</string>
+    <string name="settings_service_radio_browser_description">Radio stations</string>
     <string name="settings_service_paused">%1$s · Paused by Offline Blackout Mode</string>
 
     <string name="settings_server_paused">Paused by Offline Blackout Mode</string>
@@ -670,52 +637,39 @@
     <string name="customization_crossfade_summary">%1$ds crossfade</string>
 
     <string name="customization_accent_palette">Accent Palette</string>
-    <string name="customization_accent_palette_description">Colour for highlights and sliders</string>
     <string name="customization_custom_accent">Custom</string>
     <string name="customization_app_theme">Theme</string>
     <string name="customization_theme_wallpaper">Wallpaper</string>
-    <string name="customization_app_theme_description">System follows your phone. Midnight is pure black, Dark uses grey</string>
+    <string name="customization_app_theme_description">Midnight is pure black</string>
     <string name="app_theme_system">System</string>
     <string name="app_theme_midnight">Midnight</string>
     <string name="app_theme_dark">Dark</string>
     <string name="app_theme_light">Light</string>
     <string name="customization_match_computer_look">Match Computer’s Look</string>
-    <string name="customization_match_computer_look_description">Phone and computer share one look</string>
     <string name="customization_artwork_accent">Artwork Accent</string>
     <string name="customization_artwork_accent_description">Match the playing album’s cover</string>
     <string name="customization_mini_progress">Mini-Player Progress</string>
-    <string name="customization_mini_progress_description">Thin progress line on mini-player</string>
     <string name="customization_player_controls">Player Style</string>
-    <string name="customization_player_controls_description">Pick a look for Now Playing</string>
     <string name="customization_player_controls_classic">Classic</string>
-    <string name="customization_player_controls_classic_description">The original tape deck look</string>
     <string name="customization_player_controls_click_wheel">Click Wheel</string>
     <string name="customization_section_player">Player</string>
     <string name="customization_section_background">Background</string>
     <string name="customization_section_mini_player">Mini-Player</string>
     <string name="customization_section_mini_player_buttons">Mini-Player Buttons</string>
     <string name="customization_seek_bar">Seek Bar</string>
-    <string name="customization_seek_bar_description">Choose how song progress looks</string>
     <string name="customization_seek_bar_fader">Fader</string>
-    <string name="customization_seek_bar_fader_description">A fader you slide along a groove</string>
     <string name="customization_seek_bar_line">Line</string>
-    <string name="customization_seek_bar_line_description">A thin line in your accent colour</string>
     <string name="customization_seek_bar_wavy">Wavy</string>
-    <string name="customization_seek_bar_wavy_description">Ripples while music plays</string>
     <string name="customization_seek_bar_waveform">Waveform</string>
-    <string name="customization_seek_bar_waveform_description">Shows loud and quiet parts. Songs on this phone only</string>
-    <string name="customization_player_controls_click_wheel_description">A round wheel you spin to seek</string>
+    <string name="customization_seek_bar_waveform_description">Only for songs on this phone</string>
     <string name="customization_app_typography">App Typography</string>
-    <string name="customization_app_typography_description">Font used across the app</string>
     <string name="customization_custom_colour_title">Custom Accent Colour</string>
     <string name="customization_hex_colour">Hex colour</string>
     <string name="customization_hex_placeholder" translatable="false">C23B30</string>
     <string name="customization_apply">Apply</string>
 
     <string name="customization_start_screen">Start Screen</string>
-    <string name="customization_start_screen_description">Choose where CassetteCat opens</string>
     <string name="customization_default_library_tab">Default Library Tab</string>
-    <string name="customization_default_library_tab_description">What the Library opens on</string>
     <string name="customization_library_tabs">Library Tabs</string>
     <string name="customization_nav_tabs">Bottom Bar</string>
     <plurals name="customization_library_tabs_summary">
@@ -723,59 +677,40 @@
         <item quantity="other">%1$d of %2$d shown · Reorder and visibility</item>
     </plurals>
     <string name="customization_grid_columns">Grid Columns</string>
-    <string name="customization_grid_columns_description">Card sizing for albums and artists</string>
     <plurals name="customization_columns">
         <item quantity="one">%1$d Column</item>
         <item quantity="other">%1$d Columns</item>
     </plurals>
     <string name="customization_song_density">Song Row Density</string>
-    <string name="customization_song_density_description">Show more detail or fit more songs</string>
     <string name="customization_default_sort">Default Sort Order</string>
-    <string name="customization_default_sort_description">How songs are sorted at first</string>
     <string name="customization_effects">Effects</string>
-    <string name="customization_effects_description">How much blur and motion to show</string>
     <string name="customization_effects_auto_now">Automatic · %1$s now</string>
     <string name="customization_effects_automatic">Automatic</string>
     <string name="customization_effects_lite">Lite</string>
     <string name="customization_effects_balanced">Balanced</string>
     <string name="customization_effects_full">Full</string>
     <string name="customization_effects_automatic_description">Lite on Battery Saver or low memory</string>
-    <string name="customization_effects_lite_description">Turns off blur and most motion</string>
-    <string name="customization_effects_balanced_description">No blur, but some motion stays</string>
-    <string name="customization_effects_full_description">Every effect</string>
+    <string name="customization_effects_lite_description">No blur, very little motion</string>
+    <string name="customization_effects_balanced_description">No blur, some motion</string>
+    <string name="customization_effects_full_description">Everything on</string>
     <string name="customization_app_language">App language</string>
     <string name="customization_app_language_system">System default</string>
     <string name="customization_format_badges">Show Audio Format Badges</string>
-    <string name="customization_format_badges_description">Show file type and audio quality</string>
 
     <string name="customization_album_corner">Album Art Corner Style</string>
-    <string name="customization_album_corner_description">Choose rounded or square album art</string>
-    <string name="customization_corner_curved_description">Modern 16dp rounded corners</string>
-    <string name="customization_corner_soft_description">Subtle 8dp rounded corners</string>
-    <string name="customization_corner_square_description">Classic square album art</string>
     <string name="customization_backdrop">Backdrop Style</string>
-    <string name="customization_backdrop_description">Background for Now Playing</string>
     <string name="customization_blurred_background">Blurred Background</string>
     <string name="customization_now_playing_visualizer">Now Playing Visualizer</string>
-    <string name="customization_now_playing_visualizer_description">A shape that moves with the music</string>
     <string name="customization_visualizer_meter">Tape Deck Meter</string>
     <string name="customization_visualizer_dots">Mirrored Dots</string>
     <string name="customization_visualizer_lines">Layered Lines</string>
-    <string name="customization_blurred_background_description">Blurred cover behind Now Playing</string>
     <string name="customization_remaining_time">Show Remaining Time</string>
-    <string name="customization_remaining_time_description">Show time left, such as -02:45</string>
     <string name="customization_mini_swipe">Mini-Player Swipe to Skip</string>
-    <string name="customization_mini_swipe_description">Swipe mini-player to change songs</string>
     <string name="customization_swipe_lyrics">Swipe Up on Art for Lyrics</string>
-    <string name="customization_swipe_lyrics_description">Swipe up on the cover for lyrics</string>
     <string name="customization_flip_pause">Flip to Pause</string>
-    <string name="customization_flip_pause_description">Face-down pauses, pick up resumes</string>
     <string name="customization_wave_skip">Wave to Skip</string>
-    <string name="customization_wave_skip_description">Wave over the phone to skip</string>
     <string name="customization_shake_skip">Shake to Skip</string>
-    <string name="customization_shake_skip_description">Shake your phone to skip a song</string>
     <string name="customization_shake_sensitivity">Shake Sensitivity</string>
-    <string name="customization_shake_sensitivity_description">How hard you need to shake</string>
     <string name="customization_shake_gentle">Gentle</string>
     <string name="customization_shake_light">Light</string>
     <string name="customization_shake_medium">Medium</string>
@@ -783,81 +718,64 @@
     <string name="customization_shake_strong">Strong</string>
 
     <string name="customization_crossfade_duration">Crossfade Duration</string>
-    <string name="customization_crossfade_duration_description">Fade between track transitions</string>
     <string name="customization_seconds_short">%1$ds</string>
     <string name="customization_stream_quality_wifi">Stream Quality on Wi-Fi</string>
-    <string name="customization_stream_quality_wifi_description">Server song quality on Wi-Fi</string>
     <string name="customization_stream_quality_mobile">Stream Quality on Mobile Data</string>
-    <string name="customization_stream_quality_mobile_description">Lower uses less data. Downloads aren’t affected</string>
+    <string name="customization_stream_quality_mobile_description">Lower uses less data</string>
     <string name="customization_stream_quality_original">Original</string>
     <string name="customization_stream_quality_kbps">%1$d kbps</string>
     <string name="customization_skip_silence">Skip Silence</string>
-    <string name="customization_skip_silence_description">Skip quiet stretches in songs</string>
     <string name="customization_replaygain">Volume Normalisation (ReplayGain)</string>
-    <string name="customization_replaygain_description">Keep songs at a similar volume</string>
+    <string name="customization_replaygain_description">Keeps songs at a similar volume</string>
     <string name="customization_replaygain_preamp">ReplayGain Pre-Amp Gain</string>
     <string name="customization_replaygain_preamp_description">For songs without loudness info</string>
     <string name="customization_mono_audio">Mono Audio Downmix</string>
-    <string name="customization_mono_audio_description">Hear everything with one earbud</string>
+    <string name="customization_mono_audio_description">For using one earbud</string>
     <string name="customization_volume_limit">Volume Limit (Ear Protection)</string>
-    <string name="customization_volume_limit_description">Cap volume to protect hearing</string>
     <string name="customization_max_volume">Maximum Volume</string>
-    <string name="customization_max_volume_description">The loudest the app can play</string>
     <string name="customization_percent">%1$d%%</string>
     <string name="customization_resume_queue">Resume Queue on Launch</string>
-    <string name="customization_resume_queue_description">Pick up where you left off</string>
     <string name="customization_autoplay">Autoplay</string>
-    <string name="customization_autoplay_description">Similar songs play when queue ends</string>
+    <string name="customization_autoplay_description">Adds similar songs at the end</string>
     <string name="customization_similar_from">Similar Songs From</string>
     <string name="customization_similar_from_description">For Autoplay and Instant Mix</string>
     <string name="customization_similar_from_same">Same Source</string>
     <string name="customization_similar_from_everything">Everything</string>
     <string name="customization_keep_playing">Keep Playing When Closed</string>
-    <string name="customization_keep_playing_description">Plays on after you close the app</string>
     <string name="customization_pause_disconnect">Pause on Disconnect</string>
-    <string name="customization_pause_disconnect_description">Pause if headphones disconnect</string>
     <string name="customization_pause_for_other_apps">Pause for Other Apps</string>
-    <string name="customization_pause_for_other_apps_description">Pause when other apps play sound</string>
     <string name="customization_drive_mode">Auto Drive Mode</string>
     <string name="customization_drive_mode_description">Opens when car Bluetooth connects</string>
     <string name="customization_haptics">Tactile Haptic Feedback</string>
-    <string name="customization_haptics_description">Vibrate as you tap and scroll</string>
 
     <string name="customization_lyrics_font_size">Lyrics Font Size</string>
-    <string name="customization_lyrics_font_size_description">Text size for synced lyrics</string>
     <string name="customization_lyrics_font_family">Lyrics Font Family</string>
-    <string name="customization_lyrics_font_family_description">Font used for lyrics</string>
     <string name="customization_lyrics_alignment">Lyrics Text Alignment</string>
-    <string name="customization_lyrics_alignment_description">Centred or on the left</string>
     <string name="customization_lyrics_active_style">Active Line Focus Style</string>
-    <string name="customization_lyrics_active_style_description">How the current line stands out</string>
     <string name="customization_keep_awake">Keep Screen Awake for Lyrics</string>
-    <string name="customization_keep_awake_description">Keep the screen on for lyrics</string>
     <string name="customization_local_lrc">Prioritize Local .lrc Sidecars</string>
-    <string name="customization_local_lrc_description">Use your .lrc files before online</string>
+    <string name="customization_local_lrc_description">Uses your own lyrics files first</string>
     <string name="customization_lyrics_for_search">Find Songs by Their Lyrics</string>
-    <string name="customization_lyrics_for_search_description">Downloads lyrics on Wi-Fi so you can search by them</string>
+    <string name="customization_lyrics_for_search_description">Downloads lyrics over Wi-Fi</string>
     <string name="customization_lyrics_for_search_paused">Paused while LRCLIB is off or Offline mode is on</string>
     <string name="customization_lyrics_for_search_starting">Looking up lyrics…</string>
     <string name="customization_lyrics_for_search_wifi">Waiting for Wi-Fi</string>
     <string name="customization_lyrics_for_search_mobile_data">Use Mobile Data Too</string>
-    <string name="customization_lyrics_for_search_mobile_data_description">Also use mobile data and hotspots</string>
     <string name="customization_lyrics_for_search_done">%1$d of %2$d songs have lyrics</string>
 
     <string name="customization_gb">%1$d GB</string>
     <string name="download_rules_liked">Liked Songs</string>
-    <string name="download_rules_liked_description">Save every server song you like</string>
+    <string name="download_rules_liked_description">Download server songs you like</string>
     <string name="download_rules_most_played">Most Played</string>
-    <string name="download_rules_most_played_description">Save your most played server songs</string>
+    <string name="download_rules_most_played_description">Download the server songs you play most</string>
     <string name="download_rules_recently_played">Recently Played</string>
-    <string name="download_rules_recently_played_description">Save server songs you played last</string>
+    <string name="download_rules_recently_played_description">Download the last server songs you played</string>
     <string name="download_rules_off">Off</string>
     <string name="download_rules_top">Top %1$d</string>
     <string name="download_rules_last">Last %1$d</string>
     <string name="download_rules_quality">Download Quality</string>
-    <string name="download_rules_quality_description">Lower quality fits more songs</string>
     <string name="download_rules_space">Space</string>
-    <string name="download_rules_space_description">Counts your own downloads, but never removes them</string>
+    <string name="download_rules_space_description">Songs you download yourself are never removed</string>
     <string name="download_rules_on_this_phone">On This Phone</string>
     <plurals name="download_rules_on_phone">
         <item quantity="one">%1$d song · %2$s</item>
@@ -963,7 +881,7 @@
     <string name="customization_lyrics_font_system_mono">System Monospace</string>
 
     <string name="customization_backdrop_atmosphere">Atmosphere Blur</string>
-    <string name="customization_backdrop_atmosphere_description">Blurred cover, slightly darkened</string>
+    <string name="customization_backdrop_atmosphere_description">Blurred cover</string>
     <string name="customization_backdrop_liquid">Liquid Gradient</string>
     <string name="customization_backdrop_liquid_description">Moving colours from the cover</string>
     <string name="customization_backdrop_glow">Ambient Glow</string>
@@ -999,19 +917,12 @@
     <string name="library_song_options">Song options</string>
     <string name="library_play">Play</string>
     <string name="library_add_to_queue">Add to Queue</string>
-    <string name="library_add_to_queue_description">Append to the end of your current queue</string>
     <string name="library_instant_mix">Instant Mix</string>
-    <string name="library_instant_mix_description">Keep playing songs like this one from your library</string>
     <string name="library_add_to_playlist">Add to Playlist</string>
-    <string name="library_add_to_playlist_description">Save track to a custom playlist</string>
     <string name="library_edit_details">Edit Details</string>
-    <string name="library_edit_details_description">Title, artist, album, genre &amp; year</string>
     <string name="library_search_cover">Search Album Cover Online</string>
-    <string name="library_search_cover_description">Find and apply high-resolution artwork</string>
     <string name="library_reset_cover">Reset to Original Cover</string>
-    <string name="library_reset_cover_description">Restore default embedded artwork</string>
     <string name="library_delete_from_device">Delete from Device</string>
-    <string name="library_delete_from_device_description">Permanently remove this file</string>
     <plurals name="library_selected">
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>
@@ -1061,7 +972,7 @@
     <string name="library_favorite">Favorite</string>
     <string name="library_play_next">Play Next</string>
     <string name="library_play_next_on_computer">Play Next on Computer</string>
-    <string name="library_play_next_on_computer_description">Queue it after the computer’s current song, if its library has it</string>
+    <string name="library_play_next_on_computer_description">If the computer has this song</string>
     <string name="toast_playing_next">%1$s plays next</string>
     <string name="toast_added_to_queue">Added %1$s to the queue</string>
     <string name="toast_playing_next_on_computer">Sent to your computer</string>
@@ -1120,13 +1031,9 @@
     <string name="library_delete_song_title">Delete “%1$s”?</string>
     <string name="library_delete_song_message">This permanently removes the file from your device. This can’t be undone.</string>
     <string name="library_action_download_album">Download Album</string>
-    <string name="library_action_download_album_desc">Save album for offline playback</string>
     <string name="library_action_download_folder">Download folder</string>
     <string name="library_action_download_all_songs">Download all songs</string>
-    <string name="library_album_play_next_desc">Add album tracks next in queue</string>
-    <string name="library_album_add_to_playlist_desc">Add all tracks to a playlist</string>
     <string name="library_share_album">Share Album</string>
-    <string name="library_share_album_desc">Share album link or info</string>
     <string name="library_section_details">DETAILS</string>
     <string name="library_section_about">ABOUT</string>
     <string name="library_show_less">Show less</string>
@@ -1152,7 +1059,7 @@
     <string name="tag_editor_musicbrainz_unreachable">Couldn\'t reach MusicBrainz. Check your connection and try again.</string>
     <string name="tag_editor_musicbrainz_off">MusicBrainz is turned off. Turn it on in External Services to use this.</string>
     <string name="tag_editor_heading">Edit Song Details</string>
-    <string name="tag_editor_description">Custom overrides are saved locally for this track</string>
+    <string name="tag_editor_description">Saved in CassetteCat for this song</string>
     <string name="tag_editor_description_batch">Only the fields you change are saved to each song</string>
     <string name="tag_editor_mixed">Mixed</string>
     <string name="library_edit_tags">Edit Tags</string>
@@ -1166,15 +1073,10 @@
     <string name="playlist_delete_confirm_title">Delete “%1$s”?</string>
     <string name="playlist_delete_confirm_message">This can’t be undone.</string>
     <string name="playlist_action_change_cover">Change Cover</string>
-    <string name="playlist_action_change_cover_desc">Customize playlist artwork or emoji</string>
     <string name="playlist_action_download_all">Download All</string>
-    <string name="playlist_action_download_all_desc">Save all playlist tracks for offline listening</string>
     <string name="playlist_action_export">Export as M3U8</string>
-    <string name="playlist_action_export_desc">Save the playlist as a file</string>
     <string name="playlist_action_rename">Rename Playlist</string>
-    <string name="playlist_action_rename_desc">Update playlist title and rules</string>
     <string name="playlist_action_delete">Delete Playlist</string>
-    <string name="playlist_action_delete_desc">Permanently remove this playlist</string>
     <string name="playlist_search_placeholder">Search songs</string>
     <string name="playlist_create_smart">Create Smart Playlist</string>
     <string name="playlist_cover_remove">Remove Cover</string>
@@ -1244,17 +1146,17 @@
     <string name="cover_updated_toast">Album cover updated</string>
     <string name="cover_failed_download_toast">Failed to download cover</string>
     <string name="smart_playlist_top_50_title">Top 50 Most Played</string>
-    <string name="smart_playlist_top_50_desc">Your most listened tracks of all time</string>
+    <string name="smart_playlist_top_50_desc">Your most played songs of all time</string>
     <string name="smart_playlist_recently_added_title">Recently Added</string>
-    <string name="smart_playlist_recently_added_desc">Newest tracks in your library</string>
+    <string name="smart_playlist_recently_added_desc">The newest songs in your library</string>
     <string name="smart_playlist_forgotten_gems_title">Forgotten Gems</string>
-    <string name="smart_playlist_forgotten_gems_desc">Tracks you have not listened to recently</string>
+    <string name="smart_playlist_forgotten_gems_desc">Songs you’ve hardly played</string>
     <string name="smart_playlist_heavy_rotation_title">Heavy Rotation</string>
-    <string name="smart_playlist_heavy_rotation_desc">Your top repeats and favorites</string>
+    <string name="smart_playlist_heavy_rotation_desc">Songs you repeat and like</string>
     <string name="smart_playlist_extended_cuts_title">Extended Mixes</string>
-    <string name="smart_playlist_extended_cuts_desc">Long plays and deep cuts over 5 minutes</string>
+    <string name="smart_playlist_extended_cuts_desc">Songs over 5 minutes</string>
     <string name="smart_playlist_vintage_hits_title">Vintage Classics</string>
-    <string name="smart_playlist_vintage_hits_desc">Tracks released before 2005</string>
+    <string name="smart_playlist_vintage_hits_desc">Songs from before 2005</string>
     <string name="smart_playlist_empty_title">No songs found</string>
     <string name="smart_playlist_duration_hours_minutes">%1$dh %2$dm</string>
     <string name="smart_playlist_duration_minutes">%1$d min</string>
@@ -1282,11 +1184,8 @@
     <string name="album_more_by">More by %1$s</string>
     <string name="artist_photo">Artist photo</string>
     <string name="artist_photo_choose">Choose a photo</string>
-    <string name="artist_photo_choose_desc">Use one from your phone</string>
     <string name="artist_photo_find_again">Find the photo again</string>
-    <string name="artist_photo_find_again_desc">Look the artist up online once more</string>
     <string name="artist_photo_none">Show no photo</string>
-    <string name="artist_photo_none_desc">For when the one found is of someone else</string>
     <string name="artist_unlike">Unlike artist</string>
     <string name="artist_section_recently_added">Recently Added</string>
     <string name="artist_section_all_songs">All Songs</string>
@@ -1328,7 +1227,6 @@
     <string name="liked_empty_title">No liked songs yet</string>
     <string name="liked_empty_message">Tap the heart on any track to keep it here.</string>
     <string name="search_title">Search</string>
-    <string name="search_subtitle">Find songs, artists, albums, and genres</string>
     <string name="search_placeholder">Search songs, artists, albums…</string>
     <string name="search_start_title">Search your library</string>
     <string name="search_start_message">Find songs, artists, albums, and more.</string>
@@ -1342,7 +1240,6 @@
     <string name="downloads_storage_used">%1$s of %2$s used</string>
     <string name="downloads_remove_all_description">Remove all downloads</string>
     <string name="downloads_wifi_only">Wi-Fi only</string>
-    <string name="downloads_wifi_only_description">Wait for Wi-Fi before downloading</string>
     <string name="downloads_liked_title">Download Liked Songs</string>
     <plurals name="downloads_liked_available">
         <item quantity="one">%d remote liked song available for download</item>
@@ -1350,9 +1247,8 @@
     </plurals>
     <string name="downloads_liked_description">Download liked songs</string>
     <string name="downloads_remove_oldest">Remove oldest download</string>
-    <string name="downloads_remove_oldest_description">Deletes your oldest download</string>
     <string name="downloads_storage_limit">Storage limit</string>
-    <string name="downloads_storage_limit_description">Keep downloaded music within %1$s.</string>
+    <string name="downloads_storage_limit_description">Up to %1$s</string>
     <string name="downloads_choose_storage_limit">Choose storage limit</string>
     <string name="downloads_empty_title">No downloads yet</string>
     <string name="downloads_empty_message">Download streamed songs to play them without a connection.</string>
@@ -1384,7 +1280,6 @@
         <item quantity="one">%1$d station found</item>
         <item quantity="other">%1$d stations found</item>
     </plurals>
-    <string name="radio_subtitle">Explore worldwide stations &amp; broadcasts</string>
     <string name="radio_refine_sort">Refine &amp; sort stations</string>
     <string name="radio_add_custom_station">Add custom station</string>
     <string name="radio_search_stations">Search stations…</string>
@@ -1535,16 +1430,12 @@
     <string name="now_playing_share_song_file">Share Song File</string>
     <string name="now_playing_send_original_audio">Send original audio</string>
     <string name="now_playing_edit_details">Edit Details</string>
-    <string name="now_playing_edit_details_description">Title, artist, album, genre &amp; year</string>
     <string name="now_playing_download">Download</string>
-    <string name="now_playing_download_description">Save for offline playback</string>
     <string name="now_playing_credits_details">Credits &amp; details</string>
-    <string name="now_playing_credits_details_description">Release and source metadata</string>
     <string name="now_playing_search_cover">Search Album Cover Online</string>
     <string name="now_playing_search_cover_short">Search Cover Online</string>
-    <string name="now_playing_search_cover_description">Find and apply high-resolution artwork</string>
     <string name="now_playing_moving_cover">Add Moving Cover</string>
-    <string name="now_playing_moving_cover_description">Pick a video, GIF or WebP from your phone for this album</string>
+    <string name="now_playing_moving_cover_description">Video, GIF or WebP</string>
     <string name="now_playing_remove_moving_cover">Remove Moving Cover</string>
     <string name="now_playing_audio_output">Audio output</string>
     <string name="now_playing_eq_badge" translatable="false">EQ</string>
@@ -1562,7 +1453,6 @@
     <string name="now_playing_listening_room_following">Following %1$s</string>
     <string name="now_playing_listening_room_fallback_room">a room</string>
     <string name="now_playing_sleep_timer">Sleep Timer</string>
-    <string name="now_playing_drive_mode_description">Large touch HUD for safe driving</string>
     <string name="now_playing_section_track">Track &amp; Metadata</string>
     <string name="now_playing_section_playback">Playback &amp; Output</string>
     <string name="now_playing_section_features">Features &amp; Modes</string>
@@ -1579,7 +1469,7 @@
         <item quantity="other">%1$+d semitones (%2$.2fx)</item>
     </plurals>
 
-    <string name="listening_room_description">Share playback and the queue only with people on this Wi-Fi. No account, cloud service, analytics, or listening history is sent anywhere.</string>
+    <string name="listening_room_description">Listen together with people on this Wi-Fi. No account needed.</string>
     <plurals name="listening_room_host_status">
         <item quantity="one">Room controls are on this phone • %d connected</item>
         <item quantity="other">Room controls are on this phone • %d connected</item>
@@ -1587,13 +1477,11 @@
     <string name="listening_room_code">Room code: %1$s</string>
     <string name="listening_room_manual_address">If a guest can’t find this room automatically, have them enter: %1$s</string>
     <string name="listening_room_end">End nearby room</string>
-    <string name="listening_room_end_description">Disconnect everyone immediately</string>
     <string name="listening_room_following_host">Following the host’s playback and queue</string>
     <string name="listening_room_leave">Leave room</string>
     <string name="listening_room_sound_timing">Sound Timing</string>
     <string name="listening_room_sound_timing_value">%1$+d ms</string>
     <string name="listening_room_sound_timing_description">If this phone sounds later than the host’s, move it right. If it sounds earlier, move it left. The change takes a few seconds.</string>
-    <string name="listening_room_leave_description">Return to your own playback controls</string>
     <string name="party_join">Join a Party</string>
     <string name="party_join_description">Add songs to a computer\'s Up Next</string>
     <string name="party_pick_computer">Pick the computer having the party. Someone at it has to let you in.</string>
@@ -1617,14 +1505,13 @@
     <string name="party_up_next_empty">Nothing in Up Next yet</string>
     <string name="party_waiting_count">%1$d of %2$d songs waiting</string>
     <string name="party_leave">Leave the Party</string>
-    <string name="party_leave_description">Stop adding songs from this phone</string>
     <string name="listening_room_start">Start a nearby room</string>
-    <string name="listening_room_start_description">Host playback for people on this Wi-Fi</string>
+    <string name="listening_room_start_description">For people on this Wi-Fi</string>
     <string name="listening_room_nearby">Nearby rooms</string>
     <string name="listening_room_join_wifi">Join on this Wi-Fi</string>
     <string name="listening_room_searching">Looking for nearby rooms on this Wi-Fi…</string>
     <string name="listening_room_join_address">Join by address</string>
-    <string name="listening_room_join_address_description">Can’t find the room automatically? Ask the host for the address and code shown on their screen.</string>
+    <string name="listening_room_join_address_description">Ask the host for the address and code on their screen.</string>
     <string name="listening_room_join">Join</string>
     <string name="listening_room_join_title">Join %1$s?</string>
     <string name="listening_room_join_code_message">Enter the room code shown on the host’s phone.</string>
@@ -1644,11 +1531,11 @@
     <string name="credits_year">Year</string>
     <string name="credits_genre">Genre</string>
     <string name="credits_source">Source</string>
-    <string name="credits_missing_fields">Writer, producer, and engineer credits are shown when the active music source supplies them. This track did not include those fields.</string>
+    <string name="credits_missing_fields">Your music source has no writer, producer or engineer credits for this song.</string>
 
     <string name="audio_output_bluetooth_audio">Bluetooth Audio</string>
     <string name="audio_output_bluetooth_device">Bluetooth Device</string>
-    <string name="audio_output_active">Currently active output</string>
+    <string name="audio_output_active">In use</string>
     <string name="audio_output_phone_speaker_description">Built-in phone speaker</string>
     <string name="audio_output_bluetooth_settings">Bluetooth Settings</string>
     <string name="audio_output_connect_bluetooth">Connect Bluetooth Device</string>
@@ -1672,7 +1559,6 @@
         <item quantity="other">%d minutes remaining</item>
     </plurals>
     <string name="sleep_timer_end_current">End of current song</string>
-    <string name="sleep_timer_end_current_description">Stop playback after this song completes</string>
     <string name="sleep_timer_selected">Selected</string>
     <string name="sleep_timer_duration_section">DURATION</string>
     <plurals name="sleep_timer_duration_minutes">
@@ -1703,7 +1589,7 @@
     <string name="lrclib_contribute">Contribute to LRCLIB</string>
     <string name="lrclib_contribute_description">Share with the open-source global lyrics database</string>
     <string name="lrclib_applied_and_contributed">Lyrics applied and contributed to LRCLIB</string>
-    <string name="lrclib_applied_locally">Lyrics applied locally</string>
+    <string name="lrclib_applied_locally">Lyrics saved</string>
     <string name="lrclib_publishing">Publishing…</string>
     <string name="lrclib_save_apply">Save &amp; Apply Lyrics</string>
     <string name="lrclib_add_custom">Add Custom</string>
@@ -1736,10 +1622,8 @@
     <string name="sleep_timer_fade_title">Gentle volume fade out</string>
     <string name="sleep_timer_fade_description">Fades out over the last %1$ds</string>
     <string name="sleep_timer_fade_duration">Fade-out Duration</string>
-    <string name="sleep_timer_fade_duration_description">How long the fade takes</string>
     <string name="sleep_timer_seconds_short">%1$ds</string>
     <string name="sleep_timer_finish_song">Wait for song to finish</string>
-    <string name="sleep_timer_finish_song_description">Let the current song finish first</string>
     <string name="sleep_timer_active_section">Active timer</string>
     <string name="sleep_timer_active">Sleep timer is on</string>
     <string name="sleep_timer_turn_off">Turn off</string>
@@ -1764,10 +1648,9 @@
     <string name="equalizer_mode">Mode</string>
     <string name="equalizer_mode_simple">Simple</string>
     <string name="equalizer_mode_advanced">Advanced</string>
-    <string name="equalizer_mode_simple_description">Ten sliders with ready presets</string>
-    <string name="equalizer_mode_advanced_description">Up to ten filters you shape</string>
+    <string name="equalizer_mode_simple_description">Ten sliders and presets</string>
+    <string name="equalizer_mode_advanced_description">Up to ten filters</string>
     <string name="equalizer_per_output">Separate for Each Output</string>
-    <string name="equalizer_per_output_description">Each output keeps its own settings</string>
     <string name="equalizer_curve_hint">Drag a point to set its frequency and gain. Pinch it to make it narrower or wider.</string>
     <string name="equalizer_curve_empty">No filters yet. Add one, or import a headphone correction file.</string>
     <plurals name="equalizer_curve_description">
@@ -1778,9 +1661,7 @@
     <string name="equalizer_select_filter">Select filter %1$d</string>
     <string name="equalizer_filters_section">FILTERS</string>
     <string name="equalizer_filter_remove">Remove Filter</string>
-    <string name="equalizer_filter_remove_description">Take this filter off the curve</string>
     <string name="equalizer_filter_type">Type</string>
-    <string name="equalizer_filter_type_description">One range, or all lows or highs</string>
     <string name="equalizer_filter_frequency">Frequency</string>
     <string name="equalizer_filter_gain">Gain</string>
     <string name="equalizer_filter_width">Width</string>
@@ -1791,13 +1672,9 @@
     <string name="equalizer_prevent_clipping_description">Turns down to avoid distortion</string>
     <string name="equalizer_clipping_beyond_preamp">The biggest boost is more than the preamp can lower, so loud songs may still distort.</string>
     <string name="equalizer_add_filter">Add Filter</string>
-    <string name="equalizer_add_filter_description">Starts at 1 kHz, move it anywhere</string>
     <string name="equalizer_import">Import Filters</string>
-    <string name="equalizer_import_description">Load a headphone or EQ text file</string>
     <string name="equalizer_export">Export Filters</string>
-    <string name="equalizer_export_description">Save as a file for the desktop app</string>
     <string name="equalizer_clear">Clear All Filters</string>
-    <string name="equalizer_clear_description">Start again from a flat curve</string>
     <string name="equalizer_import_no_filters">That file has no Filter lines to import.</string>
     <string name="equalizer_import_too_large">That file is too large to be an equalizer file.</string>
     <string name="equalizer_exported">Filters exported.</string>
@@ -1816,7 +1693,7 @@
     <string name="equalizer_save_dialog_placeholder">e.g. Bass Boost Max, Vocal Clarity</string>
 
     <string name="equalizer_calibration_title">Headphone Calibration</string>
-    <string name="equalizer_calibration_description">Headphone corrections from AutoEq</string>
+    <string name="equalizer_calibration_description">From AutoEq</string>
     <string name="equalizer_search_placeholder">Search brand or model (e.g. Sony, HD 600)…</string>
     <string name="equalizer_selected">Selected</string>
     <string name="equalizer_delete_preset">Delete preset</string>
@@ -1826,7 +1703,7 @@
     <!-- Scrobbling -->
     <string name="scrobbling_title">Scrobbling</string>
     <string name="scrobbling_services_label">Scrobbler Services</string>
-    <string name="scrobbling_description">Automatically submit your listening history, live now-playing status and the songs you like to your scrobbling profiles.</string>
+    <string name="scrobbling_description">Sends what you play and like to your accounts.</string>
 
     <string name="scrobbling_listenbrainz_name" translatable="false">ListenBrainz</string>
     <string name="scrobbling_listenbrainz_section" translatable="false">LISTENBRAINZ</string>
@@ -1853,7 +1730,7 @@
     <string name="scrobbling_disconnect_message">New plays and likes won’t be sent to it, and you’ll have to sign in again to reconnect. What’s already on your account stays.</string>
 
     <string name="scrobbling_listenbrainz_dialog_title">Connect ListenBrainz</string>
-    <string name="scrobbling_listenbrainz_dialog_description">Paste your ListenBrainz User Token to enable scrobbling.</string>
+    <string name="scrobbling_listenbrainz_dialog_description">Paste your user token from ListenBrainz.</string>
     <string name="scrobbling_user_token">User Token</string>
     <string name="scrobbling_get_listenbrainz_token">Get user token from ListenBrainz website</string>
     <string name="scrobbling_token_invalid">Invalid user token</string>
@@ -1862,9 +1739,9 @@
     <string name="downloads_not_in_library">Not in your library right now</string>
 
     <string name="scrobbling_librefm_dialog_title">Connect Libre.fm</string>
-    <string name="scrobbling_librefm_dialog_description">Log in with your Libre.fm account credentials.</string>
+    <string name="scrobbling_librefm_dialog_description">Sign in with your Libre.fm account.</string>
     <string name="scrobbling_lastfm_dialog_title">Connect Last.fm</string>
-    <string name="scrobbling_lastfm_dialog_description">Log in with your Last.fm account credentials.</string>
+    <string name="scrobbling_lastfm_dialog_description">Sign in with your Last.fm account.</string>
     <string name="scrobbling_username">Username</string>
     <string name="scrobbling_password">Password</string>
     <string name="scrobbling_auth_failed">Authentication failed. Check your username and password.</string>
@@ -2091,7 +1968,7 @@
     <string name="stats_view_year">Open %1$d in Rewind</string>
     <string name="stats_import">Import listening history</string>
     <string name="stats_import_message">Bring in the plays you made elsewhere. Ask your music service for a copy of your data, then choose the zip or files it sends.</string>
-    <string name="stats_import_note">Read on this phone and never sent anywhere. Plays already in your record are skipped, so importing again is safe.</string>
+    <string name="stats_import_note">Read only on this phone. Plays you already have are skipped.</string>
     <string name="import_spotify">Spotify</string>
     <string name="import_spotify_where">Account, Privacy settings, Extended streaming history</string>
     <string name="import_apple_music">Apple Music</string>
@@ -2214,7 +2091,6 @@
 
     <!-- About and legal -->
     <string name="about_title">About &amp; Legal</string>
-    <string name="about_subtitle">Privacy, permissions and sources</string>
     <string name="about_version">v%1$s</string>
 
     <string name="about_audio_engine_title">Audio Engine &amp; Hi-Fi DSP</string>
@@ -2241,7 +2117,7 @@
 
     <string name="about_permissions_title">Permissions Used</string>
     <string name="about_permission_music_title">Music &amp; Audio</string>
-    <string name="about_permission_music_description">Needed to find and play your songs</string>
+    <string name="about_permission_music_description">To find and play your songs</string>
     <string name="about_permission_notifications_title">Notifications</string>
     <string name="about_permission_notifications_description">Optional. For playback controls</string>
     <string name="about_permission_wifi_title">Nearby Wi-Fi Devices</string>
@@ -2252,7 +2128,7 @@
     <string name="about_permission_bluetooth_description">Optional. Only shows your speaker’s name</string>
 
     <string name="about_feedback_title">Feedback &amp; Open Source</string>
-    <string name="about_feedback_body">Found a bug, want to request a feature, or explore the source code? CassetteCat is free and open source software licensed under GNU GPL v3.0.</string>
+    <string name="about_feedback_body">CassetteCat is free and open source (GNU GPL v3.0). Report bugs or suggest features on GitHub.</string>
     <string name="about_website">Official Website</string>
     <string name="about_privacy_policy">Privacy Policy</string>
     <string name="about_terms">Terms of Service</string>
@@ -2271,59 +2147,59 @@
 
     <string name="credits_services_section">SERVICES &amp; DATA</string>
     <string name="credits_lrclib" translatable="false">LRCLIB</string>
-    <string name="credits_lrclib_description">Real-time synchronized and plain lyrics (lrclib.net)</string>
+    <string name="credits_lrclib_description">Lyrics (lrclib.net)</string>
     <string name="credits_deezer" translatable="false">Deezer</string>
-    <string name="credits_deezer_description">Artist photos and high-resolution album artwork (deezer.com)</string>
+    <string name="credits_deezer_description">Artist photos and album covers (deezer.com)</string>
     <string name="credits_itunes" translatable="false">Apple iTunes Search API</string>
-    <string name="credits_itunes_description">Official high-resolution album artwork catalog (itunes.apple.com)</string>
+    <string name="credits_itunes_description">Album covers (itunes.apple.com)</string>
     <string name="credits_audiodb" translatable="false">TheAudioDB</string>
-    <string name="credits_audiodb_description">Fallback artist images and biographies (theaudiodb.com)</string>
+    <string name="credits_audiodb_description">Artist photos and bios (theaudiodb.com)</string>
     <string name="credits_radio_browser" translatable="false">Radio Browser</string>
-    <string name="credits_radio_browser_description">Community-run internet radio station directory (radio-browser.info)</string>
+    <string name="credits_radio_browser_description">Radio stations (radio-browser.info)</string>
     <string name="credits_wikipedia" translatable="false">Wikipedia &amp; Wikimedia</string>
-    <string name="credits_wikipedia_description">Artist biographies and album background (CC BY-SA 4.0)</string>
+    <string name="credits_wikipedia_description">Artist and album info (CC BY-SA 4.0)</string>
     <string name="credits_musicbrainz" translatable="false">MusicBrainz</string>
-    <string name="credits_musicbrainz_description">Open music encyclopedia and metadata references</string>
+    <string name="credits_musicbrainz_description">Song and album details</string>
     <string name="credits_cover_art_archive" translatable="false">Cover Art Archive</string>
-    <string name="credits_cover_art_archive_description">Archival CD and vinyl cover scans (Internet Archive &amp; MusicBrainz)</string>
+    <string name="credits_cover_art_archive_description">Album covers (Internet Archive &amp; MusicBrainz)</string>
     <string name="credits_listenbrainz" translatable="false">ListenBrainz</string>
-    <string name="credits_listenbrainz_description">Open scrobbling platform and CC0 listening data</string>
+    <string name="credits_listenbrainz_description">Scrobbling and listening data (CC0)</string>
     <string name="credits_librefm" translatable="false">Libre.fm</string>
-    <string name="credits_librefm_description">Free software music scrobbling network (GNU FM)</string>
+    <string name="credits_librefm_description">Scrobbling (GNU FM)</string>
     <string name="credits_lastfm" translatable="false">Last.fm</string>
-    <string name="credits_lastfm_description">Scrobbling through the Last.fm API</string>
+    <string name="credits_lastfm_description">Scrobbling</string>
     <string name="credits_subsonic" translatable="false">Subsonic API</string>
-    <string name="credits_subsonic_description">Open streaming protocol for Navidrome, Gonic, and Subsonic servers</string>
+    <string name="credits_subsonic_description">Navidrome, gonic and other servers</string>
     <string name="credits_jellyfin" translatable="false">Jellyfin API</string>
-    <string name="credits_jellyfin_description">Free software media streaming system and server protocol</string>
+    <string name="credits_jellyfin_description">Media server</string>
     <string name="credits_github" translatable="false">GitHub</string>
-    <string name="credits_github_description">Release update checks (github.com)</string>
+    <string name="credits_github_description">App updates (github.com)</string>
 
     <string name="credits_audio_section">CORE AUDIO &amp; ARCHITECTURE</string>
     <string name="credits_autoeq" translatable="false">AutoEq</string>
-    <string name="credits_autoeq_description">Calibrated headphone equalizer response curves by Jaakko Pasanen</string>
+    <string name="credits_autoeq_description">Headphone corrections by Jaakko Pasanen</string>
     <string name="credits_media3" translatable="false">AndroidX Media3 (ExoPlayer)</string>
-    <string name="credits_media3_description">Audio streaming, session management, and offline cache</string>
+    <string name="credits_media3_description">Playback and downloads</string>
     <string name="credits_audiofx" translatable="false">Android AudioFX</string>
-    <string name="credits_audiofx_description">Parametric equalizer, bass boost, and virtualizer DSP</string>
+    <string name="credits_audiofx_description">Equalizer and bass boost</string>
     <string name="credits_kotlinx" translatable="false">KotlinX Coroutines &amp; Serialization</string>
-    <string name="credits_kotlinx_description">Asynchronous flows, reactive state, and JSON persistence</string>
+    <string name="credits_kotlinx_description">Coroutines and JSON</string>
     <string name="credits_datastore" translatable="false">Jetpack DataStore</string>
-    <string name="credits_datastore_description">Local-first atomic persistence and data stores</string>
+    <string name="credits_datastore_description">Saved settings</string>
     <string name="credits_okhttp" translatable="false">OkHttp</string>
-    <string name="credits_okhttp_description">HTTP client for lyrics, artwork, and streaming</string>
+    <string name="credits_okhttp_description">Network requests</string>
 
     <string name="credits_design_section">DESIGN &amp; TYPOGRAPHY</string>
     <string name="credits_lucide" translatable="false">Lucide Icons</string>
-    <string name="credits_lucide_description">Open-source iconography (lucide.dev, ISC License)</string>
+    <string name="credits_lucide_description">Icons (lucide.dev, ISC License)</string>
     <string name="credits_simple_icons" translatable="false">Simple Icons</string>
-    <string name="credits_simple_icons_description">Brand SVG icons (simpleicons.org, CC0 1.0)</string>
+    <string name="credits_simple_icons_description">Brand icons (simpleicons.org, CC0 1.0)</string>
     <string name="credits_ibm_plex" translatable="false">IBM Plex (Sans &amp; Mono)</string>
-    <string name="credits_ibm_plex_description">Designed by Mike Abbink and Bold Monday for IBM (OFL 1.1)</string>
+    <string name="credits_ibm_plex_description">By Mike Abbink and Bold Monday for IBM (OFL 1.1)</string>
     <string name="credits_space_grotesk" translatable="false">Space Grotesk</string>
-    <string name="credits_space_grotesk_description">Display typeface by Florian Karsten (OFL 1.1)</string>
+    <string name="credits_space_grotesk_description">By Florian Karsten (OFL 1.1)</string>
     <string name="credits_compose" translatable="false">Jetpack Compose &amp; Material 3</string>
-    <string name="credits_compose_description">Declarative Android UI toolkit and dynamic theming</string>
+    <string name="credits_compose_description">User interface</string>
 
     <string name="credits_license_section">OPEN SOURCE LICENSE</string>
     <string name="credits_gpl" translatable="false">GNU General Public License v3.0</string>

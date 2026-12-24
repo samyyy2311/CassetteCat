@@ -63,7 +63,6 @@ fun AboutLegalScreen(
         PageHeader(
             stringResource(AppR.string.about_title),
             onBack,
-            subtitle = stringResource(AppR.string.about_subtitle),
             subtitleStyle = MaterialTheme.typography.bodySmall
         )
 

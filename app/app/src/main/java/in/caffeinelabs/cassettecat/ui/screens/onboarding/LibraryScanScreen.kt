@@ -92,7 +92,6 @@ fun LibraryScanScreen(
             SettingsDivider(startPadding = 0.dp, endPadding = 0.dp)
             ServerRow(
                 title = stringResource(AppR.string.settings_jellyfin_name),
-                subtitle = stringResource(AppR.string.settings_jellyfin_description),
                 config = settings.jellyfin,
                 onConnect = { onConnectServer(StreamingProtocol.JELLYFIN) },
                 onDisconnect = { settingsViewModel.disconnect(StreamingProtocol.JELLYFIN) },
@@ -127,19 +126,16 @@ fun FolderScanConfigBody(
     Column(modifier = modifier) {
         ScanModeOption(
             title = stringResource(AppR.string.onboarding_library_all_music_title),
-            description = stringResource(AppR.string.onboarding_library_all_music_description),
             selected = config.mode == FolderFilterMode.NONE,
             onClick = { onSetMode(FolderFilterMode.NONE) }
         )
         ScanModeOption(
             title = stringResource(AppR.string.onboarding_library_selected_folders_title),
-            description = stringResource(AppR.string.onboarding_library_selected_folders_description),
             selected = config.mode == FolderFilterMode.WHITELIST,
             onClick = { onSetMode(FolderFilterMode.WHITELIST) }
         )
         ScanModeOption(
             title = stringResource(AppR.string.onboarding_library_excluded_folders_title),
-            description = stringResource(AppR.string.onboarding_library_excluded_folders_description),
             selected = config.mode == FolderFilterMode.BLACKLIST,
             onClick = { onSetMode(FolderFilterMode.BLACKLIST) }
         )
@@ -184,7 +180,7 @@ fun FolderScanConfigBody(
 }
 
 @Composable
-private fun ScanModeOption(title: String, description: String, selected: Boolean, onClick: () -> Unit) {
+private fun ScanModeOption(title: String, description: String? = null, selected: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -203,11 +199,13 @@ private fun ScanModeOption(title: String, description: String, selected: Boolean
         Spacer(Modifier.width(16.dp))
         Column {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (description != null) {
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

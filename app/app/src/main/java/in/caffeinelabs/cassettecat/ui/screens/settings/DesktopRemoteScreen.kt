@@ -124,7 +124,6 @@ fun DesktopRemoteScreen(
                 if (!state.disconnected) {
                     ActionRow(
                         title = stringResource(AppR.string.desktop_remote_disconnect),
-                        subtitle = stringResource(AppR.string.desktop_remote_disconnect_description),
                         iconRes = R.drawable.lucide_ic_unplug,
                         onClick = desktop::disconnect
                     )
@@ -132,7 +131,6 @@ fun DesktopRemoteScreen(
                 }
                 ActionRow(
                     title = stringResource(AppR.string.desktop_remote_forget),
-                    subtitle = stringResource(AppR.string.desktop_remote_forget_description),
                     iconRes = R.drawable.lucide_ic_x,
                     onClick = { confirmingForget = true }
                 )
@@ -387,7 +385,6 @@ fun DeviceConnectSheet(
                     SettingsDivider()
                     ActionRow(
                         title = stringResource(AppR.string.desktop_remote_disconnect),
-                        subtitle = stringResource(AppR.string.desktop_remote_disconnect_description),
                         iconRes = R.drawable.lucide_ic_unplug,
                         onClick = {
                             desktop.disconnect()
