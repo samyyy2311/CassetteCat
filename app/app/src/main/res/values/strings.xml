@@ -337,6 +337,7 @@
     <string name="server_app_key">App key</string>
     <string name="server_app_key_description">Make a key for this phone in your server’s settings. The app keeps the key, never your password, and you can revoke it there at any time.</string>
     <string name="server_away_no_answer">The away address didn’t answer. CassetteCat will try it when you’re away.</string>
+    <string name="server_untrusted_title">Server certificate not trusted</string>
     <string name="server_away_untrusted_title">Away address certificate not trusted</string>
     <string name="server_away_untrusted_subtitle">CassetteCat can’t use %1$s until you trust its certificate.</string>
     <string name="server_trust">Trust</string>
@@ -1301,6 +1302,8 @@
     <string name="library_no_music_title">No music found</string>
     <string name="library_no_music_message">Pull down to rescan, or check your library scan folders.</string>
     <string name="library_server_unreachable">Couldn’t reach the server. Check your connection and refresh.</string>
+    <string name="library_server_different">A different server is answering at this address. If you changed your server, disconnect it in Settings and sign in again.</string>
+    <string name="library_server_untrusted">CassetteCat needs you to trust this server’s certificate again. Go to Settings and tap Server certificate not trusted.</string>
     <string name="library_server_unreachable_kept">Couldn’t reach the server, so these are its songs from the last time it answered.</string>
     <plurals name="library_albums_missing">
         <item quantity="one">%1$d album couldn’t be loaded</item>

@@ -173,6 +173,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.ui.screens.library.isExtendedCut
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.isSeekablePlayback
 import `in`.caffeinelabs.cassettecat.data.streaming.pictureBytes
+import `in`.caffeinelabs.cassettecat.data.streaming.isPinnedAt
 import `in`.caffeinelabs.cassettecat.data.streaming.pinsWithout
 import okhttp3.ResponseBody.Companion.asResponseBody
 import `in`.caffeinelabs.cassettecat.data.device.DesktopAddress
@@ -2186,6 +2187,31 @@ class CoreLogicTest {
     }
 
     @Test
+    fun aSavedCertificateIsTrustedOnlyAtItsServer() {
+        val pins = setOf("home.example.com AA", "BB")
+        assertTrue(isPinnedAt("Home.example.com", "AA", pins))
+        assertFalse(isPinnedAt("other.example.com", "AA", pins))
+        assertFalse(isPinnedAt("home.example.com", "BB", pins))
+    }
+
+    @Test
+    fun otherServerSoftwareIsNotTheSubsonicServerSignedInTo() {
+        val home = "http://192.168.1.5:4533"
+        val away = "https://music.example.com"
+        fun tag(kind: String) = "<subsonic-response status=\"failed\" type=\"$kind\">"
+        fun pick(vararg answers: Pair<String, String>) =
+            ServerAddresses.pickSubsonicAddress(listOf(home, away), "navidrome", answers.toMap()::get)
+        assertEquals(ServerAddresses.Picked(home, true), pick(home to tag("navidrome")))
+        assertEquals(ServerAddresses.Picked(away, true), pick(home to tag("gonic"), away to tag("navidrome")))
+        assertEquals(ServerAddresses.Picked(away, false), pick(home to tag("gonic")))
+        assertEquals(ServerAddresses.Picked(home, false), pick(away to tag("gonic")))
+        assertEquals(ServerAddresses.Picked(home, true), pick(home to "<subsonic-response status=\"failed\">"))
+        assertEquals(ServerAddresses.Picked(null, false), pick(home to tag("gonic"), away to tag("gonic")))
+        assertNull(pick())
+        assertEquals(ServerAddresses.Picked(null, false), ServerAddresses.pickSubsonicAddress(listOf(home), "navidrome", mapOf(home to tag("gonic"))::get))
+    }
+
+    @Test
     fun oddFilesAndVersionsAreRead() {
         assertEquals(listOf("/a.mp3"), parseM3u("\uFEFF#EXTM3U\n/a.mp3").map { it.path })
         assertEquals(null, parseGainDb("NaN dB"))
@@ -2234,6 +2260,7 @@ class CoreLogicTest {
         val ping = """<subsonic-response xmlns="x" status="failed" type="navidrome" serverVersion="0.5">"""
         assertEquals(ping, ServerAddresses.serverIdentity(StreamingProtocol.SUBSONIC, "$ping<error code=\"10\"/></subsonic-response>"))
         assertNull(ServerAddresses.serverIdentity(StreamingProtocol.SUBSONIC, "<html>Router</html>"))
+        assertNull(ServerAddresses.serverIdentity(StreamingProtocol.SUBSONIC, "<html>What subsonic-response means</html>"))
     }
 
     @Test

@@ -25,7 +25,10 @@ import `in`.caffeinelabs.cassettecat.data.settings.DefaultSortMetric
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
+import `in`.caffeinelabs.cassettecat.data.streaming.DifferentServerException
+import `in`.caffeinelabs.cassettecat.data.streaming.findUntrustedCertificateCause
 import `in`.caffeinelabs.cassettecat.data.streaming.isSameAccountAs
+import `in`.caffeinelabs.cassettecat.data.streaming.isStill
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
@@ -445,8 +448,13 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         loadedWarnings = results.mapNotNull { (label, result) ->
             val missing = result.getOrNull()?.missingAlbums ?: 0
             result.exceptionOrNull()?.let {
-                val reason = if (label == "Local") it.message ?: it::class.simpleName ?: "couldn't connect"
-                    else resources.getString(if (kept[label].isNullOrEmpty()) R.string.library_server_unreachable else R.string.library_server_unreachable_kept)
+                val reason = when {
+                    label == "Local" -> it.message ?: it::class.simpleName ?: "couldn't connect"
+                    it is DifferentServerException -> resources.getString(R.string.library_server_different)
+                    it.findUntrustedCertificateCause() != null -> resources.getString(R.string.library_server_untrusted)
+                    kept[label].isNullOrEmpty() -> resources.getString(R.string.library_server_unreachable)
+                    else -> resources.getString(R.string.library_server_unreachable_kept)
+                }
                 "$label: $reason"
             }
                 ?: if (missing > 0) {
@@ -464,7 +472,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             // A stale library would put its likes on the new server's songs.
             val server = source.server?.let(servers::get)
             if (server != null && songs != null) serverLikes.withLock {
-                if (serverRepository.config(source.server).first() == server) runCatching {
+                if (serverRepository.config(source.server).first().isStill(server)) runCatching {
                     val ids = songs.mapTo(HashSet()) { it.id }
                     val onServer = songs.filter { it.isFavorite }.mapTo(HashSet()) { it.id }
                     // Songs missing from the list couldn't be found again after a change of server. Looked for first,
@@ -497,7 +505,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                     if (serverRepository.config(protocol).first() != server) return@launch
                     if (id !in favoritesRepository.likesToAddOnServer()) return@forEach
                     runCatching { id in onServer || source.repository.setFavorite(id, true, server) }
-                        .onSuccess { sent -> if (sent && serverRepository.config(protocol).first() == server) favoritesRepository.likeAddedOnServer(id) }
+                        .onSuccess { sent -> if (sent && serverRepository.config(protocol).first().isStill(server)) favoritesRepository.likeAddedOnServer(id) }
                         .onFailure { if (it is CancellationException) throw it else if (it is IOException) return@launch }
                 }
             }

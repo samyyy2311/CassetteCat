@@ -274,7 +274,7 @@ fun SettingsScreen(
                 onConnect = { onConnectServer(StreamingProtocol.SUBSONIC) },
                 onDisconnect = { viewModel.disconnect(StreamingProtocol.SUBSONIC) }
             )
-            UntrustedAwayRow(StreamingProtocol.SUBSONIC)
+            UntrustedServerRow(StreamingProtocol.SUBSONIC, uiState.subsonic)
             SettingsDivider()
             ServerRow(
                 title = stringResource(AppR.string.settings_jellyfin_name),
@@ -295,7 +295,7 @@ fun SettingsScreen(
                 onConnect = { onConnectServer(StreamingProtocol.JELLYFIN) },
                 onDisconnect = { viewModel.disconnect(StreamingProtocol.JELLYFIN) }
             )
-            UntrustedAwayRow(StreamingProtocol.JELLYFIN)
+            UntrustedServerRow(StreamingProtocol.JELLYFIN, uiState.jellyfin)
             SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.scrobbling_title),

@@ -30,9 +30,8 @@ class SubsonicApiClient(serverUrl: String, private val signIn: SubsonicSignIn) {
     private val salt = UUID.randomUUID().toString().replace("-", "").take(12)
     private val token: String by lazy { md5Hex((signIn as SubsonicSignIn.Password).password + salt) }
 
-    suspend fun ping() {
-        get("ping.view")
-    }
+    /** The name of the server software, which only OpenSubsonic servers give. */
+    suspend fun ping(): String? = get("ping.view").type?.ifEmpty { null }
 
     suspend fun getAllAlbumIds(): List<String> {
         val ids = mutableListOf<String>()

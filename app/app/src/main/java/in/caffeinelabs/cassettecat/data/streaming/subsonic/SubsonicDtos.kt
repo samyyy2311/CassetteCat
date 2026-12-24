@@ -9,6 +9,7 @@ data class SubsonicEnvelope(@SerialName("subsonic-response") val response: Subso
 @Serializable
 data class SubsonicResponse(
     val status: String,
+    val type: String? = null,
     val error: SubsonicError? = null,
     val albumList2: SubsonicAlbumList2? = null,
     val album: SubsonicAlbum? = null,

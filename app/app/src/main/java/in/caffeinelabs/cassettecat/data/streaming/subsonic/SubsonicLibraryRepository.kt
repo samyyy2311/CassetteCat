@@ -31,6 +31,11 @@ class SubsonicLibraryRepository(
     override suspend fun load(): LibraryLoad {
         val client = client() ?: return LibraryLoad(emptyList())
         val (albums, missing) = loadEach(client.getAllAlbumIds(), client::getAlbum)
+        val config = serverRepository.config(StreamingProtocol.SUBSONIC).first()
+        // It took the sign-in, so it's the right server.
+        if (config.serverId == null) runCatching { client.ping() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()?.let { serverRepository.learnServerId(StreamingProtocol.SUBSONIC, config, it) }
         return LibraryLoad(albums.flatMap { album -> album.song.map { it.toSong(client, album) } }, missing)
     }
 

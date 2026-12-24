@@ -24,6 +24,8 @@ import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+class DifferentServerException : IOException("No address answers as the server signed in to")
+
 object ServerAddresses {
     private class Server(val protocol: StreamingProtocol, val home: String, val away: String, val active: String?)
 
@@ -37,21 +39,19 @@ object ServerAddresses {
     private val _offline = MutableStateFlow<Set<StreamingProtocol>>(emptySet())
 
     val offline: StateFlow<Set<StreamingProtocol>> = _offline.asStateFlow()
-    private val _untrustedAway = MutableStateFlow<Map<StreamingProtocol, UntrustedCertificateException>>(emptyMap())
+    private val _untrusted = MutableStateFlow<Map<StreamingProtocol, UntrustedCertificateException>>(emptyMap())
 
-    val untrustedAway: StateFlow<Map<StreamingProtocol, UntrustedCertificateException>> = _untrustedAway.asStateFlow()
+    val untrusted: StateFlow<Map<StreamingProtocol, UntrustedCertificateException>> = _untrusted.asStateFlow()
 
-    fun rewrite(url: String): String = target(url) ?: url
-
-    /** Null when every address of the server answers as a different one, so nothing may be sent to it. */
-    private fun target(url: String): String? {
+    /** Throws when every address of the server answers as a different one, so nothing may be sent to it. */
+    fun rewrite(url: String): String {
         // The away address is outside the home network, so blackout keeps each server on its home one.
         if (blackoutActive) return url
         // Longest match, as two servers can share a host under different paths.
         val (server, base) = servers.flatMap { server -> listOf(server.home, server.away).filter { it.isNotEmpty() }.map { server to it } }
             .filter { (_, base) -> startsWithBase(url, base) }
             .maxByOrNull { (_, base) -> base.length } ?: return url
-        val active = server.active ?: return null
+        val active = server.active ?: throw DifferentServerException()
         return if (base == active) url else active + url.substring(base.length)
     }
 
@@ -102,18 +102,20 @@ object ServerAddresses {
             val config = repository.config(protocol).first()
             val home = normalizedBase(config.serverUrl)
             val away = normalizedBase(config.awayUrl)
-            if (_untrustedAway.value[protocol]?.host != away.toHttpUrlOrNull()?.host || !config.connected) noteAwayCertificate(protocol, null)
+            if (!config.connected || _untrusted.value[protocol]?.host !in listOf(home, away).map(::hostOf)) noteUntrusted(protocol, null)
             if (!config.connected || home.isBlank()) return@mapNotNull null
             val identities = mutableMapOf<String, String?>()
             var untrusted: UntrustedCertificateException? = null
-            val picked = pickAddress(byHomeNetworkFirst(listOfNotNull(home, away.ifBlank { null })), config.serverId) { base ->
-                identities.getOrPut(base) {
-                    runCatching { identityAt(protocol, base) }
-                        .onFailure { if (base == away) untrusted = it.findUntrustedCertificateCause() }
-                        .getOrNull()
-                }
+            fun identity(base: String) = identities.getOrPut(base) {
+                runCatching { identityAt(protocol, base) }
+                    .onFailure { untrusted = untrusted ?: it.findUntrustedCertificateCause() }
+                    .getOrNull()
             }
-            if (away in identities) noteAwayCertificate(protocol, untrusted)
+            val addresses = byHomeNetworkFirst(listOfNotNull(home, away.ifBlank { null }))
+            val picked = if (protocol == StreamingProtocol.SUBSONIC && config.serverId != null) pickSubsonicAddress(addresses, config.serverId, ::identity)
+                else pickAddress(addresses, config.serverId, ::identity)
+            // One not asked this time may still be untrusted.
+            if (untrusted != null || _untrusted.value[protocol]?.host in identities.keys.map(::hostOf)) noteUntrusted(protocol, untrusted)
             val checked = identities.entries.firstOrNull { (base, id) -> id != null && base.startsWith("https:") }?.value
             if (protocol == StreamingProtocol.JELLYFIN && config.serverId == null && checked != null) repository.learnServerId(protocol, config, checked)
             val found = picked?.address
@@ -175,6 +177,18 @@ object ServerAddresses {
         return Picked(if (found == expected) first else other, answers = true)
     }
 
+    /**
+     * Subsonic servers have no id, so an address naming other server software than [kind] is turned away. One naming none
+     * isn't, as a server can leave it out when it isn't signed in to.
+     */
+    internal fun pickSubsonicAddress(addresses: List<String>, kind: String, identity: (String) -> String?): Picked? {
+        pickAddress(addresses, null) { address -> identity(address)?.takeIf { (subsonicKind(it) ?: kind) == kind } }?.let { return it }
+        val quiet = addresses.filter { identity(it) == null }
+        return if (quiet.size == addresses.size) null else Picked(quiet.firstOrNull(), answers = false)
+    }
+
+    private fun subsonicKind(identity: String): String? = SUBSONIC_KIND.find(identity)?.groupValues?.get(1)
+
     // The body is read because a home address on another network can be a router.
     private fun identityAt(protocol: StreamingProtocol, base: String): String? {
         val path = if (protocol == StreamingProtocol.JELLYFIN) "/System/Info/Public" else "/rest/ping.view"
@@ -185,15 +199,14 @@ object ServerAddresses {
     internal fun serverIdentity(protocol: StreamingProtocol, body: String): String? = when {
         protocol == StreamingProtocol.JELLYFIN ->
             if ("\"ServerName\"" in body) JELLYFIN_ID.find(body)?.groupValues?.get(1).orEmpty() else null
-        "subsonic-response" in body -> SUBSONIC_RESPONSE.find(body)?.value ?: "subsonic-response"
-        else -> null
+        else -> SUBSONIC_RESPONSE.find(body)?.value
     }
 
-    private fun noteAwayCertificate(protocol: StreamingProtocol, untrusted: UntrustedCertificateException?) =
-        _untrustedAway.update { if (untrusted?.host != null) it + (protocol to untrusted) else it - protocol }
+    private fun noteUntrusted(protocol: StreamingProtocol, untrusted: UntrustedCertificateException?) =
+        _untrusted.update { if (untrusted?.host != null) it + (protocol to untrusted) else it - protocol }
 
-    fun awayCertificateTrusted(protocol: StreamingProtocol) {
-        noteAwayCertificate(protocol, null)
+    fun certificateTrusted(protocol: StreamingProtocol) {
+        noteUntrusted(protocol, null)
         checkAgain()
     }
 
@@ -216,7 +229,7 @@ object ServerAddresses {
             val request = chain.request()
             if (request.tag(Probe::class.java) != null) return chain.proceed(request)
             val url = request.url.toString()
-            val rewritten = target(url) ?: throw IOException("No address answers as the server signed in to")
+            val rewritten = rewrite(url)
             return chain.proceed(if (rewritten == url) request else request.newBuilder().url(rewritten).build())
         }
     }
@@ -235,6 +248,7 @@ object ServerAddresses {
 
     private val JELLYFIN_ID = Regex(""""Id"\s*:\s*"([^"]*)"""")
     private val SUBSONIC_RESPONSE = Regex("<subsonic-response[^>]*>")
+    private val SUBSONIC_KIND = Regex("""\stype="([^"]+)"""")
     private const val MAX_PROBE_BYTES = 64L * 1024
     private const val SETTLE_MS = 1_000L
     private const val OFFLINE_AFTER_MISSES = 2
