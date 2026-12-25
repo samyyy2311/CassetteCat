@@ -255,6 +255,11 @@ fun QueueList(
                         dismissed = false
                     }
                 }
+                // Not on the dragged row, which follows the finger, and no fade out, as a swiped row has already gone.
+                Box(
+                    if (isDragging) Modifier.zIndex(1f)
+                    else Modifier.animateItem(fadeOutSpec = null)
+                ) {
                 AnimatedVisibility(
                     visible = !dismissed,
                     exit = shrinkVertically(
@@ -307,7 +312,6 @@ fun QueueList(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .zIndex(if (isDragging) 1f else 0f)
                             .graphicsLayer { translationY = if (isDragging) dragOffsetPx else 0f },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -366,6 +370,7 @@ fun QueueList(
                                 }
                         )
                     }
+                }
                 }
                 }
             }
