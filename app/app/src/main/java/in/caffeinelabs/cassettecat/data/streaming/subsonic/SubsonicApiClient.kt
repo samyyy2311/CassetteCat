@@ -34,21 +34,34 @@ class SubsonicApiClient(serverUrl: String, private val signIn: SubsonicSignIn) {
         get("ping.view")
     }
 
-    suspend fun getAllAlbumIds(): List<String> {
-        val ids = mutableListOf<String>()
+    /** Every album, without its songs. */
+    suspend fun getAllAlbums(): List<SubsonicAlbum> {
+        val albums = mutableListOf<SubsonicAlbum>()
         var offset = 0
         while (true) {
-            val page = get("getAlbumList2.view") {
-                addQueryParameter("type", "alphabeticalByName")
-                addQueryParameter("size", PAGE_SIZE.toString())
-                addQueryParameter("offset", offset.toString())
+            val page = retryingDropouts {
+                get("getAlbumList2.view") {
+                    addQueryParameter("type", "alphabeticalByName")
+                    addQueryParameter("size", PAGE_SIZE.toString())
+                    addQueryParameter("offset", offset.toString())
+                }
             }.albumList2?.album.orEmpty()
-            ids += page.map { it.id }
+            albums += page
             if (page.size < PAGE_SIZE) break
             offset += PAGE_SIZE
         }
-        return ids
+        return albums
     }
+
+    /** A page of all songs on the server. OpenSubsonic servers answer an empty search with everything. */
+    suspend fun getSongs(offset: Int): List<SubsonicSong> =
+        get("search3.view") {
+            addQueryParameter("query", "")
+            addQueryParameter("artistCount", "0")
+            addQueryParameter("albumCount", "0")
+            addQueryParameter("songCount", PAGE_SIZE.toString())
+            addQueryParameter("songOffset", offset.toString())
+        }.searchResult3?.song.orEmpty()
 
     suspend fun getAlbum(albumId: String): SubsonicAlbum =
         get("getAlbum.view") { addQueryParameter("id", albumId) }.album
@@ -145,7 +158,7 @@ class SubsonicApiClient(serverUrl: String, private val signIn: SubsonicSignIn) {
         }
 
         fun isThisInstall(name: String?) = name == clientName || name == modelName
-        private const val PAGE_SIZE = 500
+        internal const val PAGE_SIZE = 500
     }
 }
 

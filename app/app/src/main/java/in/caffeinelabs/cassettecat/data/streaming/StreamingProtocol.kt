@@ -2,6 +2,9 @@ package `in`.caffeinelabs.cassettecat.data.streaming
 
 import java.net.Inet4Address
 import java.net.InetAddress
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 enum class StreamingProtocol { SUBSONIC, JELLYFIN }
 
@@ -18,6 +21,14 @@ fun completeServerUrl(input: String): String {
         hostAndPort.substringBefore(':')
     }
     return (if (isHomeNetworkHost(host)) "http://" else "https://") + trimmed
+}
+
+/** Whether [url] leads to the home network, also through a name that only resolves to it. */
+internal suspend fun isOnHomeNetwork(url: String): Boolean = withContext(Dispatchers.IO) {
+    val host = url.toHttpUrlOrNull()?.host ?: return@withContext false
+    if (isHomeNetworkHost(host)) return@withContext true
+    if (blackoutActive) return@withContext false
+    runCatching { InetAddress.getAllByName(host).any { isHomeNetworkHost(it.hostAddress.orEmpty()) } }.getOrDefault(false)
 }
 
 internal fun isHomeNetworkHost(host: String): Boolean {

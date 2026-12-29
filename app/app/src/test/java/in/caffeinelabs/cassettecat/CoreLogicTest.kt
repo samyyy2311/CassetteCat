@@ -25,6 +25,10 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import `in`.caffeinelabs.cassettecat.data.streaming.coverId
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibrarySourceFilter
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.loadEach
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.withSongs
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.retryingDropouts
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicSong
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicAlbum
 import androidx.datastore.core.CorruptionException
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import kotlinx.coroutines.flow.first
@@ -216,6 +220,8 @@ import java.io.BufferedReader
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.io.StringReader
 import `in`.caffeinelabs.cassettecat.data.stats.identity
 import java.time.Instant
@@ -2413,17 +2419,44 @@ class CoreLogicTest {
     @Test
     fun oneAlbumThatFailsDoesNotCostTheRest(): Unit = runBlocking {
         val ids = (1..10).map { "album$it" }
-        val (albums, missing) = loadEach(ids) { if (it == "album4") throw IOException("gone") else it }
+        val (albums, missing) = loadEach(ids) { if (it == "album4") throw SocketTimeoutException("gone") else it }
         assertEquals(ids - "album4", albums)
         assertEquals(1, missing)
-        assertThrows(IOException::class.java) { runBlocking { loadEach(ids) { throw IOException("gone") } } }
+        assertThrows(IOException::class.java) { runBlocking { loadEach(ids) { throw SocketTimeoutException("gone") } } }
         assertThrows(CancellationException::class.java) { runBlocking { loadEach(ids) { throw CancellationException() } } }
         var asked = 0
-        val (first, rest) = loadEach((1..500).map { "$it" }) { if (++asked > 100) throw IOException("gone") else it }
+        val (first, rest) = loadEach((1..500).map { "$it" }) { if (++asked > 100) throw SocketTimeoutException("gone") else it }
         assertEquals(100, first.size)
         assertEquals(400, rest)
         assertTrue(asked < 130)
-        assertEquals(emptyList<String>() to 0, loadEach(emptyList()) { it })
+        assertEquals(emptyList<String>() to 0, loadEach(emptyList<String>()) { it })
+    }
+
+    @Test
+    fun aLibraryListedByTheServerIsSortedIntoAlbums() {
+        val albums = listOf(
+            SubsonicAlbum("a", "A", songCount = 3), SubsonicAlbum("b", "B", songCount = 2), SubsonicAlbum("c", "C", songCount = 1), SubsonicAlbum("d", "D")
+        )
+        val songs = listOf(
+            SubsonicSong("a3", "Three", "a", track = 1, discNumber = 2), SubsonicSong("a2", "Two", "a", track = 2),
+            SubsonicSong("a1", "One", "a", track = 1), SubsonicSong("b1", "One", "b", track = 1), SubsonicSong("b1", "One", "b", track = 1),
+            SubsonicSong("x", "Elsewhere", "gone")
+        )
+        val filled = withSongs(albums, songs)
+        // The others are missing songs, so each is asked for by itself.
+        assertEquals(setOf("a"), filled.keys)
+        assertEquals(listOf("a1", "a2", "a3"), filled.getValue("a").song.map { it.id })
+        assertEquals(emptyMap<String, SubsonicAlbum>(), withSongs(albums, emptyList()))
+    }
+
+    @Test
+    fun aShortDropoutDoesNotLoseARequest(): Unit = runBlocking {
+        var asked = 0
+        assertEquals("ok", retryingDropouts { if (++asked == 1) throw UnknownHostException("gone") else "ok" })
+        assertEquals(2, asked)
+        asked = 0
+        assertThrows(SocketTimeoutException::class.java) { runBlocking { retryingDropouts { asked++; throw SocketTimeoutException() } } }
+        assertEquals(1, asked)
     }
 
     @Test

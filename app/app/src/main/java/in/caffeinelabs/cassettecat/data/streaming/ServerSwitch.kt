@@ -47,7 +47,8 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
             withContext(Dispatchers.IO) {
                 val loaded = songs.map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) }
                 val before = if (partial) load(context, protocol)?.takeIf { it.server.isSameAccountAs(server) } else null
-                val library = songs.map(Song::saved).let { saved -> saved + before?.library.orEmpty().filterNot { old -> saved.any { it.id == old.id } } }
+                val ids = songs.mapTo(HashSet()) { it.id }
+                val library = songs.map(Song::saved) + before?.library.orEmpty().filterNot { it.id in ids }
                 save(context, protocol, ServerSongs(server, withMissingNames(loaded, before?.songs.orEmpty()), library))
             }
 
