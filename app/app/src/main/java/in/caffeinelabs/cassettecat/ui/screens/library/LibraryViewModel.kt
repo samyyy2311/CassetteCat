@@ -376,9 +376,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun reloadPhoneSongs() {
         val refresh = refreshJob
         refresh?.join()
-        val phoneSongs = runCatching { sources.first { it.label == "Local" }.repository.getSongs() }
-            .onFailure { if (it is CancellationException) throw it }
-            .getOrNull() ?: return
+        val phoneSongs = phoneSongs() ?: return
         // A newer refresh wins, unless it couldn't read the phone's songs.
         if (refreshJob !== refresh) return reloadPhoneSongs()
         loadedWarnings = loadedWarnings.filterNot { it.startsWith("Local: ") }
@@ -386,6 +384,10 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         loadedSongs = metadataOverridesRepo.applyTo(rawSongs)
         publishLoadedSongs()
     }
+
+    private suspend fun phoneSongs(): List<Song>? = runCatching { sources.first { it.label == "Local" }.repository.getSongs() }
+        .onFailure { if (it is CancellationException) throw it }
+        .getOrNull()
 
     private suspend fun savedSongs(source: LabeledSource, servers: Map<StreamingProtocol, StreamingServerConfig>): List<Song> {
         val server = servers[source.server ?: return emptyList()] ?: return emptyList()
@@ -413,8 +415,10 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             savedSongs(source, servers).also { if (it.isNotEmpty()) songsFrom[protocol] = servers.getValue(protocol) }
         }
         if (saved.isNotEmpty()) {
-            val servedAgain = saved.mapTo(HashSet()) { it.source }
-            rawSongs = rawSongs.filter { it.source !in servedAgain } + saved
+            // The last queue is put back from the first list shown, so the phone's songs have to be in it.
+            val again = phoneSongs().orEmpty() + saved
+            val sourcesAgain = again.mapTo(HashSet()) { it.source }
+            rawSongs = rawSongs.filter { it.source !in sourcesAgain } + again
             loadedSongs = metadataOverridesRepo.applyTo(rawSongs)
             publishLoadedSongs()
         } else if (loadedSongs.isEmpty()) {
