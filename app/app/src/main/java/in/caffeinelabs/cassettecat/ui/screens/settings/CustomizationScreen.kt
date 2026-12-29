@@ -125,24 +125,9 @@ fun CustomizationScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs = uiState.preferences
-    val crossfadeLabel = if (prefs.crossfadeSeconds == 0) {
-        stringResource(AppR.string.customization_crossfade_off)
-    } else {
-        stringResource(AppR.string.customization_crossfade_summary, prefs.crossfadeSeconds)
-    }
-    val statusOn = stringResource(AppR.string.customization_on)
-    val statusOff = stringResource(AppR.string.customization_off)
-    val homeFeedShown = listOf(
-        prefs.showHomeRecentlyPlayed,
-        prefs.showHomeHeavyRotation,
-        prefs.showHomeRecentlyAdded,
-        prefs.showHomeForgottenFavorites,
-        prefs.showHomeOnThisDay
-    )
-
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_title), onBack)
-        SettingsSection {
+        SettingsSection(title = stringResource(AppR.string.customization_section_look)) {
             NavigationRow(
                 title = stringResource(AppR.string.customization_theme),
                 subtitle = stringResource(
@@ -152,6 +137,40 @@ fun CustomizationScreen(
                 ),
                 iconRes = R.drawable.lucide_ic_palette,
                 onClick = { onNavigate(CustomizationRoute.THEME) },
+            )
+            SettingsDivider()
+            NavigationRow(
+                title = stringResource(AppR.string.customization_now_playing),
+                subtitle = backdropLabel(prefs.nowPlayingBackdropStyle),
+                iconRes = R.drawable.lucide_ic_disc_3,
+                onClick = { onNavigate(CustomizationRoute.NOW_PLAYING) },
+            )
+            SettingsDivider()
+            NavigationRow(
+                title = stringResource(AppR.string.customization_lyrics),
+                subtitle = stringResource(
+                    AppR.string.customization_lyrics_summary,
+                    lyricsFontSizeLabel(prefs.lyricsFontSize),
+                    lyricsAlignmentLabel(prefs.lyricsAlignment)
+                ),
+                iconRes = R.drawable.lucide_ic_file_text,
+                onClick = { onNavigate(CustomizationRoute.LYRICS) },
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+        SettingsSection(title = stringResource(AppR.string.customization_section_layout)) {
+            NavigationRow(
+                title = stringResource(AppR.string.customization_home_feed),
+                subtitle = turnedOn(
+                    AppR.string.customization_home_recently_played to prefs.showHomeRecentlyPlayed,
+                    AppR.string.customization_home_heavy_rotation to prefs.showHomeHeavyRotation,
+                    AppR.string.customization_home_recently_added to prefs.showHomeRecentlyAdded,
+                    AppR.string.customization_home_forgotten_favorites to prefs.showHomeForgottenFavorites,
+                    AppR.string.customization_home_on_this_day to prefs.showHomeOnThisDay
+                ),
+                iconRes = R.drawable.lucide_ic_history,
+                onClick = { onNavigate(CustomizationRoute.HOME_FEED) },
             )
             SettingsDivider()
             NavigationRow(
@@ -166,71 +185,59 @@ fun CustomizationScreen(
             )
             SettingsDivider()
             NavigationRow(
-                title = stringResource(AppR.string.customization_home_feed),
-                subtitle = stringResource(AppR.string.customization_home_summary, homeFeedShown.count { it }, homeFeedShown.size),
-                iconRes = R.drawable.lucide_ic_history,
-                onClick = { onNavigate(CustomizationRoute.HOME_FEED) },
+                title = stringResource(AppR.string.customization_lists),
+                subtitle = trackRowDensityLabel(prefs.trackRowDensity) + " · " +
+                    pluralStringResource(AppR.plurals.customization_columns, prefs.gridColumnCount, prefs.gridColumnCount),
+                iconRes = R.drawable.lucide_ic_grid_2x2,
+                onClick = { onNavigate(CustomizationRoute.LISTS) },
             )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.customization_now_playing),
-                subtitle = backdropLabel(prefs.nowPlayingBackdropStyle),
-                iconRes = R.drawable.lucide_ic_disc_3,
-                onClick = { onNavigate(CustomizationRoute.NOW_PLAYING) },
-            )
-            SettingsDivider()
-            NavigationRow(
-                title = stringResource(AppR.string.customization_gestures),
-                subtitle = stringResource(
-                    AppR.string.customization_gestures_summary,
-                    listOf(
-                        prefs.miniPlayerSwipeToSkip,
-                        prefs.swipeUpLyricsEnabled,
-                        prefs.flipToPauseEnabled,
-                        prefs.proximityWaveSkipEnabled,
-                        prefs.shakeToSkipEnabled,
-                        prefs.hapticFeedbackEnabled
-                    ).count { it },
-                    6
-                ),
-                iconRes = R.drawable.lucide_ic_hand,
-                onClick = { onNavigate(CustomizationRoute.GESTURES) },
-            )
-            SettingsDivider()
+        }
+
+        Spacer(Modifier.height(24.dp))
+        SettingsSection(title = stringResource(AppR.string.customization_section_listening)) {
             NavigationRow(
                 title = stringResource(AppR.string.customization_audio_engine),
-                subtitle = stringResource(
-                    AppR.string.customization_audio_summary,
-                    crossfadeLabel,
-                    if (prefs.replayGainEnabled) statusOn else statusOff
-                ),
+                subtitle = listOfNotNull(
+                    prefs.crossfadeSeconds.takeIf { it > 0 }?.let { stringResource(AppR.string.customization_crossfade_summary, it) },
+                    "ReplayGain".takeIf { prefs.replayGainEnabled }
+                ).joinToString(" · ").ifEmpty { null },
                 iconRes = R.drawable.lucide_ic_waves,
                 onClick = { onNavigate(CustomizationRoute.AUDIO_ENGINE) },
             )
             SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.customization_playback),
-                subtitle = stringResource(
-                    AppR.string.customization_playback_summary,
-                    if (prefs.resumeQueueOnLaunch) statusOn else statusOff,
-                    if (prefs.autoplayEnabled) statusOn else statusOff
+                subtitle = turnedOn(
+                    AppR.string.customization_resume_queue to prefs.resumeQueueOnLaunch,
+                    AppR.string.customization_autoplay to prefs.autoplayEnabled
                 ),
                 iconRes = R.drawable.lucide_ic_play,
                 onClick = { onNavigate(CustomizationRoute.PLAYBACK) },
             )
             SettingsDivider()
             NavigationRow(
-                title = stringResource(AppR.string.customization_lyrics),
-                subtitle = stringResource(
-                    AppR.string.customization_lyrics_summary,
-                    lyricsFontSizeLabel(prefs.lyricsFontSize),
-                    lyricsAlignmentLabel(prefs.lyricsAlignment)
+                title = stringResource(AppR.string.customization_gestures),
+                subtitle = turnedOn(
+                    AppR.string.customization_flip_pause to prefs.flipToPauseEnabled,
+                    AppR.string.customization_wave_skip to prefs.proximityWaveSkipEnabled,
+                    AppR.string.customization_shake_skip to prefs.shakeToSkipEnabled,
+                    AppR.string.customization_mini_swipe to prefs.miniPlayerSwipeToSkip,
+                    AppR.string.customization_swipe_lyrics to prefs.swipeUpLyricsEnabled,
+                    AppR.string.customization_haptics to prefs.hapticFeedbackEnabled
                 ),
-                iconRes = R.drawable.lucide_ic_file_text,
-                onClick = { onNavigate(CustomizationRoute.LYRICS) },
+                iconRes = R.drawable.lucide_ic_hand,
+                onClick = { onNavigate(CustomizationRoute.GESTURES) },
             )
         }
     }
+}
+
+/** Names the first two settings that are on, then counts the rest. */
+@Composable
+private fun turnedOn(vararg settings: Pair<Int, Boolean>): String? {
+    val on = settings.filter { it.second }
+    val names = on.take(2).map { stringResource(it.first) }
+    return (names.joinToString(" · ") + if (on.size > 2) " +${on.size - 2}" else "").ifEmpty { null }
 }
 
 object CustomizationRoute {
@@ -245,6 +252,7 @@ object CustomizationRoute {
     const val LYRICS = "main/settings/customization/lyrics"
     const val STORAGE = "main/settings/customization/storage"
     const val HOME_FEED = "main/settings/customization/home_feed"
+    const val LISTS = "main/settings/customization/lists"
 }
 
 @Composable
@@ -259,33 +267,11 @@ fun CustomizationThemeScreen(viewModel: SettingsViewModel, onBack: () -> Unit, m
     val prefs = uiState.preferences
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_theme), onBack)
-        SettingsSection {
-            SheetPickerRow(
-                title = stringResource(AppR.string.customization_effects),
-                subtitle = if (prefs.effectsAutomatic) {
-                    stringResource(AppR.string.customization_effects_auto_now, effectsLabel(LocalEffectsLevel.current))
-                } else {
-                    stringResource(AppR.string.customization_effects_description)
-                },
-                iconRes = R.drawable.lucide_ic_gauge,
-                options = listOf(null) + EffectsLevel.entries,
-                selected = if (prefs.effectsAutomatic) null else prefs.effectsLevel,
-                label = { effectsLabel(it) },
-                sheetSubtitle = { effectsDescription(it) },
-                onSelect = viewModel::setEffects
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                SettingsDivider()
-                AppLanguageRow()
-            }
+        SettingsSection(title = stringResource(AppR.string.customization_section_colours)) {
+            AppThemeRow(prefs.appTheme, viewModel::setAppTheme)
             SettingsDivider()
-            Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                Text(stringResource(AppR.string.customization_accent_palette), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    stringResource(AppR.string.customization_accent_palette_description),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+                Text(stringResource(AppR.string.customization_accent_palette), style = MaterialTheme.typography.bodyLarge)
                 Spacer(Modifier.height(14.dp))
                 var showCustomColorSheet by remember { mutableStateOf(false) }
                 val accentColumns = 4
@@ -333,16 +319,6 @@ fun CustomizationThemeScreen(viewModel: SettingsViewModel, onBack: () -> Unit, m
                 }
             }
             SettingsDivider()
-            AppThemeRow(prefs.appTheme, viewModel::setAppTheme)
-            SettingsDivider()
-            ToggleRow(
-                title = stringResource(AppR.string.customization_match_computer_look),
-                subtitle = stringResource(AppR.string.customization_match_computer_look_description),
-                checked = prefs.matchComputerLook,
-                onCheckedChange = viewModel::setMatchComputerLook,
-                iconRes = R.drawable.lucide_ic_monitor,
-            )
-            SettingsDivider()
             ToggleRow(
                 title = stringResource(AppR.string.customization_artwork_accent),
                 subtitle = stringResource(AppR.string.customization_artwork_accent_description),
@@ -351,9 +327,18 @@ fun CustomizationThemeScreen(viewModel: SettingsViewModel, onBack: () -> Unit, m
                 iconRes = R.drawable.lucide_ic_palette,
             )
             SettingsDivider()
+            ToggleRow(
+                title = stringResource(AppR.string.customization_match_computer_look),
+                checked = prefs.matchComputerLook,
+                onCheckedChange = viewModel::setMatchComputerLook,
+                iconRes = R.drawable.lucide_ic_monitor,
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+        SettingsSection(title = stringResource(AppR.string.customization_section_general)) {
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_app_typography),
-                subtitle = stringResource(AppR.string.customization_app_typography_description),
                 iconRes = R.drawable.lucide_ic_type,
                 options = AppFontFamily.entries,
                 selected = prefs.appFontFamily,
@@ -363,21 +348,47 @@ fun CustomizationThemeScreen(viewModel: SettingsViewModel, onBack: () -> Unit, m
             )
             SettingsDivider()
             SheetPickerRow(
+                title = stringResource(AppR.string.customization_effects),
+                subtitle = if (prefs.effectsAutomatic) {
+                    stringResource(AppR.string.customization_effects_auto_now, effectsLabel(LocalEffectsLevel.current))
+                } else {
+                    null
+                },
+                iconRes = R.drawable.lucide_ic_gauge,
+                options = listOf(null) + EffectsLevel.entries,
+                selected = if (prefs.effectsAutomatic) null else prefs.effectsLevel,
+                label = { effectsLabel(it) },
+                sheetSubtitle = { effectsDescription(it) },
+                onSelect = viewModel::setEffects
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                SettingsDivider()
+                AppLanguageRow()
+            }
+        }
+    }
+}
+
+@Composable
+fun CustomizationListsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier, listBottomPadding: Dp = 0.dp) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val prefs = uiState.preferences
+    Column(modifier = modifier.categoryModifier(listBottomPadding)) {
+        PageHeader(stringResource(AppR.string.customization_lists), onBack)
+        SettingsSection {
+            SheetPickerRow(
                 title = stringResource(AppR.string.customization_album_corner),
-                subtitle = stringResource(AppR.string.customization_album_corner_description),
                 iconRes = R.drawable.lucide_ic_disc,
                 options = AlbumArtCornerStyle.entries,
                 selected = AlbumArtCornerStyle.entries.firstOrNull { it.radiusDp == prefs.albumArtCornerRadiusDp }
                     ?: AlbumArtCornerStyle.CURVED,
                 label = { albumCornerShortLabel(it) },
                 sheetLabel = { albumCornerFullLabel(it) },
-                sheetSubtitle = { albumCornerDescription(it) },
                 onSelect = { viewModel.setAlbumArtCornerRadiusDp(it.radiusDp) }
             )
             SettingsDivider()
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_song_density),
-                subtitle = stringResource(AppR.string.customization_song_density_description),
                 iconRes = R.drawable.lucide_ic_list,
                 options = TrackRowDensity.entries,
                 selected = prefs.trackRowDensity,
@@ -387,7 +398,6 @@ fun CustomizationThemeScreen(viewModel: SettingsViewModel, onBack: () -> Unit, m
             SettingsDivider()
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_grid_columns),
-                subtitle = stringResource(AppR.string.customization_grid_columns_description),
                 iconRes = R.drawable.lucide_ic_grid_2x2,
                 options = listOf(2, 3, 4),
                 selected = prefs.gridColumnCount,
@@ -397,7 +407,6 @@ fun CustomizationThemeScreen(viewModel: SettingsViewModel, onBack: () -> Unit, m
             SettingsDivider()
             ToggleRow(
                 title = stringResource(AppR.string.customization_format_badges),
-                subtitle = stringResource(AppR.string.customization_format_badges_description),
                 checked = prefs.showAudioQualityBadge,
                 onCheckedChange = viewModel::setShowAudioQualityBadge,
                 iconRes = R.drawable.lucide_ic_music,
@@ -526,7 +535,6 @@ fun CustomizationStartupLibraryScreen(
         SettingsSection {
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_start_screen),
-                subtitle = stringResource(AppR.string.customization_start_screen_description),
                 iconRes = R.drawable.lucide_ic_house,
                 options = DefaultStartScreen.entries,
                 selected = prefs.defaultStartScreen,
@@ -560,7 +568,6 @@ fun CustomizationStartupLibraryScreen(
             SettingsDivider()
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_default_library_tab),
-                subtitle = stringResource(AppR.string.customization_default_library_tab_description),
                 iconRes = R.drawable.lucide_ic_library,
                 options = visibleTabs,
                 selected = prefs.defaultLibraryTab.takeIf { it in visibleTabs } ?: visibleTabs.first(),
@@ -570,7 +577,6 @@ fun CustomizationStartupLibraryScreen(
             SettingsDivider()
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_default_sort),
-                subtitle = stringResource(AppR.string.customization_default_sort_description),
                 iconRes = R.drawable.lucide_ic_arrow_up_down,
                 options = DefaultSortMetric.entries,
                 selected = prefs.defaultSortMetric,
@@ -590,18 +596,15 @@ fun CustomizationNowPlayingScreen(viewModel: SettingsViewModel, onBack: () -> Un
         SettingsSection(title = stringResource(AppR.string.customization_section_player)) {
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_player_controls),
-                subtitle = stringResource(AppR.string.customization_player_controls_description),
                 iconRes = R.drawable.lucide_ic_sliders_horizontal,
                 options = PlayerControlsStyle.entries,
                 selected = prefs.playerControlsStyle,
                 label = { playerControlsStyleLabel(it) },
-                sheetSubtitle = { playerControlsStyleDescription(it) },
                 onSelect = viewModel::setPlayerControlsStyle
             )
             SettingsDivider()
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_seek_bar),
-                subtitle = stringResource(AppR.string.customization_seek_bar_description),
                 iconRes = R.drawable.lucide_ic_git_commit_horizontal,
                 options = SeekBarStyle.entries,
                 selected = prefs.seekBarStyle,
@@ -612,7 +615,6 @@ fun CustomizationNowPlayingScreen(viewModel: SettingsViewModel, onBack: () -> Un
             SettingsDivider()
             ToggleRow(
                 title = stringResource(AppR.string.customization_remaining_time),
-                subtitle = stringResource(AppR.string.customization_remaining_time_description),
                 checked = prefs.showRemainingTime,
                 onCheckedChange = viewModel::setShowRemainingTime,
                 iconRes = R.drawable.lucide_ic_timer,
@@ -620,7 +622,6 @@ fun CustomizationNowPlayingScreen(viewModel: SettingsViewModel, onBack: () -> Un
             SettingsDivider()
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_now_playing_visualizer),
-                subtitle = stringResource(AppR.string.customization_now_playing_visualizer_description),
                 iconRes = R.drawable.lucide_ic_audio_lines,
                 options = VisualizerStyle.entries,
                 selected = prefs.nowPlayingVisualizer,
@@ -632,7 +633,6 @@ fun CustomizationNowPlayingScreen(viewModel: SettingsViewModel, onBack: () -> Un
         SettingsSection(title = stringResource(AppR.string.customization_section_background)) {
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_backdrop),
-                subtitle = stringResource(AppR.string.customization_backdrop_description),
                 iconRes = R.drawable.lucide_ic_image,
                 options = NowPlayingBackdropStyle.entries,
                 selected = prefs.nowPlayingBackdropStyle,
@@ -644,7 +644,6 @@ fun CustomizationNowPlayingScreen(viewModel: SettingsViewModel, onBack: () -> Un
             SettingsDivider()
             ToggleRow(
                 title = stringResource(AppR.string.customization_blurred_background),
-                subtitle = stringResource(AppR.string.customization_blurred_background_description),
                 checked = prefs.showNowPlayingBlur,
                 onCheckedChange = viewModel::setShowNowPlayingBlur,
                 iconRes = R.drawable.lucide_ic_layers,
@@ -654,7 +653,6 @@ fun CustomizationNowPlayingScreen(viewModel: SettingsViewModel, onBack: () -> Un
         SettingsSection(title = stringResource(AppR.string.customization_section_mini_player)) {
             ToggleRow(
                 title = stringResource(AppR.string.customization_mini_progress),
-                subtitle = stringResource(AppR.string.customization_mini_progress_description),
                 checked = prefs.showMiniPlayerProgress,
                 onCheckedChange = viewModel::setShowMiniPlayerProgress,
                 iconRes = R.drawable.lucide_ic_activity,
@@ -683,10 +681,9 @@ fun CustomizationAudioEngineScreen(viewModel: SettingsViewModel, onBack: () -> U
     val prefs = uiState.preferences
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_audio_engine), onBack)
-        SettingsSection {
+        SettingsSection(title = stringResource(AppR.string.customization_section_between_songs)) {
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_crossfade_duration),
-                subtitle = stringResource(AppR.string.customization_crossfade_duration_description),
                 iconRes = R.drawable.lucide_ic_square_stack,
                 options = listOf(0, 2, 4, 6, 8, 12),
                 selected = prefs.crossfadeSeconds,
@@ -697,34 +694,16 @@ fun CustomizationAudioEngineScreen(viewModel: SettingsViewModel, onBack: () -> U
                 onSelect = viewModel::setCrossfadeSeconds
             )
             SettingsDivider()
-            SheetPickerRow(
-                title = stringResource(AppR.string.customization_stream_quality_wifi),
-                subtitle = stringResource(AppR.string.customization_stream_quality_wifi_description),
-                iconRes = R.drawable.lucide_ic_wifi,
-                options = StreamQuality.choicesKbps,
-                selected = prefs.streamQualityWifiKbps,
-                label = { streamQualityLabel(it) },
-                onSelect = viewModel::setStreamQualityWifiKbps
-            )
-            SettingsDivider()
-            SheetPickerRow(
-                title = stringResource(AppR.string.customization_stream_quality_mobile),
-                subtitle = stringResource(AppR.string.customization_stream_quality_mobile_description),
-                iconRes = R.drawable.lucide_ic_signal,
-                options = StreamQuality.choicesKbps,
-                selected = prefs.streamQualityMobileKbps,
-                label = { streamQualityLabel(it) },
-                onSelect = viewModel::setStreamQualityMobileKbps
-            )
-            SettingsDivider()
             ToggleRow(
                 title = stringResource(AppR.string.customization_skip_silence),
-                subtitle = stringResource(AppR.string.customization_skip_silence_description),
                 checked = prefs.skipSilence,
                 onCheckedChange = viewModel::setSkipSilence,
                 iconRes = R.drawable.lucide_ic_skip_forward,
             )
-            SettingsDivider()
+        }
+
+        Spacer(Modifier.height(24.dp))
+        SettingsSection(title = stringResource(AppR.string.customization_section_volume)) {
             ToggleRow(
                 title = stringResource(AppR.string.customization_replaygain),
                 subtitle = stringResource(AppR.string.customization_replaygain_description),
@@ -744,16 +723,7 @@ fun CustomizationAudioEngineScreen(viewModel: SettingsViewModel, onBack: () -> U
             )
             SettingsDivider()
             ToggleRow(
-                title = stringResource(AppR.string.customization_mono_audio),
-                subtitle = stringResource(AppR.string.customization_mono_audio_description),
-                checked = prefs.monoAudio,
-                onCheckedChange = viewModel::setMonoAudio,
-                iconRes = R.drawable.lucide_ic_speaker,
-            )
-            SettingsDivider()
-            ToggleRow(
                 title = stringResource(AppR.string.customization_volume_limit),
-                subtitle = stringResource(AppR.string.customization_volume_limit_description),
                 checked = prefs.volumeLimitEnabled,
                 onCheckedChange = viewModel::setVolumeLimitEnabled,
                 iconRes = R.drawable.lucide_ic_ear,
@@ -762,7 +732,6 @@ fun CustomizationAudioEngineScreen(viewModel: SettingsViewModel, onBack: () -> U
                 SettingsDivider()
                 SheetPickerRow(
                     title = stringResource(AppR.string.customization_max_volume),
-                    subtitle = stringResource(AppR.string.customization_max_volume_description),
                     iconRes = R.drawable.lucide_ic_volume_1,
                     options = listOf(50, 60, 70, 80, 90, 100),
                     selected = prefs.maxVolumePercent,
@@ -770,6 +739,36 @@ fun CustomizationAudioEngineScreen(viewModel: SettingsViewModel, onBack: () -> U
                     onSelect = viewModel::setMaxVolumePercent
                 )
             }
+            SettingsDivider()
+            ToggleRow(
+                title = stringResource(AppR.string.customization_mono_audio),
+                subtitle = stringResource(AppR.string.customization_mono_audio_description),
+                checked = prefs.monoAudio,
+                onCheckedChange = viewModel::setMonoAudio,
+                iconRes = R.drawable.lucide_ic_speaker,
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+        SettingsSection(title = stringResource(AppR.string.customization_section_streaming)) {
+            SheetPickerRow(
+                title = stringResource(AppR.string.customization_stream_quality_wifi),
+                iconRes = R.drawable.lucide_ic_wifi,
+                options = StreamQuality.choicesKbps,
+                selected = prefs.streamQualityWifiKbps,
+                label = { streamQualityLabel(it) },
+                onSelect = viewModel::setStreamQualityWifiKbps
+            )
+            SettingsDivider()
+            SheetPickerRow(
+                title = stringResource(AppR.string.customization_stream_quality_mobile),
+                subtitle = stringResource(AppR.string.customization_stream_quality_mobile_description),
+                iconRes = R.drawable.lucide_ic_signal,
+                options = StreamQuality.choicesKbps,
+                selected = prefs.streamQualityMobileKbps,
+                label = { streamQualityLabel(it) },
+                onSelect = viewModel::setStreamQualityMobileKbps
+            )
         }
     }
 }
@@ -780,10 +779,9 @@ fun CustomizationGesturesScreen(viewModel: SettingsViewModel, onBack: () -> Unit
     val prefs = uiState.preferences
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_gestures), onBack)
-        SettingsSection {
+        SettingsSection(title = stringResource(AppR.string.customization_section_touch)) {
             ToggleRow(
                 title = stringResource(AppR.string.customization_mini_swipe),
-                subtitle = stringResource(AppR.string.customization_mini_swipe_description),
                 checked = prefs.miniPlayerSwipeToSkip,
                 onCheckedChange = viewModel::setMiniPlayerSwipeToSkip,
                 iconRes = R.drawable.lucide_ic_move_horizontal,
@@ -791,15 +789,23 @@ fun CustomizationGesturesScreen(viewModel: SettingsViewModel, onBack: () -> Unit
             SettingsDivider()
             ToggleRow(
                 title = stringResource(AppR.string.customization_swipe_lyrics),
-                subtitle = stringResource(AppR.string.customization_swipe_lyrics_description),
                 checked = prefs.swipeUpLyricsEnabled,
                 onCheckedChange = viewModel::setSwipeUpLyricsEnabled,
                 iconRes = R.drawable.lucide_ic_chevrons_up,
             )
             SettingsDivider()
             ToggleRow(
+                title = stringResource(AppR.string.customization_haptics),
+                checked = prefs.hapticFeedbackEnabled,
+                onCheckedChange = viewModel::setHapticFeedbackEnabled,
+                iconRes = R.drawable.lucide_ic_vibrate,
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+        SettingsSection(title = stringResource(AppR.string.customization_section_motion)) {
+            ToggleRow(
                 title = stringResource(AppR.string.customization_flip_pause),
-                subtitle = stringResource(AppR.string.customization_flip_pause_description),
                 checked = prefs.flipToPauseEnabled,
                 onCheckedChange = viewModel::setFlipToPauseEnabled,
                 iconRes = R.drawable.lucide_ic_rotate_ccw,
@@ -807,7 +813,6 @@ fun CustomizationGesturesScreen(viewModel: SettingsViewModel, onBack: () -> Unit
             SettingsDivider()
             ToggleRow(
                 title = stringResource(AppR.string.customization_wave_skip),
-                subtitle = stringResource(AppR.string.customization_wave_skip_description),
                 checked = prefs.proximityWaveSkipEnabled,
                 onCheckedChange = viewModel::setProximityWaveSkipEnabled,
                 iconRes = R.drawable.lucide_ic_hand,
@@ -815,7 +820,6 @@ fun CustomizationGesturesScreen(viewModel: SettingsViewModel, onBack: () -> Unit
             SettingsDivider()
             ToggleRow(
                 title = stringResource(AppR.string.customization_shake_skip),
-                subtitle = stringResource(AppR.string.customization_shake_skip_description),
                 checked = prefs.shakeToSkipEnabled,
                 onCheckedChange = viewModel::setShakeToSkipEnabled,
                 iconRes = R.drawable.lucide_ic_smartphone,
@@ -824,7 +828,6 @@ fun CustomizationGesturesScreen(viewModel: SettingsViewModel, onBack: () -> Unit
                 SettingsDivider()
                 SettingsSliderRow(
                     title = stringResource(AppR.string.customization_shake_sensitivity),
-                    subtitle = stringResource(AppR.string.customization_shake_sensitivity_description),
                     value = prefs.shakeSensitivity.toFloat(),
                     valueRange = 1f..5f,
                     steps = 3,
@@ -833,14 +836,6 @@ fun CustomizationGesturesScreen(viewModel: SettingsViewModel, onBack: () -> Unit
                     onValueChange = { viewModel.setShakeSensitivity(it.roundToInt()) }
                 )
             }
-            SettingsDivider()
-            ToggleRow(
-                title = stringResource(AppR.string.customization_haptics),
-                subtitle = stringResource(AppR.string.customization_haptics_description),
-                checked = prefs.hapticFeedbackEnabled,
-                onCheckedChange = viewModel::setHapticFeedbackEnabled,
-                iconRes = R.drawable.lucide_ic_vibrate,
-            )
         }
     }
 }
@@ -857,17 +852,9 @@ fun CustomizationPlaybackScreen(
     val prefs = uiState.preferences
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_playback), onBack)
-        SettingsSection {
-            NavigationRow(
-                title = stringResource(AppR.string.settings_sleep_timer),
-                subtitle = stringResource(AppR.string.settings_sleep_timer_description),
-                iconRes = R.drawable.lucide_ic_moon,
-                onClick = onOpenSleepTimer,
-            )
-            SettingsDivider()
+        SettingsSection(title = stringResource(AppR.string.customization_section_queue)) {
             ToggleRow(
                 title = stringResource(AppR.string.customization_resume_queue),
-                subtitle = stringResource(AppR.string.customization_resume_queue_description),
                 checked = prefs.resumeQueueOnLaunch,
                 onCheckedChange = viewModel::setResumeQueueOnLaunch,
                 iconRes = R.drawable.lucide_ic_play,
@@ -880,10 +867,32 @@ fun CustomizationPlaybackScreen(
                 onCheckedChange = viewModel::setAutoplayEnabled,
                 iconRes = R.drawable.lucide_ic_infinity,
             )
+            if (uiState.subsonic.connected || uiState.jellyfin.connected) {
+                SettingsDivider()
+                SheetPickerRow(
+                    title = stringResource(AppR.string.customization_similar_from),
+                    subtitle = stringResource(AppR.string.customization_similar_from_description),
+                    iconRes = R.drawable.lucide_ic_list_music,
+                    options = listOf(false, true),
+                    selected = prefs.autoplayEverySource,
+                    label = {
+                        stringResource(if (it) AppR.string.customization_similar_from_everything else AppR.string.customization_similar_from_same)
+                    },
+                    onSelect = viewModel::setAutoplayEverySource
+                )
+            }
             SettingsDivider()
+            NavigationRow(
+                title = stringResource(AppR.string.settings_sleep_timer),
+                iconRes = R.drawable.lucide_ic_moon,
+                onClick = onOpenSleepTimer,
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+        SettingsSection(title = stringResource(AppR.string.customization_section_background_devices)) {
             ToggleRow(
                 title = stringResource(AppR.string.customization_keep_playing),
-                subtitle = stringResource(AppR.string.customization_keep_playing_description),
                 checked = prefs.keepPlayingWhenClosed,
                 onCheckedChange = viewModel::setKeepPlayingWhenClosed,
                 iconRes = R.drawable.lucide_ic_music,
@@ -891,7 +900,6 @@ fun CustomizationPlaybackScreen(
             SettingsDivider()
             ToggleRow(
                 title = stringResource(AppR.string.customization_pause_disconnect),
-                subtitle = stringResource(AppR.string.customization_pause_disconnect_description),
                 checked = prefs.pauseOnHeadphoneDisconnect,
                 onCheckedChange = viewModel::setPauseOnHeadphoneDisconnect,
                 iconRes = R.drawable.lucide_ic_headphones,
@@ -899,7 +907,6 @@ fun CustomizationPlaybackScreen(
             SettingsDivider()
             ToggleRow(
                 title = stringResource(AppR.string.customization_pause_for_other_apps),
-                subtitle = stringResource(AppR.string.customization_pause_for_other_apps_description),
                 checked = prefs.pauseForOtherApps,
                 onCheckedChange = viewModel::setPauseForOtherApps,
                 iconRes = R.drawable.lucide_ic_volume_2,
@@ -922,10 +929,9 @@ fun CustomizationLyricsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, 
     val prefs = uiState.preferences
     Column(modifier = modifier.categoryModifier(listBottomPadding)) {
         PageHeader(stringResource(AppR.string.customization_lyrics), onBack)
-        SettingsSection {
+        SettingsSection(title = stringResource(AppR.string.customization_section_display)) {
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_lyrics_font_size),
-                subtitle = stringResource(AppR.string.customization_lyrics_font_size_description),
                 iconRes = R.drawable.lucide_ic_type,
                 options = LyricsFontSize.entries,
                 selected = prefs.lyricsFontSize,
@@ -935,7 +941,6 @@ fun CustomizationLyricsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, 
             SettingsDivider()
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_lyrics_font_family),
-                subtitle = stringResource(AppR.string.customization_lyrics_font_family_description),
                 iconRes = R.drawable.lucide_ic_type,
                 options = LyricsFontFamily.entries,
                 selected = prefs.lyricsFontFamily,
@@ -945,7 +950,6 @@ fun CustomizationLyricsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, 
             SettingsDivider()
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_lyrics_alignment),
-                subtitle = stringResource(AppR.string.customization_lyrics_alignment_description),
                 iconRes = R.drawable.lucide_ic_text_align_center,
                 options = LyricsAlignment.entries,
                 selected = prefs.lyricsAlignment,
@@ -955,7 +959,6 @@ fun CustomizationLyricsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, 
             SettingsDivider()
             SheetPickerRow(
                 title = stringResource(AppR.string.customization_lyrics_active_style),
-                subtitle = stringResource(AppR.string.customization_lyrics_active_style_description),
                 iconRes = R.drawable.lucide_ic_highlighter,
                 options = LyricsActiveStyle.entries,
                 selected = prefs.lyricsActiveStyle,
@@ -965,12 +968,14 @@ fun CustomizationLyricsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, 
             SettingsDivider()
             ToggleRow(
                 title = stringResource(AppR.string.customization_keep_awake),
-                subtitle = stringResource(AppR.string.customization_keep_awake_description),
                 checked = prefs.keepScreenOnLyrics,
                 onCheckedChange = viewModel::setKeepScreenOnLyrics,
                 iconRes = R.drawable.lucide_ic_sun,
             )
-            SettingsDivider()
+        }
+
+        Spacer(Modifier.height(24.dp))
+        SettingsSection(title = stringResource(AppR.string.customization_section_lyrics_sources)) {
             ToggleRow(
                 title = stringResource(AppR.string.customization_local_lrc),
                 subtitle = stringResource(AppR.string.customization_local_lrc_description),
@@ -1003,7 +1008,6 @@ fun CustomizationLyricsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, 
                 SettingsDivider()
                 ToggleRow(
                     title = stringResource(AppR.string.customization_lyrics_for_search_mobile_data),
-                    subtitle = stringResource(AppR.string.customization_lyrics_for_search_mobile_data_description),
                     checked = prefs.lyricsForSearchOnMobileData,
                     onCheckedChange = viewModel::setLyricsForSearchOnMobileData,
                     iconRes = R.drawable.lucide_ic_signal,
@@ -1069,7 +1073,6 @@ fun CustomizationStorageScreen(
             SettingsDivider()
             SheetPickerRow(
                 title = stringResource(AppR.string.download_rules_quality),
-                subtitle = stringResource(AppR.string.download_rules_quality_description),
                 iconRes = R.drawable.lucide_ic_audio_lines,
                 options = StreamQuality.choicesKbps,
                 selected = rules.kbps,
@@ -1228,7 +1231,7 @@ fun CustomizationLibraryTabsScreen(viewModel: SettingsViewModel, onBack: () -> U
                     onMoveUp = { viewModel.moveLibraryTab(tab, -1) },
                     onMoveDown = { viewModel.moveLibraryTab(tab, 1) }
                 )
-                if (index != prefs.libraryTabOrder.lastIndex) SettingsDivider(startPadding = 24.dp)
+                if (index != prefs.libraryTabOrder.lastIndex) SettingsDivider()
             }
         }
     }
@@ -1252,7 +1255,7 @@ fun CustomizationNavTabsScreen(viewModel: SettingsViewModel, onBack: () -> Unit,
                     onMoveUp = { viewModel.moveNavTab(tab, -1) },
                     onMoveDown = { viewModel.moveNavTab(tab, 1) }
                 )
-                if (index != prefs.navTabOrder.lastIndex) SettingsDivider(startPadding = 24.dp)
+                if (index != prefs.navTabOrder.lastIndex) SettingsDivider()
             }
         }
     }
@@ -1271,10 +1274,10 @@ private fun OrderableToggleRow(
 ) {
     var showMoveMenu by remember { mutableStateOf(false) }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 12.dp))
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Box {
             PressDepthIconButton(
                 R.drawable.lucide_ic_ellipsis_vertical,
@@ -1399,7 +1402,7 @@ private fun AppLanguageRow() {
 @Composable
 fun <T> SheetPickerRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     iconRes: Int,
     options: List<T>,
     selected: T,
@@ -1470,12 +1473,14 @@ fun <T> SheetPickerRow(
                         ),
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
+                    if (subtitle != null) {
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(14.dp))
@@ -1564,7 +1569,7 @@ fun <T> SheetPickerRow(
 @Composable
 fun SettingsSliderRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
     steps: Int = 0,
@@ -1576,7 +1581,7 @@ fun SettingsSliderRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 14.dp)
+            .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1588,10 +1593,10 @@ fun SettingsSliderRow(
                 tint = iconTint,
                 modifier = Modifier.size(20.dp)
             )
-            Spacer(Modifier.width(20.dp))
+            Spacer(Modifier.width(18.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.width(16.dp))
             Box(
@@ -1620,7 +1625,7 @@ fun SettingsSliderRow(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 40.dp)
+                .padding(start = 38.dp)
         )
     }
 }
@@ -1636,7 +1641,6 @@ internal fun availableAccents(): List<ThemeAccent> =
 fun AppThemeRow(selected: AppTheme, onSelect: (AppTheme) -> Unit) {
     SheetPickerRow(
         title = stringResource(AppR.string.customization_app_theme),
-        subtitle = stringResource(AppR.string.customization_app_theme_description),
         iconRes = R.drawable.lucide_ic_moon,
         options = AppTheme.entries,
         selected = selected,
@@ -1747,22 +1751,8 @@ private fun visualizerStyleLabel(style: VisualizerStyle): String = stringResourc
 )
 
 @Composable
-private fun seekBarStyleDescription(style: SeekBarStyle): String = stringResource(
-    when (style) {
-        SeekBarStyle.FADER -> AppR.string.customization_seek_bar_fader_description
-        SeekBarStyle.LINE -> AppR.string.customization_seek_bar_line_description
-        SeekBarStyle.WAVY -> AppR.string.customization_seek_bar_wavy_description
-        SeekBarStyle.WAVEFORM -> AppR.string.customization_seek_bar_waveform_description
-    }
-)
-
-@Composable
-private fun playerControlsStyleDescription(style: PlayerControlsStyle): String = stringResource(
-    when (style) {
-        PlayerControlsStyle.CLASSIC -> AppR.string.customization_player_controls_classic_description
-        PlayerControlsStyle.CLICK_WHEEL -> AppR.string.customization_player_controls_click_wheel_description
-    }
-)
+private fun seekBarStyleDescription(style: SeekBarStyle): String? =
+    if (style == SeekBarStyle.WAVEFORM) stringResource(AppR.string.customization_seek_bar_waveform_description) else null
 
 @Composable
 private fun albumCornerShortLabel(style: AlbumArtCornerStyle): String = stringResource(
@@ -1779,15 +1769,6 @@ private fun albumCornerFullLabel(style: AlbumArtCornerStyle): String = stringRes
         AlbumArtCornerStyle.CURVED -> AppR.string.customization_corner_curved_full
         AlbumArtCornerStyle.SOFT -> AppR.string.customization_corner_soft_full
         AlbumArtCornerStyle.SQUARE -> AppR.string.customization_corner_square_full
-    }
-)
-
-@Composable
-private fun albumCornerDescription(style: AlbumArtCornerStyle): String = stringResource(
-    when (style) {
-        AlbumArtCornerStyle.CURVED -> AppR.string.customization_corner_curved_description
-        AlbumArtCornerStyle.SOFT -> AppR.string.customization_corner_soft_description
-        AlbumArtCornerStyle.SQUARE -> AppR.string.customization_corner_square_description
     }
 )
 

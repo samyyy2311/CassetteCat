@@ -25,10 +25,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Likes, playlists and plays hold only a song's id, which means nothing on another server. */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 internal data class ServerSongs(val server: StreamingServerConfig, val songs: List<BackupSong>, val library: List<SavedSong> = emptyList()) {
     companion object {
@@ -40,14 +44,15 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
         private fun file(context: Context, protocol: StreamingProtocol) = File(context.filesDir, "server_songs_${protocol.name}.json")
 
         suspend fun load(context: Context, protocol: StreamingProtocol): ServerSongs? = withContext(Dispatchers.IO) {
-            runCatching { sharedJson.decodeFromString<ServerSongs>(file(context, protocol).readText()) }.getOrNull()
+            runCatching { file(context, protocol).inputStream().buffered().use { sharedJson.decodeFromStream<ServerSongs>(it) } }.getOrNull()
         }
 
         suspend fun save(context: Context, protocol: StreamingProtocol, server: StreamingServerConfig, songs: List<Song>, partial: Boolean = false) =
             withContext(Dispatchers.IO) {
                 val loaded = songs.map { BackupSong(it.id, it.title, it.artist, it.album, it.durationMs) }
                 val before = if (partial) load(context, protocol)?.takeIf { it.server.isSameAccountAs(server) } else null
-                val library = songs.map(Song::saved).let { saved -> saved + before?.library.orEmpty().filterNot { old -> saved.any { it.id == old.id } } }
+                val ids = songs.mapTo(HashSet()) { it.id }
+                val library = songs.map(Song::saved) + before?.library.orEmpty().filterNot { it.id in ids }
                 save(context, protocol, ServerSongs(server, withMissingNames(loaded, before?.songs.orEmpty()), library))
             }
 
@@ -56,7 +61,8 @@ internal data class ServerSongs(val server: StreamingServerConfig, val songs: Li
                 val file = file(context, protocol)
                 val next = File(file.path + ".new")
                 saving.withLock {
-                    next.writeText(sharedJson.encodeToString(named))
+                    // A large library doesn't fit in memory as one text.
+                    next.outputStream().buffered().use { sharedJson.encodeToStream(named, it) }
                     if (!next.renameTo(file)) throw IOException("Couldn't save the server's song names")
                 }
                 _saves.update { it + 1 }

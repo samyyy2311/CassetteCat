@@ -1,15 +1,13 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.nowplaying
 
+import android.os.SystemClock
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -28,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,13 +69,20 @@ import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
 import `in`.caffeinelabs.cassettecat.ui.util.rememberSystemAnimationsOff
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
 
 private const val CAROUSEL_SNAP_MS = 380
 private const val SWIPE_UP_TRIGGER_DISTANCE = 80f
+private const val PULSE_MS = 16_000L
 
 @Composable
 internal fun AlbumArtCarousel(
@@ -362,18 +368,19 @@ internal fun NowPlayingBackdrop(song: Song) {
             }
             NowPlayingBackdropStyle.AMBIENT_GLOW,
             NowPlayingBackdropStyle.LIQUID_GRADIENT -> {
-                val pulse = if (LocalNowPlayingShown.current && fullEffects) {
-                    rememberInfiniteTransition(label = "ambientAtmosphere").animateFloat(
-                        initialValue = 0.94f,
-                        targetValue = 1.06f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(8_000, easing = FastOutSlowInEasing),
-                            repeatMode = RepeatMode.Reverse
-                        ),
-                        label = "ambientPulse"
-                    ).value
-                } else {
-                    1f
+                val pulse = remember { mutableFloatStateOf(1f) }
+                if (LocalNowPlayingShown.current && fullEffects && !rememberSystemAnimationsOff()) {
+                    val lifecycle = LocalLifecycleOwner.current.lifecycle
+                    LaunchedEffect(lifecycle) {
+                        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            // Too slow a change to need every frame, which kept the whole page redrawing.
+                            while (true) {
+                                val turn = SystemClock.uptimeMillis() % PULSE_MS / PULSE_MS.toFloat()
+                                pulse.floatValue = 0.97f + 0.03f * cos(turn * 2f * PI.toFloat())
+                                delay(500)
+                            }
+                        }
+                    }
                 }
 
                 Box(
@@ -392,7 +399,7 @@ internal fun NowPlayingBackdrop(song: Song) {
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer { alpha = pulse }
+                        .graphicsLayer { alpha = pulse.floatValue }
                 ) {
                     val w = size.width
                     val h = size.height

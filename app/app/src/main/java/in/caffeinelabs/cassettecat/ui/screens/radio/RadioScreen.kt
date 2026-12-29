@@ -166,14 +166,16 @@ fun RadioScreen(
                     isOffline -> stringResource(AppR.string.radio_offline)
                     anyFilterActive -> stringResource(AppR.string.radio_filtered_stations)
                     showingSearch -> pluralStringResource(AppR.plurals.radio_stations_found, stations.size, stations.size)
-                    else -> stringResource(AppR.string.radio_subtitle)
+                    else -> null
                 }
-                Text(
-                    subtitleText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (isOffline) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
+                if (subtitleText != null) {
+                    Text(
+                        subtitleText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (isOffline) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,

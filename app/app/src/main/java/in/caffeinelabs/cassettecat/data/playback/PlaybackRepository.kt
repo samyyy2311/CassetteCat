@@ -25,6 +25,7 @@ import `in`.caffeinelabs.cassettecat.data.library.AlbumCoverRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.RemoteAlbumArtLoader
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
+import `in`.caffeinelabs.cassettecat.data.library.withoutCopies
 import `in`.caffeinelabs.cassettecat.data.listeningroom.roomCatchUp
 import com.google.common.util.concurrent.ListenableFuture
 import kotlin.coroutines.resume
@@ -170,22 +171,24 @@ class PlaybackRepository(private val context: Context) {
     ) {
         if (songs.isEmpty()) return
 
+        val generation = ++queueGeneration
+        val (chosenSongs, chosenIndex) = withContext(Dispatchers.Default) { songs.withoutCopies(startIndex) }
+        if (generation != queueGeneration) return
         val (finalQueue, targetIndex) = if (shuffle) {
             SmartShuffle.shuffleAll(
-                songs = songs,
-                startIndex = if (startIndex in songs.indices) startIndex else null,
+                songs = chosenSongs,
+                startIndex = chosenIndex.takeIf { startIndex in songs.indices },
                 recentHistory = history.toList(),
                 skippedIds = skipTracker.skippedSongIds()
             )
         } else {
-            songs to startIndex.coerceIn(0, songs.size - 1)
+            chosenSongs to chosenIndex.coerceIn(0, chosenSongs.size - 1)
         }
 
-        val generation = ++queueGeneration
         val mediaItems = withContext(Dispatchers.Default) { finalQueue.map { it.toMediaItem(context) } }
         if (generation != queueGeneration) return
         // Not before, as the old queue is still in use while these are mapped.
-        originalQueue = songs
+        originalQueue = chosenSongs
         shuffleEnabled = shuffle
         autoplayIds = emptySet()
         resetHistoryTracking(finalQueue.getOrNull(targetIndex))

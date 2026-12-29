@@ -398,10 +398,9 @@ fun HomeScreen(
                                     }),
                                     subtitle = when (section) {
                                         HomeSection.HEAVY_ROTATION -> stringResource(AppR.string.home_section_heavy_rotation_desc)
-                                        HomeSection.RECENTLY_PLAYED -> stringResource(AppR.string.home_section_recently_played_desc)
                                         HomeSection.ON_THIS_DAY -> stringResource(AppR.string.home_section_on_this_day_desc, onThisDayDate)
-                                        HomeSection.RECENTLY_ADDED -> stringResource(AppR.string.home_section_recently_added_desc)
                                         HomeSection.FORGOTTEN_FAVORITES -> stringResource(AppR.string.home_section_forgotten_favorites_desc)
+                                        HomeSection.RECENTLY_PLAYED, HomeSection.RECENTLY_ADDED -> null
                                     },
                                     songs = songs,
                                     onSongClick = { play(songs, it) },
@@ -416,7 +415,6 @@ fun HomeScreen(
                         item(key = "home_favorites") {
                             HomeSongSection(
                                 title = stringResource(AppR.string.home_favorites),
-                                subtitle = stringResource(AppR.string.home_favorites_desc),
                                 songs = favorites,
                                 onSongClick = { play(favorites, it) },
                                 onPlay = { playAll(favorites, shuffle = false) },
@@ -448,12 +446,6 @@ private fun HomeGreetingHeader(greetingRes: Int, onNavigateToDriveMode: () -> Un
             Text(
                 stringResource(greetingRes),
                 style = MaterialTheme.typography.headlineSmall
-            )
-            Text(
-                stringResource(AppR.string.home_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp)
             )
         }
         PressDepthIconButton(
@@ -566,7 +558,7 @@ private fun HomeHero(
 @Composable
 private fun HomeSongSection(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     songs: List<Song>,
     onSongClick: (Song) -> Unit,
     onPlay: () -> Unit,
@@ -579,7 +571,7 @@ private fun HomeSongSection(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             TransportButton(
                 iconRes = R.drawable.lucide_ic_play,
@@ -632,11 +624,6 @@ private fun HomeSongCard(song: Song, onClick: () -> Unit) {
 private fun ShufflePicksHeader() {
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
         Text(stringResource(AppR.string.home_for_right_now), style = MaterialTheme.typography.titleLarge)
-        Text(
-            stringResource(AppR.string.home_for_right_now_desc),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 

@@ -571,7 +571,7 @@ fun LibraryScreen(
                 }
             )
 
-            var accessPromptClosed by rememberSaveable { mutableStateOf(false) }
+            val accessBannerClosed by appPreferencesRepository.musicAccessBannerClosed.collectAsStateWithLifecycle(true)
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.weight(1f),
@@ -676,8 +676,8 @@ fun LibraryScreen(
                                 }
                                 val askForAccess = rememberMusicAccessRequest(onGranted = viewModel::refresh)
                                 Column(modifier = Modifier.fillMaxSize()) {
-                                    if (askForAccess != null && !accessPromptClosed && sourceFilter.showsPhoneSongs()) {
-                                        MusicAccessBanner(onAllow = askForAccess, onDismiss = { accessPromptClosed = true })
+                                    if (askForAccess != null && !accessBannerClosed && sourceFilter.showsPhoneSongs()) {
+                                        MusicAccessBanner(onAllow = askForAccess, onDismiss = { pagerScope.launch { appPreferencesRepository.closeMusicAccessBanner() } })
                                     }
                                     if (visibleWarnings.isNotEmpty()) {
                                         SourceWarningBanner(

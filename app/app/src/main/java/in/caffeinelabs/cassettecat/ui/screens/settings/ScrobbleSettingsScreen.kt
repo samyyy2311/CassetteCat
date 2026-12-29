@@ -153,7 +153,7 @@ fun ScrobbleSettingsScreen(
                     stringResource(AppR.string.scrobbling_lastfm_no_likes),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp)
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp)
                 )
             }
             Spacer(Modifier.height(24.dp))
@@ -282,7 +282,7 @@ private fun DisconnectButton(label: String, name: String, onDisconnect: () -> Un
     var confirming by remember { mutableStateOf(false) }
     TextButton(
         onClick = hapticClick { confirming = true },
-        modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
     ) {
         Text(label, color = MaterialTheme.colorScheme.error)
     }
@@ -343,7 +343,7 @@ private fun ScrobbleAccountSection(
 
         if (isConnected) {
             if (config.needsSignIn) {
-                TextButton(onClick = hapticClick(onConnect), modifier = Modifier.padding(horizontal = 12.dp)) {
+                TextButton(onClick = hapticClick(onConnect), modifier = Modifier.padding(horizontal = 8.dp)) {
                     Text(stringResource(AppR.string.scrobbling_sign_in_again_action), color = MaterialTheme.colorScheme.tertiary)
                 }
             }
