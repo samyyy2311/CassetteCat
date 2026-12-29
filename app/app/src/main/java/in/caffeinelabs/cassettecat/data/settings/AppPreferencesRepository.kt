@@ -105,6 +105,7 @@ private val DISCORD_INVITE_SHOWN = intPreferencesKey("discord_invite_shown")
 private val DISCORD_INVITE_NEXT_AT = longPreferencesKey("discord_invite_next_at")
 private const val DISCORD_INVITE_TIMES = 3
 private const val DISCORD_INVITE_AGAIN_MS = 7 * 24 * 60 * 60 * 1000L
+private val MUSIC_ACCESS_BANNER_CLOSED = booleanPreferencesKey("music_access_banner_closed")
 private val HOME_REWIND_DISMISSED = stringPreferencesKey("home_rewind_dismissed")
 private val REWIND_NOTIFIED = stringPreferencesKey("rewind_notified")
 private val RESUME_QUEUE_ON_LAUNCH = booleanPreferencesKey("resume_queue_on_launch")
@@ -772,6 +773,12 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun setDiscordInviteJoined() {
         context.appPreferencesDataStore.edit { it[DISCORD_INVITE_SHOWN] = DISCORD_INVITE_TIMES }
+    }
+
+    val musicAccessBannerClosed: Flow<Boolean> = context.appPreferencesDataStore.data.map { it[MUSIC_ACCESS_BANNER_CLOSED] == true }
+
+    suspend fun closeMusicAccessBanner() {
+        context.appPreferencesDataStore.edit { it[MUSIC_ACCESS_BANNER_CLOSED] = true }
     }
 
     suspend fun homeRewindDismissed(): String? = context.appPreferencesDataStore.data.first()[HOME_REWIND_DISMISSED]
