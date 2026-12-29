@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name" translatable="false">磁带猫</string>
+    <string name="app_name">磁带猫</string>
     <string name="download_channel_name">下载</string>
     <string name="notification_channel_rewind">回顾</string>
     <string name="notification_channel_rewind_description">当月或当年的回顾已生成时</string>
@@ -41,7 +41,7 @@
     <string name="shortcut_radio_favorites">电台收藏</string>
     <string name="poster_plays">播放次数</string>
     <string name="close">关闭</string>
-    <string name="share_whatsapp" translatable="false">WhatsApp</string>
+    <string name="share_whatsapp">WhatsApp</string>
     <string name="share_stories">快拍</string>
     <string name="share_more">更多</string>
     <string name="action_back">返回</string>
@@ -506,7 +506,7 @@
         <item>你好呀！🐾</item>
     </string-array>
     <string name="nav_home">首页</string>
-    <string name="nav_listening_record">录制</string>
+    <string name="nav_listening_record">曲旅</string>
     <string name="fast_scroll_none">无</string>
     <string name="settings_title">设置</string>
     <string name="settings_subtitle">播放、曲库、设备和数据</string>
@@ -529,7 +529,7 @@
         <item quantity="other">排除 %d 个文件夹</item>
     </plurals>
     <string name="settings_downloads_description">已保存供离线的歌曲</string>
-    <string name="settings_player_name" translatable="false">磁带猫 Player</string>
+    <string name="settings_player_name">磁带猫 Player</string>
     <string name="settings_player_description">配对、同步音乐和硬件状态</string>
     <string name="settings_customisation">外观自定义</string>
     <string name="settings_customisation_description">主题、声音、歌词和手势</string>
@@ -539,9 +539,9 @@
     <string name="settings_offline_blackout">离线隐身模式</string>
     <string name="settings_offline_blackout_enabled">所有联网功能已关闭</string>
     <string name="settings_offline_blackout_disabled">关闭所有联网功能</string>
-    <string name="settings_subsonic_name" translatable="false">Subsonic</string>
+    <string name="settings_subsonic_name">Subsonic</string>
     <string name="settings_subsonic_description">Navidrome、gonic 等</string>
-    <string name="settings_jellyfin_name" translatable="false">Jellyfin</string>
+    <string name="settings_jellyfin_name">Jellyfin</string>
     <string name="settings_jellyfin_description">连接到 Jellyfin 媒体服务器</string>
     <string name="settings_external_services">外部服务</string>
     <plurals name="settings_external_services_count">
@@ -573,19 +573,19 @@
     <string name="settings_about_legal_description">隐私、权限与数据来源</string>
     <string name="settings_credits">致谢 &amp; 归属</string>
     <string name="settings_credits_description">人物、代码库与字体</string>
-    <string name="settings_github_sponsors" translatable="false">GitHub Sponsors</string>
+    <string name="settings_github_sponsors">GitHub Sponsors</string>
     <string name="settings_github_sponsors_description">在 GitHub Sponsors 上支持我们</string>
-    <string name="settings_kofi" translatable="false">Ko-fi</string>
+    <string name="settings_kofi">Ko-fi</string>
     <string name="settings_kofi_description">在 Ko-fi 上支持开发</string>
-    <string name="settings_buy_me_a_coffee" translatable="false">Buy Me a Coffee</string>
+    <string name="settings_buy_me_a_coffee">Buy Me a Coffee</string>
     <string name="settings_buy_me_a_coffee_description">在 Buy Me a Coffee 上支持我们</string>
-    <string name="settings_service_deezer" translatable="false">Deezer</string>
-    <string name="settings_service_audiodb" translatable="false">TheAudioDB</string>
-    <string name="settings_service_lrclib" translatable="false">LrcLib</string>
-    <string name="settings_service_cover_art_archive" translatable="false">MusicBrainz</string>
-    <string name="settings_service_wikipedia" translatable="false">Wikipedia</string>
-    <string name="settings_service_github" translatable="false">GitHub</string>
-    <string name="settings_service_radio_browser" translatable="false">Radio Browser</string>
+    <string name="settings_service_deezer">Deezer</string>
+    <string name="settings_service_audiodb">TheAudioDB</string>
+    <string name="settings_service_lrclib">LrcLib</string>
+    <string name="settings_service_cover_art_archive">MusicBrainz</string>
+    <string name="settings_service_wikipedia">Wikipedia</string>
+    <string name="settings_service_github">GitHub</string>
+    <string name="settings_service_radio_browser">Radio Browser</string>
     <string name="settings_service_deezer_description">歌手照片和专辑封面</string>
     <string name="settings_service_audiodb_description">歌手照片的备用来源</string>
     <string name="settings_service_lrclib_description">为没有歌词的歌曲补歌词</string>
@@ -684,7 +684,7 @@
     <string name="customization_app_typography_description">应用全局字体</string>
     <string name="customization_custom_colour_title">自定义强调色</string>
     <string name="customization_hex_colour">十六进制颜色</string>
-    <string name="customization_hex_placeholder" translatable="false">C23B30</string>
+    <string name="customization_hex_placeholder">C23B30</string>
     <string name="customization_apply">应用</string>
     <string name="customization_start_screen">启动页</string>
     <string name="customization_start_screen_description">选择打开 磁带猫 时显示的页面</string>
@@ -893,17 +893,17 @@
     <string name="customization_alignment_left">靠左（编辑排版）</string>
     <string name="customization_active_accent">强调色光晕</string>
     <string name="customization_active_white">纯白</string>
-    <string name="customization_font_space_grotesk" translatable="false">Space Grotesk</string>
+    <string name="customization_font_space_grotesk">Space Grotesk</string>
     <string name="customization_font_space_grotesk_full">Space Grotesk（默认）</string>
-    <string name="customization_font_ibm_sans" translatable="false">IBM Plex Sans</string>
+    <string name="customization_font_ibm_sans">IBM Plex Sans</string>
     <string name="customization_font_ibm_sans_full">IBM Plex Sans（简洁界面）</string>
-    <string name="customization_font_ibm_mono" translatable="false">IBM Plex Mono</string>
+    <string name="customization_font_ibm_mono">IBM Plex Mono</string>
     <string name="customization_font_ibm_mono_full">IBM Plex Mono（复古科技）</string>
-    <string name="customization_font_silkscreen" translatable="false">Silkscreen</string>
+    <string name="customization_font_silkscreen">Silkscreen</string>
     <string name="customization_font_silkscreen_full">Silkscreen（8 位街机）</string>
-    <string name="customization_font_vt323" translatable="false">VT323</string>
+    <string name="customization_font_vt323">VT323</string>
     <string name="customization_font_vt323_full">VT323（复古显像管终端）</string>
-    <string name="customization_font_monocraft" translatable="false">Monocraft</string>
+    <string name="customization_font_monocraft">Monocraft</string>
     <string name="customization_font_monocraft_full">Monocraft（像素等宽）</string>
     <string name="customization_font_system_sans">系统无衬线</string>
     <string name="customization_font_system_sans_full">系统默认（无衬线）</string>
@@ -925,7 +925,7 @@
     <string name="customization_backdrop_glow_description">封面后面的一圈柔光</string>
     <string name="customization_backdrop_oled">黑曜石</string>
     <string name="customization_backdrop_oled_description">纯黑背景</string>
-    <string name="customization_theme_record_red_short">录制</string>
+    <string name="customization_theme_record_red_short">曲旅</string>
     <string name="customization_theme_cassette_amber_short">磁带</string>
     <string name="customization_theme_electric_cyan_short">电子</string>
     <string name="customization_theme_neon_emerald_short">霓虹</string>
@@ -1369,7 +1369,7 @@
     <string name="radio_clear_search">清除搜索</string>
     <string name="radio_station_name">电台名称</string>
     <string name="radio_stream_url">串流地址</string>
-    <string name="radio_stream_url_placeholder" translatable="false">https://stream.example.com/live</string>
+    <string name="radio_stream_url_placeholder">https://stream.example.com/live</string>
     <string name="radio_invalid_stream_url">必须以 http:// 或 https:// 开头</string>
     <string name="radio_add">添加</string>
     <string name="radio_sort_popularity">热度</string>
@@ -1421,8 +1421,8 @@
     <string name="audio_quality_bitrate_value">%1$d kbps</string>
     <string name="audio_quality_lossless_encoding">无损</string>
     <string name="audio_quality_lossy_encoding">有损压缩</string>
-    <string name="source_subsonic" translatable="false">Subsonic</string>
-    <string name="source_jellyfin" translatable="false">Jellyfin</string>
+    <string name="source_subsonic">Subsonic</string>
+    <string name="source_jellyfin">Jellyfin</string>
     <string name="source_radio">电台</string>
     <string name="source_room">房间</string>
     <string name="source_desktop">电脑</string>
@@ -1450,7 +1450,7 @@
     <string name="lyrics_no_lyrics">这首歌没有歌词</string>
     <string name="lyrics_search_online">在线搜索</string>
     <string name="lyrics_album_art">专辑封面</string>
-    <string name="now_playing_output_bluetooth" translatable="false">Bluetooth</string>
+    <string name="now_playing_output_bluetooth">Bluetooth</string>
     <string name="now_playing_output_phone_speaker">手机扬声器</string>
     <string name="now_playing_timer_under_minute">&amp;lt; 1 分钟</string>
     <plurals name="now_playing_timer_remaining">
@@ -1481,10 +1481,10 @@
     <string name="now_playing_moving_cover_description">从手机里选一段视频、GIF 或 WebP 作为这张专辑的动态封面</string>
     <string name="now_playing_remove_moving_cover">移除动态封面</string>
     <string name="now_playing_audio_output">音频输出</string>
-    <string name="now_playing_eq_badge" translatable="false">EQ</string>
+    <string name="now_playing_eq_badge">EQ</string>
     <string name="now_playing_playback_speed">播放速度</string>
     <string name="now_playing_speed_value">%1$s 倍</string>
-    <string name="now_playing_speed_normal_badge" translatable="false">1.0x</string>
+    <string name="now_playing_speed_normal_badge">1.0x</string>
     <string name="now_playing_listening_room">听歌房</string>
     <string name="now_playing_active">生效中</string>
     <string name="now_playing_wifi_audio_sharing">通过 Wi-Fi 分享音频</string>
@@ -1743,12 +1743,12 @@
     <string name="scrobbling_title">听歌上报</string>
     <string name="scrobbling_services_label">听歌上报服务</string>
     <string name="scrobbling_description">自动把你的听歌历史、正在播放的状态和喜欢的歌曲上报到你的听歌账号。</string>
-    <string name="scrobbling_listenbrainz_name" translatable="false">ListenBrainz</string>
-    <string name="scrobbling_listenbrainz_section" translatable="false">LISTENBRAINZ</string>
-    <string name="scrobbling_librefm_name" translatable="false">Libre.fm</string>
-    <string name="scrobbling_librefm_section" translatable="false">LIBRE.FM</string>
-    <string name="scrobbling_lastfm_name" translatable="false">Last.fm</string>
-    <string name="scrobbling_lastfm_section" translatable="false">LAST.FM</string>
+    <string name="scrobbling_listenbrainz_name">ListenBrainz</string>
+    <string name="scrobbling_listenbrainz_section">LISTENBRAINZ</string>
+    <string name="scrobbling_librefm_name">Libre.fm</string>
+    <string name="scrobbling_librefm_section">LIBRE.FM</string>
+    <string name="scrobbling_lastfm_name">Last.fm</string>
+    <string name="scrobbling_lastfm_section">LAST.FM</string>
     <string name="queue_removed">已移除 %1$s</string>
     <string name="queue_undo">撤销</string>
     <string name="scrobbling_lastfm_no_likes">喜欢不会上报到 Last.fm，它现在只接受本应用上报的播放记录。</string>
@@ -1830,7 +1830,7 @@
         <item quantity="one">超过 %1$s 个月的音乐，日夜不停</item>
         <item quantity="other">超过 %1$s 个月的音乐，日夜不停</item>
     </plurals>
-    <string name="share_card_line_year">整整一年的 %1$s，全是音乐</string>
+    <string name="share_card_line_year">全年 %1$s%%，全是音乐</string>
     <plurals name="share_card_line_since_hours">
         <item quantity="one">从 %2$s 起平均每天约 %1$s 小时</item>
         <item quantity="other">从 %2$s 起平均每天约 %1$s 小时</item>
@@ -2154,65 +2154,65 @@
     <string name="discord_invite_detail">和其他 磁带猫 用户交流求助、反馈 Bug、分享想法、展示你的配置。</string>
     <string name="discord_invite_join">加入服务器</string>
     <string name="credits_title">致谢 &amp; 归属</string>
-    <string name="credits_brand_prefix" translatable="false">磁带</string>
-    <string name="credits_brand_accent" translatable="false">猫</string>
+    <string name="credits_brand_prefix">磁带</string>
+    <string name="credits_brand_accent">猫</string>
     <string name="credits_version">v%1$s</string>
     <string name="credits_intro">开源、本地优先的高保真音乐播放器，带音频 DSP 和配套硬件同步。</string>
     <string name="credits_services_section">服务 &amp; 数据</string>
-    <string name="credits_lrclib" translatable="false">LRCLIB</string>
+    <string name="credits_lrclib">LRCLIB</string>
     <string name="credits_lrclib_description">实时同步歌词和普通歌词（lrclib.net）</string>
-    <string name="credits_deezer" translatable="false">Deezer</string>
+    <string name="credits_deezer">Deezer</string>
     <string name="credits_deezer_description">歌手照片和高分辨率专辑封面（deezer.com）</string>
-    <string name="credits_itunes" translatable="false">Apple iTunes Search API</string>
+    <string name="credits_itunes">Apple iTunes Search API</string>
     <string name="credits_itunes_description">官方高分辨率专辑封面库（itunes.apple.com）</string>
-    <string name="credits_audiodb" translatable="false">TheAudioDB</string>
+    <string name="credits_audiodb">TheAudioDB</string>
     <string name="credits_audiodb_description">备用的歌手照片和简介（theaudiodb.com）</string>
-    <string name="credits_radio_browser" translatable="false">Radio Browser</string>
+    <string name="credits_radio_browser">Radio Browser</string>
     <string name="credits_radio_browser_description">由社区维护的网络电台目录（radio-browser.info）</string>
-    <string name="credits_wikipedia" translatable="false">Wikipedia &amp; Wikimedia</string>
+    <string name="credits_wikipedia">Wikipedia &amp; Wikimedia</string>
     <string name="credits_wikipedia_description">歌手简介和专辑背景（CC BY-SA 4.0）</string>
-    <string name="credits_musicbrainz" translatable="false">MusicBrainz</string>
+    <string name="credits_musicbrainz">MusicBrainz</string>
     <string name="credits_musicbrainz_description">开放的音乐百科与元数据资料库</string>
-    <string name="credits_cover_art_archive" translatable="false">Cover Art Archive</string>
+    <string name="credits_cover_art_archive">Cover Art Archive</string>
     <string name="credits_cover_art_archive_description">CD 和黑胶封面存档扫描（Internet Archive &amp;amp; MusicBrainz）</string>
-    <string name="credits_listenbrainz" translatable="false">ListenBrainz</string>
+    <string name="credits_listenbrainz">ListenBrainz</string>
     <string name="credits_listenbrainz_description">开放的听歌上报平台，提供 CC0 听歌数据</string>
-    <string name="credits_librefm" translatable="false">Libre.fm</string>
+    <string name="credits_librefm">Libre.fm</string>
     <string name="credits_librefm_description">自由软件听歌上报网络（GNU FM）</string>
-    <string name="credits_lastfm" translatable="false">Last.fm</string>
+    <string name="credits_lastfm">Last.fm</string>
     <string name="credits_lastfm_description">通过 Last.fm API 上报听歌</string>
-    <string name="credits_subsonic" translatable="false">Subsonic API</string>
+    <string name="credits_subsonic">Subsonic API</string>
     <string name="credits_subsonic_description">面向 Navidrome、Gonic 和 Subsonic 服务器的开放串流协议</string>
-    <string name="credits_jellyfin" translatable="false">Jellyfin API</string>
+    <string name="credits_jellyfin">Jellyfin API</string>
     <string name="credits_jellyfin_description">自由软件媒体串流系统与服务器协议</string>
-    <string name="credits_github" translatable="false">GitHub</string>
+    <string name="credits_github">GitHub</string>
     <string name="credits_github_description">发布更新检查（github.com）</string>
     <string name="credits_audio_section">核心音频 &amp; 架构</string>
-    <string name="credits_autoeq" translatable="false">AutoEq</string>
+    <string name="credits_autoeq">AutoEq</string>
     <string name="credits_autoeq_description">由 Jaakko Pasanen 校准的耳机均衡响应曲线</string>
-    <string name="credits_media3" translatable="false">AndroidX Media3 (ExoPlayer)</string>
+    <string name="credits_media3">AndroidX Media3 (ExoPlayer)</string>
     <string name="credits_media3_description">音频串流、会话管理和离线缓存</string>
-    <string name="credits_audiofx" translatable="false">Android AudioFX</string>
+    <string name="credits_audiofx">Android AudioFX</string>
     <string name="credits_audiofx_description">参数均衡器、低音增强和环绕音效处理</string>
-    <string name="credits_kotlinx" translatable="false">KotlinX Coroutines &amp; Serialization</string>
+    <string name="credits_kotlinx">KotlinX Coroutines &amp; Serialization</string>
     <string name="credits_kotlinx_description">异步数据流、响应式状态和 JSON 持久化</string>
-    <string name="credits_datastore" translatable="false">Jetpack DataStore</string>
+    <string name="credits_datastore">Jetpack DataStore</string>
     <string name="credits_datastore_description">本地优先的原子持久化与数据存储</string>
-    <string name="credits_okhttp" translatable="false">OkHttp</string>
+    <string name="credits_okhttp">OkHttp</string>
     <string name="credits_okhttp_description">用于歌词、封面和串流的 HTTP 客户端</string>
     <string name="credits_design_section">设计 &amp; 字体</string>
-    <string name="credits_lucide" translatable="false">Lucide Icons</string>
+    <string name="credits_lucide">Lucide Icons</string>
     <string name="credits_lucide_description">开源图标（lucide.dev，ISC 许可证）</string>
-    <string name="credits_simple_icons" translatable="false">Simple Icons</string>
+    <string name="credits_simple_icons">Simple Icons</string>
     <string name="credits_simple_icons_description">品牌 SVG 图标（simpleicons.org，CC0 1.0）</string>
-    <string name="credits_ibm_plex" translatable="false">IBM Plex (Sans &amp; Mono)</string>
+    <string name="credits_ibm_plex">IBM Plex (Sans &amp; Mono)</string>
     <string name="credits_ibm_plex_description">由 Mike Abbink 和 Bold Monday 为 IBM 设计（OFL 1.1）</string>
-    <string name="credits_space_grotesk" translatable="false">Space Grotesk</string>
+    <string name="credits_space_grotesk">Space Grotesk</string>
     <string name="credits_space_grotesk_description">显示字体由 Florian Karsten 设计（OFL 1.1）</string>
-    <string name="credits_compose" translatable="false">Jetpack Compose &amp; Material 3</string>
+    <string name="credits_compose">Jetpack Compose &amp; Material 3</string>
     <string name="credits_compose_description">声明式 Android UI 工具包与动态主题</string>
     <string name="credits_license_section">开源许可证</string>
-    <string name="credits_gpl" translatable="false">GNU General Public License v3.0</string>
+    <string name="credits_gpl">GNU General Public License v3.0</string>
     <string name="credits_gpl_description">在 GitHub 查看源码并参与贡献</string>
     <string name="credits_easter_egg_title">(=^･ω･^=) 猫咪休息室</string>
     <string name="credits_easter_egg_message">你找到了 磁带猫 休息室，点一下猫咪让它呼噜起来。</string>
