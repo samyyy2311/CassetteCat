@@ -1280,6 +1280,11 @@ class CoreLogicTest {
         assertEquals(emptyList<Song>(), picker.pick(songs, listOf(songs[1]), songs.map { it.id }.toSet(), emptySet(), songs[1]))
         assertEquals(listOf("5"), picker.pick(songs, listOf(songs[1]), setOf("1"), setOf("3", "4"), songs[1]).map { it.id })
         assertEquals(listOf("3", "4", "5"), picker.pick(songs, listOf(songs[1]), setOf("1"), setOf("3", "4", "5"), songs[1]).map { it.id }.sorted())
+        val copies = songs.map { it.copy(id = "server${it.id}") }
+        assertEquals(
+            listOf("Song 3", "Song 4", "Song 5"),
+            picker.pick(songs + copies, listOf(songs[1]), setOf("1"), emptySet(), songs[1]).map { it.title }.sorted()
+        )
         val ann = (100..139).map { testSong("$it", title = "Song $it", artist = "Ann") }
         val related = (200..229).map { testSong("$it", title = "Song $it", artist = "Artist $it").copy(genres = listOf("Jazz")) }
         val far = (300..499).map { testSong("$it", title = "Song $it", artist = "Artist $it") }
