@@ -110,7 +110,11 @@ internal suspend fun SubsonicApiClient.loadAlbums(): Pair<List<SubsonicAlbum>, I
         .onFailure { if (it is CancellationException) throw it }
         .getOrDefault(emptyList())
     val filled = withSongs(albums, songs)
-    val (rest, missing) = loadEach(albums.map { it.id } - filled.keys, ::getAlbum)
+    val left = albums.map { it.id } - filled.keys
+    val (rest, missing) = runCatching { loadEach(left, ::getAlbum) }.getOrElse {
+        if (it is CancellationException || filled.isEmpty()) throw it
+        emptyList<SubsonicAlbum>() to left.size
+    }
     val byId = filled + rest.associateBy { it.id }
     return albums.mapNotNull { byId[it.id] } to missing
 }

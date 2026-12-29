@@ -130,7 +130,7 @@ class MediaLibraryTree(private val context: Context) {
         val everySource = AppPreferencesRepository(context).preferences.first().autoplayEverySource
         val known = library.firstOrNull { it.id == seed.id } ?: seed
         val songs = if (everySource) library else library.fromSameSource(known)
-        return autoplayPicker.pick(songs, listOf(known), exclude, heard, previous = known).map { it.toMediaItem(context) }
+        return autoplayPicker.pick(library, listOf(known), exclude, heard, previous = known, from = songs).map { it.toMediaItem(context) }
     }
 
     suspend fun children(parentId: String): List<MediaItem>? {

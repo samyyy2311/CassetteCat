@@ -108,17 +108,19 @@ class AutoplayPicker(private val stats: ListeningStatsRepository) {
         return playCounts
     }
 
-    /** The first of [seeds] counts most. Songs in [heard] come only when nothing else is left. */
+    /**
+     * Picks from [from]. The first of [seeds] counts most, and songs in [heard] come only when nothing else is left.
+     * [library] has every source, to know the copies of songs to leave out.
+     */
     suspend fun pick(
         library: List<Song>, seeds: List<Song>, exclude: Set<String>, heard: Set<String>, previous: Song?,
-        soundsAlike: Map<String, Double> = emptyMap()
+        soundsAlike: Map<String, Double> = emptyMap(), from: List<Song> = library
     ): List<Song> = withContext(Dispatchers.Default) {
         // By title and artist too, as a phone and a server often hold the same song.
-        val keyed = library.map { it to songMatchKey(it.title, it.artist) }
-        fun keysOf(ids: Set<String>) = keyed.filter { it.first.id in ids }.mapTo(HashSet()) { it.second }
+        fun keysOf(ids: Set<String>) = library.filter { it.id in ids }.mapTo(HashSet()) { songMatchKey(it.title, it.artist) }
         val taken = keysOf(exclude) + seeds.map { songMatchKey(it.title, it.artist) }
         val heardKeys = keysOf(heard)
-        val available = keyed.filterNot { it.second in taken }.shuffled()
+        val available = from.map { it to songMatchKey(it.title, it.artist) }.filterNot { it.second in taken }.shuffled()
             .sortedBy { it.first.id !in soundsAlike }.distinctBy { it.second }
         val candidates = available.filterNot { it.second in heardKeys }.ifEmpty { available }
         if (candidates.isEmpty()) return@withContext emptyList()

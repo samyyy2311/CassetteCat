@@ -537,9 +537,11 @@ internal fun LyricsView(
                 LaunchedEffect(scrollState.isScrollInProgress) {
                     if (scrollState.isScrollInProgress) onScrollDelta(-10f)
                 }
+                var pageHeightPx by remember { mutableIntStateOf(0) }
                 Column(
                     modifier = modifier
                         .fillMaxSize()
+                        .onSizeChanged { pageHeightPx = it.height }
                         .then(edgeFade)
                         .verticalScroll(scrollState)
                         .padding(horizontal = 24.dp)
@@ -557,7 +559,8 @@ internal fun LyricsView(
                     )
                     Spacer(Modifier.height(36.dp))
                     LyricsCredits(artist, providerCredit, onSearchLyrics)
-                    Spacer(Modifier.height(lyricBottomPadDp))
+                    // Lets the last row scroll up to where the fade starts.
+                    Spacer(Modifier.height(with(LocalDensity.current) { (pageHeightPx * (1f - fadeStart)).toDp() }))
                 }
             }
 

@@ -93,16 +93,25 @@ fun ConnectServerScreen(
         listOf(normalizedServerUrl(), normalizedAwayUrl()).any { it.toUri().scheme.equals("http", ignoreCase = true) }
     val localNetwork = rememberLocalNetworkAccess()
     val scope = rememberCoroutineScope()
-    fun withLocalNetwork(connect: () -> Unit) {
+    // Connects with the addresses as they were, as they can be edited while Android asks.
+    fun withLocalNetwork(connect: (server: String, away: String) -> Unit) {
+        val server = normalizedServerUrl()
+        val away = normalizedAwayUrl()
         scope.launch {
-            localNetwork.askFor(listOf(normalizedServerUrl(), normalizedAwayUrl()), orSettings = true)
-            connect()
+            localNetwork.askFor(listOf(server, away), orSettings = true)
+            connect(server, away)
         }
     }
-    fun signIn() = withLocalNetwork {
-        signedInWithPassword = !useAppKey
-        if (useAppKey) viewModel.connectWithAppKey(normalizedServerUrl(), normalizedAwayUrl(), appKey.trim())
-        else viewModel.connect(protocol, normalizedServerUrl(), normalizedAwayUrl(), username.trim(), password)
+    fun signIn() {
+        val withAppKey = useAppKey
+        val key = appKey.trim()
+        val user = username.trim()
+        val secret = password
+        withLocalNetwork { server, away ->
+            signedInWithPassword = !withAppKey
+            if (withAppKey) viewModel.connectWithAppKey(server, away, key)
+            else viewModel.connect(protocol, server, away, user, secret)
+        }
     }
 
     val autofill = LocalAutofillManager.current
@@ -329,7 +338,7 @@ fun ConnectServerScreen(
                                 showHttpWarning = true
                             } else {
                                 signedInWithPassword = false
-                                withLocalNetwork { viewModel.startQuickConnect(normalizedServerUrl(), normalizedAwayUrl()) }
+                                withLocalNetwork { server, away -> viewModel.startQuickConnect(server, away) }
                             }
                         },
                         enabled = current != ConnectionState.Connecting && serverUrl.isNotBlank(),
@@ -413,7 +422,7 @@ fun ConnectServerScreen(
                 if (pendingQuickConnect) {
                     pendingQuickConnect = false
                     signedInWithPassword = false
-                    withLocalNetwork { viewModel.startQuickConnect(normalizedServerUrl(), normalizedAwayUrl()) }
+                    withLocalNetwork { server, away -> viewModel.startQuickConnect(server, away) }
                 } else {
                     signIn()
                 }

@@ -35,6 +35,8 @@ class LocalNetworkAccess internal constructor(private val context: Context, priv
      */
     suspend fun ask(orSettings: Boolean = false): Boolean {
         if (!blocked()) return false
+        // A second tap shares the question already on screen.
+        answer?.takeIf { it.isActive }?.let { return it.await() }
         val couldExplain = shouldExplain()
         val asked = CompletableDeferred<Boolean>().also { answer = it }
         launcher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)

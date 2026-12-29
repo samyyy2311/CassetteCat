@@ -366,7 +366,7 @@ internal fun NowPlayingBackdrop(song: Song) {
             NowPlayingBackdropStyle.AMBIENT_GLOW,
             NowPlayingBackdropStyle.LIQUID_GRADIENT -> {
                 val pulse = remember { mutableFloatStateOf(1f) }
-                if (LocalNowPlayingShown.current && fullEffects) {
+                if (LocalNowPlayingShown.current && fullEffects && !rememberSystemAnimationsOff()) {
                     LaunchedEffect(Unit) {
                         // Too slow a change to need every frame, which kept the whole page redrawing.
                         while (true) {

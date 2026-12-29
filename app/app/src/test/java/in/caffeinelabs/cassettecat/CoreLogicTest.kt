@@ -24,6 +24,7 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.showsPhoneSongs
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import `in`.caffeinelabs.cassettecat.data.streaming.coverId
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibrarySourceFilter
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.loadAlbums
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.loadEach
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.withSongs
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.retryingDropouts
@@ -1286,6 +1287,11 @@ class CoreLogicTest {
             listOf("Song 3", "Song 4", "Song 5"),
             picker.pick(songs + copies, listOf(songs[1]), setOf("1"), emptySet(), songs[1]).map { it.title }.sorted()
         )
+        // From one source only, a copy of a queued song in another still counts.
+        assertEquals(
+            listOf("3", "4", "5"),
+            picker.pick(songs + copies, listOf(songs[1]), setOf("server1"), emptySet(), songs[1], from = songs).map { it.id }.sorted()
+        )
         val ann = (100..139).map { testSong("$it", title = "Song $it", artist = "Ann") }
         val related = (200..229).map { testSong("$it", title = "Song $it", artist = "Artist $it").copy(genres = listOf("Jazz")) }
         val far = (300..499).map { testSong("$it", title = "Song $it", artist = "Artist $it") }
@@ -2456,6 +2462,19 @@ class CoreLogicTest {
         assertEquals(400, rest)
         assertTrue(asked < 130)
         assertEquals(emptyList<String>() to 0, loadEach(emptyList<String>()) { it })
+    }
+
+    @Test
+    fun albumsAlreadyListedStayWhenTheRestFail(): Unit = runBlocking {
+        val client = org.mockito.Mockito.mock(SubsonicApiClient::class.java)
+        org.mockito.Mockito.`when`(client.getAllAlbums()).thenReturn(listOf(SubsonicAlbum("a", "A", songCount = 1), SubsonicAlbum("b", "B", songCount = 1)))
+        org.mockito.Mockito.`when`(client.getAlbum("b")).thenAnswer { throw SocketTimeoutException("gone") }
+        org.mockito.Mockito.`when`(client.getSongs(0)).thenReturn(listOf(SubsonicSong("a1", "One", "a")))
+        val (albums, missing) = client.loadAlbums()
+        assertEquals(listOf("a"), albums.map { it.id })
+        assertEquals(1, missing)
+        org.mockito.Mockito.`when`(client.getSongs(0)).thenReturn(emptyList())
+        assertThrows(IOException::class.java) { runBlocking { client.loadAlbums() } }
     }
 
     @Test
