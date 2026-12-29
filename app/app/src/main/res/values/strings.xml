@@ -231,7 +231,7 @@
     <string name="privacy_crash_log_help">Stays on this phone unless you share it.</string>
 
     <string name="backup_title">Backup &amp; Restore</string>
-    <string name="backup_description">• Saves your playlists, likes, Listening Record and settings\n• Server passwords aren’t saved, so sign in again after a restore</string>
+    <string name="backup_description">• Saves playlists, likes, plays and settings\n• Sign in to servers again after a restore</string>
     <string name="backup_section">BACKUP</string>
     <string name="backup_create_title">Create Backup</string>
     <string name="backup_restore_title">Restore from Backup</string>

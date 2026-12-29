@@ -565,15 +565,6 @@ private fun PresetChip(
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(fg)
-            )
-            Spacer(Modifier.width(8.dp))
-        }
         Text(
             name,
             style = MaterialTheme.typography.labelMedium.copy(

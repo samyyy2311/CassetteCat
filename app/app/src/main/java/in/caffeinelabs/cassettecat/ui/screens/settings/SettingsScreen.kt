@@ -677,7 +677,8 @@ private fun UpdateCheckRow(
                     available != null -> stringResource(AppR.string.settings_updates_available, available.version)
                     else -> stringResource(AppR.string.settings_updates_failed)
                 },
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.secondary
             )
         }
         if (available != null) {
