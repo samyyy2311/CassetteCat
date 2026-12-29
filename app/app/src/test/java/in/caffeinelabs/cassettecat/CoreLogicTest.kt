@@ -1978,6 +1978,7 @@ class CoreLogicTest {
         assertEquals(0.5f, peakOut(boost), 0.01f)
         assertEquals(0.25f, peakOut(boost.copy(enabled = false)), 0.001f)
         assertEquals(0.125f, peakOut(boost.copy(filters = emptyList(), preampDb = -6f)), 0.002f)
+        assertFalse(boost.copy(filters = listOf(EqFilter(EqFilterType.PEAK, 1000f, 0f, 1f))).changesSound)
     }
 
 
