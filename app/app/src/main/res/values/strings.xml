@@ -808,6 +808,10 @@
     <string name="customization_resume_queue_description">Pick up where you left off</string>
     <string name="customization_autoplay">Autoplay</string>
     <string name="customization_autoplay_description">Similar songs play when queue ends</string>
+    <string name="customization_similar_from">Similar Songs From</string>
+    <string name="customization_similar_from_description">For Autoplay and Instant Mix</string>
+    <string name="customization_similar_from_same">Same Source</string>
+    <string name="customization_similar_from_everything">Everything</string>
     <string name="customization_keep_playing">Keep Playing When Closed</string>
     <string name="customization_keep_playing_description">Plays on after you close the app</string>
     <string name="customization_pause_disconnect">Pause on Disconnect</string>

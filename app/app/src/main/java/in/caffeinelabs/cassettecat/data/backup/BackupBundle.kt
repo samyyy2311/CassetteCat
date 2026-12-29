@@ -119,6 +119,7 @@ data class BackupAppPreferences(
     val replayGainPreAmpDb: Int = 0,
     val monoAudio: Boolean = false,
     val autoplayEnabled: Boolean = false,
+    val autoplayEverySource: Boolean = false,
     val volumeLimitEnabled: Boolean = false,
     val maxVolumePercent: Int = 80,
     val gridColumnCount: Int = 2,

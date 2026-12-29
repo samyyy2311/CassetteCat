@@ -51,6 +51,7 @@ private val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
 private val REPLAY_GAIN_PRE_AMP_DB = intPreferencesKey("replay_gain_pre_amp_db")
 private val MONO_AUDIO = booleanPreferencesKey("mono_audio")
 private val AUTOPLAY_ENABLED = booleanPreferencesKey("autoplay_enabled")
+private val AUTOPLAY_EVERY_SOURCE = booleanPreferencesKey("autoplay_every_source")
 private val VOLUME_LIMIT_ENABLED = booleanPreferencesKey("volume_limit_enabled")
 private val MAX_VOLUME_PERCENT = intPreferencesKey("max_volume_percent")
 private val ROOM_SOUND_OFFSET_MS = intPreferencesKey("room_sound_offset_ms")
@@ -254,6 +255,7 @@ data class AppPreferences(
     val replayGainPreAmpDb: Int = 0,
     val monoAudio: Boolean = false,
     val autoplayEnabled: Boolean = false,
+    val autoplayEverySource: Boolean = false,
     val volumeLimitEnabled: Boolean = false,
     val maxVolumePercent: Int = 80,
     // Depends on this phone and headphones, so it stays out of backups.
@@ -374,6 +376,7 @@ class AppPreferencesRepository(private val context: Context) {
             replayGainPreAmpDb = prefs[REPLAY_GAIN_PRE_AMP_DB] ?: 0,
             monoAudio = prefs[MONO_AUDIO] ?: false,
             autoplayEnabled = prefs[AUTOPLAY_ENABLED] ?: false,
+            autoplayEverySource = prefs[AUTOPLAY_EVERY_SOURCE] ?: false,
             volumeLimitEnabled = prefs[VOLUME_LIMIT_ENABLED] ?: false,
             maxVolumePercent = (prefs[MAX_VOLUME_PERCENT] ?: 80).coerceIn(10, 100),
             roomSoundOffsetMs = prefs[ROOM_SOUND_OFFSET_MS] ?: 0,
@@ -555,6 +558,10 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun setMonoAudio(enabled: Boolean) {
         context.appPreferencesDataStore.edit { it[MONO_AUDIO] = enabled }
+    }
+
+    suspend fun setAutoplayEverySource(everySource: Boolean) {
+        context.appPreferencesDataStore.edit { it[AUTOPLAY_EVERY_SOURCE] = everySource }
     }
 
     suspend fun setAutoplayEnabled(enabled: Boolean) {
@@ -953,6 +960,7 @@ class AppPreferencesRepository(private val context: Context) {
             replayGainPreAmpDb = current.replayGainPreAmpDb,
             monoAudio = current.monoAudio,
             autoplayEnabled = current.autoplayEnabled,
+            autoplayEverySource = current.autoplayEverySource,
             volumeLimitEnabled = current.volumeLimitEnabled,
             maxVolumePercent = current.maxVolumePercent,
             gridColumnCount = current.gridColumnCount,
@@ -1048,6 +1056,7 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[REPLAY_GAIN_PRE_AMP_DB] = backup.replayGainPreAmpDb.coerceIn(-6, 6)
             prefs[MONO_AUDIO] = backup.monoAudio
             prefs[AUTOPLAY_ENABLED] = backup.autoplayEnabled
+            prefs[AUTOPLAY_EVERY_SOURCE] = backup.autoplayEverySource
             prefs[VOLUME_LIMIT_ENABLED] = backup.volumeLimitEnabled
             prefs[MAX_VOLUME_PERCENT] = backup.maxVolumePercent
             prefs[GRID_COLUMNS] = backup.gridColumnCount

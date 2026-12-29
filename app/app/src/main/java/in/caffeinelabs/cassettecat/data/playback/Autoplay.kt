@@ -1,12 +1,10 @@
 package `in`.caffeinelabs.cassettecat.data.playback
 
+import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
-import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
-import `in`.caffeinelabs.cassettecat.ui.screens.library.LibrarySourceFilter
-import `in`.caffeinelabs.cassettecat.ui.screens.library.filterBySource
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import kotlin.math.abs
 import kotlin.math.pow
@@ -34,11 +32,10 @@ private const val PLAYED_TOGETHER_WINDOW_MS = 30 * 60 * 1000L
 private const val PLAYED_RECENTLY_FACTOR = 0.2
 private const val PLAYED_RECENTLY_MS = 24 * 60 * 60 * 1000L
 
-// Autoplay keeps to the source chosen in the Library, wherever the queue started; All mixes every source.
-// The choice stays saved after its server is removed, and the Library shows everything then.
-internal fun List<Song>.fromChosenSource(storageKey: String, signedIn: Set<StreamingProtocol>): List<Song> {
-    val removed = StreamingProtocol.entries.any { it.name == storageKey && it !in signedIn }
-    return filterBySource(LibrarySourceFilter.entries.firstOrNull { it.storageKey == storageKey && !removed } ?: LibrarySourceFilter.ALL)
+// A song from outside the library, like one streamed from the paired computer, has no source here to keep to.
+internal fun List<Song>.fromSameSource(seed: Song?): List<Song> = when (val source = seed?.source) {
+    MusicSource.Local, MusicSource.Subsonic, MusicSource.Jellyfin -> filter { it.source == source }
+    else -> this
 }
 
 internal class ListeningHints(

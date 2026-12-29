@@ -1,7 +1,7 @@
 package `in`.caffeinelabs.cassettecat
 
 import `in`.caffeinelabs.cassettecat.data.playback.sleepFade
-import `in`.caffeinelabs.cassettecat.data.playback.fromChosenSource
+import `in`.caffeinelabs.cassettecat.data.playback.fromSameSource
 import `in`.caffeinelabs.cassettecat.data.device.checkInDelayMs
 import `in`.caffeinelabs.cassettecat.data.backup.RestorePutBackException
 import `in`.caffeinelabs.cassettecat.data.backup.applyOrPutBack
@@ -2476,19 +2476,14 @@ class CoreLogicTest {
     }
 
     @Test
-    fun autoplayKeepsToTheSourceChosenInTheLibrary() {
+    fun autoplayKeepsToTheSourceOfTheSongPlaying() {
         val phone = localSong("p", "P", 1_000)
         val jellyfin = phone.copy(id = "j", source = MusicSource.Jellyfin)
         val subsonic = phone.copy(id = "s", source = MusicSource.Subsonic)
         val all = listOf(phone, jellyfin, subsonic)
-        val both = StreamingProtocol.entries.toSet()
-        assertEquals(listOf(phone), all.fromChosenSource("LOCAL", both))
-        assertEquals(listOf(jellyfin), all.fromChosenSource("JELLYFIN", both))
-        assertEquals(listOf(subsonic), all.fromChosenSource("SUBSONIC", both))
-        assertEquals(all, all.fromChosenSource("ALL", both))
-        assertEquals(all, all.fromChosenSource("SOMETHING_OLD", both))
-        assertEquals(listOf(phone, jellyfin), listOf(phone, jellyfin).fromChosenSource("SUBSONIC", setOf(StreamingProtocol.JELLYFIN)))
-        assertEquals(emptyList<Song>(), listOf(phone).fromChosenSource("SUBSONIC", both))
+        all.forEach { assertEquals(listOf(it), all.fromSameSource(it)) }
+        assertEquals(all, all.fromSameSource(phone.copy(source = MusicSource.Computer)))
+        assertEquals(all, all.fromSameSource(null))
     }
 
     @Test

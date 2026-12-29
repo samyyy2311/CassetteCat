@@ -880,6 +880,20 @@ fun CustomizationPlaybackScreen(
                 onCheckedChange = viewModel::setAutoplayEnabled,
                 iconRes = R.drawable.lucide_ic_infinity,
             )
+            if (uiState.subsonic.connected || uiState.jellyfin.connected) {
+                SettingsDivider()
+                SheetPickerRow(
+                    title = stringResource(AppR.string.customization_similar_from),
+                    subtitle = stringResource(AppR.string.customization_similar_from_description),
+                    iconRes = R.drawable.lucide_ic_list_music,
+                    options = listOf(false, true),
+                    selected = prefs.autoplayEverySource,
+                    label = {
+                        stringResource(if (it) AppR.string.customization_similar_from_everything else AppR.string.customization_similar_from_same)
+                    },
+                    onSelect = viewModel::setAutoplayEverySource
+                )
+            }
             SettingsDivider()
             ToggleRow(
                 title = stringResource(AppR.string.customization_keep_playing),

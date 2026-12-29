@@ -35,7 +35,7 @@ import `in`.caffeinelabs.cassettecat.data.playback.LrcLibClient
 import `in`.caffeinelabs.cassettecat.data.playback.LyricLine
 import `in`.caffeinelabs.cassettecat.data.playback.AUTOPLAY_REFILL_AT
 import `in`.caffeinelabs.cassettecat.data.playback.AutoplayPicker
-import `in`.caffeinelabs.cassettecat.data.playback.fromChosenSource
+import `in`.caffeinelabs.cassettecat.data.playback.fromSameSource
 import `in`.caffeinelabs.cassettecat.data.playback.PlaybackRepository
 import `in`.caffeinelabs.cassettecat.data.playback.ROOM_SONG_PREFIX
 import `in`.caffeinelabs.cassettecat.data.playback.SleepTimer
@@ -901,11 +901,9 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun pickSongs(
         seeds: List<Song>, exclude: Set<String>, heard: Set<String>, previous: Song?, soundsAlike: Map<String, Double>
     ): List<Song> {
-        val source = appPreferences.value.librarySourceFilter
         val library = librariesBySource.values.flatMap { library -> runCatching { library.getSongs() }.getOrDefault(emptyList()) }
-            .fromChosenSource(source, streamingServerRepository.signedIn())
-        val picks = autoplayPicker.pick(library, seeds, exclude, heard, previous, soundsAlike)
-        return if (source == appPreferences.value.librarySourceFilter) picks else pickSongs(seeds, exclude, heard, previous, soundsAlike)
+        val songs = if (appPreferences.value.autoplayEverySource) library else library.fromSameSource(seeds.firstOrNull())
+        return autoplayPicker.pick(songs, seeds, exclude, heard, previous, soundsAlike)
     }
 
     private suspend fun soundsAlike(seed: Song?): Map<String, Double> =
