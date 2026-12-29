@@ -35,13 +35,15 @@ fun ManageScanFoldersScreen(
     Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageHeader(stringResource(AppR.string.settings_scan_folders), onBack)
 
-        FolderScanConfigBody(
-            config = config,
-            onSetMode = viewModel::setMode,
-            onAddFolder = viewModel::addFolder,
-            onRemoveFolder = viewModel::removeFolder,
-            modifier = Modifier.padding(horizontal = 24.dp)
-        )
+        SettingsSection {
+            FolderScanConfigBody(
+                config = config,
+                onSetMode = viewModel::setMode,
+                onAddFolder = viewModel::addFolder,
+                onRemoveFolder = viewModel::removeFolder,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+        }
         Spacer(Modifier.height(16.dp))
         SettingsSection {
             ToggleRow(

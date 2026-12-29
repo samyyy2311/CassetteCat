@@ -86,10 +86,10 @@
     <string name="fix_tags_start_hint">Checks every song you haven\'t checked before, about a song a second.</string>
     <string name="fix_tags_running_hint">Keeps going if you leave this screen.</string>
     <string name="fix_tags_review_hint">Turn off anything that looks wrong, then apply.</string>
-    <string name="fix_tags_nothing_hint">MusicBrainz agrees with these songs, or has no confident match for them.</string>
+    <string name="fix_tags_nothing_hint">These songs already match MusicBrainz, or have no sure match.</string>
     <string name="fix_tags_all_checked_hint">Every song in your library has been checked already.</string>
-    <string name="fix_tags_off">MusicBrainz is turned off. Turn it on in External Services, then continue.</string>
-    <string name="fix_tags_busy">MusicBrainz is busy right now. Continue in a few minutes, from where it stopped.</string>
+    <string name="fix_tags_off">MusicBrainz is off. Turn it on in External Services.</string>
+    <string name="fix_tags_busy">MusicBrainz is busy. Continue in a few minutes.</string>
     <string name="fix_tags_start">Start</string>
     <string name="fix_tags_stop">Stop</string>
     <string name="fix_tags_continue">Continue</string>
@@ -117,7 +117,7 @@
     <string name="onboarding_welcome_headline">Make your library feel like yours.</string>
     <string name="onboarding_welcome_body">Your music, without a subscription.</string>
     <string name="onboarding_private_label">WHAT STAYS ON YOUR PHONE</string>
-    <string name="onboarding_private_body">Your listening record stays on this device. Covers, lyrics and artist details are looked up online, and you can turn that off during setup.</string>
+    <string name="onboarding_private_body">• Your listening record stays on this phone\n• Covers, lyrics and artist details are looked up online\n• You can turn that off during setup</string>
     <string name="onboarding_setup_library">Set up my library</string>
 
     <string name="onboarding_permissions_title">Let CassetteCat find your music</string>
@@ -141,9 +141,9 @@
     <string name="onboarding_history_title">Keep your listening history</string>
     <string name="onboarding_history_subtitle">See what you play most, here and on your computer.</string>
     <string name="onboarding_lookups_title">Online lookups</string>
-    <string name="onboarding_lookups_body">Covers, lyrics and artist details are looked up on Deezer, TheAudioDB, LrcLib, MusicBrainz and Wikipedia. You can turn each one off later in Settings, under External Services.</string>
+    <string name="onboarding_lookups_body">• Covers, lyrics and artist details come from Deezer, TheAudioDB, LrcLib, MusicBrainz and Wikipedia\n• Turn any of them off in Settings, External Services</string>
     <string name="onboarding_scrobbling_label">Scrobbling</string>
-    <string name="onboarding_scrobbling_body">To send what you play to Last.fm, ListenBrainz or Libre.fm, connect them later in Settings, under Scrobbling.</string>
+    <string name="onboarding_scrobbling_body">Connect Last.fm, ListenBrainz or Libre.fm later in Settings, Scrobbling.</string>
 
     <string name="onboarding_customization_title">Make it yours</string>
     <string name="onboarding_customization_subtitle">You can change all of this later.</string>
@@ -207,13 +207,13 @@
     <string name="privacy_delete_listening_record">Delete listening record</string>
     <string name="settings_reset_title">Some settings were reset</string>
     <string name="settings_reset_message">A settings file on this phone was damaged, so it had to start over.</string>
-    <string name="settings_reset_services">Offline Blackout Mode is on, so nothing goes online until you turn it off.</string>
-    <string name="settings_reset_preferences">Your look and playback choices are back to their defaults, and listening stats are off until you turn them on again.</string>
-    <string name="settings_reset_likes">Likes saved only on this phone are gone. Likes from your music server or paired computer come back when they next connect.</string>
+    <string name="settings_reset_services">Offline Blackout Mode is on. Nothing goes online until you turn it off.</string>
+    <string name="settings_reset_preferences">• Your look and playback choices are back to default\n• Listening stats are off</string>
+    <string name="settings_reset_likes">• Likes saved only on this phone are gone\n• Likes from your server or computer come back when they connect</string>
     <string name="settings_reset_open_services">Open External Services</string>
     <string name="open_settings_failed">Settings couldn’t be opened on this phone.</string>
     <string name="open_link_no_app">No app on this phone can open the link.</string>
-    <string name="privacy_delete_listening_record_paired">This can’t be undone. %1$s keeps its own copy, so clear it there too to start afresh.</string>
+    <string name="privacy_delete_listening_record_paired">This can’t be undone. %1$s keeps its own copy, so clear it there too.</string>
     <string name="privacy_delete_listening_record_failed">Couldn\'t delete all of your listening record. Try again.</string>
     <string name="privacy_server_credentials">Server credentials</string>
     <string name="privacy_server_credentials_description">Server sign-ins are encrypted on this phone</string>
@@ -225,28 +225,28 @@
     <string name="privacy_online_policy">Online Policy</string>
     <string name="privacy_web_policy">Web Privacy Policy</string>
     <string name="privacy_remove_credentials_title">Remove server credentials?</string>
-    <string name="privacy_remove_credentials_message">This disconnects Subsonic and Jellyfin and removes their saved credentials from this device.</string>
+    <string name="privacy_remove_credentials_message">Signs you out of Subsonic and Jellyfin on this phone.</string>
     <string name="privacy_share_crash_log">Share Crash Log</string>
     <string name="privacy_crash_log_empty">No crashes recorded. Nothing is ever sent off this device.</string>
-    <string name="privacy_crash_log_help">Stored on this device only. Share it yourself if you want to report a bug.</string>
+    <string name="privacy_crash_log_help">Stays on this phone unless you share it.</string>
 
     <string name="backup_title">Backup &amp; Restore</string>
-    <string name="backup_description">Playlists, likes, Listening Record and settings. Server passwords aren’t included, so you’ll sign in to your server again after a restore.</string>
+    <string name="backup_description">• Saves your playlists, likes, Listening Record and settings\n• Server passwords aren’t saved, so sign in again after a restore</string>
     <string name="backup_section">BACKUP</string>
     <string name="backup_create_title">Create Backup</string>
     <string name="backup_restore_title">Restore from Backup</string>
     <string name="backup_restore_subtitle">Replaces what’s in the app now</string>
     <string name="backup_restore_confirm_title">Restore backup?</string>
-    <string name="backup_restore_confirm_message">Restoring will replace your current playlists, favorites, and settings. This can’t be undone.</string>
+    <string name="backup_restore_confirm_message">Replaces your playlists, favorites and settings. This can’t be undone.</string>
     <string name="backup_created">Backup created.</string>
     <string name="backup_create_failed">Backup failed: couldn’t open the destination file.</string>
     <string name="backup_restore_success">Backup restored.</string>
-    <string name="backup_restore_blackout_kept">Backup restored. Offline Blackout Mode is still on, so nothing goes online until you turn it off.</string>
-    <string name="backup_restore_needs_music">This backup has songs from your phone. Allow access to your music, then restore it again, so your likes and playlists find the right songs.</string>
-    <string name="backup_restore_other_server">This backup uses a different music server. Songs downloaded from your current one will be removed.</string>
+    <string name="backup_restore_blackout_kept">Backup restored. Offline Blackout Mode is still on.</string>
+    <string name="backup_restore_needs_music">This backup has songs from your phone. Allow access to your music, then restore it again.</string>
+    <string name="backup_restore_other_server">This backup uses a different server. Songs downloaded from your current one will be removed.</string>
     <string name="backup_restore_put_back">Restore failed. Your previous data was put back.</string>
-    <string name="backup_restore_put_back_without_downloads">Restore failed. Your previous data was put back, but songs downloaded from your last server need downloading again.</string>
-    <string name="backup_restore_not_put_back">Restore failed, and some of your previous data couldn’t be put back. Check that your phone has free space, then restore the backup again.</string>
+    <string name="backup_restore_put_back_without_downloads">Restore failed. Your data was put back, but songs from your last server need downloading again.</string>
+    <string name="backup_restore_not_put_back">Restore failed, and some of your data couldn’t be put back. Free up some space, then restore again.</string>
     <string name="backup_restore_failed">Restore failed: the file may not be a valid CassetteCat backup.</string>
     <string name="backup_listening_section">LISTENING RECORD</string>
     <string name="backup_export_csv_title">Export as CSV</string>
@@ -257,7 +257,7 @@
     <string name="backup_computer_section">COMPUTER</string>
     <string name="desktop_remote_tap_to_connect">Tap to connect</string>
     <string name="desktop_remote_not_allowed_short">Not allowed. Tap to ask again</string>
-    <string name="desktop_remote_not_allowed">%1$s didn’t allow this phone. Tap it to ask again, or enter the code shown on it.</string>
+    <string name="desktop_remote_not_allowed">%1$s didn’t allow this phone. Tap it to ask again, or enter its code.</string>
     <string name="backup_computer_create_title">Back Up to Computer</string>
     <string name="backup_computer_never">Daily, when you open the app</string>
     <string name="backup_auto_section">Automatic backup</string>
@@ -289,8 +289,8 @@
     <string name="backup_computer_restore_title">Restore from Computer</string>
     <string name="backup_computer_restore_subtitle">Replaces what’s in the app now</string>
     <string name="backup_computer_done">Backed up to your computer.</string>
-    <string name="backup_computer_failed">Couldn’t reach your computer. Check that CassetteCat is open on it and you’re on the same Wi-Fi.</string>
-    <string name="backup_computer_restore_unavailable">Couldn’t get a backup from your computer. Check that CassetteCat is open on it and that this phone has backed up to it.</string>
+    <string name="backup_computer_failed">Couldn’t reach your computer. Open CassetteCat on it and use the same Wi-Fi.</string>
+    <string name="backup_computer_restore_unavailable">No backup found. Open CassetteCat on your computer and check this phone has backed up to it.</string>
 
     <string name="server_connect_subsonic">Connect to Subsonic</string>
     <string name="server_connect_jellyfin">Connect to Jellyfin</string>
@@ -298,8 +298,8 @@
     <string name="server_jellyfin_subtitle">Connect to your Jellyfin server</string>
     <string name="server_connected_as">Connected as %1$s</string>
     <string name="server_switch_title">Switch to this server?</string>
-    <string name="server_switch_message">This isn’t the server or account you used last. Your likes, playlists and play counts from that one are matched to the songs here by title and artist, and your likes are added on this server.</string>
-    <string name="server_switch_found">%1$d of your %2$d liked and playlist songs are here. Any others are kept, but don’t show while you use this server.</string>
+    <string name="server_switch_message">This is a different server or account.\n\n• Your likes, playlists and play counts are matched by title and artist\n• Your likes are added on this server</string>
+    <string name="server_switch_found">%1$d of your %2$d liked and playlist songs are here. The rest are kept, but hidden on this server.</string>
     <plurals name="server_switch_downloads">
         <item quantity="one">%1$d download from the last server is removed from this phone.</item>
         <item quantity="other">%1$d downloads from the last server are removed from this phone.</item>
@@ -307,7 +307,7 @@
     <string name="server_switch_cancel">Cancel to leave everything as it is.</string>
     <string name="server_switch_confirm">Switch</string>
     <string name="server_disconnect_title">Disconnect %1$s?</string>
-    <string name="server_disconnect_message">Its songs leave your library and your sign-in is removed from this phone. Likes, playlists and downloads are kept, but downloads can’t be played until you connect again.</string>
+    <string name="server_disconnect_message">• Its songs leave your library\n• Likes, playlists and downloads are kept\n• Downloads won’t play until you connect again</string>
     <string name="server_connected_description">Your library is ready to play</string>
     <string name="server_url">Server URL</string>
     <string name="server_away_url">Away address (optional)</string>
@@ -323,18 +323,18 @@
     <string name="server_use_app_key">Sign in with an app key</string>
     <string name="server_use_password">Sign in with a password</string>
     <string name="server_app_key">App key</string>
-    <string name="server_app_key_description">Make a key for this phone in your server’s settings. The app keeps the key, never your password, and you can revoke it there at any time.</string>
-    <string name="server_away_no_answer">The away address didn’t answer. CassetteCat will try it when you’re away.</string>
+    <string name="server_app_key_description">Make a key in your server’s settings. The app never sees your password, and you can revoke the key any time.</string>
+    <string name="server_away_no_answer">The away address didn’t answer. It’ll be tried when you’re away.</string>
     <string name="server_away_untrusted_title">Away address certificate not trusted</string>
     <string name="server_away_untrusted_subtitle">CassetteCat can’t use %1$s until you trust its certificate.</string>
     <string name="server_trust">Trust</string>
     <string name="server_untrusted_certificate_title">Untrusted certificate</string>
-    <string name="server_untrusted_certificate_message">This server’s certificate isn’t signed by a recognized authority, common for self-hosted servers. Only continue if you trust this server and recognize its fingerprint:\n\n%1$s</string>
+    <string name="server_untrusted_certificate_message">This server’s certificate isn’t from a known authority, which is common for home servers. Continue only if this fingerprint is your server’s:\n\n%1$s</string>
     <string name="server_trust_and_connect">Trust &amp; Connect</string>
     <string name="server_quick_connect_title">Quick Connect</string>
-    <string name="server_quick_connect_instructions">Enter this code in Jellyfin under your profile’s Quick Connect page:</string>
+    <string name="server_quick_connect_instructions">In Jellyfin, open your profile’s Quick Connect page and enter:</string>
     <string name="server_http_warning_title">Use HTTPS if possible</string>
-    <string name="server_http_warning_message">HTTP can expose your login while it travels across the network. Continue only for a server you trust on a private network.</string>
+    <string name="server_http_warning_message">HTTP can expose your login. Continue only for a server you trust on a private network.</string>
 
     <string name="device_now_playing_title">Now Playing on Device</string>
     <string name="device_now_playing_waiting">Waiting for the player to report its status.</string>
@@ -351,33 +351,33 @@
     <string name="desktop_remote_set_up">Set up a computer</string>
     <string name="desktop_remote_found">Computers on this Wi-Fi</string>
     <string name="desktop_remote_search_again">Search again</string>
-    <string name="desktop_remote_search_hint">Turn on Phone Remote in CassetteCat on your computer, on the same Wi-Fi</string>
+    <string name="desktop_remote_search_hint">Turn on Phone Remote on your computer, on the same Wi-Fi</string>
     <string name="desktop_remote_code">Pairing code</string>
-    <string name="desktop_remote_code_hint">Enter the pairing code shown in CassetteCat on %1$s, under Settings, Phone Remote.</string>
-    <string name="desktop_remote_pair_hint">On your computer, open CassetteCat Settings, go to Phone Remote, and turn it on. Enter the address shown under Pair Manually.</string>
+    <string name="desktop_remote_code_hint">On %1$s, the code is in Settings, Phone Remote.</string>
+    <string name="desktop_remote_pair_hint">• On your computer, turn on Phone Remote in Settings\n• Enter the address shown under Pair Manually</string>
     <string name="desktop_remote_address">Address</string>
     <string name="desktop_remote_address_invalid">Enter the address exactly as shown, including the part after #.</string>
-    <string name="desktop_remote_code_changed">The pairing code on %1$s has changed. Enter the new one shown under Settings, Phone Remote.</string>
+    <string name="desktop_remote_code_changed">The code on %1$s has changed. Enter the new one from Settings, Phone Remote.</string>
     <string name="desktop_remote_waiting">Asking the computer…</string>
     <string name="desktop_remote_waiting_with_number">On %1$s, click Allow only if it shows %2$s</string>
-    <string name="desktop_remote_waiting_without_number">On %1$s, click Allow. If it shows a number, click Deny. Update CassetteCat there to check you’re connecting to the right computer.</string>
-    <string name="desktop_remote_other_computer">That code doesn’t match this computer, so it wasn’t sent. Check it and try again. If it keeps happening, another device on this Wi-Fi may be answering in its place.</string>
+    <string name="desktop_remote_waiting_without_number">• On %1$s, click Allow\n• If it shows a number, click Deny\n• Update CassetteCat there to check it’s the right computer</string>
+    <string name="desktop_remote_other_computer">That code doesn’t match this computer, so it wasn’t sent. If this keeps happening, another device on this Wi-Fi may be answering instead.</string>
     <string name="desktop_remote_unchecked_title">Connect without a check?</string>
-    <string name="desktop_remote_unchecked_message">If the computer shows four more characters after a dash, cancel and type those too. They prove it’s your computer.\n\nIf it doesn’t, it has an older version of CassetteCat. Update it there, or connect anyway on a Wi-Fi you trust.</string>
+    <string name="desktop_remote_unchecked_message">• If the computer shows four more characters after a dash, cancel and type those too. They prove it’s your computer\n• If it doesn’t, update CassetteCat there, or connect anyway on a Wi-Fi you trust</string>
     <string name="desktop_remote_unchecked_confirm">Connect anyway</string>
     <string name="desktop_remote_wrong_code">That code doesn’t match the one on the computer.</string>
-    <string name="desktop_remote_unreachable">Couldn’t reach the computer. Check it’s on the same Wi-Fi, or wait a minute after several wrong codes.</string>
+    <string name="desktop_remote_unreachable">Couldn’t reach the computer. Check the Wi-Fi, or wait a minute after several wrong codes.</string>
     <string name="desktop_remote_not_saved">Couldn’t save the pairing on this phone. Try again.</string>
     <string name="desktop_remote_forget">Forget this computer</string>
     <string name="desktop_remote_forget_title">Forget this computer?</string>
-    <string name="desktop_remote_forget_message">You’ll have to pair again to control it or share likes and plays. Nothing already on the phone or the computer is deleted.</string>
+    <string name="desktop_remote_forget_message">You’ll have to pair again. Nothing on the phone or computer is deleted.</string>
     <string name="desktop_remote_forget_confirm">Forget</string>
     <string name="desktop_remote_offline">Desktop Remote is off while Offline Blackout Mode is on.</string>
     <string name="device_storage_title">Player Storage</string>
     <string name="device_storage_empty_title">Nothing here</string>
     <string name="device_storage_empty_message">The player didn’t respond, or this folder is empty.</string>
     <string name="device_storage_delete_title">Delete “%1$s”?</string>
-    <string name="device_storage_delete_message">This permanently removes it from the player’s SD card. This can’t be undone.</string>
+    <string name="device_storage_delete_message">Deletes it from the player’s SD card. This can’t be undone.</string>
 
     <string name="device_settings_name_section">DEVICE NAME</string>
     <string name="device_settings_wifi_section">WI-FI MODE</string>
@@ -405,7 +405,7 @@
     <string name="device_settings_restarting">Restarting…</string>
     <string name="device_settings_restart_failed">Couldn’t restart the player.</string>
     <string name="device_settings_reset_confirm_title">Factory reset the player?</string>
-    <string name="device_settings_reset_confirm_message">This erases every song and setting on the player. This can’t be undone.</string>
+    <string name="device_settings_reset_confirm_message">Erases every song and setting on the player. This can’t be undone.</string>
     <string name="device_settings_reset_done">Player reset.</string>
     <string name="device_settings_reset_failed">Couldn’t reset the player.</string>
     <string name="home_drive_mode">Drive Mode</string>
@@ -461,7 +461,7 @@
     <string name="greeting_insomnia_session">Insomnia session</string>
     <string name="greeting_quiet_hours">Quiet hours</string>
     <string name="greeting_after_hours_rotation">After-hours rotation</string>
-    <string name="like_not_saved">Couldn’t save that on your server. Check your connection and try again.</string>
+    <string name="like_not_saved">Couldn’t save that on your server. Try again.</string>
     <string name="toast_nothing_to_play">Nothing to play yet</string>
     <string name="toast_queue_saved">Queue saved to %1$s</string>
     <string name="instant_mix_from">Instant Mix from %1$s</string>
@@ -603,14 +603,14 @@
     <string name="settings_updates_available">Version %1$s available, tap to view</string>
     <string name="update_prompt_title">Update available</string>
     <string name="update_remind_later">Remind me later</string>
-    <string name="update_prompt_message">CassetteCat %1$s is ready to download. Your library, playlists and settings stay as they are.</string>
+    <string name="update_prompt_message">CassetteCat %1$s is ready. Your library, playlists and settings stay.</string>
     <string name="settings_updates_failed">Couldn’t check, tap to retry</string>
     <string name="connect_error_unknown_host">Couldn\'t find that server. Check the URL.</string>
     <string name="connect_error_unreachable">Couldn\'t reach the server. Check the URL and that it\'s running.</string>
-    <string name="connect_error_timeout">The server took too long to respond. Check the URL and your connection.</string>
+    <string name="connect_error_timeout">The server took too long. Check the URL and your connection.</string>
     <string name="connect_error_generic">Couldn\'t connect</string>
-    <string name="connect_error_no_app_keys">This server doesn’t support app keys. Sign in with your password instead.</string>
-    <string name="connect_error_app_key_invalid">This app key was revoked or isn’t valid. Make a new one in your server’s settings.</string>
+    <string name="connect_error_no_app_keys">This server doesn’t support app keys. Use your password.</string>
+    <string name="connect_error_app_key_invalid">This app key doesn’t work. Make a new one in your server’s settings.</string>
     <string name="connect_error_quick_connect_expired">The Quick Connect code expired. Try again.</string>
 
     <!-- Customisation -->
@@ -621,26 +621,20 @@
     <string name="customization_now_playing">Now Playing &amp; Mini-Player</string>
     <string name="customization_audio_engine">Sound</string>
     <string name="customization_gestures">Gestures</string>
-    <string name="customization_gestures_summary">%1$d of %2$d on</string>
     <string name="customization_playback">Playback</string>
-    <string name="customization_playback_summary">Resume %1$s · Autoplay %2$s</string>
-    <string name="customization_audio_summary">%1$s · ReplayGain %2$s</string>
     <string name="customization_lyrics">Lyrics</string>
     <string name="customization_lyrics_summary">%1$s size · %2$s</string>
     <string name="customization_storage">Storage &amp; Cache</string>
     <string name="customization_storage_summary">Cache, favourites and covers</string>
+    <string name="customization_lists">Lists &amp; Covers</string>
     <string name="customization_home_feed">Home Feed</string>
-    <string name="customization_home_summary">%1$d of %2$d sections shown</string>
-    <string name="customization_on">on</string>
     <string name="customization_off">off</string>
-    <string name="customization_crossfade_off">Crossfade off</string>
     <string name="customization_crossfade_summary">%1$ds crossfade</string>
 
     <string name="customization_accent_palette">Accent Palette</string>
     <string name="customization_custom_accent">Custom</string>
     <string name="customization_app_theme">Theme</string>
     <string name="customization_theme_wallpaper">Wallpaper</string>
-    <string name="customization_app_theme_description">Midnight is pure black</string>
     <string name="app_theme_system">System</string>
     <string name="app_theme_midnight">Midnight</string>
     <string name="app_theme_dark">Dark</string>
@@ -652,6 +646,20 @@
     <string name="customization_player_controls">Player Style</string>
     <string name="customization_player_controls_classic">Classic</string>
     <string name="customization_player_controls_click_wheel">Click Wheel</string>
+    <string name="customization_section_look">Look</string>
+    <string name="customization_section_layout">Layout</string>
+    <string name="customization_section_listening">Listening</string>
+    <string name="customization_section_colours">Colours</string>
+    <string name="customization_section_general">General</string>
+    <string name="customization_section_between_songs">Between Songs</string>
+    <string name="customization_section_volume">Volume</string>
+    <string name="customization_section_streaming">Streaming</string>
+    <string name="customization_section_touch">Touch</string>
+    <string name="customization_section_motion">Motion</string>
+    <string name="customization_section_queue">Queue</string>
+    <string name="customization_section_background_devices">Background &amp; Devices</string>
+    <string name="customization_section_display">Display</string>
+    <string name="customization_section_lyrics_sources">Sources</string>
     <string name="customization_section_player">Player</string>
     <string name="customization_section_background">Background</string>
     <string name="customization_section_mini_player">Mini-Player</string>
@@ -784,7 +792,7 @@
     <string name="download_rules_to_download">%1$d to download</string>
     <string name="download_rules_held_offline">Waiting for Offline Blackout to end</string>
     <string name="download_rules_held_metered">Waiting for Wi-Fi</string>
-    <string name="download_rules_remove_all_message">This removes every downloaded song and turns off Liked Songs, Most Played and Recently Played.</string>
+    <string name="download_rules_remove_all_message">Removes every downloaded song and turns off Liked Songs, Most Played and Recently Played.</string>
     <string name="customization_ignore_short">Ignore Short Audio Clips</string>
     <string name="customization_ignore_short_description">Hide clips under 30 seconds</string>
     <string name="customization_custom_covers">Custom Album Covers</string>
@@ -1016,10 +1024,10 @@
         <item quantity="other">Saving stopped partway. The playlist on ListenBrainz has at least %1$d of %2$d songs.</item>
     </plurals>
     <string name="toast_listenbrainz_none_found">ListenBrainz doesn’t know any of these songs, so nothing was saved.</string>
-    <string name="toast_listenbrainz_sign_in">ListenBrainz didn’t accept your sign-in, so nothing was saved. Connect again in Settings, Scrobbling.</string>
+    <string name="toast_listenbrainz_sign_in">Not saved. Sign in to ListenBrainz again in Settings, Scrobbling.</string>
     <string name="toast_listenbrainz_unreachable">Couldn’t reach ListenBrainz, so nothing was saved.</string>
     <string name="toast_listenbrainz_failed">ListenBrainz couldn’t save this playlist. Try again later.</string>
-    <string name="toast_listenbrainz_unknown">ListenBrainz didn’t answer. Check there for the playlist before you try again.</string>
+    <string name="toast_listenbrainz_unknown">ListenBrainz didn’t answer. Check there before you try again.</string>
     <string name="library_share">Share</string>
     <string name="library_select_all">Select All</string>
     <string name="library_queue">Queue</string>
@@ -1029,7 +1037,7 @@
     <string name="library_liked_songs_title">Liked Songs</string>
     <string name="library_about_artist">About the Artist</string>
     <string name="library_delete_song_title">Delete “%1$s”?</string>
-    <string name="library_delete_song_message">This permanently removes the file from your device. This can’t be undone.</string>
+    <string name="library_delete_song_message">Deletes the file from your phone. This can’t be undone.</string>
     <string name="library_action_download_album">Download Album</string>
     <string name="library_action_download_folder">Download folder</string>
     <string name="library_action_download_all_songs">Download all songs</string>
@@ -1057,7 +1065,7 @@
     <string name="tag_editor_musicbrainz_agrees">MusicBrainz agrees with these details.</string>
     <string name="tag_editor_musicbrainz_no_match">MusicBrainz has no confident match for this song.</string>
     <string name="tag_editor_musicbrainz_unreachable">Couldn\'t reach MusicBrainz. Check your connection and try again.</string>
-    <string name="tag_editor_musicbrainz_off">MusicBrainz is turned off. Turn it on in External Services to use this.</string>
+    <string name="tag_editor_musicbrainz_off">MusicBrainz is off. Turn it on in External Services.</string>
     <string name="tag_editor_heading">Edit Song Details</string>
     <string name="tag_editor_description">Saved in CassetteCat for this song</string>
     <string name="tag_editor_description_batch">Only the fields you change are saved to each song</string>
@@ -1138,7 +1146,7 @@
     <string name="cover_choose_from_device">Choose from device</string>
     <string name="cover_revert_to_original">Revert to original</string>
     <string name="cover_no_covers_found">No covers found</string>
-    <string name="cover_search_off">Online covers are turned off. Turn on MusicBrainz or Deezer in External Services to search.</string>
+    <string name="cover_search_off">Turn on MusicBrainz or Deezer in External Services to search.</string>
     <string name="cover_no_covers_suggestion">Try editing the album or artist search terms</string>
     <string name="cover_applied_toast">Cover applied from device</string>
     <string name="cover_failed_load_toast">Failed to load image</string>
@@ -1204,13 +1212,13 @@
     <string name="library_no_music_title">No music found</string>
     <string name="library_no_music_message">Pull down to rescan, or check your library scan folders.</string>
     <string name="library_server_unreachable">Couldn’t reach the server. Check your connection and refresh.</string>
-    <string name="library_server_unreachable_kept">Couldn’t reach the server, so these are its songs from the last time it answered.</string>
+    <string name="library_server_unreachable_kept">Couldn’t reach the server. Showing its songs from last time.</string>
     <plurals name="library_albums_missing">
         <item quantity="one">%1$d album couldn’t be loaded</item>
         <item quantity="other">%1$d albums couldn’t be loaded</item>
     </plurals>
     <string name="library_no_access_title">CassetteCat can’t see your music</string>
-    <string name="library_no_access_message">Allow access to music and audio to find the songs stored on your phone.</string>
+    <string name="library_no_access_message">Allow access to music to find the songs on your phone.</string>
     <string name="library_allow_access">Allow access</string>
     <string name="sort_ascending">Ascending</string>
     <string name="sort_descending">Descending</string>
@@ -1245,11 +1253,9 @@
         <item quantity="one">%d remote liked song available for download</item>
         <item quantity="other">%d remote liked songs available for download</item>
     </plurals>
-    <string name="downloads_liked_description">Download liked songs</string>
     <string name="downloads_remove_oldest">Remove oldest download</string>
     <string name="downloads_storage_limit">Storage limit</string>
     <string name="downloads_storage_limit_description">Up to %1$s</string>
-    <string name="downloads_choose_storage_limit">Choose storage limit</string>
     <string name="downloads_empty_title">No downloads yet</string>
     <string name="downloads_empty_message">Download streamed songs to play them without a connection.</string>
     <string name="downloads_in_progress">In progress</string>
@@ -1475,13 +1481,13 @@
         <item quantity="other">Room controls are on this phone • %d connected</item>
     </plurals>
     <string name="listening_room_code">Room code: %1$s</string>
-    <string name="listening_room_manual_address">If a guest can’t find this room automatically, have them enter: %1$s</string>
+    <string name="listening_room_manual_address">If a guest can’t find this room, have them enter: %1$s</string>
     <string name="listening_room_end">End nearby room</string>
     <string name="listening_room_following_host">Following the host’s playback and queue</string>
     <string name="listening_room_leave">Leave room</string>
     <string name="listening_room_sound_timing">Sound Timing</string>
     <string name="listening_room_sound_timing_value">%1$+d ms</string>
-    <string name="listening_room_sound_timing_description">If this phone sounds later than the host’s, move it right. If it sounds earlier, move it left. The change takes a few seconds.</string>
+    <string name="listening_room_sound_timing_description">• Sounds later than the host? Move it right\n• Sounds earlier? Move it left\n• Takes a few seconds</string>
     <string name="party_join">Join a Party</string>
     <string name="party_join_description">Add songs to a computer\'s Up Next</string>
     <string name="party_pick_computer">Pick the computer having the party. Someone at it has to let you in.</string>
@@ -1531,7 +1537,7 @@
     <string name="credits_year">Year</string>
     <string name="credits_genre">Genre</string>
     <string name="credits_source">Source</string>
-    <string name="credits_missing_fields">Your music source has no writer, producer or engineer credits for this song.</string>
+    <string name="credits_missing_fields">No writer, producer or engineer credits for this song.</string>
 
     <string name="audio_output_bluetooth_audio">Bluetooth Audio</string>
     <string name="audio_output_bluetooth_device">Bluetooth Device</string>
@@ -1574,10 +1580,10 @@
     <string name="listening_room_discovery_unavailable">Nearby room discovery is unavailable on this network.</string>
     <string name="listening_room_enter_address_code">Enter the address and room code as shown by the host.</string>
     <string name="listening_room_enter_address">Enter the address as shown on the host, such as 192.168.1.1:12345</string>
-    <string name="listening_room_join_failed">Couldn’t join this room. Check that you’re on the same Wi-Fi as the host.</string>
+    <string name="listening_room_join_failed">Couldn’t join. Check you’re on the same Wi-Fi as the host.</string>
     <string name="listening_room_following_notice">Following the host on this Wi-Fi network.</string>
     <string name="listening_room_reconnecting">Reconnecting…</string>
-    <string name="listening_room_code_refused">Couldn’t join this room. Check the room code with the host. The room may also be full.</string>
+    <string name="listening_room_code_refused">Couldn’t join. Check the code with the host, or the room may be full.</string>
     <string name="listening_room_host_ended">The host ended the room.</string>
     <string name="listening_room_lost_host">Lost connection to the host.</string>
 
@@ -1596,7 +1602,7 @@
     <string name="lrclib_track_title_hint">Track title…</string>
     <string name="lrclib_off">LrcLib is turned off. Turn it on in External Services to search.</string>
     <string name="lrclib_no_results">No lyrics found for this query</string>
-    <string name="offline_blackout_search">Offline Blackout Mode is on. Turn it off in Settings to search online.</string>
+    <string name="offline_blackout_search">Offline Blackout Mode is on. Turn it off to search online.</string>
     <string name="lrclib_add_contribute">Add &amp; Contribute Lyrics</string>
     <string name="lrclib_result_artist_album">%1$s • %2$s</string>
     <string name="lrclib_badge_synced">SYNCED</string>
@@ -1651,7 +1657,7 @@
     <string name="equalizer_mode_simple_description">Ten sliders and presets</string>
     <string name="equalizer_mode_advanced_description">Up to ten filters</string>
     <string name="equalizer_per_output">Separate for Each Output</string>
-    <string name="equalizer_curve_hint">Drag a point to set its frequency and gain. Pinch it to make it narrower or wider.</string>
+    <string name="equalizer_curve_hint">Drag a point to move it. Pinch to make it narrower or wider.</string>
     <string name="equalizer_curve_empty">No filters yet. Add one, or import a headphone correction file.</string>
     <plurals name="equalizer_curve_description">
         <item quantity="one">Equalizer curve with %1$d filter</item>
@@ -1670,7 +1676,7 @@
     <string name="equalizer_filter_high_shelf">High Shelf</string>
     <string name="equalizer_prevent_clipping">Prevent Clipping</string>
     <string name="equalizer_prevent_clipping_description">Turns down to avoid distortion</string>
-    <string name="equalizer_clipping_beyond_preamp">The biggest boost is more than the preamp can lower, so loud songs may still distort.</string>
+    <string name="equalizer_clipping_beyond_preamp">The boost is too big for the preamp, so loud songs may distort.</string>
     <string name="equalizer_add_filter">Add Filter</string>
     <string name="equalizer_import">Import Filters</string>
     <string name="equalizer_export">Export Filters</string>
@@ -1689,7 +1695,7 @@
     <string name="equalizer_loudness_normalization_description">Keep sources at a similar volume</string>
 
     <string name="equalizer_save_dialog_title">Save Equalizer Preset</string>
-    <string name="equalizer_save_dialog_message">Save the current band levels, bass boost, and preamp gain as a custom preset.</string>
+    <string name="equalizer_save_dialog_message">Saves the bands, bass boost and preamp.</string>
     <string name="equalizer_save_dialog_placeholder">e.g. Bass Boost Max, Vocal Clarity</string>
 
     <string name="equalizer_calibration_title">Headphone Calibration</string>
@@ -1713,12 +1719,12 @@
     <string name="scrobbling_lastfm_section" translatable="false">LAST.FM</string>
     <string name="queue_removed">Removed %1$s</string>
     <string name="queue_undo">Undo</string>
-    <string name="scrobbling_lastfm_no_likes">Likes aren’t sent to Last.fm. It only accepts plays from this app now.</string>
-    <string name="scrobbling_lastfm_unavailable">Last.fm isn’t included in this version of the app. ListenBrainz and Libre.fm work as usual.</string>
+    <string name="scrobbling_lastfm_no_likes">Last.fm only takes plays from this app, not likes.</string>
+    <string name="scrobbling_lastfm_unavailable">This version doesn’t include Last.fm. ListenBrainz and Libre.fm work.</string>
     <string name="scrobbling_connected">Connected</string>
     <string name="scrobbling_connected_as">Connected as %1$s</string>
     <string name="scrobbling_not_connected">Not connected</string>
-    <string name="scrobbling_sign_in_again">Your sign-in no longer works. Plays and likes wait here until you sign in again.</string>
+    <string name="scrobbling_sign_in_again">Sign in again. Plays and likes are kept here until you do.</string>
     <string name="scrobbling_sign_in_again_action">Sign in again</string>
     <string name="scrobbling_connect_account">Connect Account</string>
     <string name="scrobbling_listenbrainz_connect_description">Use your token from listenbrainz.org</string>
@@ -1727,7 +1733,7 @@
     <string name="scrobbling_disconnect_listenbrainz">Disconnect ListenBrainz account</string>
     <string name="scrobbling_disconnect_librefm">Disconnect Libre.fm account</string>
     <string name="scrobbling_disconnect_lastfm">Disconnect Last.fm account</string>
-    <string name="scrobbling_disconnect_message">New plays and likes won’t be sent to it, and you’ll have to sign in again to reconnect. What’s already on your account stays.</string>
+    <string name="scrobbling_disconnect_message">New plays and likes won’t be sent. What’s on your account stays.</string>
 
     <string name="scrobbling_listenbrainz_dialog_title">Connect ListenBrainz</string>
     <string name="scrobbling_listenbrainz_dialog_description">Paste your user token from ListenBrainz.</string>
@@ -1735,7 +1741,7 @@
     <string name="scrobbling_get_listenbrainz_token">Get user token from ListenBrainz website</string>
     <string name="scrobbling_token_invalid">Invalid user token</string>
     <string name="scrobbling_unreachable">Couldn\'t reach the service. Check your connection and try again.</string>
-    <string name="scan_folder_unsupported">This folder can\'t be used. Choose one on your phone\'s storage or SD card.</string>
+    <string name="scan_folder_unsupported">Choose a folder on your phone or SD card.</string>
     <string name="downloads_not_in_library">Not in your library right now</string>
 
     <string name="scrobbling_librefm_dialog_title">Connect Libre.fm</string>
@@ -1767,7 +1773,7 @@
     <string name="share_card_listened_for">You listened for</string>
     <string name="share_card_video">Video</string>
     <string name="share_card_video_progress">%1$d%%</string>
-    <string name="share_card_video_failed">This phone couldn’t make the video. The cards can still be shared as pictures.</string>
+    <string name="share_card_video_failed">Couldn’t make the video. You can still share the pictures.</string>
     <!-- Under the opening number, what the minutes come to: 45-minute albums, two-hour films, ten-hour flights, days,
          forty-hour weeks, weeks, 30-day months, and past those a share of the year. -->
     <plurals name="share_card_line_albums">
@@ -1845,7 +1851,7 @@
     <string name="rewind_intro_title">Your %1$s,\nrewound.</string>
     <string name="rewind_intro_all_time">Your whole record,\nrewound.</string>
     <string name="rewind_ready_title">Your %1$d Rewind is ready</string>
-    <string name="rewind_ready_detail">The year\'s top artists, songs and albums, a card at a time, with the music playing.</string>
+    <string name="rewind_ready_detail">Your top artists, songs and albums, with the music playing.</string>
     <string name="rewind_ready_open">Open Rewind</string>
     <string name="rewind_intro_label">Cassette Rewind</string>
     <string name="rewind_watch_again">Watch again</string>
@@ -1967,7 +1973,7 @@
     <string name="milestone_artist_plays">%1$s plays</string>
     <string name="stats_view_year">Open %1$d in Rewind</string>
     <string name="stats_import">Import listening history</string>
-    <string name="stats_import_message">Bring in the plays you made elsewhere. Ask your music service for a copy of your data, then choose the zip or files it sends.</string>
+    <string name="stats_import_message">• Ask your music service for a copy of your data\n• Choose the zip or files it sends</string>
     <string name="stats_import_note">Read only on this phone. Plays you already have are skipped.</string>
     <string name="import_spotify">Spotify</string>
     <string name="import_spotify_where">Account, Privacy settings, Extended streaming history</string>
@@ -1990,7 +1996,7 @@
         <item quantity="one">Import %1$d playlist too?</item>
         <item quantity="other">Import %1$d playlists too?</item>
     </plurals>
-    <string name="stats_import_playlists_message">%1$s of their %2$s songs are in your library. Only those are added, and a playlist with the same name here gains the songs it\'s missing, unless it\'s a smart playlist.</string>
+    <string name="stats_import_playlists_message">• %1$s of their %2$s songs are in your library, and only those are added\n• A playlist with the same name here gains its missing songs, unless it’s a smart playlist</string>
     <string name="stats_import_playlists_confirm">Import playlists</string>
     <plurals name="stats_import_playlists_added">
         <item quantity="one">Imported %1$d playlist</item>
@@ -2054,7 +2060,7 @@
     <string name="pairing_not_found_wifi">No CassetteCat device found on this Wi-Fi network.</string>
     <string name="pairing_not_found_hotspot">No CassetteCat device found on Wi-Fi hotspot.</string>
     <string name="pairing_hotspot_no_response">Connected to the hotspot, but the player didn’t respond.</string>
-    <string name="pairing_hotspot_join_failed">Couldn’t join the CassetteCat hotspot. Make sure the player is powered on.</string>
+    <string name="pairing_hotspot_join_failed">Couldn’t join the CassetteCat hotspot. Check the player is on.</string>
     <string name="pairing_hotspot_lost">Lost connection to the CassetteCat hotspot.</string>
     <string name="pairing_player_stopped">The player stopped responding.</string>
     <string name="pairing_discovery_failed">Network discovery failed (%1$d)</string>
@@ -2081,9 +2087,9 @@
     <string name="device_firmware_choose_file_description">Sideload a local .bin for builds that aren’t a GitHub release yet.</string>
     <string name="device_firmware_updating">Updating firmware, don’t close the app…</string>
     <string name="device_firmware_remote_confirm_title">Update to v%1$s?</string>
-    <string name="device_firmware_remote_confirm_message">The player will download the update from GitHub and reboot. Don’t disconnect it or close the app while this runs.</string>
+    <string name="device_firmware_remote_confirm_message">The player downloads the update from GitHub and restarts. Don’t disconnect it or close the app.</string>
     <string name="device_firmware_local_confirm_title">Update firmware?</string>
-    <string name="device_firmware_local_confirm_message">The player will flash “%1$s” and reboot. Don’t disconnect it or close the app while this runs.</string>
+    <string name="device_firmware_local_confirm_message">The player installs “%1$s” and restarts. Don’t disconnect it or close the app.</string>
     <string name="device_firmware_remote_started">Update started. The player will restart when it’s done.</string>
     <string name="device_firmware_local_done">Firmware updated. The player will restart.</string>
     <string name="device_firmware_update_failed">Update failed. Make sure the player is still connected and try again.</string>
@@ -2128,14 +2134,14 @@
     <string name="about_permission_bluetooth_description">Optional. Only shows your speaker’s name</string>
 
     <string name="about_feedback_title">Feedback &amp; Open Source</string>
-    <string name="about_feedback_body">CassetteCat is free and open source (GNU GPL v3.0). Report bugs or suggest features on GitHub.</string>
+    <string name="about_feedback_body">Free and open source (GNU GPL v3.0). Report bugs or suggest features on GitHub.</string>
     <string name="about_website">Official Website</string>
     <string name="about_privacy_policy">Privacy Policy</string>
     <string name="about_terms">Terms of Service</string>
     <string name="about_github">GitHub Issues &amp; Source Code</string>
     <string name="about_discord">Discord Community</string>
     <string name="discord_invite_title">Join us on Discord</string>
-    <string name="discord_invite_detail">Get help, report bugs, share ideas and show off your setup with other CassetteCat listeners.</string>
+    <string name="discord_invite_detail">Get help, share ideas and talk to other listeners.</string>
     <string name="discord_invite_join">Join the server</string>
 
     <!-- Credits -->
@@ -2143,7 +2149,7 @@
     <string name="credits_brand_prefix" translatable="false">Cassette</string>
     <string name="credits_brand_accent" translatable="false">Cat</string>
     <string name="credits_version">v%1$s</string>
-    <string name="credits_intro">An open-source, local-first hi-fi audio player with audio DSP and companion hardware sync.</string>
+    <string name="credits_intro">An open-source music player for the songs you own.</string>
 
     <string name="credits_services_section">SERVICES &amp; DATA</string>
     <string name="credits_lrclib" translatable="false">LRCLIB</string>

@@ -67,14 +67,14 @@ fun PlaybackPreferencesScreen(
                 label = stringResource(AppR.string.sleep_timer_end_of_song),
                 onClick = hapticClick { playbackViewModel.startSleepTimer(-1L) }
             )
-            SettingsDivider(startPadding = 24.dp)
+            SettingsDivider()
             sleepDurations.forEachIndexed { index, minutes ->
                 val minuteCount = minutes.toInt()
                 SleepTimerRow(
                     label = pluralStringResource(AppR.plurals.sleep_timer_minutes, minuteCount, minuteCount),
                     onClick = hapticClick { playbackViewModel.startSleepTimer(minutes * 60_000) }
                 )
-                if (index != sleepDurations.lastIndex) SettingsDivider(startPadding = 24.dp)
+                if (index != sleepDurations.lastIndex) SettingsDivider()
             }
         }
 
@@ -88,7 +88,7 @@ fun PlaybackPreferencesScreen(
                 onCheckedChange = { playbackViewModel.setSleepTimerFadeOut(it) },
                 iconRes = R.drawable.lucide_ic_volume_2
             )
-            SettingsDivider(startPadding = 24.dp)
+            SettingsDivider()
             SheetPickerRow(
                 title = stringResource(AppR.string.sleep_timer_fade_duration),
                 iconRes = R.drawable.lucide_ic_timer,
@@ -97,7 +97,7 @@ fun PlaybackPreferencesScreen(
                 label = { fadeLabels.getValue(it) },
                 onSelect = playbackViewModel::setSleepTimerFadeSeconds
             )
-            SettingsDivider(startPadding = 24.dp)
+            SettingsDivider()
             ToggleRow(
                 title = stringResource(AppR.string.sleep_timer_finish_song),
                 checked = finishTrack,
@@ -133,7 +133,7 @@ private fun SleepTimerRow(
         modifier = Modifier
             .fillMaxWidth()
             .tapScale(onClick)
-            .padding(horizontal = 24.dp, vertical = 17.dp),
+            .padding(horizontal = 20.dp, vertical = 17.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(

@@ -173,12 +173,7 @@ fun EqualizerScreen(
             if (levels.advanced) {
                 AdvancedEqualizer(levels, isEnabled, viewModel)
             } else {
-                Text(
-                    stringResource(AppR.string.equalizer_headphone_calibration_section),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-                )
+                SettingsSectionTitle(stringResource(AppR.string.equalizer_headphone_calibration_section))
 
                 Row(
                     modifier = Modifier
@@ -223,12 +218,7 @@ fun EqualizerScreen(
 
                 Spacer(Modifier.height(20.dp))
 
-                Text(
-                    stringResource(AppR.string.equalizer_presets_section),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-                )
+                SettingsSectionTitle(stringResource(AppR.string.equalizer_presets_section))
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -286,12 +276,7 @@ fun EqualizerScreen(
                 }
                 Spacer(Modifier.height(20.dp))
 
-                Text(
-                    stringResource(AppR.string.equalizer_frequency_bands_section),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-                )
+                SettingsSectionTitle(stringResource(AppR.string.equalizer_frequency_bands_section))
 
                 Column(modifier = Modifier.padding(horizontal = 24.dp)) {
                     BipolarEqualizerBandSlider(
@@ -332,12 +317,7 @@ fun EqualizerScreen(
                 )
                 Spacer(Modifier.height(16.dp))
 
-                Text(
-                    stringResource(AppR.string.equalizer_audio_enhancements_section),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-                )
+                SettingsSectionTitle(stringResource(AppR.string.equalizer_audio_enhancements_section))
 
                 Column(modifier = Modifier.padding(horizontal = 24.dp)) {
                     if (isBassBoostSupported) {
@@ -373,14 +353,9 @@ fun EqualizerScreen(
             if (isLoudnessEnhancerSupported) {
                 Spacer(Modifier.height(20.dp))
 
-                Text(
-                    stringResource(AppR.string.equalizer_loudness_dynamics_section),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFontFamily),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-                )
+                SettingsSectionTitle(stringResource(AppR.string.equalizer_loudness_dynamics_section))
 
-                Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 4.dp)) {
                     ToggleRow(
                         title = stringResource(AppR.string.equalizer_loudness_normalization),
                         subtitle = stringResource(AppR.string.equalizer_loudness_normalization_description),

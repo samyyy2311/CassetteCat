@@ -72,7 +72,7 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
 
         SettingsSection(title = stringResource(AppR.string.privacy_listening_record)) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -91,7 +91,7 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
             }
             TextButton(
                 onClick = hapticClick { showClearRecordConfirm = true },
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+                modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
             ) {
                 Text(stringResource(AppR.string.privacy_delete_listening_record), color = MaterialTheme.colorScheme.error)
             }
@@ -104,11 +104,11 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
                 stringResource(AppR.string.privacy_server_credentials_description),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp)
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
             )
             TextButton(
                 onClick = hapticClick { showClearCredentialsConfirm = true },
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+                modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
             ) {
                 Text(stringResource(AppR.string.privacy_remove_credentials), color = MaterialTheme.colorScheme.error)
             }

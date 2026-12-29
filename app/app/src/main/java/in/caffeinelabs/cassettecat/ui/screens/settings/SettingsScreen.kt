@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.semantics.Role
 import `in`.caffeinelabs.cassettecat.ui.util.tapScaleToggle
 import android.content.Intent
@@ -372,7 +373,7 @@ fun SettingsScreen(
                     iconTint = Color.Unspecified
                 )
                 if (uiState.services.isEnabled(ExternalService.GITHUB_UPDATES)) {
-                    SettingsDivider(startPadding = 24.dp)
+                    SettingsDivider()
                     UpdateCheckRow(
                         result = updateCheckResult,
                         checkEnabled = true,
@@ -494,7 +495,7 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsHeader(modifier: Modifier = Modifier) {
-    Column(modifier = modifier.padding(horizontal = 24.dp)) {
+    Box(modifier = modifier.padding(horizontal = 24.dp).height(48.dp), contentAlignment = Alignment.CenterStart) {
         Text(stringResource(AppR.string.settings_title), style = MaterialTheme.typography.headlineSmall)
     }
 }

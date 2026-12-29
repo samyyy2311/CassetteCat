@@ -25,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,8 +62,6 @@ import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
 import `in`.caffeinelabs.cassettecat.ui.components.PressDepthIconButton
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryUiState
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibraryViewModel
-import `in`.caffeinelabs.cassettecat.ui.util.hapticToggle
-import `in`.caffeinelabs.cassettecat.ui.util.tapScale
 import kotlinx.coroutines.launch
 
 private val downloadLimitOptions = DOWNLOAD_CACHE_LIMIT_OPTIONS_MB.map { it * 1024L * 1024 }
@@ -142,145 +139,72 @@ fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modi
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .tapScale {
-                    val next = !appPreferences.wifiOnlyDownloads
-                    scope.launch { appPreferencesRepository.setWifiOnlyDownloads(next) }
-                }
-                .padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(AppR.string.downloads_wifi_only), style = MaterialTheme.typography.bodyLarge)
-            }
-            Spacer(Modifier.width(16.dp))
-            Switch(
-                checked = appPreferences.wifiOnlyDownloads,
-                onCheckedChange = hapticToggle { enabled ->
-                    scope.launch { appPreferencesRepository.setWifiOnlyDownloads(enabled) }
-                },
-                colors = appSwitchColors()
-            )
-        }
-
         val autoDownloadFavorites by downloadSettingsRepository.autoDownloadFavorites.collectAsStateWithLifecycle(initialValue = false)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .tapScale {
-                    val next = !autoDownloadFavorites
-                    scope.launch { downloadSettingsRepository.setAutoDownloadFavorites(next) }
-                }
-                .padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(AppR.string.download_rules_liked), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(AppR.string.download_rules_liked_description),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(Modifier.width(16.dp))
-            Switch(
-                checked = autoDownloadFavorites,
-                onCheckedChange = hapticToggle { enabled ->
-                    scope.launch { downloadSettingsRepository.setAutoDownloadFavorites(enabled) }
-                },
-                colors = appSwitchColors()
-            )
-        }
-
-        if (undownloadedLiked.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .tapScale { undownloadedLiked.forEach(downloadRepository::download) }
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(AppR.string.downloads_liked_title), style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        pluralStringResource(
-                            AppR.plurals.downloads_liked_available,
-                            undownloadedLiked.size,
-                            undownloadedLiked.size
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+        LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = listBottomPadding + 24.dp)) {
+            item {
+                SettingsSection {
+                    ToggleRow(
+                        title = stringResource(AppR.string.downloads_wifi_only),
+                        checked = appPreferences.wifiOnlyDownloads,
+                        onCheckedChange = { scope.launch { appPreferencesRepository.setWifiOnlyDownloads(it) } },
+                        iconRes = R.drawable.lucide_ic_wifi
+                    )
+                    SettingsDivider()
+                    ToggleRow(
+                        title = stringResource(AppR.string.download_rules_liked),
+                        subtitle = stringResource(AppR.string.download_rules_liked_description),
+                        checked = autoDownloadFavorites,
+                        onCheckedChange = { scope.launch { downloadSettingsRepository.setAutoDownloadFavorites(it) } },
+                        iconRes = R.drawable.lucide_ic_heart
+                    )
+                    SettingsDivider()
+                    if (undownloadedLiked.isNotEmpty()) {
+                        ActionRow(
+                            title = stringResource(AppR.string.downloads_liked_title),
+                            subtitle = pluralStringResource(
+                                AppR.plurals.downloads_liked_available,
+                                undownloadedLiked.size,
+                                undownloadedLiked.size
+                            ),
+                            iconRes = R.drawable.lucide_ic_download,
+                            onClick = { undownloadedLiked.forEach(downloadRepository::download) }
+                        )
+                        SettingsDivider()
+                    }
+                    if (completed.isNotEmpty()) {
+                        ActionRow(
+                            title = stringResource(AppR.string.downloads_remove_oldest),
+                            iconRes = R.drawable.lucide_ic_trash_2,
+                            onClick = { showRemoveOldestConfirm = true }
+                        )
+                        SettingsDivider()
+                    }
+                    NavigationRow(
+                        title = stringResource(AppR.string.downloads_storage_limit),
+                        subtitle = stringResource(AppR.string.downloads_storage_limit_description, formatBytes(maxCacheBytes)),
+                        iconRes = R.drawable.lucide_ic_hard_drive,
+                        onClick = { showStorageLimitPicker = true }
                     )
                 }
-                Icon(
-                    painter = painterResource(R.drawable.lucide_ic_download),
-                    contentDescription = stringResource(AppR.string.downloads_liked_description),
-                    tint = MaterialTheme.colorScheme.tertiary
-                )
             }
-        }
-
-        if (completed.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .tapScale { showRemoveOldestConfirm = true }
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(AppR.string.downloads_remove_oldest), style = MaterialTheme.typography.bodyLarge)
+            if (activeDownloads.isEmpty() && completed.isEmpty()) {
+                item {
+                    EmptyState(
+                        catRes = AppR.drawable.cat_calico_player,
+                        title = stringResource(AppR.string.downloads_empty_title),
+                        message = stringResource(AppR.string.downloads_empty_message),
+                        modifier = Modifier.fillParentMaxHeight(0.6f)
+                    )
                 }
-                Icon(
-                    painter = painterResource(R.drawable.lucide_ic_trash_2),
-                    contentDescription = stringResource(AppR.string.downloads_remove_oldest),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .tapScale { showStorageLimitPicker = true }
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(AppR.string.downloads_storage_limit), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(AppR.string.downloads_storage_limit_description, formatBytes(maxCacheBytes)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            if (activeDownloads.isNotEmpty()) {
+                item { DownloadSectionHeader(stringResource(AppR.string.downloads_in_progress)) }
+                items(activeDownloads, key = { (song, _) -> song.id }) { (song, download) ->
+                    ActiveDownloadRow(song = song, download = download, onRemove = { downloadRepository.remove(song.id) })
+                }
             }
-            Icon(
-                painter = painterResource(R.drawable.lucide_ic_chevron_right),
-                contentDescription = stringResource(AppR.string.downloads_choose_storage_limit),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        if (activeDownloads.isEmpty() && completed.isEmpty()) {
-            EmptyState(
-                catRes = AppR.drawable.cat_calico_player,
-                title = stringResource(AppR.string.downloads_empty_title),
-                message = stringResource(AppR.string.downloads_empty_message),
-                modifier = Modifier.weight(1f)
-            )
-        } else {
-            LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = listBottomPadding + 24.dp)) {
-                if (activeDownloads.isNotEmpty()) {
-                    item { DownloadSectionHeader(stringResource(AppR.string.downloads_in_progress)) }
-                    items(activeDownloads, key = { (song, _) -> song.id }) { (song, download) ->
-                        ActiveDownloadRow(song = song, download = download, onRemove = { downloadRepository.remove(song.id) })
-                    }
-                }
-                if (completed.isNotEmpty()) {
-                    item { DownloadSectionHeader(stringResource(AppR.string.downloads_downloaded)) }
-                }
+            if (completed.isNotEmpty()) {
+                item { DownloadSectionHeader(stringResource(AppR.string.downloads_downloaded)) }
                 items(completed, key = { (song, _) -> song.id }) { (song, download) ->
                     DownloadedSongRow(
                         song = song,
@@ -392,11 +316,8 @@ fun DownloadsScreen(libraryViewModel: LibraryViewModel, onBack: () -> Unit, modi
 
 @Composable
 private fun DownloadSectionHeader(label: String) {
-    Text(
-        label,
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp)
-    )
+    Spacer(Modifier.height(24.dp))
+    SettingsSectionTitle(label)
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)

@@ -166,6 +166,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.DefaultStartScreen
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationAudioEngineScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationHomeFeedScreen
+import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationListsScreen
 import `in`.caffeinelabs.cassettecat.ui.util.isCarAudioDevice
 import `in`.caffeinelabs.cassettecat.ui.util.rememberConnectedBluetoothDevice
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationLyricsScreen
@@ -995,6 +996,13 @@ fun MainShell(
                     }
                     composable(CustomizationRoute.HOME_FEED) {
                         CustomizationHomeFeedScreen(
+                            viewModel = viewModel(),
+                            onBack = { navController.popBackStack() },
+                            listBottomPadding = contentPadding.calculateBottomPadding()
+                        )
+                    }
+                    composable(CustomizationRoute.LISTS) {
+                        CustomizationListsScreen(
                             viewModel = viewModel(),
                             onBack = { navController.popBackStack() },
                             listBottomPadding = contentPadding.calculateBottomPadding()

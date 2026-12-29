@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -89,8 +90,8 @@ fun SettingsSection(
 @Composable
 fun SettingsDivider(
     modifier: Modifier = Modifier,
-    startPadding: Dp = 24.dp,
-    endPadding: Dp = 24.dp
+    startPadding: Dp = 20.dp,
+    endPadding: Dp = 20.dp
 ) {
     HorizontalDivider(
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
@@ -293,7 +294,8 @@ fun ServerRow(
                 }
             }
             var confirming by remember { mutableStateOf(false) }
-            TextButton(onClick = hapticClick { confirming = true }) {
+            // The button pads its own text by 12.
+            TextButton(onClick = hapticClick { confirming = true }, modifier = Modifier.offset(x = 12.dp)) {
                 Text(stringResource(AppR.string.action_disconnect))
             }
             if (confirming) {

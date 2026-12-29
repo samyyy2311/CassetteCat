@@ -180,6 +180,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
                     createLauncher.launch("CassetteCat_Backup_$date.json")
                 }
             )
+            SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.backup_restore_title),
                 subtitle = stringResource(AppR.string.backup_restore_subtitle),
@@ -201,6 +202,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
                 onSelect = { scope.launch { autoBackup.setEvery(it) } }
             )
             if (auto.every == AutoBackupEvery.CUSTOM) {
+                SettingsDivider()
                 SettingsSliderRow(
                     title = stringResource(AppR.string.backup_auto_days_title),
                     subtitle = stringResource(AppR.string.backup_auto_subtitle),
@@ -213,6 +215,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
                 )
             }
             if (auto.every != AutoBackupEvery.OFF) {
+                SettingsDivider()
                 NavigationRow(
                     title = stringResource(AppR.string.backup_auto_place_title),
                     subtitle = placeName ?: stringResource(AppR.string.backup_auto_place_none),
@@ -220,6 +223,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
                     onClick = { placeLauncher.launch("CassetteCat_Backup.json") }
                 )
                 if (auto.place != null) {
+                    SettingsDivider()
                     NavigationRow(
                         title = stringResource(AppR.string.backup_auto_now_title),
                         subtitle = autoBackupStatus(auto),
@@ -228,6 +232,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
                     )
                 }
                 if (auto.hasPhoneCopy) {
+                    SettingsDivider()
                     NavigationRow(
                         title = stringResource(AppR.string.backup_auto_restore_title),
                         subtitle = stringResource(AppR.string.backup_auto_restore_subtitle),
@@ -253,6 +258,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
                 iconRes = R.drawable.lucide_ic_file_spreadsheet,
                 onClick = { csvLauncher.launch("CassetteCat_Listening_Record_$date.csv") }
             )
+            SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.backup_export_listenbrainz_title),
                 iconRes = R.drawable.lucide_ic_file_text,
@@ -278,6 +284,7 @@ fun BackupRestoreScreen(onBack: () -> Unit, modifier: Modifier = Modifier, listB
                         }
                     }
                 )
+                SettingsDivider()
                 NavigationRow(
                     title = stringResource(AppR.string.backup_computer_restore_title),
                     subtitle = stringResource(AppR.string.backup_computer_restore_subtitle),

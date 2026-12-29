@@ -169,11 +169,11 @@ fun FolderScanConfigBody(
                 Icon(
                     painter = painterResource(R.drawable.lucide_ic_folder),
                     contentDescription = null,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.width(16.dp))
-                Text(stringResource(AppR.string.action_add_folder), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.width(18.dp))
+                Text(stringResource(AppR.string.action_add_folder), style = MaterialTheme.typography.bodyLarge)
             }
         }
     }
@@ -186,19 +186,19 @@ private fun ScanModeOption(title: String, description: String? = null, selected:
             .fillMaxWidth()
             .tapScaleChoice(selected, Role.RadioButton, onClick = onClick)
             .padding(vertical = 14.dp),
-        verticalAlignment = Alignment.Top
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             painter = painterResource(
                 if (selected) R.drawable.lucide_ic_circle_check_big else R.drawable.lucide_ic_circle
             ),
             contentDescription = null,
-            modifier = Modifier.padding(top = 2.dp).size(24.dp),
+            modifier = Modifier.size(20.dp),
             tint = if (selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(18.dp))
         Column {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.bodyLarge)
             if (description != null) {
                 Text(
                     description,
@@ -219,13 +219,13 @@ private fun FolderRow(path: String, onRemove: () -> Unit) {
         Icon(
             painter = painterResource(R.drawable.lucide_ic_folder),
             contentDescription = null,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(20.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(18.dp))
         Text(
             text = path.substringAfterLast('/').ifEmpty { path },
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.weight(1f)
         )
         Icon(
