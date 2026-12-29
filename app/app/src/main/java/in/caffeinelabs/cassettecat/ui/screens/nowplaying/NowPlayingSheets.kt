@@ -75,6 +75,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.MAX_ROOM_SOUND_OFFSET_MS
 import `in`.caffeinelabs.cassettecat.ui.components.AlbumArt
 import `in`.caffeinelabs.cassettecat.ui.components.ArtistImage
 import `in`.caffeinelabs.cassettecat.ui.components.PlaylistCoverArt
+import `in`.caffeinelabs.cassettecat.ui.components.rememberLocalNetworkAccess
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import `in`.caffeinelabs.cassettecat.ui.theme.IbmPlexMonoFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.rememberConnectedBluetoothDevice
@@ -662,9 +663,12 @@ internal fun ListeningRoomSheet(
     onLeave: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val localNetwork = rememberLocalNetworkAccess()
     // Joining stops the search, so it restarts on failure.
     LaunchedEffect(state.role, state.notice) {
-        if (state.role == ListeningRoomRole.NONE) onFindNearby()
+        if (state.role != ListeningRoomRole.NONE) return@LaunchedEffect
+        localNetwork.ask()
+        onFindNearby()
     }
     val listeningRoomLabel = stringResource(AppR.string.now_playing_listening_room)
     var joining by remember { mutableStateOf<NearbyListeningRoom?>(null) }

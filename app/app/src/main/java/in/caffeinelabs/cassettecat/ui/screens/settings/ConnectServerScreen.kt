@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,11 +55,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.composables.icons.lucide.R
 import `in`.caffeinelabs.cassettecat.ui.components.AppDialog
 import `in`.caffeinelabs.cassettecat.ui.components.PasswordVisibilityToggle
+import `in`.caffeinelabs.cassettecat.ui.components.rememberLocalNetworkAccess
 import `in`.caffeinelabs.cassettecat.R as AppR
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.completeServerUrl
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
+import kotlinx.coroutines.launch
 
 @Composable
 fun ConnectServerScreen(
@@ -88,7 +91,15 @@ fun ConnectServerScreen(
     fun normalizedAwayUrl(): String = if (awayUrl.isBlank()) "" else completeServerUrl(awayUrl)
     fun usesHttp(): Boolean =
         listOf(normalizedServerUrl(), normalizedAwayUrl()).any { it.toUri().scheme.equals("http", ignoreCase = true) }
-    fun signIn() {
+    val localNetwork = rememberLocalNetworkAccess()
+    val scope = rememberCoroutineScope()
+    fun withLocalNetwork(connect: () -> Unit) {
+        scope.launch {
+            localNetwork.askFor(listOf(normalizedServerUrl(), normalizedAwayUrl()), orSettings = true)
+            connect()
+        }
+    }
+    fun signIn() = withLocalNetwork {
         signedInWithPassword = !useAppKey
         if (useAppKey) viewModel.connectWithAppKey(normalizedServerUrl(), normalizedAwayUrl(), appKey.trim())
         else viewModel.connect(protocol, normalizedServerUrl(), normalizedAwayUrl(), username.trim(), password)
@@ -318,7 +329,7 @@ fun ConnectServerScreen(
                                 showHttpWarning = true
                             } else {
                                 signedInWithPassword = false
-                                viewModel.startQuickConnect(normalizedServerUrl(), normalizedAwayUrl())
+                                withLocalNetwork { viewModel.startQuickConnect(normalizedServerUrl(), normalizedAwayUrl()) }
                             }
                         },
                         enabled = current != ConnectionState.Connecting && serverUrl.isNotBlank(),
@@ -402,7 +413,7 @@ fun ConnectServerScreen(
                 if (pendingQuickConnect) {
                     pendingQuickConnect = false
                     signedInWithPassword = false
-                    viewModel.startQuickConnect(normalizedServerUrl(), normalizedAwayUrl())
+                    withLocalNetwork { viewModel.startQuickConnect(normalizedServerUrl(), normalizedAwayUrl()) }
                 } else {
                     signIn()
                 }

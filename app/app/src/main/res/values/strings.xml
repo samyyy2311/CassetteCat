@@ -2242,6 +2242,8 @@
     <string name="about_permission_notifications_description">Optional. For playback controls</string>
     <string name="about_permission_wifi_title">Nearby Wi-Fi Devices</string>
     <string name="about_permission_wifi_description">Optional. Finds your CassetteCat player</string>
+    <string name="about_permission_local_network_title">Local Network</string>
+    <string name="about_permission_local_network_description">Optional. Connects to your computer, home server and Listening Rooms</string>
     <string name="about_permission_bluetooth_title">Bluetooth</string>
     <string name="about_permission_bluetooth_description">Optional. Only shows your speaker’s name</string>
 

@@ -49,6 +49,7 @@ import `in`.caffeinelabs.cassettecat.data.device.PairingResult
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.ui.components.EmptyState
 import `in`.caffeinelabs.cassettecat.ui.components.PageHeader
+import `in`.caffeinelabs.cassettecat.ui.components.rememberLocalNetworkAccess
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.FullOpenBottomSheet
 import `in`.caffeinelabs.cassettecat.ui.theme.SpaceGroteskFontFamily
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
@@ -166,7 +167,11 @@ private fun DesktopPairingForm(
     var approvalJob by remember { mutableStateOf<Job?>(null) }
     var approvalNumber by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { desktop.discover() }
+    val localNetwork = rememberLocalNetworkAccess()
+    LaunchedEffect(Unit) {
+        localNetwork.ask()
+        desktop.discover()
+    }
     LaunchedEffect(found) {
         if (selected == null) selected = found.firstOrNull { it.name == previousName }
     }
@@ -203,7 +208,12 @@ private fun DesktopPairingForm(
                 title = stringResource(AppR.string.desktop_remote_search_again),
                 subtitle = stringResource(AppR.string.desktop_remote_search_hint),
                 iconRes = R.drawable.lucide_ic_refresh_cw,
-                onClick = desktop::discover
+                onClick = {
+                    scope.launch {
+                        localNetwork.ask(orSettings = true)
+                        desktop.discover()
+                    }
+                }
             )
         }
         Spacer(Modifier.height(20.dp))
@@ -263,6 +273,7 @@ private fun DesktopPairingForm(
                 fun connect(unchecked: Boolean) {
                     connecting = true
                     scope.launch {
+                        localNetwork.ask(orSettings = true)
                         val outcome = if (target != null) desktop.pair(target, input, unchecked) else desktop.pair(input, unchecked)
                         result = outcome.takeUnless { it == PairingResult.PAIRED }
                         connecting = false
@@ -330,8 +341,12 @@ fun DeviceConnectSheet(
     var unreachable by remember { mutableStateOf<DiscoveredDesktop?>(null) }
     DisposableEffect(desktop) {
         desktop.startPolling()
-        desktop.discover()
         onDispose { desktop.stopPolling() }
+    }
+    val localNetwork = rememberLocalNetworkAccess()
+    LaunchedEffect(Unit) {
+        localNetwork.ask()
+        desktop.discover()
     }
     var joiningParty by remember { mutableStateOf(false) }
     if (joiningParty) {
