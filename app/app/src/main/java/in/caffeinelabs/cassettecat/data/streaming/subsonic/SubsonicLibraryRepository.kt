@@ -6,6 +6,7 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
@@ -23,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 class SubsonicLibraryRepository(
     private val serverRepository: StreamingServerRepository,
@@ -31,10 +33,11 @@ class SubsonicLibraryRepository(
 
     override suspend fun getSongs(): List<Song> = load().songs
 
-    override suspend fun load(): LibraryLoad {
-        val client = client() ?: return LibraryLoad(emptyList())
+    // Building links for a large library takes seconds.
+    override suspend fun load(): LibraryLoad = withContext(Dispatchers.Default) {
+        val client = client() ?: return@withContext LibraryLoad(emptyList())
         val (albums, missing) = client.loadAlbums()
-        return LibraryLoad(albums.flatMap { album -> album.song.map { it.toSong(client, album) } }, missing)
+        LibraryLoad(albums.flatMap { album -> album.song.map { it.toSong(client, album) } }, missing)
     }
 
     override suspend fun setFavorite(songId: String, favorite: Boolean, account: StreamingServerConfig?): Boolean {
@@ -75,9 +78,9 @@ class SubsonicLibraryRepository(
 
     override suspend fun streamUrl(songId: String): String? = client()?.streamUrl(songId.removePrefix("subsonic:"))
 
-    override suspend fun fromSaved(saved: List<SavedSong>): List<Song> {
-        val client = client() ?: return emptyList()
-        return saved.map { song ->
+    override suspend fun fromSaved(saved: List<SavedSong>): List<Song> = withContext(Dispatchers.Default) {
+        val client = client() ?: return@withContext emptyList()
+        saved.map { song ->
             song.toSong(MusicSource.Subsonic, client.streamUrl(song.id.removePrefix("subsonic:")).toUri(), song.artId?.let { client.coverArtUrl(it).toUri() })
         }
     }

@@ -13,6 +13,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.io.File
+import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -105,11 +106,15 @@ class SubsonicApiClient(serverUrl: String, private val signIn: SubsonicSignIn) {
 
     suspend fun keyOwner(): String = get("tokenInfo.view").tokenInfo?.username.orEmpty()
 
-    fun streamUrl(songId: String): String =
-        urlBuilder("stream.view").addQueryParameter("id", songId).build().toString()
+    fun streamUrl(songId: String): String = withId(streamBase, songId)
 
-    fun coverArtUrl(coverArtId: String): String =
-        urlBuilder("getCoverArt.view").addQueryParameter("id", coverArtId).build().toString()
+    fun coverArtUrl(coverArtId: String): String = withId(coverArtBase, coverArtId)
+
+    // Built once, as a large library needs a link for every song.
+    private val streamBase by lazy { urlBuilder("stream.view").build().toString() }
+    private val coverArtBase by lazy { urlBuilder("getCoverArt.view").build().toString() }
+
+    private fun withId(base: String, id: String) = "$base&id=${URLEncoder.encode(id, "UTF-8")}"
 
     internal fun urlBuilder(path: String): HttpUrl.Builder =
         "$baseUrl/rest/$path".toHttpUrl().newBuilder().apply {

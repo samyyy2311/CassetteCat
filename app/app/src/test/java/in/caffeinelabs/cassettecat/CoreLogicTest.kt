@@ -220,6 +220,7 @@ import java.io.BufferedReader
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.io.StringReader
@@ -1195,6 +1196,12 @@ class CoreLogicTest {
     @Test
     fun appKeySignInSendsOnlyTheKey() {
         val keyed = SubsonicApiClient("https://music.example.com/", SubsonicSignIn.AppKey("k3y")).urlBuilder("ping.view").build()
+        val client = SubsonicApiClient("https://music.example.com/", SubsonicSignIn.AppKey("k3y"))
+        for (id in listOf("al-12_0", "a b&c=d/é+%")) {
+            assertEquals(client.urlBuilder("stream.view").build().queryParameterNames + "id", client.streamUrl(id).toHttpUrl().queryParameterNames)
+            assertEquals(id, client.streamUrl(id).toHttpUrl().queryParameter("id"))
+            assertEquals(id, coverId(client.coverArtUrl(id)))
+        }
         assertEquals("k3y", keyed.queryParameter("apiKey"))
         assertTrue(listOf("u", "t", "s", "p").none { keyed.queryParameter(it) != null })
         val password = SubsonicApiClient("https://music.example.com", SubsonicSignIn.Password("ann", "pw")).urlBuilder("ping.view").build()
