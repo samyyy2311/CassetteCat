@@ -1,0 +1,6 @@
+• Very large Subsonic and Navidrome libraries load in smaller parts
+• Autoplay stays with the phone or the server you started from. Change it in Settings > Customisation > Playback
+• On Android 17, the app asks for access to nearby devices, so it can reach your computer and home server
+• Now Playing uses less battery
+• Shorter text and smaller groups in Settings
+• The music access banner stays closed

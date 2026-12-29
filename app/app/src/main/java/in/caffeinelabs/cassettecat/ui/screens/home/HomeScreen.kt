@@ -259,8 +259,13 @@ fun HomeScreen(
                 Column(
                     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp)
                 ) {
-                    HomeGreetingHeader(greetingRes = greetingRes, onNavigateToDriveMode = onNavigateToDriveMode)
-                    Spacer(Modifier.height(12.dp))
+                    HomeGreetingHeader(greetingRes = greetingRes, onNavigateToDriveMode = onNavigateToDriveMode) {
+                        Box(
+                            Modifier.padding(horizontal = 24.dp, vertical = 3.dp).width(220.dp).height(14.dp)
+                                .clip(RoundedCornerShape(4.dp)).background(rememberSkeletonColor())
+                        )
+                    }
+                    Spacer(Modifier.height(20.dp))
                     HomeSkeletonContent(listBottomPadding = listBottomPadding)
                 }
             } else if (allSongs.isEmpty()) {
@@ -288,8 +293,10 @@ fun HomeScreen(
                     contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)
                 ) {
                     item(key = "home_greeting") {
-                        HomeGreetingHeader(greetingRes = greetingRes, onNavigateToDriveMode = onNavigateToDriveMode)
-                        Spacer(Modifier.height(12.dp))
+                        HomeGreetingHeader(greetingRes = greetingRes, onNavigateToDriveMode = onNavigateToDriveMode) {
+                            LibrarySnapshot(songs = allSongs, onClick = onNavigateToLibrary)
+                        }
+                        Spacer(Modifier.height(20.dp))
                     }
                     queueElsewhere?.let { offer ->
                         item(key = "home_queue_elsewhere") {
@@ -300,10 +307,6 @@ fun HomeScreen(
                             )
                             Spacer(Modifier.height(16.dp))
                         }
-                    }
-                    item {
-                        LibrarySnapshot(songs = allSongs, onClick = onNavigateToLibrary)
-                        Spacer(Modifier.height(20.dp))
                     }
                 rewind?.let { (period, record) ->
                     item(key = "home_rewind") {
@@ -434,24 +437,22 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeGreetingHeader(greetingRes: Int, onNavigateToDriveMode: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
+private fun HomeGreetingHeader(greetingRes: Int, onNavigateToDriveMode: () -> Unit, summary: @Composable () -> Unit = {}) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        // Lines the title up with the button, with the summary right under it.
+        Column(modifier = Modifier.padding(top = 8.dp)) {
             Text(
                 stringResource(greetingRes),
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.padding(start = 24.dp, end = 80.dp)
             )
+            summary()
         }
         PressDepthIconButton(
             iconRes = R.drawable.lucide_ic_car,
             contentDescription = stringResource(AppR.string.home_drive_mode),
-            onClick = onNavigateToDriveMode
+            onClick = onNavigateToDriveMode,
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = 24.dp)
         )
     }
 }
@@ -462,10 +463,6 @@ private fun HomeSkeletonContent(listBottomPadding: Dp, color: Color = rememberSk
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        Box(
-            Modifier.padding(horizontal = 24.dp).width(220.dp).height(14.dp)
-                .clip(RoundedCornerShape(4.dp)).background(color)
-        )
         Box(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp).height(190.dp)
                 .clip(RoundedCornerShape(20.dp)).background(color)
