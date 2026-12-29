@@ -422,7 +422,7 @@
     <string name="home_for_right_now">For right now</string>
     <string name="home_section_heavy_rotation_desc">Your most played songs</string>
     <string name="home_section_forgotten_favorites_desc">Liked songs you haven’t played lately</string>
-    <string name="home_section_on_this_day_desc">What you played on %1$s in other years</string>
+    <string name="home_section_on_this_day_desc">Played on %1$s before</string>
     <string name="home_favorites">Favorites</string>
     <string name="home_rewind_title">Your %1$s Rewind</string>
     <plurals name="home_rewind_minutes">

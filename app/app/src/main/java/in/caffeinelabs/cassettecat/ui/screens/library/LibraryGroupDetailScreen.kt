@@ -1000,7 +1000,7 @@ private fun LibraryGroupDetailScreen(
                 item(contentType = "songs_header") {
                     SongSectionHeader(
                         title = stringResource(if (albumHeroSong == null && artistForHero != null) AppR.string.artist_section_popular else AppR.string.album_section_tracks),
-                        songs = songs,
+                        songs = if (albumHeroSong == null) songs else emptyList(),
                         onPlayAll = if (albumHeroSong == null && artistForHero == null && folderHeroPath == null) playAll else null,
                         onShuffleAll = if (albumHeroSong == null && artistForHero == null && folderHeroPath == null) shuffleAll else null,
                         onRefine = if (folderHeroPath != null) { { showRefineSheet = true } } else null,
