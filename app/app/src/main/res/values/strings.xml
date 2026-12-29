@@ -290,7 +290,7 @@
     <string name="backup_computer_restore_subtitle">Replaces what’s in the app now</string>
     <string name="backup_computer_done">Backed up to your computer.</string>
     <string name="backup_computer_failed">Couldn’t reach your computer. Open CassetteCat on it and use the same Wi-Fi.</string>
-    <string name="backup_computer_restore_unavailable">No backup found. Open CassetteCat on your computer and check this phone has backed up to it.</string>
+    <string name="backup_computer_restore_unavailable">Couldn’t get a backup. Open CassetteCat on your computer and check this phone has backed up to it.</string>
 
     <string name="server_connect_subsonic">Connect to Subsonic</string>
     <string name="server_connect_jellyfin">Connect to Jellyfin</string>

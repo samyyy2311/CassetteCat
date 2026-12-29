@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -61,6 +62,7 @@ import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.completeServerUrl
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @Composable
@@ -93,11 +95,13 @@ fun ConnectServerScreen(
         listOf(normalizedServerUrl(), normalizedAwayUrl()).any { it.toUri().scheme.equals("http", ignoreCase = true) }
     val localNetwork = rememberLocalNetworkAccess()
     val scope = rememberCoroutineScope()
-    // Connects with the addresses as they were, as they can be edited while Android asks.
+    var connecting by remember { mutableStateOf<Job?>(null) }
+    // Connects with the addresses as they were, as they can be edited while Android asks. Only the latest try counts.
     fun withLocalNetwork(connect: (server: String, away: String) -> Unit) {
         val server = normalizedServerUrl()
         val away = normalizedAwayUrl()
-        scope.launch {
+        connecting?.cancel()
+        connecting = scope.launch {
             localNetwork.askFor(listOf(server, away), orSettings = true)
             connect(server, away)
         }

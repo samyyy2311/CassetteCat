@@ -69,6 +69,9 @@ import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
 import `in`.caffeinelabs.cassettecat.ui.util.LocalAppPreferences
 import `in`.caffeinelabs.cassettecat.ui.util.rememberSystemAnimationsOff
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -367,12 +370,15 @@ internal fun NowPlayingBackdrop(song: Song) {
             NowPlayingBackdropStyle.LIQUID_GRADIENT -> {
                 val pulse = remember { mutableFloatStateOf(1f) }
                 if (LocalNowPlayingShown.current && fullEffects && !rememberSystemAnimationsOff()) {
-                    LaunchedEffect(Unit) {
-                        // Too slow a change to need every frame, which kept the whole page redrawing.
-                        while (true) {
-                            val turn = SystemClock.uptimeMillis() % PULSE_MS / PULSE_MS.toFloat()
-                            pulse.floatValue = 0.97f + 0.03f * cos(turn * 2f * PI.toFloat())
-                            delay(500)
+                    val lifecycle = LocalLifecycleOwner.current.lifecycle
+                    LaunchedEffect(lifecycle) {
+                        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            // Too slow a change to need every frame, which kept the whole page redrawing.
+                            while (true) {
+                                val turn = SystemClock.uptimeMillis() % PULSE_MS / PULSE_MS.toFloat()
+                                pulse.floatValue = 0.97f + 0.03f * cos(turn * 2f * PI.toFloat())
+                                delay(500)
+                            }
                         }
                     }
                 }

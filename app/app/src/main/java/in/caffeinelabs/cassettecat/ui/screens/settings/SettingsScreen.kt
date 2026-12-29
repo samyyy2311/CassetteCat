@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -495,7 +496,7 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsHeader(modifier: Modifier = Modifier) {
-    Box(modifier = modifier.padding(horizontal = 24.dp).height(48.dp), contentAlignment = Alignment.CenterStart) {
+    Box(modifier = modifier.padding(horizontal = 24.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
         Text(stringResource(AppR.string.settings_title), style = MaterialTheme.typography.headlineSmall)
     }
 }

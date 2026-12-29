@@ -901,9 +901,11 @@ class PlaybackViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun pickSongs(
         seeds: List<Song>, exclude: Set<String>, heard: Set<String>, previous: Song?, soundsAlike: Map<String, Double>
     ): List<Song> {
+        val everySource = appPreferences.value.autoplayEverySource
         val library = librariesBySource.values.flatMap { library -> runCatching { library.getSongs() }.getOrDefault(emptyList()) }
-        val songs = if (appPreferences.value.autoplayEverySource) library else library.fromSameSource(seeds.firstOrNull())
-        return autoplayPicker.pick(library, seeds, exclude, heard, previous, soundsAlike, from = songs)
+        val songs = if (everySource) library else library.fromSameSource(seeds.firstOrNull())
+        val picks = autoplayPicker.pick(library, seeds, exclude, heard, previous, soundsAlike, from = songs)
+        return if (everySource == appPreferences.value.autoplayEverySource) picks else pickSongs(seeds, exclude, heard, previous, soundsAlike)
     }
 
     private suspend fun soundsAlike(seed: Song?): Map<String, Double> =
