@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
@@ -486,9 +487,9 @@ private fun PlaylistActionsSheet(
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                PlaylistActionRow(iconRes = R.drawable.lucide_ic_image, label = stringResource(AppR.string.playlist_action_change_cover), subtitle = stringResource(AppR.string.playlist_action_change_cover_desc), destructive = false, onClick = onChangeCover)
-                PlaylistActionRow(iconRes = R.drawable.lucide_ic_download, label = stringResource(AppR.string.playlist_action_download_all), subtitle = stringResource(AppR.string.playlist_action_download_all_desc), destructive = false, onClick = onDownloadAll)
-                PlaylistActionRow(iconRes = R.drawable.lucide_ic_upload, label = stringResource(AppR.string.playlist_action_export), subtitle = stringResource(AppR.string.playlist_action_export_desc), destructive = false, onClick = onExport)
+                PlaylistActionRow(iconRes = R.drawable.lucide_ic_image, label = stringResource(AppR.string.playlist_action_change_cover), destructive = false, onClick = onChangeCover)
+                PlaylistActionRow(iconRes = R.drawable.lucide_ic_download, label = stringResource(AppR.string.playlist_action_download_all), destructive = false, onClick = onDownloadAll)
+                PlaylistActionRow(iconRes = R.drawable.lucide_ic_upload, label = stringResource(AppR.string.playlist_action_export), destructive = false, onClick = onExport)
                 if (onSendToComputer != null) {
                     PlaylistActionRow(iconRes = R.drawable.lucide_ic_monitor, label = stringResource(AppR.string.playlist_action_send_to_computer), subtitle = stringResource(AppR.string.playlist_action_send_to_computer_desc), destructive = false, onClick = onSendToComputer)
                 }
@@ -496,8 +497,8 @@ private fun PlaylistActionsSheet(
                     val subtitle = if (isSavingToListenBrainz) AppR.string.toast_listenbrainz_saving else AppR.string.playlist_action_save_to_listenbrainz_desc
                     PlaylistActionRow(iconRes = AppR.drawable.ic_logo_listenbrainz, label = stringResource(AppR.string.playlist_action_save_to_listenbrainz), subtitle = stringResource(subtitle), destructive = false, onClick = onSaveToListenBrainz)
                 }
-                PlaylistActionRow(iconRes = R.drawable.lucide_ic_pencil, label = stringResource(AppR.string.playlist_action_rename), subtitle = stringResource(AppR.string.playlist_action_rename_desc), destructive = false, onClick = onRename)
-                PlaylistActionRow(iconRes = R.drawable.lucide_ic_trash_2, label = stringResource(AppR.string.playlist_action_delete), subtitle = stringResource(AppR.string.playlist_action_delete_desc), destructive = true, onClick = onDelete)
+                PlaylistActionRow(iconRes = R.drawable.lucide_ic_pencil, label = stringResource(AppR.string.playlist_action_rename), destructive = false, onClick = onRename)
+                PlaylistActionRow(iconRes = R.drawable.lucide_ic_trash_2, label = stringResource(AppR.string.playlist_action_delete), destructive = true, onClick = onDelete)
             }
         }
     }
@@ -519,6 +520,7 @@ private fun PlaylistActionRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .tapScale(onClick)
+            .heightIn(min = 48.dp)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

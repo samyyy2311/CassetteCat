@@ -292,19 +292,13 @@ fun SearchScreen(
     }
 
     Column(modifier = modifier.fillMaxSize().padding(top = 8.dp)) {
-        Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+        Box(modifier = Modifier.padding(horizontal = 24.dp).height(48.dp), contentAlignment = Alignment.CenterStart) {
             Text(
                 stringResource(AppR.string.search_title),
                 style = MaterialTheme.typography.headlineSmall
             )
-            Text(
-                stringResource(AppR.string.search_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp)
-            )
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = query,
             onValueChange = {

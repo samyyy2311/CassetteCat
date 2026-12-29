@@ -12,6 +12,7 @@ data class SubsonicResponse(
     val error: SubsonicError? = null,
     val albumList2: SubsonicAlbumList2? = null,
     val album: SubsonicAlbum? = null,
+    val searchResult3: SubsonicSearchResult3? = null,
     val lyricsList: SubsonicLyricsList? = null,
     val playQueue: SubsonicPlayQueue? = null,
     val sonicMatch: List<SubsonicSonicMatch> = emptyList(),
@@ -57,17 +58,18 @@ data class SubsonicLyricLine(val start: Long? = null, val value: String = "")
 data class SubsonicError(val code: Int, val message: String)
 
 @Serializable
-data class SubsonicAlbumList2(val album: List<SubsonicAlbumSummary> = emptyList())
+data class SubsonicAlbumList2(val album: List<SubsonicAlbum> = emptyList())
 
 @Serializable
-data class SubsonicAlbumSummary(val id: String)
+data class SubsonicSearchResult3(val song: List<SubsonicSong> = emptyList())
 
 @Serializable
 data class SubsonicAlbum(
     val id: String,
-    val name: String,
+    val name: String = "",
     val coverArt: String? = null,
     val year: Int? = null,
+    val songCount: Int = 0,
     val song: List<SubsonicSong> = emptyList()
 )
 
@@ -75,6 +77,7 @@ data class SubsonicAlbum(
 data class SubsonicSong(
     val id: String,
     val title: String,
+    val albumId: String? = null,
     val artist: String? = null,
     val duration: Long = 0,
     val coverArt: String? = null,

@@ -517,28 +517,24 @@ internal fun SongOptionsSheet(
                 SongOptionCardRow(
                     iconRes = R.drawable.lucide_ic_list_plus,
                     title = stringResource(AppR.string.library_add_to_queue),
-                    subtitle = stringResource(AppR.string.library_add_to_queue_description),
                     onClick = { playbackViewModel.addToEndOfQueue(listOf(song)); onDismiss() }
                 )
                 if (song.source != MusicSource.Radio && !song.isFromAnotherDevice) {
                     SongOptionCardRow(
                         iconRes = R.drawable.lucide_ic_audio_lines,
                         title = stringResource(AppR.string.library_instant_mix),
-                        subtitle = stringResource(AppR.string.library_instant_mix_description),
                         onClick = { playbackViewModel.playInstantMix(song); onDismiss() }
                     )
                 }
                 SongOptionCardRow(
                     iconRes = R.drawable.lucide_ic_list_music,
                     title = stringResource(AppR.string.library_add_to_playlist),
-                    subtitle = stringResource(AppR.string.library_add_to_playlist_description),
                     onClick = onAddToPlaylist
                 )
                 if (onEditTags != null) {
                     SongOptionCardRow(
                         iconRes = R.drawable.lucide_ic_pencil,
                         title = stringResource(AppR.string.library_edit_details),
-                        subtitle = stringResource(AppR.string.library_edit_details_description),
                         onClick = { onDismiss(); onEditTags() }
                     )
                 }
@@ -546,7 +542,6 @@ internal fun SongOptionsSheet(
                     SongOptionCardRow(
                         iconRes = R.drawable.lucide_ic_image,
                         title = stringResource(AppR.string.library_search_cover),
-                        subtitle = stringResource(AppR.string.library_search_cover_description),
                         onClick = { onDismiss(); onSearchCoverOnline() }
                     )
                 }
@@ -554,7 +549,6 @@ internal fun SongOptionsSheet(
                     SongOptionCardRow(
                         iconRes = R.drawable.lucide_ic_rotate_ccw,
                         title = stringResource(AppR.string.library_reset_cover),
-                        subtitle = stringResource(AppR.string.library_reset_cover_description),
                         onClick = { onDismiss(); onRemoveCustomCover() }
                     )
                 }
@@ -570,7 +564,6 @@ internal fun SongOptionsSheet(
                     SongOptionCardRow(
                         iconRes = R.drawable.lucide_ic_trash_2,
                         title = stringResource(AppR.string.library_delete_from_device),
-                        subtitle = stringResource(AppR.string.library_delete_from_device_description),
                         destructive = true,
                         onClick = { onDelete(); onDismiss() }
                     )
@@ -773,7 +766,6 @@ internal fun FolderOptionsSheet(
                     SongOptionCardRow(
                         iconRes = R.drawable.lucide_ic_rotate_ccw,
                         title = stringResource(AppR.string.library_remove_custom_cover),
-                        subtitle = stringResource(AppR.string.library_reset_cover_description),
                         destructive = true,
                         onClick = { onDismiss(); onRemoveCustomCover() }
                     )

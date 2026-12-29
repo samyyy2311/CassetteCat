@@ -92,7 +92,6 @@ fun SetupCustomizationScreen(onFinish: () -> Unit, modifier: Modifier = Modifier
             SettingsDivider(startPadding = 0.dp, endPadding = 0.dp)
             SheetPickerRow(
                 title = stringResource(AppR.string.onboarding_typography_title),
-                subtitle = stringResource(AppR.string.onboarding_typography_subtitle),
                 iconRes = R.drawable.lucide_ic_type,
                 options = AppFontFamily.entries,
                 selected = prefs.appFontFamily,
@@ -103,7 +102,6 @@ fun SetupCustomizationScreen(onFinish: () -> Unit, modifier: Modifier = Modifier
             SettingsDivider(startPadding = 0.dp, endPadding = 0.dp)
             SheetPickerRow(
                 title = stringResource(AppR.string.onboarding_start_screen_title),
-                subtitle = stringResource(AppR.string.onboarding_start_screen_subtitle),
                 iconRes = R.drawable.lucide_ic_house,
                 options = DefaultStartScreen.entries,
                 selected = prefs.defaultStartScreen,
@@ -116,7 +114,6 @@ fun SetupCustomizationScreen(onFinish: () -> Unit, modifier: Modifier = Modifier
             SettingsDivider(startPadding = 0.dp, endPadding = 0.dp)
             ToggleRow(
                 title = stringResource(AppR.string.onboarding_shake_skip_title),
-                subtitle = stringResource(AppR.string.onboarding_shake_skip_subtitle),
                 checked = prefs.shakeToSkipEnabled,
                 onCheckedChange = viewModel::setShakeToSkipEnabled,
                 iconRes = R.drawable.lucide_ic_smartphone,
@@ -124,7 +121,6 @@ fun SetupCustomizationScreen(onFinish: () -> Unit, modifier: Modifier = Modifier
             SettingsDivider(startPadding = 0.dp, endPadding = 0.dp)
             ToggleRow(
                 title = stringResource(AppR.string.onboarding_flip_pause_title),
-                subtitle = stringResource(AppR.string.onboarding_flip_pause_subtitle),
                 checked = prefs.flipToPauseEnabled,
                 onCheckedChange = viewModel::setFlipToPauseEnabled,
                 iconRes = R.drawable.lucide_ic_rotate_ccw,
@@ -132,7 +128,6 @@ fun SetupCustomizationScreen(onFinish: () -> Unit, modifier: Modifier = Modifier
             SettingsDivider(startPadding = 0.dp, endPadding = 0.dp)
             ToggleRow(
                 title = stringResource(AppR.string.onboarding_wave_skip_title),
-                subtitle = stringResource(AppR.string.onboarding_wave_skip_subtitle),
                 checked = prefs.proximityWaveSkipEnabled,
                 onCheckedChange = viewModel::setProximityWaveSkipEnabled,
                 iconRes = R.drawable.lucide_ic_hand,
