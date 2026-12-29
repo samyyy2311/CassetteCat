@@ -75,7 +75,7 @@ fun PrivacyScreen(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).padding(vertical = 4.dp)) {
                     Text(stringResource(AppR.string.privacy_collect_listening_activity), style = MaterialTheme.typography.bodyLarge)
                     Text(
                         stringResource(AppR.string.privacy_collect_listening_activity_description),

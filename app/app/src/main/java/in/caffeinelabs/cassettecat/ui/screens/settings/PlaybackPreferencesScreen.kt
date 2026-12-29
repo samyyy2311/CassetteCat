@@ -133,7 +133,7 @@ private fun SleepTimerRow(
         modifier = Modifier
             .fillMaxWidth()
             .tapScale(onClick)
-            .padding(horizontal = 20.dp, vertical = 17.dp),
+            .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(

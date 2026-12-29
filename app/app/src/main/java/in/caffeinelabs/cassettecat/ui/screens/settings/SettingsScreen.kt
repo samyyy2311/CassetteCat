@@ -585,7 +585,7 @@ fun ServiceToggleRow(
             )
             Spacer(Modifier.width(18.dp))
         }
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).padding(vertical = 4.dp)) {
             Text(
                 serviceLabel(service),
                 style = MaterialTheme.typography.bodyLarge,
@@ -660,27 +660,18 @@ private fun UpdateCheckRow(
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            painter = painterResource(R.drawable.lucide_ic_refresh_cw),
-            contentDescription = null,
-            tint = if (available != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.size(20.dp)
+        SettingLabel(
+            R.drawable.lucide_ic_refresh_cw,
+            if (available != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
+            stringResource(AppR.string.settings_check_updates),
+            when {
+                !checkEnabled -> stringResource(AppR.string.settings_updates_disabled)
+                result == null -> stringResource(AppR.string.settings_updates_tap)
+                result is UpdateCheckResult.UpToDate -> stringResource(AppR.string.settings_updates_current)
+                available != null -> stringResource(AppR.string.settings_updates_available, available.version)
+                else -> stringResource(AppR.string.settings_updates_failed)
+            }
         )
-        Spacer(Modifier.width(18.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(AppR.string.settings_check_updates), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                when {
-                    !checkEnabled -> stringResource(AppR.string.settings_updates_disabled)
-                    result == null -> stringResource(AppR.string.settings_updates_tap)
-                    result is UpdateCheckResult.UpToDate -> stringResource(AppR.string.settings_updates_current)
-                    available != null -> stringResource(AppR.string.settings_updates_available, available.version)
-                    else -> stringResource(AppR.string.settings_updates_failed)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.secondary
-            )
-        }
         if (available != null) {
             Icon(
                 painter = painterResource(R.drawable.lucide_ic_chevron_right),

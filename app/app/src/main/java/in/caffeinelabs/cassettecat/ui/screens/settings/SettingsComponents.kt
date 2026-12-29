@@ -114,7 +114,7 @@ internal fun RowScope.SettingLabel(
         modifier = Modifier.size(20.dp)
     )
     Spacer(Modifier.width(18.dp))
-    Column(modifier = Modifier.weight(1f)) {
+    Column(modifier = Modifier.weight(1f).padding(vertical = 4.dp)) {
         Text(title, style = MaterialTheme.typography.bodyLarge)
         if (subtitle != null) {
             Text(
