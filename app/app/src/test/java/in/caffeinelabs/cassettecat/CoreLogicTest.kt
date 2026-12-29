@@ -38,6 +38,7 @@ import `in`.caffeinelabs.cassettecat.data.resetWhenDamagedTo
 import `in`.caffeinelabs.cassettecat.data.ResetSettings
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
+import `in`.caffeinelabs.cassettecat.data.library.withoutCopies
 import `in`.caffeinelabs.cassettecat.data.library.withImported
 import `in`.caffeinelabs.cassettecat.data.library.withRestored
 import `in`.caffeinelabs.cassettecat.data.stats.ImportedPlaylist
@@ -1295,6 +1296,18 @@ class CoreLogicTest {
         assertTrue(mix.count { it in ann } <= 6)
         val soundsAlike = ann.associate { it.id to 0.9 }
         assertTrue(picker.pick(far + ann + related, listOf(seed), emptySet(), emptySet(), null, soundsAlike).count { it in ann } <= 6)
+    }
+
+    @Test
+    fun songOnThePhoneAndAServerPlaysOnceFromTheChosenSource() {
+        val phone = listOf("One", "Two").map { testSong("local:$it", title = it) }
+        val server = phone.map { it.copy(id = "jellyfin:${it.title}", source = MusicSource.Jellyfin) }
+        val otherAlbum = server[0].copy(id = "jellyfin:live", album = "Live")
+        val mixed = listOf(phone[0], server[0], otherAlbum, phone[1], server[1], phone[1])
+        assertEquals(listOf(phone[0], otherAlbum, phone[1], phone[1]) to 2, mixed.withoutCopies(3))
+        assertEquals(listOf(server[0], otherAlbum, server[1]) to 2, mixed.withoutCopies(4))
+        assertEquals(listOf(phone[0], otherAlbum, phone[1], phone[1]) to 4, mixed.withoutCopies(mixed.size))
+        assertEquals(server to 1, server.withoutCopies(1))
     }
 
     @Test
