@@ -285,12 +285,12 @@
     <string name="server_switch_cancel">点取消则保持原样。</string>
     <string name="server_switch_confirm">切换</string>
     <string name="server_disconnect_title">要断开 %1$s 吗？</string>
-    <string name="server_disconnect_message">• 它的歌曲会移出你的曲库\n• 喜欢、播放列表和下载会保留\n• 重新连接之前无法播放已下载的歌曲</string>
+    <string name="server_disconnect_message">•断开连接后，歌曲将从资料库中移除，账号也将登出。\n• 你喜欢的歌曲、歌单和下载内容都会保留，但已下载的歌曲需要重新登录后才能播放。</string>
     <string name="server_connected_description">曲库已准备好，可以播放了</string>
     <string name="server_url">服务器地址</string>
     <string name="server_away_url">外出地址（可选）</string>
     <string name="server_away_url_placeholder">https://music.example.com</string>
-    <string name="server_away_url_description">在外出时使用</string>
+    <string name="server_away_url_description">在外出时公网使用</string>
     <string name="server_username">用户名</string>
     <string name="server_username_placeholder">你的用户名</string>
     <string name="server_password">密码</string>
@@ -307,12 +307,12 @@
     <string name="server_away_untrusted_subtitle">在信任 %1$s 的证书之前，CassetteCat 无法使用它。</string>
     <string name="server_trust">信任</string>
     <string name="server_untrusted_certificate_title">证书不受信任</string>
-    <string name="server_untrusted_certificate_message">这个服务器的证书不是由已知机构签发的，这在家用服务器上很常见。只有当下面的指纹确实属于你的服务器时才继续：\n\n%1$s</string>
+    <string name="server_untrusted_certificate_message">这个服务器的证书不是由已知机构签发的。请确保证书和服务器可以信任时才继续：\n\n%1$s</string>
     <string name="server_trust_and_connect">信任并连接</string>
     <string name="server_quick_connect_title">快速连接</string>
     <string name="server_quick_connect_instructions">在 Jellyfin 里你个人资料的「快速连接」页面输入这个验证码：</string>
     <string name="server_http_warning_title">尽量使用 HTTPS</string>
-    <string name="server_http_warning_message">HTTP 可能泄露你的登录信息。只有在私有网络中连接你信任的服务器时才继续。</string>
+    <string name="server_http_warning_message">HTTP 可能泄露你的登录信息。请确保证你连接的网络、服务器处于安全和信任环境才能继续。</string>
     <string name="device_now_playing_title">在设备上正在播放</string>
     <string name="device_now_playing_waiting">等待播放器上报状态。</string>
     <string name="desktop_remote_title">桌面遥控</string>
@@ -791,7 +791,7 @@
     <string name="customization_backdrop_glow_description">封面后面的一圈柔光</string>
     <string name="customization_backdrop_oled">黑曜石</string>
     <string name="customization_backdrop_oled_description">纯黑背景</string>
-    <string name="customization_theme_record_red_short">唱片</string>
+    <string name="customization_theme_record_red_short">曲旅</string>
     <string name="customization_theme_cassette_amber_short">磁带</string>
     <string name="customization_theme_electric_cyan_short">电光</string>
     <string name="customization_theme_neon_emerald_short">霓虹</string>
@@ -863,7 +863,7 @@
     <string name="library_favorite">收藏</string>
     <string name="library_play_next">接下来播放</string>
     <string name="library_play_next_on_computer">在电脑上接下来播放</string>
-    <string name="library_play_next_on_computer_description">如果电脑里有这首歌</string>
+    <string name="library_play_next_on_computer_description">电脑曲库里如果有这首歌，它将排在当前歌曲之后</string>
     <string name="toast_playing_next">%1$s 接下来播放</string>
     <string name="toast_added_to_queue">已把 %1$s 加入播放队列</string>
     <string name="toast_playing_next_on_computer">已发送到你的电脑</string>
@@ -1355,7 +1355,7 @@
     <string name="party_waiting_count">%1$d / %2$d 首歌在等待中</string>
     <string name="party_leave">退出派对</string>
     <string name="listening_room_start">创建一个附近房间</string>
-    <string name="listening_room_start_description">面向同一 Wi-Fi 下的人</string>
+    <string name="listening_room_start_description">向同一 Wi‑Fi 网络中的其他用户共享播放</string>
     <string name="listening_room_nearby">附近的房间</string>
     <string name="listening_room_join_wifi">在这个 Wi-Fi 上加入</string>
     <string name="listening_room_searching">正在这个 Wi-Fi 上查找附近的房间……</string>
@@ -1379,7 +1379,7 @@
     <string name="credits_year">年份</string>
     <string name="credits_genre">流派</string>
     <string name="credits_source">来源</string>
-    <string name="credits_missing_fields">这首歌没有词曲作者、制作人或录音师信息。</string>
+    <string name="credits_missing_fields">当前没有这首歌更多的信息。</string>
     <string name="audio_output_bluetooth_audio">蓝牙音频</string>
     <string name="audio_output_bluetooth_device">蓝牙设备</string>
     <string name="audio_output_active">使用中</string>
@@ -1538,7 +1538,7 @@
     <string name="scrobbling_connected">已连接</string>
     <string name="scrobbling_connected_as">已作为 %1$s 连接</string>
     <string name="scrobbling_not_connected">未连接</string>
-    <string name="scrobbling_sign_in_again">请重新登录。在此之前，播放和喜欢会保存在这里。</string>
+    <string name="scrobbling_sign_in_again">请重新登录，你之前播放和喜欢的记录已保存。</string>
     <string name="scrobbling_sign_in_again_action">重新登录</string>
     <string name="scrobbling_connect_account">连接账号</string>
     <string name="scrobbling_listenbrainz_connect_description">使用你在 listenbrainz.org 的令牌</string>
