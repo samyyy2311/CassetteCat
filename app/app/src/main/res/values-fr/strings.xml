@@ -34,14 +34,14 @@
     <string name="shortcut_play_favorites"/>
     <string name="shortcut_radio_favorites"/>
     <string name="poster_plays"/>
-    <string name="close"/>
+    <string name="close">Fermer</string>
     <string name="share_whatsapp" translatable="false"/>
     <string name="share_stories"/>
     <string name="share_more"/>
     <string name="action_back"/>
     <string name="action_skip"/>
     <string name="action_continue"/>
-    <string name="action_cancel"/>
+    <string name="action_cancel">Annuler</string>
     <string name="action_connect"/>
     <string name="action_disconnect"/>
     <string name="action_try_again"/>
@@ -171,7 +171,7 @@
     <string name="pairing_hardware_telemetry"/>
     <string name="pairing_firmware_version"/>
     <string name="pairing_battery_level"/>
-    <string name="pairing_battery_value"/>
+    <string name="pairing_battery_value">%1$d %%</string>
     <string name="pairing_battery_charging_value"/>
     <string name="pairing_sd_storage"/>
     <string name="pairing_protocol"/>
@@ -822,7 +822,7 @@
     <string name="library_title"/>
     <string name="library_cancel_selection"/>
     <string name="library_import_playlist"/>
-    <string name="library_new_playlist"/>
+    <string name="library_new_playlist">Nouvelle playlist</string>
     <string name="library_play_all"/>
     <string name="library_shuffle_all"/>
     <string name="library_refine"/>
@@ -967,7 +967,7 @@
     <string name="playlist_export_skipped_title"/>
     <plurals name="playlist_export_skipped">
         </plurals>
-    <string name="playlist_delete_confirm_title"/>
+    <string name="playlist_delete_confirm_title">Supprimer « %1$s » ?</string>
     <string name="playlist_delete_confirm_message"/>
     <string name="playlist_action_change_cover"/>
     <string name="playlist_action_download_all"/>
@@ -1710,7 +1710,10 @@
     <string name="stats_since_date"/>
     <string name="stats_busiest_in"/>
     <plurals name="stats_days">
-        </plurals>
+        <item quantity="one">%1$d jour</item>
+        <item quantity="many">%1$d jours</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
     <string name="stats_listening_clock"/>
     <string name="stats_listening_peak"/>
     <string name="stats_play_rewind"/>
@@ -1844,7 +1847,7 @@
     <string name="pairing_discovery_failed"/>
     <string name="device_sync_upload_failed"/>
     <!-- Device firmware -->
-    <string name="action_retry"/>
+    <string name="action_retry">Réessayer</string>
     <string name="action_update"/>
     <string name="device_firmware_title"/>
     <string name="device_firmware_current_version_section"/>
