@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false"/>
-    <string name="download_channel_name"/>
+    <string name="download_channel_name">Téléchargement</string>
     <string name="notification_channel_rewind"/>
     <string name="notification_channel_rewind_description"/>
     <string name="notification_channel_weekly"/>
