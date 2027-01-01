@@ -1257,7 +1257,6 @@ private class StreamOnlyCacheDataSource(
     }
 }
 
-/** Waits out a dropped connection on server songs. Everything else keeps the player's own few retries. */
 private class SteadyServerSongs(
     context: Context,
     data: DataSource.Factory,
