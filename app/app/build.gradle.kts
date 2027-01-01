@@ -12,6 +12,8 @@ android {
     compileSdk = 37
     // Lists the app's translations for Android 13+'s per-app language setting.
     androidResources.generateLocaleConfig = true
+    // Texts a language lacks show in English.
+    lint.disable += "MissingTranslation"
     // Extracts the native libraries' debug symbols for Play; CI installs this version.
     ndkVersion = "28.2.13676358"
 
