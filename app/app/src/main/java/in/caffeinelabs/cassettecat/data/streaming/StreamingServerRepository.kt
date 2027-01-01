@@ -24,7 +24,7 @@ data class StreamingServerConfig(
     val userId: String? = null,
     val connected: Boolean = false,
     val awayUrl: String = "",
-    // Null until stated over HTTPS or at sign-in.
+    // Null until stated over HTTPS or once signed in. Subsonic servers have no id, so theirs names the server software.
     val serverId: String? = null
 )
 
