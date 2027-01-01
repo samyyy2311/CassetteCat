@@ -1,12 +1,10 @@
 package `in`.caffeinelabs.cassettecat.data.streaming
 
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CoroutineScope
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.net.Socket
@@ -24,8 +22,9 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509ExtendedTrustManager
 import javax.net.ssl.X509TrustManager
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 
 class UntrustedCertificateException(
     val fingerprint: String,
@@ -46,10 +45,8 @@ tailrec fun Throwable.findUntrustedCertificateCause(): UntrustedCertificateExcep
 data class DesktopCertificate(val host: String, val fingerprint: String)
 
 private object CertificatePinStore {
-    // Host and fingerprint. Older pins without a host are still trusted anywhere.
+    // Host and fingerprint. Pins from before 1.13 can lack the host, and match nothing.
     @Volatile var pinned: Set<String> = emptySet()
-    // TODO(1.14): stop trusting fingerprints saved on their own, as by then the ones in use name their server.
-    @Volatile var nameServer: (host: String, fingerprint: String) -> Unit = { _, _ -> }
     @Volatile var desktop: DesktopCertificate? = null
     @Volatile var pairingDesktop: DesktopCertificate? = null
     // Stays trusted after the party, as a resumed TLS session skips the trust check.
@@ -89,7 +86,7 @@ private fun pinEntry(host: String, fingerprint: String) = "${host.lowercase()} $
 internal fun pinsWithout(pins: Set<String>, hosts: Collection<String>): Set<String> =
     pins.filterNotTo(mutableSetOf()) { pin -> hosts.any { pin.startsWith(pinEntry(it, "")) } }
 
-private fun isPinnedAt(host: String, fingerprint: String) = pinEntry(host, fingerprint) in CertificatePinStore.pinned
+internal fun isPinnedAt(host: String, fingerprint: String, pins: Set<String> = CertificatePinStore.pinned) = pinEntry(host, fingerprint) in pins
 
 private fun systemDefaultTrustManager(): X509TrustManager {
     val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
@@ -128,9 +125,7 @@ internal class TofuTrustManager(private val systemDefault: X509TrustManager) : X
         } catch (systemFailure: CertificateException) {
             val leaf = chain.firstOrNull() ?: throw systemFailure
             val fingerprint = leaf.sha256Fingerprint()
-            val pinnedHere = host != null && isPinnedAt(host, fingerprint)
-            val pinned = pinnedHere || fingerprint in CertificatePinStore.pinned
-            if (pinned && !pinnedHere && host != null) CertificatePinStore.nameServer(host, fingerprint)
+            val pinned = host != null && isPinnedAt(host, fingerprint)
             // Only at its own address, so it can't stand in for a site it names.
             if (!pinned && desktopCertificates().none { it.fingerprint == fingerprint && it.host.equals(host, ignoreCase = true) }) {
                 throw UntrustedCertificateException(fingerprint, host, systemFailure)
@@ -159,7 +154,7 @@ val pinnedHostnameVerifier = HostnameVerifier { host, session ->
     roomCertificateAt(host)?.let { return@HostnameVerifier it.fingerprint == fingerprint }
     systemHostnameVerifier.verify(host, session) ||
         desktopCertificates().any { it.host.equals(host, ignoreCase = true) && it.fingerprint == fingerprint } ||
-        isPinnedAt(host, fingerprint) || fingerprint in CertificatePinStore.pinned
+        isPinnedAt(host, fingerprint)
 }
 
 val tofuSslSocketFactory: SSLSocketFactory = SSLContext.getInstance("TLS").apply {
@@ -170,12 +165,11 @@ private val Context.certificatePinDataStore by preferencesDataStore(name = "cert
 private val PINNED_FINGERPRINTS = stringSetPreferencesKey("pinned_fingerprints")
 
 class CertificatePinRepository(private val context: Context) {
-    suspend fun loadIntoMemory() {
-        CertificatePinStore.pinned =
-            context.certificatePinDataStore.data.map { it[PINNED_FINGERPRINTS] ?: emptySet() }.first()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        CertificatePinStore.nameServer = { host, fingerprint -> scope.launch { runCatching { pin(host, fingerprint) } } }
-    }
+    /** Keeps the trusted certificates in memory while collected. Until they can be read, none are trusted. */
+    fun loadIntoMemory(): Flow<Set<String>> =
+        context.certificatePinDataStore.readable(meanwhile = emptyPreferences())
+            .map { it[PINNED_FINGERPRINTS] ?: emptySet() }
+            .onEach { CertificatePinStore.pinned = it }
 
     suspend fun pin(host: String, fingerprint: String) {
         val entry = pinEntry(host, fingerprint)

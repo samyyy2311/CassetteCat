@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import kotlinx.coroutines.flow.Flow
@@ -16,7 +17,7 @@ private val KEY_RECENT_QUERIES = stringPreferencesKey("recent_queries")
 
 class SearchHistoryRepository(private val context: Context) {
 
-    val recentQueries: Flow<List<String>> = context.searchHistoryDataStore.data.map { it.decode() }
+    val recentQueries: Flow<List<String>> = context.searchHistoryDataStore.readable().map { it.decode() }
 
     suspend fun addQuery(query: String) {
         val trimmed = query.trim()

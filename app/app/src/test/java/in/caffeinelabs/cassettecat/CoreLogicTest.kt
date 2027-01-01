@@ -24,6 +24,9 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.showsPhoneSongs
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import `in`.caffeinelabs.cassettecat.data.streaming.coverId
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibrarySourceFilter
+import `in`.caffeinelabs.cassettecat.data.streaming.DifferentServerException
+import `in`.caffeinelabs.cassettecat.data.streaming.findUntrustedCertificateCause
+import `in`.caffeinelabs.cassettecat.data.streaming.UntrustedCertificateException
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.loadAlbums
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.loadEach
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.withSongs
@@ -36,6 +39,7 @@ import kotlinx.coroutines.flow.first
 import java.io.File
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamagedTo
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.ResetSettings
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
@@ -167,6 +171,11 @@ import `in`.caffeinelabs.cassettecat.ui.theme.normalizeArtworkAccent
 import `in`.caffeinelabs.cassettecat.data.stats.countsAsPlay
 import `in`.caffeinelabs.cassettecat.data.playback.countsAsScrobble
 import kotlinx.coroutines.flow.flowOf
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -179,6 +188,7 @@ import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
 import `in`.caffeinelabs.cassettecat.ui.screens.library.isExtendedCut
 import `in`.caffeinelabs.cassettecat.ui.screens.nowplaying.isSeekablePlayback
 import `in`.caffeinelabs.cassettecat.data.streaming.pictureBytes
+import `in`.caffeinelabs.cassettecat.data.streaming.isPinnedAt
 import `in`.caffeinelabs.cassettecat.data.streaming.pinsWithout
 import okhttp3.ResponseBody.Companion.asResponseBody
 import `in`.caffeinelabs.cassettecat.data.device.DesktopAddress
@@ -2233,6 +2243,32 @@ class CoreLogicTest {
     }
 
     @Test
+    fun aSavedCertificateIsTrustedOnlyAtItsServer() {
+        val pins = setOf("home.example.com AA", "BB")
+        assertTrue(isPinnedAt("Home.example.com", "AA", pins))
+        assertFalse(isPinnedAt("other.example.com", "AA", pins))
+        assertFalse(isPinnedAt("home.example.com", "BB", pins))
+    }
+
+    @Test
+    fun otherServerSoftwareIsNotTheSubsonicServerSignedInTo() {
+        val home = "http://192.168.1.5:4533"
+        val away = "https://music.example.com"
+        fun tag(kind: String) = "<subsonic-response status=\"failed\" type=\"$kind\">"
+        fun pick(vararg answers: Pair<String, String>) =
+            ServerAddresses.pickSubsonicAddress(listOf(home, away), "navidrome", answers.toMap()::get)
+        assertEquals(ServerAddresses.Picked(home, true), pick(home to tag("navidrome")))
+        assertEquals(ServerAddresses.Picked(away, true), pick(home to tag("gonic"), away to tag("navidrome")))
+        assertEquals(ServerAddresses.Picked(away, false), pick(home to tag("gonic")))
+        assertEquals(ServerAddresses.Picked(home, false), pick(away to tag("gonic")))
+        assertEquals(ServerAddresses.Picked(home, true), pick(home to "<subsonic-response status=\"failed\">"))
+        assertEquals(ServerAddresses.Picked(null, false), pick(home to tag("gonic"), away to tag("gonic")))
+        assertEquals(ServerAddresses.Picked(away, false), pick(home to "<subsonic-response status='failed' type = 'gonic'>"))
+        assertNull(pick())
+        assertEquals(ServerAddresses.Picked(null, false), ServerAddresses.pickSubsonicAddress(listOf(home), "navidrome", mapOf(home to tag("gonic"))::get))
+    }
+
+    @Test
     fun oddFilesAndVersionsAreRead() {
         assertEquals(listOf("/a.mp3"), parseM3u("\uFEFF#EXTM3U\n/a.mp3").map { it.path })
         assertEquals(null, parseGainDb("NaN dB"))
@@ -2281,6 +2317,7 @@ class CoreLogicTest {
         val ping = """<subsonic-response xmlns="x" status="failed" type="navidrome" serverVersion="0.5">"""
         assertEquals(ping, ServerAddresses.serverIdentity(StreamingProtocol.SUBSONIC, "$ping<error code=\"10\"/></subsonic-response>"))
         assertNull(ServerAddresses.serverIdentity(StreamingProtocol.SUBSONIC, "<html>Router</html>"))
+        assertNull(ServerAddresses.serverIdentity(StreamingProtocol.SUBSONIC, "<html>What subsonic-response means</html>"))
     }
 
     @Test
@@ -2457,6 +2494,18 @@ class CoreLogicTest {
     }
 
     @Test
+    fun aSettingsFileThatCantBeReadIsReadAgain(): Unit = runBlocking {
+        val blackout = booleanPreferencesKey("offline_blackout_mode")
+        class Store : DataStore<Preferences> {
+            private var reads = 0
+            override val data = flow { if (reads++ == 0) throw IOException("unreadable") else emit(preferencesOf(blackout to false)) }
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = error("unused")
+        }
+        assertEquals(listOf(false), Store().readable().map { it[blackout] }.toList())
+        assertEquals(listOf(true, false), Store().readable(meanwhile = preferencesOf(blackout to true)).map { it[blackout] }.toList())
+    }
+
+    @Test
     fun aDamagedSettingsFileStartsOverAndIsReported(): Unit = runBlocking {
         val noted = File.createTempFile("reset", null)
         try {
@@ -2477,6 +2526,13 @@ class CoreLogicTest {
     }
 
     @Test
+    fun aServerTurnedAwayStillTellsOfItsUntrustedCertificate() {
+        val untrusted = UntrustedCertificateException("AA:BB", "nas", IOException())
+        assertEquals(untrusted, DifferentServerException(untrusted).findUntrustedCertificateCause())
+        assertNull(DifferentServerException().findUntrustedCertificateCause())
+    }
+
+    @Test
     fun oneAlbumThatFailsDoesNotCostTheRest(): Unit = runBlocking {
         val ids = (1..10).map { "album$it" }
         val (albums, missing) = loadEach(ids) { if (it == "album4") throw SocketTimeoutException("gone") else it }
@@ -2484,6 +2540,7 @@ class CoreLogicTest {
         assertEquals(1, missing)
         assertThrows(IOException::class.java) { runBlocking { loadEach(ids) { throw SocketTimeoutException("gone") } } }
         assertThrows(CancellationException::class.java) { runBlocking { loadEach(ids) { throw CancellationException() } } }
+        assertThrows(DifferentServerException::class.java) { runBlocking { loadEach(ids) { if (it == "album4") throw DifferentServerException() else it } } }
         var asked = 0
         val (first, rest) = loadEach((1..500).map { "$it" }) { if (++asked > 100) throw SocketTimeoutException("gone") else it }
         assertEquals(100, first.size)

@@ -18,6 +18,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.media3.common.Player
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.library.FavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
@@ -326,6 +327,7 @@ data class DesktopRemoteState(
 class DesktopRemoteRepository private constructor(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val dataStore = context.desktopRemoteDataStore
+    private val stored = dataStore.readable()
     private val credentials = CredentialStore(context)
     @Volatile private var decrypted: Pair<String, String>? = null
     private val apiClient = DeviceControlApiClient(
@@ -355,7 +357,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
     private val playbackRepository = DevicePlaybackRepository(apiClient)
 
     val state: StateFlow<DesktopRemoteState> = combine(
-        dataStore.data,
+        stored,
         ServiceSettingsRepository(context).settings
     ) { prefs, services ->
         DesktopRemoteState(
@@ -431,7 +433,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         }
         scope.launch { status.filterNotNull().collect { it.likesRevision?.let(::likesRevisionSeen) } }
         scope.launch {
-            dataStore.data.map { prefs ->
+            stored.map { prefs ->
                 val host = prefs[DESKTOP_ADDRESS]?.substringBeforeLast(':')
                 val fingerprint = prefs[DESKTOP_CERTIFICATE]
                 if (host != null && fingerprint != null) DesktopCertificate(host, fingerprint) else null
@@ -564,7 +566,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         _found.value = desktops
         val current = state.value
         val address = current.address ?: return
-        val fingerprint = dataStore.data.first()[DESKTOP_CERTIFICATE]
+        val fingerprint = stored.first()[DESKTOP_CERTIFICATE]
         val moved = movedDesktop(desktops.filter { it.name == current.name }, address) { desktop ->
             fingerprint == null || apiClient.hasCertificate(desktop.host, desktop.port, fingerprint)
         } ?: return
@@ -665,7 +667,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
 
     private fun certificateUntrusted(code: String) {
         scope.launch {
-            if (dataStore.data.first()[DESKTOP_CERTIFICATE] == null) codeRejected(code) else refindSoon()
+            if (stored.first()[DESKTOP_CERTIFICATE] == null) codeRejected(code) else refindSoon()
         }
     }
 
@@ -812,7 +814,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
         val (saved, accounts, onServers) = serverLikes.withLock { Triple(favoritesRepository.likesForDesktopSync(), serverAccounts(), serverSongs()) }
         val songsByKey = (localLibrary.getSongs() + onServers).groupBy { songMatchKey(it.title, it.artist) }
         val desktopLibrary = remote.library.toSet()
-        val prefs = dataStore.data.first()
+        val prefs = stored.first()
         val lastAgreed = if (saved.lostForDesktop) null else prefs[DESKTOP_AGREED_LIKES]
         val agreedCopies = if (saved.lostForDesktop) null else prefs[DESKTOP_AGREED_LIKE_COPIES]?.associate { it.substringBefore('\n') to it.substringAfter('\n') }
         val planned = likesSyncFor(songsByKey, saved.ids, desktopLibrary, desktopLiked, lastAgreed, agreedCopies, saved.edited)
@@ -897,7 +899,10 @@ class DesktopRemoteRepository private constructor(context: Context) {
     suspend fun backUpIfDue(createBackup: suspend () -> String) {
         val lastBackupAtMs = state.first { it.loaded }.lastBackupAtMs ?: 0L
         if (connectedDesktop() == null || System.currentTimeMillis() - lastBackupAtMs < BACKUP_INTERVAL_MS) return
-        backUp(createBackup)
+        runCatching { backUp(createBackup) }.onFailure {
+            if (it is CancellationException) throw it
+            Log.w("DesktopRemote", "Couldn't back up", it)
+        }
     }
 
     /** How many of [songs] the computer queued, or null when it couldn't be reached. */
@@ -943,19 +948,19 @@ class DesktopRemoteRepository private constructor(context: Context) {
 
     private suspend fun syncListensNow(): Boolean {
         val desktop = connectedDesktop() ?: return false
-        val pairing = dataStore.data.first().takeIf { it.desktopAddress()?.code == desktop.code }?.get(DESKTOP_CODE) ?: return false
+        val pairing = stored.first().takeIf { it.desktopAddress()?.code == desktop.code }?.get(DESKTOP_CODE) ?: return false
         var uploaded = true
         // Listens from before pairing were never queued, so a new computer gets the whole history once.
-        if (dataStore.data.first()[DESKTOP_HISTORY_SENT_TO] != pairing) {
+        if (stored.first()[DESKTOP_HISTORY_SENT_TO] != pairing) {
             if (sendListens(desktop, statsRepository.listens.first())) {
                 dataStore.edit { it[DESKTOP_HISTORY_SENT_TO] = pairing }
             } else {
                 uploaded = false
             }
         }
-        if (dataStore.data.first()[DESKTOP_TOTALS_SENT_TO] != pairing) {
+        if (stored.first()[DESKTOP_TOTALS_SENT_TO] != pairing) {
             // The computer keeps the first copy of a total, so played totals aren't sent again.
-            val playedSent = dataStore.data.first()[DESKTOP_PLAYED_TOTALS_SENT_TO] == pairing
+            val playedSent = stored.first()[DESKTOP_PLAYED_TOTALS_SENT_TO] == pairing
             val totals = earlierTotals().filter { !playedSent || !it.counted }
             if (totals.isEmpty() || sendListens(desktop, totals)) {
                 dataStore.edit { it[DESKTOP_TOTALS_SENT_TO] = pairing }
@@ -963,7 +968,7 @@ class DesktopRemoteRepository private constructor(context: Context) {
                 uploaded = false
             }
         }
-        val pending = pendingListens(dataStore.data.first()[DESKTOP_PENDING_LISTENS])
+        val pending = pendingListens(stored.first()[DESKTOP_PENDING_LISTENS])
         if (pending.isNotEmpty()) {
             if (sendListens(desktop, pending)) {
                 val sent = pending.toSet()
@@ -973,10 +978,10 @@ class DesktopRemoteRepository private constructor(context: Context) {
             }
         }
         if (!appPreferences.preferences.first().listeningStatsEnabled) return uploaded
-        val since = dataStore.data.first()[DESKTOP_LISTENS_SINCE] ?: 0L
+        val since = stored.first()[DESKTOP_LISTENS_SINCE] ?: 0L
         val reply = apiClient.getListens(desktop.host, desktop.port, desktop.code, since) ?: return false
         val imports = reply.imports?.let { "$pairing:$it" }
-        val fetched = if (imports != null && imports != dataStore.data.first()[DESKTOP_IMPORTS_FETCHED]) {
+        val fetched = if (imports != null && imports != stored.first()[DESKTOP_IMPORTS_FETCHED]) {
             apiClient.getListens(desktop.host, desktop.port, desktop.code, since = 0L)?.listens ?: return false
         } else {
             reply.listens

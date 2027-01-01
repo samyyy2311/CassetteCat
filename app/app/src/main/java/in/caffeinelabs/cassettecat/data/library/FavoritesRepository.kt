@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.library
 
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.ResetSettings
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamagedTo
 import android.content.Context
@@ -105,16 +106,16 @@ internal fun MutablePreferences.recoverLikesFromDesktop() {
 }
 
 class FavoritesRepository(private val context: Context) {
-    val favoriteIds: Flow<Set<String>> = context.favoritesDataStore.data.map { it[FAVORITE_IDS] ?: emptySet() }
+    val favoriteIds: Flow<Set<String>> = context.favoritesDataStore.readable().map { it[FAVORITE_IDS] ?: emptySet() }
 
-    internal suspend fun savedLikes(): SavedLikes = context.favoritesDataStore.data.first().savedLikes()
+    internal suspend fun savedLikes(): SavedLikes = context.favoritesDataStore.readable().first().savedLikes()
 
     suspend fun likesRecoveredFromDesktop() {
         context.favoritesDataStore.edit { it.recoverLikesFromDesktop() }
     }
 
     // Liked artists stay on the phone and aren't sent as loves.
-    val likedArtists: Flow<Set<String>> = context.favoritesDataStore.data.map { it[LIKED_ARTISTS] ?: emptySet() }
+    val likedArtists: Flow<Set<String>> = context.favoritesDataStore.readable().map { it[LIKED_ARTISTS] ?: emptySet() }
 
     suspend fun setArtistLiked(artist: String, liked: Boolean) {
         context.favoritesDataStore.edit { prefs ->
@@ -136,7 +137,7 @@ class FavoritesRepository(private val context: Context) {
     internal suspend fun likesForDesktopSync(): SavedLikes = context.favoritesDataStore.edit { it.startDesktopSync() }.savedLikes()
 
     internal suspend fun editedSinceSyncStarted(songId: String): Boolean =
-        songId in context.favoritesDataStore.data.first()[EDITED_SINCE_SYNC].orEmpty()
+        songId in context.favoritesDataStore.readable().first()[EDITED_SINCE_SYNC].orEmpty()
 
     internal suspend fun mirrorDesktop(like: Set<String>, unlike: Set<String>): Set<String> {
         var editedSince = emptySet<String>()
@@ -148,7 +149,7 @@ class FavoritesRepository(private val context: Context) {
         context.favoritesDataStore.edit { it.agreeWithDesktop(songIds) }
     }
 
-    suspend fun likesToAddOnServer(): Set<String> = context.favoritesDataStore.data.first()[LIKES_TO_ADD_ON_SERVER].orEmpty()
+    suspend fun likesToAddOnServer(): Set<String> = context.favoritesDataStore.readable().first()[LIKES_TO_ADD_ON_SERVER].orEmpty()
 
     suspend fun likeAddedOnServer(songId: String) {
         context.favoritesDataStore.edit { prefs -> prefs[LIKES_TO_ADD_ON_SERVER] = prefs[LIKES_TO_ADD_ON_SERVER].orEmpty() - songId }

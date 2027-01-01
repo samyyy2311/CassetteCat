@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 
@@ -54,7 +55,7 @@ data class Playlist(
 class PlaylistRepository(private val context: Context) {
     private val coverStorage = PlaylistCoverStorage(context)
 
-    val playlists: Flow<List<Playlist>> = context.playlistDataStore.data.map { prefs -> prefs.decode() }
+    val playlists: Flow<List<Playlist>> = context.playlistDataStore.readable().map { prefs -> prefs.decode() }
 
     suspend fun create(
         name: String,
@@ -141,7 +142,7 @@ class PlaylistRepository(private val context: Context) {
     }
 
     suspend fun deleteUnusedCovers() {
-        val prefs = context.playlistDataStore.data.first()
+        val prefs = context.playlistDataStore.readable().first()
         if (listOfNotNull(prefs[PLAYLISTS_KEY], prefs[UNREADABLE_PLAYLISTS_KEY]).any { decoded(it) == null }) return
         unusedCovers(coverStorage.files(), prefs.decode().coverFiles(), System.currentTimeMillis()).forEach { coverStorage.delete(it.path) }
     }

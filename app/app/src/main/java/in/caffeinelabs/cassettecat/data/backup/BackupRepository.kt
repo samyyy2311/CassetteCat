@@ -34,10 +34,12 @@ import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -46,6 +48,8 @@ private const val MAX_BACKUP_BYTES = 64 * 1024 * 1024
 private val restoreLock = Mutex()
 
 // Keystore credentials can't be decrypted on another install, so they're left out.
+private const val READ_TIMEOUT_MS = 60_000L
+
 class BackupRepository(private val context: Context) {
     private val appPreferencesRepository = AppPreferencesRepository(context)
     private val serviceSettingsRepository = ServiceSettingsRepository(context)
@@ -68,7 +72,12 @@ class BackupRepository(private val context: Context) {
         sharedJson.encodeToString(bundle.copy(installId = installId, localSongs = localSongs))
     }
 
-    private suspend fun currentData(): BackupBundle {
+    /** Fails rather than wait for a settings file that can't be read, or save stand-ins for it. */
+    private suspend fun currentData(): BackupBundle =
+        withTimeoutOrNull(READ_TIMEOUT_MS) { readCurrentData() } ?: throw IOException("The settings couldn't be read")
+
+    private suspend fun readCurrentData(): BackupBundle {
+        serviceSettingsRepository.requireReadable()
         val playlists = playlistRepository.playlists.first().map { playlist ->
             val coverImageBase64 = if (playlist.coverType == PlaylistCoverType.IMAGE) {
                 playlist.coverValue?.let { path ->
