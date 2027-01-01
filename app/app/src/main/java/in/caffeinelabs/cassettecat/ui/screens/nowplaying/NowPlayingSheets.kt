@@ -263,7 +263,7 @@ internal fun NowPlayingActionsSheet(
             ) {
                 if (onToggleFavorite != null) {
                     QuickActionButton(
-                        iconRes = R.drawable.lucide_ic_heart,
+                        iconRes = if (isFavorite) AppR.drawable.ic_heart_filled else R.drawable.lucide_ic_heart,
                         label = stringResource(
                             if (isFavorite) AppR.string.now_playing_liked else AppR.string.now_playing_favorite
                         ),

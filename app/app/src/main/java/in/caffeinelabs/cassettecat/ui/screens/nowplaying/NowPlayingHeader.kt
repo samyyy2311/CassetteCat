@@ -254,7 +254,7 @@ internal fun TitleRow(
         }
         if (onToggleFavorite != null) {
             PressDepthIconButton(
-                iconRes = R.drawable.lucide_ic_heart,
+                iconRes = if (isFavorite) AppR.drawable.ic_heart_filled else R.drawable.lucide_ic_heart,
                 contentDescription = stringResource(
                     if (isFavorite) AppR.string.now_playing_unfavorite else AppR.string.now_playing_favorite
                 ),
