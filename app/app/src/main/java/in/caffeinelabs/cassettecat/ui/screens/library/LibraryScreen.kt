@@ -663,6 +663,7 @@ fun LibraryScreen(
                             }
 
                             is LibraryUiState.Loaded -> {
+                                val needsUser = listOf(stringResource(AppR.string.library_server_different), stringResource(AppR.string.library_server_untrusted))
                                 val visibleWarnings = remember(state.sourceWarnings, sourceFilter, dismissedWarnings) {
                                     state.sourceWarnings.filter { warning ->
                                         if (warning in dismissedWarnings) return@filter false
@@ -670,7 +671,7 @@ fun LibraryScreen(
                                             LibrarySourceFilter.JELLYFIN -> warning.startsWith("Jellyfin:", ignoreCase = true)
                                             LibrarySourceFilter.SUBSONIC -> warning.startsWith("Subsonic:", ignoreCase = true)
                                             LibrarySourceFilter.LOCAL -> warning.startsWith("Local:", ignoreCase = true)
-                                            LibrarySourceFilter.ALL -> false
+                                            LibrarySourceFilter.ALL -> needsUser.any(warning::endsWith)
                                         }
                                     }
                                 }

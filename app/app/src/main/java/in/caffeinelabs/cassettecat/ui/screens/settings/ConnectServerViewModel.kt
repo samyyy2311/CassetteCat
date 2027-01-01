@@ -8,6 +8,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import `in`.caffeinelabs.cassettecat.data.streaming.CertificatePinRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.DifferentServerException
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerAddresses
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
@@ -203,6 +204,7 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
         is UnknownHostException -> getApplication<Application>().getString(AppR.string.connect_error_unknown_host)
         is ConnectException -> getApplication<Application>().getString(AppR.string.connect_error_unreachable)
         is SocketTimeoutException -> getApplication<Application>().getString(AppR.string.connect_error_timeout)
+        is DifferentServerException -> getApplication<Application>().getString(AppR.string.library_server_different)
         // OpenSubsonic: key not accepted.
         is SubsonicApiException if code == 44 -> getApplication<Application>().getString(AppR.string.connect_error_app_key_invalid)
         is JellyfinApiException, is SubsonicApiException ->
@@ -212,10 +214,10 @@ class ConnectServerViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun connectSubsonic(serverUrl: String, awayUrl: String, username: String, password: String): ConnectionState {
         val client = SubsonicApiClient(serverUrl, SubsonicSignIn.Password(username, password))
-        client.ping()
+        val kind = client.ping()
         return finish(
             StreamingProtocol.SUBSONIC,
-            StreamingServerConfig(serverUrl = serverUrl, username = username, connected = true, awayUrl = awayUrl),
+            StreamingServerConfig(serverUrl = serverUrl, username = username, connected = true, awayUrl = awayUrl, serverId = kind),
             library = client::allSongs
         ) { credentialStore.saveSubsonicPassword(password) }
     }

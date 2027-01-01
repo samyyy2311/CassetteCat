@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedHttpClient
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
@@ -77,7 +78,7 @@ internal fun isNewer(latest: String, current: String): Boolean {
 }
 
 suspend fun updateToPrompt(context: Context, currentVersion: String): UpdateCheckResult.UpdateAvailable? {
-    val prefs = context.updateDataStore.data.first()
+    val prefs = context.updateDataStore.readable().first()
     val now = System.currentTimeMillis()
     if (now - (prefs[LAST_CHECK] ?: 0L) < DAY_MS) return null
     val result = GitHubUpdateChecker().checkForUpdate(currentVersion)
@@ -92,7 +93,7 @@ suspend fun markUpdatePrompted(context: Context, version: String) {
 /** Separate from [updateToPrompt]'s daily limit so neither blocks the other. */
 suspend fun updateToNotify(context: Context, currentVersion: String): UpdateCheckResult.UpdateAvailable? {
     val update = GitHubUpdateChecker().checkForUpdate(currentVersion) as? UpdateCheckResult.UpdateAvailable ?: return null
-    val prefs = context.updateDataStore.data.first()
+    val prefs = context.updateDataStore.readable().first()
     return update.takeIf { it.version != prefs[PROMPTED_VERSION] && it.version != prefs[NOTIFIED_VERSION] }
 }
 
@@ -125,7 +126,7 @@ fun releaseNotes(context: Context, version: String): List<ReleaseSection> =
     releaseNotesFrom(context.assets.open("CHANGELOG.md").bufferedReader().use { it.readText() }, version.removeSuffix("-debug"))
 
 suspend fun unseenReleaseNotes(context: Context, version: String): List<ReleaseSection> =
-    if (context.updateDataStore.data.first()[SEEN_VERSION] == version) emptyList() else releaseNotes(context, version)
+    if (context.updateDataStore.readable().first()[SEEN_VERSION] == version) emptyList() else releaseNotes(context, version)
 
 suspend fun markReleaseNotesSeen(context: Context, version: String) {
     context.updateDataStore.edit { it[SEEN_VERSION] = version }
