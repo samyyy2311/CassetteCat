@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamQuality
 import kotlin.math.abs
@@ -43,7 +44,7 @@ data class DownloadRules(
 }
 
 class DownloadSettingsRepository(private val context: Context) {
-    val rules: Flow<DownloadRules> = context.downloadSettingsDataStore.data.map { prefs ->
+    val rules: Flow<DownloadRules> = context.downloadSettingsDataStore.readable().map { prefs ->
         DownloadRules(
             liked = prefs[AUTO_DOWNLOAD_FAVORITES] ?: false,
             mostPlayed = prefs[MOST_PLAYED] ?: 0,
@@ -57,7 +58,7 @@ class DownloadSettingsRepository(private val context: Context) {
 
     val autoDownloadFavorites: Flow<Boolean> = rules.map { it.liked }
 
-    val ruleDownloads: Flow<Set<String>?> = context.downloadSettingsDataStore.data.map { it[RULE_DOWNLOADS] }
+    val ruleDownloads: Flow<Set<String>?> = context.downloadSettingsDataStore.readable().map { it[RULE_DOWNLOADS] }
 
     suspend fun setMaxCacheBytes(bytes: Long) {
         context.downloadSettingsDataStore.edit { it[MAX_CACHE_BYTES] = bytes }

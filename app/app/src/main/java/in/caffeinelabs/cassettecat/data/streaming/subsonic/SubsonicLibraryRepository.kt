@@ -11,10 +11,12 @@ import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
+import `in`.caffeinelabs.cassettecat.data.streaming.DifferentServerException
 import `in`.caffeinelabs.cassettecat.data.streaming.SavedSong
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
+import `in`.caffeinelabs.cassettecat.data.streaming.findUntrustedCertificateCause
 import `in`.caffeinelabs.cassettecat.data.streaming.isSignedInAs
 import androidx.core.net.toUri
 import kotlinx.coroutines.async
@@ -35,8 +37,14 @@ class SubsonicLibraryRepository(
 
     // Building links for a large library takes seconds.
     override suspend fun load(): LibraryLoad = withContext(Dispatchers.Default) {
+        // Read before the client, so what's learned from it is never saved for a server signed in to since.
+        val config = serverRepository.config(StreamingProtocol.SUBSONIC).first()
         val client = client() ?: return@withContext LibraryLoad(emptyList())
         val (albums, missing) = client.loadAlbums()
+        // It took the sign-in, so it's the right server.
+        if (config.serverId == null) runCatching { client.ping() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()?.let { serverRepository.learnServerId(StreamingProtocol.SUBSONIC, config, it) }
         LibraryLoad(albums.flatMap { album -> album.song.map { it.toSong(client, album) } }, missing)
     }
 
@@ -112,7 +120,7 @@ internal suspend fun SubsonicApiClient.loadAlbums(): Pair<List<SubsonicAlbum>, I
     val filled = withSongs(albums, songs)
     val left = albums.map { it.id } - filled.keys
     val (rest, missing) = runCatching { loadEach(left, ::getAlbum) }.getOrElse {
-        if (it is CancellationException || filled.isEmpty()) throw it
+        if (it is CancellationException || filled.isEmpty() || it.isWrongServer()) throw it
         emptyList<SubsonicAlbum>() to left.size
     }
     val byId = filled + rest.associateBy { it.id }
@@ -129,20 +137,22 @@ internal fun withSongs(albums: List<SubsonicAlbum>, songs: List<SubsonicSong>): 
     }.associateBy { it.id }
 }
 
+private fun Throwable.isWrongServer() = this is DifferentServerException || findUntrustedCertificateCause() != null
+
 /** Tries again when the connection drops for a moment. A request that timed out has waited long enough. */
 internal suspend fun <T> retryingDropouts(load: suspend () -> T): T {
     for (waitMs in DROPOUT_WAITS_MS) {
         try {
             return load()
         } catch (e: IOException) {
-            if (e is InterruptedIOException) throw e
+            if (e is InterruptedIOException || e.isWrongServer()) throw e
             delay(waitMs)
         }
     }
     return load()
 }
 
-/** Fails only when every id did. */
+/** Fails when every id did, or when the server turned out to be a different or untrusted one. */
 internal suspend fun <K, T> loadEach(ids: List<K>, load: suspend (K) -> T): Pair<List<T>, Int> {
     val turns = Semaphore(REQUESTS_AT_ONCE)
     val failedInARow = AtomicInteger()
@@ -163,7 +173,9 @@ internal suspend fun <K, T> loadEach(ids: List<K>, load: suspend (K) -> T): Pair
         }.awaitAll()
     }
     val loaded = results.mapNotNull { it?.getOrNull() }
-    if (loaded.isEmpty()) results.firstNotNullOfOrNull { it?.exceptionOrNull() }?.let { throw it }
+    val failures = results.mapNotNull { it?.exceptionOrNull() }
+    failures.firstOrNull { it.isWrongServer() }?.let { throw it }
+    if (loaded.isEmpty()) failures.firstOrNull()?.let { throw it }
     return loaded to results.size - loaded.size
 }
 

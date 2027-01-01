@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.library
 
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.savedCovers
 import android.content.Context
 import android.net.Uri
@@ -20,7 +21,7 @@ private val savedFolderCovers = savedCovers("folder_covers_json")
 class FolderCoverRepository private constructor(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    val folderCovers: StateFlow<Map<String, String>> = context.folderCoverDataStore.data
+    val folderCovers: StateFlow<Map<String, String>> = context.folderCoverDataStore.readable()
         .map(savedFolderCovers::read)
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 

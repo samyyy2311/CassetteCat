@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.data.radio
 
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.SavedJson
 import android.content.Context
 import androidx.datastore.preferences.core.edit
@@ -15,7 +16,7 @@ private val savedStations = SavedJson("favorite_stations_json", ListSerializer(R
 }
 
 class RadioFavoritesRepository(private val context: Context) {
-    val favoriteStations: Flow<List<RadioStation>> = context.radioFavoritesDataStore.data.map(savedStations::read)
+    val favoriteStations: Flow<List<RadioStation>> = context.radioFavoritesDataStore.readable().map(savedStations::read)
 
     suspend fun add(station: RadioStation) {
         update { list -> if (list.any { it.uuid == station.uuid }) list else list + station }

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
 
@@ -224,7 +225,7 @@ fun equalizerText(preampDb: Float, filters: List<EqFilter>): String = buildStrin
 }
 
 class EqualizerSettingsRepository(private val context: Context) {
-    val levels: Flow<EqualizerLevels> = context.equalizerDataStore.data.map { prefs -> prefs.decode() }
+    val levels: Flow<EqualizerLevels> = context.equalizerDataStore.readable().map { prefs -> prefs.decode() }
 
     suspend fun setBandLevels(levels: List<Int>, presetIndex: Int = -1, customPresetId: String? = null, preampGainMb: Int? = null) {
         context.equalizerDataStore.edit { prefs ->
