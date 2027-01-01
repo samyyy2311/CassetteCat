@@ -25,6 +25,8 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import `in`.caffeinelabs.cassettecat.data.streaming.coverId
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibrarySourceFilter
 import `in`.caffeinelabs.cassettecat.data.streaming.DifferentServerException
+import `in`.caffeinelabs.cassettecat.data.streaming.findUntrustedCertificateCause
+import `in`.caffeinelabs.cassettecat.data.streaming.UntrustedCertificateException
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.loadAlbums
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.loadEach
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.withSongs
@@ -2475,6 +2477,13 @@ class CoreLogicTest {
             ResetSettings.file = null
             noted.delete()
         }
+    }
+
+    @Test
+    fun aServerTurnedAwayStillTellsOfItsUntrustedCertificate() {
+        val untrusted = UntrustedCertificateException("AA:BB", "nas", IOException())
+        assertEquals(untrusted, DifferentServerException(untrusted).findUntrustedCertificateCause())
+        assertNull(DifferentServerException().findUntrustedCertificateCause())
     }
 
     @Test

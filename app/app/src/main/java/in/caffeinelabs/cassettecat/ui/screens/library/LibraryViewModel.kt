@@ -461,8 +461,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             result.exceptionOrNull()?.let {
                 val reason = when {
                     label == "Local" -> it.message ?: it::class.simpleName ?: "couldn't connect"
-                    it is DifferentServerException -> resources.getString(R.string.library_server_different)
                     it.findUntrustedCertificateCause() != null -> resources.getString(R.string.library_server_untrusted)
+                    it is DifferentServerException -> resources.getString(R.string.library_server_different)
                     kept[label].isNullOrEmpty() -> resources.getString(R.string.library_server_unreachable)
                     else -> resources.getString(R.string.library_server_unreachable_kept)
                 }

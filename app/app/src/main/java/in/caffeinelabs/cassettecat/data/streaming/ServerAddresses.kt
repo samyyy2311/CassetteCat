@@ -26,7 +26,8 @@ import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class DifferentServerException : IOException("No address answers as the server signed in to")
+class DifferentServerException(untrusted: UntrustedCertificateException? = null) :
+    IOException("No address answers as the server signed in to", untrusted)
 
 object ServerAddresses {
     private class Server(val protocol: StreamingProtocol, val home: String, val away: String, val active: String?)
@@ -54,7 +55,7 @@ object ServerAddresses {
         val (server, base) = servers.flatMap { server -> listOf(server.home, server.away).filter { it.isNotEmpty() }.map { server to it } }
             .filter { (_, base) -> startsWithBase(url, base) }
             .maxByOrNull { (_, base) -> base.length } ?: return url
-        val active = server.active ?: throw DifferentServerException()
+        val active = server.active ?: throw DifferentServerException(_untrusted.value[server.protocol])
         return if (base == active) url else active + url.substring(base.length)
     }
 
