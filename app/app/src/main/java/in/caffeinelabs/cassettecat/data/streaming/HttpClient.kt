@@ -18,7 +18,6 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-// Null until the setting is read.
 @Volatile
 private var savedBlackout: Boolean? = null
 private val blackoutRead = CountDownLatch(1)

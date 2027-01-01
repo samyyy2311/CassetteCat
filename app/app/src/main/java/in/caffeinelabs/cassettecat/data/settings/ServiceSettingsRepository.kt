@@ -73,7 +73,6 @@ class ServiceSettingsRepository(private val context: Context) {
         )
     }
 
-    /** Throws when the file can't be read, for a backup that mustn't hold stand-ins. */
     suspend fun requireReadable() {
         context.serviceSettingsDataStore.data.first()
     }
