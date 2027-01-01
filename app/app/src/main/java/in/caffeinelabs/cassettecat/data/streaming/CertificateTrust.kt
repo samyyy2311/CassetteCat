@@ -1,9 +1,5 @@
 package `in`.caffeinelabs.cassettecat.data.streaming
 
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CoroutineScope
 import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import android.content.Context
@@ -49,10 +45,8 @@ tailrec fun Throwable.findUntrustedCertificateCause(): UntrustedCertificateExcep
 data class DesktopCertificate(val host: String, val fingerprint: String)
 
 private object CertificatePinStore {
-    // Host and fingerprint. Older pins without a host are still trusted anywhere.
+    // Host and fingerprint. Pins from before 1.13 can lack the host, and match nothing.
     @Volatile var pinned: Set<String> = emptySet()
-    // TODO(1.14): stop trusting fingerprints saved on their own, as by then the ones in use name their server.
-    @Volatile var nameServer: (host: String, fingerprint: String) -> Unit = { _, _ -> }
     @Volatile var desktop: DesktopCertificate? = null
     @Volatile var pairingDesktop: DesktopCertificate? = null
     // Stays trusted after the party, as a resumed TLS session skips the trust check.
@@ -84,7 +78,7 @@ private fun pinEntry(host: String, fingerprint: String) = "${host.lowercase()} $
 internal fun pinsWithout(pins: Set<String>, hosts: Collection<String>): Set<String> =
     pins.filterNotTo(mutableSetOf()) { pin -> hosts.any { pin.startsWith(pinEntry(it, "")) } }
 
-private fun isPinnedAt(host: String, fingerprint: String) = pinEntry(host, fingerprint) in CertificatePinStore.pinned
+internal fun isPinnedAt(host: String, fingerprint: String, pins: Set<String> = CertificatePinStore.pinned) = pinEntry(host, fingerprint) in pins
 
 private fun systemDefaultTrustManager(): X509TrustManager {
     val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
@@ -119,9 +113,7 @@ internal class TofuTrustManager(private val systemDefault: X509TrustManager) : X
         } catch (systemFailure: CertificateException) {
             val leaf = chain.firstOrNull() ?: throw systemFailure
             val fingerprint = leaf.sha256Fingerprint()
-            val pinnedHere = host != null && isPinnedAt(host, fingerprint)
-            val pinned = pinnedHere || fingerprint in CertificatePinStore.pinned
-            if (pinned && !pinnedHere && host != null) CertificatePinStore.nameServer(host, fingerprint)
+            val pinned = host != null && isPinnedAt(host, fingerprint)
             // Only at its own address, so it can't stand in for a site it names.
             if (!pinned && desktopCertificates().none { it.fingerprint == fingerprint && it.host.equals(host, ignoreCase = true) }) {
                 throw UntrustedCertificateException(fingerprint, host, systemFailure)
@@ -149,7 +141,7 @@ val pinnedHostnameVerifier = HostnameVerifier { host, session ->
         val fingerprint = runCatching { (session.peerCertificates.first() as X509Certificate).sha256Fingerprint() }.getOrNull()
             ?: return@run false
         desktopCertificates().any { it.host.equals(host, ignoreCase = true) && it.fingerprint == fingerprint } ||
-            isPinnedAt(host, fingerprint) || fingerprint in CertificatePinStore.pinned
+            isPinnedAt(host, fingerprint)
     }
 }
 
@@ -162,13 +154,10 @@ private val PINNED_FINGERPRINTS = stringSetPreferencesKey("pinned_fingerprints")
 
 class CertificatePinRepository(private val context: Context) {
     /** Keeps the trusted certificates in memory while collected. Until they can be read, none are trusted. */
-    fun loadIntoMemory(): Flow<Set<String>> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        CertificatePinStore.nameServer = { host, fingerprint -> scope.launch { runCatching { pin(host, fingerprint) } } }
-        return context.certificatePinDataStore.readable(meanwhile = emptyPreferences())
+    fun loadIntoMemory(): Flow<Set<String>> =
+        context.certificatePinDataStore.readable(meanwhile = emptyPreferences())
             .map { it[PINNED_FINGERPRINTS] ?: emptySet() }
             .onEach { CertificatePinStore.pinned = it }
-    }
 
     suspend fun pin(host: String, fingerprint: String) {
         val entry = pinEntry(host, fingerprint)

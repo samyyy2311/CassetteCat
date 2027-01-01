@@ -25,7 +25,11 @@ import `in`.caffeinelabs.cassettecat.data.settings.DefaultSortMetric
 import `in`.caffeinelabs.cassettecat.data.settings.ServiceSettingsRepository
 import `in`.caffeinelabs.cassettecat.data.streaming.CredentialStore
 import `in`.caffeinelabs.cassettecat.data.streaming.ServerSongs
+import `in`.caffeinelabs.cassettecat.data.streaming.DifferentServerException
+import `in`.caffeinelabs.cassettecat.data.streaming.findUntrustedCertificateCause
 import `in`.caffeinelabs.cassettecat.data.streaming.isSameAccountAs
+import `in`.caffeinelabs.cassettecat.data.streaming.isSignedInAs
+import `in`.caffeinelabs.cassettecat.data.streaming.isStill
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerConfig
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
@@ -51,6 +55,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -297,7 +302,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 serverRepository.config(StreamingProtocol.SUBSONIC),
                 serverRepository.config(StreamingProtocol.JELLYFIN)
             ) { sub, jelly -> sub to jelly }
-                .distinctUntilChanged()
+                // Learning a server's id doesn't change its songs.
+                .distinctUntilChangedBy { (sub, jelly) -> sub.copy(serverId = null) to jelly.copy(serverId = null) }
                 .collectIndexed { index, (sub, jelly) ->
                     updateAvailableSources(sub.connected, jelly.connected)
                     if (index > 0) refresh()
@@ -453,8 +459,13 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         loadedWarnings = results.mapNotNull { (label, result) ->
             val missing = result.getOrNull()?.missingAlbums ?: 0
             result.exceptionOrNull()?.let {
-                val reason = if (label == "Local") it.message ?: it::class.simpleName ?: "couldn't connect"
-                    else resources.getString(if (kept[label].isNullOrEmpty()) R.string.library_server_unreachable else R.string.library_server_unreachable_kept)
+                val reason = when {
+                    label == "Local" -> it.message ?: it::class.simpleName ?: "couldn't connect"
+                    it.findUntrustedCertificateCause() != null -> resources.getString(R.string.library_server_untrusted)
+                    it is DifferentServerException -> resources.getString(R.string.library_server_different)
+                    kept[label].isNullOrEmpty() -> resources.getString(R.string.library_server_unreachable)
+                    else -> resources.getString(R.string.library_server_unreachable_kept)
+                }
                 "$label: $reason"
             }
                 ?: if (missing > 0) {
@@ -474,7 +485,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 // A stale library would put its likes on the new server's songs.
                 val server = source.server?.let(servers::get)
                 if (server != null && songs != null) serverLikes.withLock {
-                    if (serverRepository.config(source.server).first() == server) runCatching {
+                    if (serverRepository.config(source.server).first().isStill(server)) runCatching {
                         val ids = songs.mapTo(HashSet()) { it.id }
                         val onServer = songs.filter { it.isFavorite }.mapTo(HashSet()) { it.id }
                         // Songs missing from the list couldn't be found again after a change of server. Looked for first,
@@ -505,10 +516,10 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             songIds.forEach { id ->
                 serverLikes.withLock {
                     // The server or the like can change meanwhile.
-                    if (serverRepository.config(protocol).first() != server) return@launch
+                    if (!serverRepository.config(protocol).first().isSignedInAs(server)) return@launch
                     if (id !in favoritesRepository.likesToAddOnServer()) return@forEach
                     runCatching { id in onServer || source.repository.setFavorite(id, true, server) }
-                        .onSuccess { sent -> if (sent && serverRepository.config(protocol).first() == server) favoritesRepository.likeAddedOnServer(id) }
+                        .onSuccess { sent -> if (sent && serverRepository.config(protocol).first().isStill(server)) favoritesRepository.likeAddedOnServer(id) }
                         .onFailure { if (it is CancellationException) throw it else if (it is IOException) return@launch }
                 }
             }
