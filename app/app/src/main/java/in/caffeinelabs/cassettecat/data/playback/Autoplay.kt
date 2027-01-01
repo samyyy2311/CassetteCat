@@ -1,12 +1,10 @@
 package `in`.caffeinelabs.cassettecat.data.playback
 
+import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.stats.Listen
 import `in`.caffeinelabs.cassettecat.data.stats.ListeningStatsRepository
-import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
-import `in`.caffeinelabs.cassettecat.ui.screens.library.LibrarySourceFilter
-import `in`.caffeinelabs.cassettecat.ui.screens.library.filterBySource
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import kotlin.math.abs
 import kotlin.math.pow
@@ -34,11 +32,10 @@ private const val PLAYED_TOGETHER_WINDOW_MS = 30 * 60 * 1000L
 private const val PLAYED_RECENTLY_FACTOR = 0.2
 private const val PLAYED_RECENTLY_MS = 24 * 60 * 60 * 1000L
 
-// Autoplay keeps to the source chosen in the Library, wherever the queue started; All mixes every source.
-// The choice stays saved after its server is removed, and the Library shows everything then.
-internal fun List<Song>.fromChosenSource(storageKey: String, signedIn: Set<StreamingProtocol>): List<Song> {
-    val removed = StreamingProtocol.entries.any { it.name == storageKey && it !in signedIn }
-    return filterBySource(LibrarySourceFilter.entries.firstOrNull { it.storageKey == storageKey && !removed } ?: LibrarySourceFilter.ALL)
+// A song from outside the library, like one streamed from the paired computer, has no source here to keep to.
+internal fun List<Song>.fromSameSource(seed: Song?): List<Song> = when (val source = seed?.source) {
+    MusicSource.Local, MusicSource.Subsonic, MusicSource.Jellyfin -> filter { it.source == source }
+    else -> this
 }
 
 internal class ListeningHints(
@@ -111,20 +108,27 @@ class AutoplayPicker(private val stats: ListeningStatsRepository) {
         return playCounts
     }
 
-    /** The first of [seeds] counts most. Songs in [heard] come only when nothing else is left. */
+    /**
+     * Picks from [from]. The first of [seeds] counts most, and songs in [heard] come only when nothing else is left.
+     * [library] has every source, to know the copies of songs to leave out.
+     */
     suspend fun pick(
         library: List<Song>, seeds: List<Song>, exclude: Set<String>, heard: Set<String>, previous: Song?,
-        soundsAlike: Map<String, Double> = emptyMap()
+        soundsAlike: Map<String, Double> = emptyMap(), from: List<Song> = library
     ): List<Song> = withContext(Dispatchers.Default) {
-        val available = library.filterNot { song -> song.id in exclude || seeds.any { it.id == song.id } }
-        val candidates = available.filterNot { it.id in heard }.ifEmpty { available }
+        // By title and artist too, as a phone and a server often hold the same song.
+        fun keysOf(ids: Set<String>) = library.filter { it.id in ids }.mapTo(HashSet()) { songMatchKey(it.title, it.artist) }
+        val taken = keysOf(exclude) + seeds.map { songMatchKey(it.title, it.artist) }
+        val heardKeys = keysOf(heard)
+        val available = from.map { it to songMatchKey(it.title, it.artist) }.filterNot { it.second in taken }.shuffled()
+            .sortedBy { it.first.id !in soundsAlike }.distinctBy { it.second }
+        val candidates = available.filterNot { it.second in heardKeys }.ifEmpty { available }
         if (candidates.isEmpty()) return@withContext emptyList()
 
         val hints = listeningAround(seeds, stats.listens.first(), System.currentTimeMillis())
         val shares = List(seeds.size) { AUTOPLAY_SEED_DECAY.pow(it) }
         val profiles = seeds.mapIndexed { i, seed -> SeedProfile(seed, shares[i] / shares.sum(), hints.playedTogether[i]) }
-        val weighted = candidates.map { song ->
-            val key = songMatchKey(song.title, song.artist)
+        val weighted = candidates.map { (song, key) ->
             var weight = profiles.sumOf { it.match(song, key) }
             if (song.isFavorite) weight += AUTOPLAY_FAVORITE_WEIGHT
             weight += AUTOPLAY_SOUNDS_ALIKE_WEIGHT * (soundsAlike[song.id] ?: 0.0)
@@ -133,8 +137,8 @@ class AutoplayPicker(private val stats: ListeningStatsRepository) {
             song to weight.coerceAtLeast(0.01)
         }
         val perArtist = HashMap<String, Int>()
-        // Shuffled first, so equal matches don't come in library order. Server matches lead.
-        val varied = weighted.shuffled().sortedWith(compareBy({ it.first.id !in soundsAlike }, { -it.second })).filter { (song, _) ->
+        // Already shuffled, so equal matches don't come in library order. Server matches lead.
+        val varied = weighted.sortedWith(compareBy({ it.first.id !in soundsAlike }, { -it.second })).filter { (song, _) ->
             // Or an artist with many songs here would fill the whole mix.
             val artists = song.artist.lowercaseArtists()
             artists.none { (perArtist[it] ?: 0) >= AUTOPLAY_MOST_PER_ARTIST }

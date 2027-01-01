@@ -1,5 +1,6 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.settings
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.semantics.Role
 import `in`.caffeinelabs.cassettecat.ui.util.tapScaleToggle
 import android.content.Intent
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -185,7 +187,6 @@ fun SettingsScreen(
             SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.settings_equalizer),
-                subtitle = stringResource(AppR.string.settings_equalizer_description),
                 iconRes = R.drawable.lucide_ic_sliders_horizontal,
                 iconTint = Color(0xFFF59E0B),
                 onClick = onNavigateToEqualizer
@@ -197,7 +198,6 @@ fun SettingsScreen(
         SettingsSection(title = stringResource(AppR.string.settings_library_section)) {
             NavigationRow(
                 title = stringResource(AppR.string.settings_listening_record),
-                subtitle = stringResource(AppR.string.settings_listening_record_description),
                 iconRes = R.drawable.lucide_ic_disc_3,
                 iconTint = RecordRed,
                 onClick = onNavigateToStats
@@ -235,7 +235,6 @@ fun SettingsScreen(
             SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.downloads_title),
-                subtitle = stringResource(AppR.string.settings_downloads_description),
                 iconRes = R.drawable.lucide_ic_download,
                 iconTint = Color(0xFF38BDF8),
                 onClick = onNavigateToDownloads
@@ -278,7 +277,6 @@ fun SettingsScreen(
             SettingsDivider()
             ServerRow(
                 title = stringResource(AppR.string.settings_jellyfin_name),
-                subtitle = stringResource(AppR.string.settings_jellyfin_description),
                 config = uiState.jellyfin,
                 status = serverStatus(
                     config = uiState.jellyfin,
@@ -331,7 +329,6 @@ fun SettingsScreen(
         SettingsSection(title = stringResource(AppR.string.settings_privacy_data_section)) {
             NavigationRow(
                 title = stringResource(AppR.string.settings_privacy_security),
-                subtitle = stringResource(AppR.string.settings_privacy_security_description),
                 iconRes = R.drawable.lucide_ic_shield,
                 iconTint = Color(0xFF10B981),
                 onClick = onNavigateToPrivacy
@@ -362,7 +359,6 @@ fun SettingsScreen(
             SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.settings_backup_restore),
-                subtitle = stringResource(AppR.string.settings_backup_restore_description),
                 iconRes = R.drawable.lucide_ic_archive_restore,
                 iconTint = Color(0xFF60A5FA),
                 onClick = onNavigateToBackupRestore
@@ -378,7 +374,7 @@ fun SettingsScreen(
                     iconTint = Color.Unspecified
                 )
                 if (uiState.services.isEnabled(ExternalService.GITHUB_UPDATES)) {
-                    SettingsDivider(startPadding = 24.dp)
+                    SettingsDivider()
                     UpdateCheckRow(
                         result = updateCheckResult,
                         checkEnabled = true,
@@ -394,14 +390,12 @@ fun SettingsScreen(
         SettingsSection(title = stringResource(AppR.string.settings_support_about_section)) {
             NavigationRow(
                 title = stringResource(AppR.string.whats_new_title),
-                subtitle = stringResource(AppR.string.settings_whats_new_description),
                 iconRes = R.drawable.lucide_ic_list,
                 onClick = { whatsNew = releaseNotes(context, BuildConfig.VERSION_NAME) }
             )
             SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.settings_about_legal),
-                subtitle = stringResource(AppR.string.settings_about_legal_description),
                 iconRes = R.drawable.lucide_ic_file_text,
                 iconTint = Color(0xFF38BDF8),
                 onClick = onNavigateToAboutLegal
@@ -409,7 +403,6 @@ fun SettingsScreen(
             SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.settings_credits),
-                subtitle = stringResource(AppR.string.settings_credits_description),
                 iconRes = R.drawable.lucide_ic_heart,
                 iconTint = RecordRed,
                 onClick = onNavigateToCredits
@@ -417,7 +410,6 @@ fun SettingsScreen(
             SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.settings_support_cassettecat),
-                subtitle = stringResource(AppR.string.settings_support_cassettecat_description),
                 iconRes = R.drawable.lucide_ic_heart_handshake,
                 iconTint = RecordRed,
                 onClick = { showSupport = true }
@@ -458,7 +450,6 @@ fun SettingsScreen(
         RowsSheet(stringResource(AppR.string.settings_support_cassettecat), onDismiss = { showSupport = false }) {
             NavigationRow(
                 title = stringResource(AppR.string.settings_github_sponsors),
-                subtitle = stringResource(AppR.string.settings_github_sponsors_description),
                 iconRes = AppR.drawable.ic_logo_github,
                 iconTint = Color.Unspecified,
                 onClick = { openUrl("https://github.com/sponsors/samyyy2311") }
@@ -466,7 +457,6 @@ fun SettingsScreen(
             SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.settings_kofi),
-                subtitle = stringResource(AppR.string.settings_kofi_description),
                 iconRes = AppR.drawable.ic_logo_kofi,
                 iconTint = Color.Unspecified,
                 onClick = { openUrl("https://ko-fi.com/samyyy2311") }
@@ -474,7 +464,6 @@ fun SettingsScreen(
             SettingsDivider()
             NavigationRow(
                 title = stringResource(AppR.string.settings_buy_me_a_coffee),
-                subtitle = stringResource(AppR.string.settings_buy_me_a_coffee_description),
                 iconRes = AppR.drawable.ic_logo_buymeacoffee,
                 iconTint = Color.Unspecified,
                 onClick = { openUrl("https://buymeacoffee.com/samyyy2311") }
@@ -507,14 +496,8 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsHeader(modifier: Modifier = Modifier) {
-    Column(modifier = modifier.padding(horizontal = 24.dp)) {
+    Box(modifier = modifier.padding(horizontal = 24.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
         Text(stringResource(AppR.string.settings_title), style = MaterialTheme.typography.headlineSmall)
-        Text(
-            stringResource(AppR.string.settings_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 2.dp)
-        )
     }
 }
 
@@ -603,7 +586,7 @@ fun ServiceToggleRow(
             )
             Spacer(Modifier.width(18.dp))
         }
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).padding(vertical = 4.dp)) {
             Text(
                 serviceLabel(service),
                 style = MaterialTheme.typography.bodyLarge,
@@ -678,26 +661,18 @@ private fun UpdateCheckRow(
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            painter = painterResource(R.drawable.lucide_ic_refresh_cw),
-            contentDescription = null,
-            tint = if (available != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.size(20.dp)
+        SettingLabel(
+            R.drawable.lucide_ic_refresh_cw,
+            if (available != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
+            stringResource(AppR.string.settings_check_updates),
+            when {
+                !checkEnabled -> stringResource(AppR.string.settings_updates_disabled)
+                result == null -> stringResource(AppR.string.settings_updates_tap)
+                result is UpdateCheckResult.UpToDate -> stringResource(AppR.string.settings_updates_current)
+                available != null -> stringResource(AppR.string.settings_updates_available, available.version)
+                else -> stringResource(AppR.string.settings_updates_failed)
+            }
         )
-        Spacer(Modifier.width(18.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(AppR.string.settings_check_updates), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                when {
-                    !checkEnabled -> stringResource(AppR.string.settings_updates_disabled)
-                    result == null -> stringResource(AppR.string.settings_updates_tap)
-                    result is UpdateCheckResult.UpToDate -> stringResource(AppR.string.settings_updates_current)
-                    available != null -> stringResource(AppR.string.settings_updates_available, available.version)
-                    else -> stringResource(AppR.string.settings_updates_failed)
-                },
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
         if (available != null) {
             Icon(
                 painter = painterResource(R.drawable.lucide_ic_chevron_right),

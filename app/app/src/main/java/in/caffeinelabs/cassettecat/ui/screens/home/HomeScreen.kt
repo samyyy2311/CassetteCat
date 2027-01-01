@@ -259,8 +259,13 @@ fun HomeScreen(
                 Column(
                     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp)
                 ) {
-                    HomeGreetingHeader(greetingRes = greetingRes, onNavigateToDriveMode = onNavigateToDriveMode)
-                    Spacer(Modifier.height(12.dp))
+                    HomeGreetingHeader(greetingRes = greetingRes, onNavigateToDriveMode = onNavigateToDriveMode) {
+                        Box(
+                            Modifier.padding(horizontal = 24.dp, vertical = 3.dp).width(220.dp).height(14.dp)
+                                .clip(RoundedCornerShape(4.dp)).background(rememberSkeletonColor())
+                        )
+                    }
+                    Spacer(Modifier.height(20.dp))
                     HomeSkeletonContent(listBottomPadding = listBottomPadding)
                 }
             } else if (allSongs.isEmpty()) {
@@ -288,8 +293,10 @@ fun HomeScreen(
                     contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPadding + 24.dp)
                 ) {
                     item(key = "home_greeting") {
-                        HomeGreetingHeader(greetingRes = greetingRes, onNavigateToDriveMode = onNavigateToDriveMode)
-                        Spacer(Modifier.height(12.dp))
+                        HomeGreetingHeader(greetingRes = greetingRes, onNavigateToDriveMode = onNavigateToDriveMode) {
+                            LibrarySnapshot(songs = allSongs, onClick = onNavigateToLibrary)
+                        }
+                        Spacer(Modifier.height(20.dp))
                     }
                     queueElsewhere?.let { offer ->
                         item(key = "home_queue_elsewhere") {
@@ -300,10 +307,6 @@ fun HomeScreen(
                             )
                             Spacer(Modifier.height(16.dp))
                         }
-                    }
-                    item {
-                        LibrarySnapshot(songs = allSongs, onClick = onNavigateToLibrary)
-                        Spacer(Modifier.height(20.dp))
                     }
                 rewind?.let { (period, record) ->
                     item(key = "home_rewind") {
@@ -398,10 +401,9 @@ fun HomeScreen(
                                     }),
                                     subtitle = when (section) {
                                         HomeSection.HEAVY_ROTATION -> stringResource(AppR.string.home_section_heavy_rotation_desc)
-                                        HomeSection.RECENTLY_PLAYED -> stringResource(AppR.string.home_section_recently_played_desc)
                                         HomeSection.ON_THIS_DAY -> stringResource(AppR.string.home_section_on_this_day_desc, onThisDayDate)
-                                        HomeSection.RECENTLY_ADDED -> stringResource(AppR.string.home_section_recently_added_desc)
                                         HomeSection.FORGOTTEN_FAVORITES -> stringResource(AppR.string.home_section_forgotten_favorites_desc)
+                                        HomeSection.RECENTLY_PLAYED, HomeSection.RECENTLY_ADDED -> null
                                     },
                                     songs = songs,
                                     onSongClick = { play(songs, it) },
@@ -416,7 +418,6 @@ fun HomeScreen(
                         item(key = "home_favorites") {
                             HomeSongSection(
                                 title = stringResource(AppR.string.home_favorites),
-                                subtitle = stringResource(AppR.string.home_favorites_desc),
                                 songs = favorites,
                                 onSongClick = { play(favorites, it) },
                                 onPlay = { playAll(favorites, shuffle = false) },
@@ -436,30 +437,22 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeGreetingHeader(greetingRes: Int, onNavigateToDriveMode: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
+private fun HomeGreetingHeader(greetingRes: Int, onNavigateToDriveMode: () -> Unit, summary: @Composable () -> Unit = {}) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        // Lines the title up with the button, with the summary right under it.
+        Column(modifier = Modifier.padding(top = 8.dp)) {
             Text(
                 stringResource(greetingRes),
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.padding(start = 24.dp, end = 80.dp)
             )
-            Text(
-                stringResource(AppR.string.home_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp)
-            )
+            summary()
         }
         PressDepthIconButton(
             iconRes = R.drawable.lucide_ic_car,
             contentDescription = stringResource(AppR.string.home_drive_mode),
-            onClick = onNavigateToDriveMode
+            onClick = onNavigateToDriveMode,
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = 24.dp)
         )
     }
 }
@@ -470,10 +463,6 @@ private fun HomeSkeletonContent(listBottomPadding: Dp, color: Color = rememberSk
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        Box(
-            Modifier.padding(horizontal = 24.dp).width(220.dp).height(14.dp)
-                .clip(RoundedCornerShape(4.dp)).background(color)
-        )
         Box(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp).height(190.dp)
                 .clip(RoundedCornerShape(20.dp)).background(color)
@@ -566,7 +555,7 @@ private fun HomeHero(
 @Composable
 private fun HomeSongSection(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     songs: List<Song>,
     onSongClick: (Song) -> Unit,
     onPlay: () -> Unit,
@@ -579,7 +568,7 @@ private fun HomeSongSection(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             TransportButton(
                 iconRes = R.drawable.lucide_ic_play,
@@ -632,11 +621,6 @@ private fun HomeSongCard(song: Song, onClick: () -> Unit) {
 private fun ShufflePicksHeader() {
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
         Text(stringResource(AppR.string.home_for_right_now), style = MaterialTheme.typography.titleLarge)
-        Text(
-            stringResource(AppR.string.home_for_right_now_desc),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 

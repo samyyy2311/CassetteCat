@@ -2,6 +2,38 @@
 
 All notable changes to CassetteCat are documented in this file.
 
+## [1.13.1]
+
+### Music servers
+
+* Very large Subsonic and Navidrome libraries load in smaller parts, and a short dropout no longer stops them.
+* Your last queue comes back with the phone's songs too when a server is connected.
+* A song you have both on the phone and on a server plays once, from the one you started.
+
+### Autoplay
+
+* Similar Songs From, in Settings > Customisation > Playback, keeps Autoplay and Instant Mix to the same source as the song, so music from your phone and your server no longer mixes on its own. Choose Everything to mix them. It shows when you're signed in to a server.
+
+### Your computer and home network
+
+* On Android 17, the app asks for access to nearby devices, which it needs to reach your computer or a server at home.
+
+### Now Playing
+
+* Uses less battery while it's open.
+* Plain lyrics fade out above the buttons, and the last lines scroll into view.
+
+### Settings
+
+* Shorter text and more room throughout, with Customisation split into smaller groups.
+* The banner asking for music access stays closed once you close it.
+
+### Thanks to
+
+* @woofnrabby for reporting albums that couldn't be loaded from a very large library (#206), and @toast78de for spotting it too.
+* @mjproger for reporting that the phone couldn't connect on Android 17 (#208), and @k1yr5 for finding the cause.
+* @rockshelter for reporting the music access banner (#209).
+
 ## [1.13.0]
 
 ### Sound

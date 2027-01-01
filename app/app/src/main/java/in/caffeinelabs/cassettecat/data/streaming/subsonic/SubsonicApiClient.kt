@@ -13,6 +13,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.io.File
+import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -33,21 +34,34 @@ class SubsonicApiClient(serverUrl: String, private val signIn: SubsonicSignIn) {
     /** The name of the server software, which only OpenSubsonic servers give. */
     suspend fun ping(): String? = get("ping.view").type?.ifEmpty { null }
 
-    suspend fun getAllAlbumIds(): List<String> {
-        val ids = mutableListOf<String>()
+    /** Every album, without its songs. */
+    suspend fun getAllAlbums(): List<SubsonicAlbum> {
+        val albums = mutableListOf<SubsonicAlbum>()
         var offset = 0
         while (true) {
-            val page = get("getAlbumList2.view") {
-                addQueryParameter("type", "alphabeticalByName")
-                addQueryParameter("size", PAGE_SIZE.toString())
-                addQueryParameter("offset", offset.toString())
+            val page = retryingDropouts {
+                get("getAlbumList2.view") {
+                    addQueryParameter("type", "alphabeticalByName")
+                    addQueryParameter("size", PAGE_SIZE.toString())
+                    addQueryParameter("offset", offset.toString())
+                }
             }.albumList2?.album.orEmpty()
-            ids += page.map { it.id }
+            albums += page
             if (page.size < PAGE_SIZE) break
             offset += PAGE_SIZE
         }
-        return ids
+        return albums
     }
+
+    /** A page of all songs on the server. OpenSubsonic servers answer an empty search with everything. */
+    suspend fun getSongs(offset: Int): List<SubsonicSong> =
+        get("search3.view") {
+            addQueryParameter("query", "")
+            addQueryParameter("artistCount", "0")
+            addQueryParameter("albumCount", "0")
+            addQueryParameter("songCount", PAGE_SIZE.toString())
+            addQueryParameter("songOffset", offset.toString())
+        }.searchResult3?.song.orEmpty()
 
     suspend fun getAlbum(albumId: String): SubsonicAlbum =
         get("getAlbum.view") { addQueryParameter("id", albumId) }.album
@@ -91,11 +105,15 @@ class SubsonicApiClient(serverUrl: String, private val signIn: SubsonicSignIn) {
 
     suspend fun keyOwner(): String = get("tokenInfo.view").tokenInfo?.username.orEmpty()
 
-    fun streamUrl(songId: String): String =
-        urlBuilder("stream.view").addQueryParameter("id", songId).build().toString()
+    fun streamUrl(songId: String): String = withId(streamBase, songId)
 
-    fun coverArtUrl(coverArtId: String): String =
-        urlBuilder("getCoverArt.view").addQueryParameter("id", coverArtId).build().toString()
+    fun coverArtUrl(coverArtId: String): String = withId(coverArtBase, coverArtId)
+
+    // Built once, as a large library needs a link for every song.
+    private val streamBase by lazy { urlBuilder("stream.view").build().toString() }
+    private val coverArtBase by lazy { urlBuilder("getCoverArt.view").build().toString() }
+
+    private fun withId(base: String, id: String) = "$base&id=${URLEncoder.encode(id, "UTF-8")}"
 
     internal fun urlBuilder(path: String): HttpUrl.Builder =
         "$baseUrl/rest/$path".toHttpUrl().newBuilder().apply {
@@ -144,7 +162,7 @@ class SubsonicApiClient(serverUrl: String, private val signIn: SubsonicSignIn) {
         }
 
         fun isThisInstall(name: String?) = name == clientName || name == modelName
-        private const val PAGE_SIZE = 500
+        internal const val PAGE_SIZE = 500
     }
 }
 

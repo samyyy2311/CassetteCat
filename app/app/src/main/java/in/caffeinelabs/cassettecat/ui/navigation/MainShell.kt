@@ -99,12 +99,15 @@ import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.Song
 import `in`.caffeinelabs.cassettecat.data.library.songsIn
 import `in`.caffeinelabs.cassettecat.data.streaming.StreamingProtocol
+import `in`.caffeinelabs.cassettecat.data.streaming.ServerAddresses
+import `in`.caffeinelabs.cassettecat.data.streaming.StreamingServerRepository
 import `in`.caffeinelabs.cassettecat.data.radio.RadioFavoritesRepository
 import `in`.caffeinelabs.cassettecat.data.radio.toSong
 import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleAccount
 import `in`.caffeinelabs.cassettecat.data.scrobble.ScrobbleSettingsRepository
 import `in`.caffeinelabs.cassettecat.ui.components.MiniPlayerRow
 import `in`.caffeinelabs.cassettecat.ui.components.loadSongArtwork
+import `in`.caffeinelabs.cassettecat.ui.components.rememberLocalNetworkAccess
 import `in`.caffeinelabs.cassettecat.ui.playback.PlaybackViewModel
 import `in`.caffeinelabs.cassettecat.ui.screens.home.HomeScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.library.AlbumDetailScreen
@@ -163,6 +166,7 @@ import `in`.caffeinelabs.cassettecat.data.settings.DefaultStartScreen
 import `in`.caffeinelabs.cassettecat.data.settings.ThemeAccent
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationAudioEngineScreen
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationHomeFeedScreen
+import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationListsScreen
 import `in`.caffeinelabs.cassettecat.ui.util.isCarAudioDevice
 import `in`.caffeinelabs.cassettecat.ui.util.rememberConnectedBluetoothDevice
 import `in`.caffeinelabs.cassettecat.ui.screens.settings.CustomizationLyricsScreen
@@ -441,8 +445,16 @@ fun MainShell(
             appPreferencesRepository.setDiscordInviteShown(now)
         }
     }
+    val localNetwork = rememberLocalNetworkAccess()
     LaunchedEffect(desktopRemote) {
-        if (!desktopRemote.state.first { it.loaded }.offlineBlackout) desktopRemote.refind()
+        val remote = desktopRemote.state.first { it.loaded }
+        val servers = StreamingProtocol.entries.map { StreamingServerRepository(context).config(it).first() }
+            .filter { it.connected }.flatMap { listOf(it.serverUrl, it.awayUrl) }
+        if (if (remote.address != null) localNetwork.ask() else localNetwork.askFor(servers)) {
+            ServerAddresses.checkAgain()
+            libraryViewModel.refresh()
+        }
+        if (!remote.offlineBlackout) desktopRemote.refind()
         desktopRemote.backUpIfDue { BackupRepository(context).createBackup() }
         desktopRemote.syncLikes()
         desktopRemote.syncListens()
@@ -984,6 +996,13 @@ fun MainShell(
                     }
                     composable(CustomizationRoute.HOME_FEED) {
                         CustomizationHomeFeedScreen(
+                            viewModel = viewModel(),
+                            onBack = { navController.popBackStack() },
+                            listBottomPadding = contentPadding.calculateBottomPadding()
+                        )
+                    }
+                    composable(CustomizationRoute.LISTS) {
+                        CustomizationListsScreen(
                             viewModel = viewModel(),
                             onBack = { navController.popBackStack() },
                             listBottomPadding = contentPadding.calculateBottomPadding()

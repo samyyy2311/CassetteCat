@@ -335,7 +335,7 @@ internal fun RowScope.SongListRowContent(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        if (song.source != MusicSource.Local) {
+        if (song.source != MusicSource.Local && trackNumber == null) {
             SourceTag(song.source, Modifier.padding(top = 2.dp))
         }
     }
@@ -399,7 +399,7 @@ fun LibrarySongRow(
             .alpha(if (isSongUnavailable(song)) UNAVAILABLE_ALPHA else 1f)
             .tapScale(onClick)
             .defaultMinSize(minHeight = 48.dp)
-            .padding(horizontal = 20.dp, vertical = 4.dp),
+            .padding(start = 24.dp, end = 20.dp, top = 4.dp, bottom = 4.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(

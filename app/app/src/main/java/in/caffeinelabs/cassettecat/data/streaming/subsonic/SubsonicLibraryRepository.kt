@@ -2,8 +2,11 @@ package `in`.caffeinelabs.cassettecat.data.streaming.subsonic
 
 import `in`.caffeinelabs.cassettecat.data.stats.parseTime
 import `in`.caffeinelabs.cassettecat.data.library.LibraryLoad
+import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import `in`.caffeinelabs.cassettecat.data.library.LibraryRepository
 import `in`.caffeinelabs.cassettecat.data.library.MusicSource
 import `in`.caffeinelabs.cassettecat.data.library.Song
@@ -19,9 +22,11 @@ import androidx.core.net.toUri
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 class SubsonicLibraryRepository(
     private val serverRepository: StreamingServerRepository,
@@ -30,16 +35,17 @@ class SubsonicLibraryRepository(
 
     override suspend fun getSongs(): List<Song> = load().songs
 
-    override suspend fun load(): LibraryLoad {
+    // Building links for a large library takes seconds.
+    override suspend fun load(): LibraryLoad = withContext(Dispatchers.Default) {
         // Read before the client, so what's learned from it is never saved for a server signed in to since.
         val config = serverRepository.config(StreamingProtocol.SUBSONIC).first()
-        val client = client() ?: return LibraryLoad(emptyList())
-        val (albums, missing) = loadEach(client.getAllAlbumIds(), client::getAlbum)
+        val client = client() ?: return@withContext LibraryLoad(emptyList())
+        val (albums, missing) = client.loadAlbums()
         // It took the sign-in, so it's the right server.
         if (config.serverId == null) runCatching { client.ping() }
             .onFailure { if (it is CancellationException) throw it }
             .getOrNull()?.let { serverRepository.learnServerId(StreamingProtocol.SUBSONIC, config, it) }
-        return LibraryLoad(albums.flatMap { album -> album.song.map { it.toSong(client, album) } }, missing)
+        LibraryLoad(albums.flatMap { album -> album.song.map { it.toSong(client, album) } }, missing)
     }
 
     override suspend fun setFavorite(songId: String, favorite: Boolean, account: StreamingServerConfig?): Boolean {
@@ -80,9 +86,9 @@ class SubsonicLibraryRepository(
 
     override suspend fun streamUrl(songId: String): String? = client()?.streamUrl(songId.removePrefix("subsonic:"))
 
-    override suspend fun fromSaved(saved: List<SavedSong>): List<Song> {
-        val client = client() ?: return emptyList()
-        return saved.map { song ->
+    override suspend fun fromSaved(saved: List<SavedSong>): List<Song> = withContext(Dispatchers.Default) {
+        val client = client() ?: return@withContext emptyList()
+        saved.map { song ->
             song.toSong(MusicSource.Subsonic, client.streamUrl(song.id.removePrefix("subsonic:")).toUri(), song.artId?.let { client.coverArtUrl(it).toUri() })
         }
     }
@@ -98,24 +104,65 @@ class SubsonicLibraryRepository(
 }
 
 internal suspend fun SubsonicApiClient.allSongs(): List<Song> {
-    val turns = Semaphore(ALBUMS_AT_ONCE)
-    return coroutineScope {
-        getAllAlbumIds().map { albumId -> async { turns.withPermit { getAlbum(albumId) } } }.awaitAll()
+    val (albums, missing) = loadAlbums()
+    if (missing > 0) throw IOException("$missing albums couldn't be loaded")
+    return albums.flatMap { album -> album.song.map { it.toSong(this, album) } }
+}
+
+/** Every album with its songs, and how many couldn't be loaded. */
+internal suspend fun SubsonicApiClient.loadAlbums(): Pair<List<SubsonicAlbum>, Int> {
+    val albums = getAllAlbums()
+    val offsets = (0 until albums.sumOf { it.songCount } step SubsonicApiClient.PAGE_SIZE).toList()
+    // Servers that can't list every song fail here or answer with none, and are asked for each album instead.
+    val songs = runCatching { loadEach(offsets, ::getSongs).first.flatten() }
+        .onFailure { if (it is CancellationException) throw it }
+        .getOrDefault(emptyList())
+    val filled = withSongs(albums, songs)
+    val left = albums.map { it.id } - filled.keys
+    val (rest, missing) = runCatching { loadEach(left, ::getAlbum) }.getOrElse {
+        if (it is CancellationException || filled.isEmpty() || it.isWrongServer()) throw it
+        emptyList<SubsonicAlbum>() to left.size
     }
-        .flatMap { album -> album.song.map { it.toSong(this, album) } }
+    val byId = filled + rest.associateBy { it.id }
+    return albums.mapNotNull { byId[it.id] } to missing
+}
+
+/** The [albums] that have all their songs in [songs], by id. */
+internal fun withSongs(albums: List<SubsonicAlbum>, songs: List<SubsonicSong>): Map<String, SubsonicAlbum> {
+    val byAlbum = songs.distinctBy { it.id }.groupBy { it.albumId }
+    return albums.mapNotNull { album ->
+        val found = byAlbum[album.id].orEmpty()
+        if (album.name.isEmpty() || found.isEmpty() || found.size < album.songCount) return@mapNotNull null
+        album.copy(song = found.sortedWith(compareBy({ it.discNumber ?: 1 }, { it.track ?: 0 })))
+    }.associateBy { it.id }
+}
+
+private fun Throwable.isWrongServer() = this is DifferentServerException || findUntrustedCertificateCause() != null
+
+/** Tries again when the connection drops for a moment. A request that timed out has waited long enough. */
+internal suspend fun <T> retryingDropouts(load: suspend () -> T): T {
+    for (waitMs in DROPOUT_WAITS_MS) {
+        try {
+            return load()
+        } catch (e: IOException) {
+            if (e is InterruptedIOException || e.isWrongServer()) throw e
+            delay(waitMs)
+        }
+    }
+    return load()
 }
 
 /** Fails when every id did, or when the server turned out to be a different or untrusted one. */
-internal suspend fun <T> loadEach(ids: List<String>, load: suspend (String) -> T): Pair<List<T>, Int> {
-    val turns = Semaphore(ALBUMS_AT_ONCE)
+internal suspend fun <K, T> loadEach(ids: List<K>, load: suspend (K) -> T): Pair<List<T>, Int> {
+    val turns = Semaphore(REQUESTS_AT_ONCE)
     val failedInARow = AtomicInteger()
     val results = coroutineScope {
         ids.map { id ->
             async {
                 turns.withPermit {
-                    // With the server gone, every album left would wait for its own timeout.
+                    // With the server gone, every request left would wait for its own timeout.
                     if (failedInARow.get() >= GIVE_UP_AFTER) return@withPermit null
-                    runCatching { load(id) }
+                    runCatching { retryingDropouts { load(id) } }
                         .onSuccess { failedInARow.set(0) }
                         .onFailure {
                             if (it is CancellationException) throw it
@@ -127,14 +174,15 @@ internal suspend fun <T> loadEach(ids: List<String>, load: suspend (String) -> T
     }
     val loaded = results.mapNotNull { it?.getOrNull() }
     val failures = results.mapNotNull { it?.exceptionOrNull() }
-    failures.firstOrNull { it is DifferentServerException || it.findUntrustedCertificateCause() != null }?.let { throw it }
+    failures.firstOrNull { it.isWrongServer() }?.let { throw it }
     if (loaded.isEmpty()) failures.firstOrNull()?.let { throw it }
     return loaded to results.size - loaded.size
 }
 
-// Each album is its own request, so serial loading takes minutes remotely.
-private const val ALBUMS_AT_ONCE = 8
-private const val GIVE_UP_AFTER = 2 * ALBUMS_AT_ONCE
+// One after another, a large library takes minutes remotely.
+private const val REQUESTS_AT_ONCE = 8
+private const val GIVE_UP_AFTER = 2 * REQUESTS_AT_ONCE
+private val DROPOUT_WAITS_MS = listOf(1_000L, 3_000L)
 // Short enough for the request's address.
 private const val MAX_SAVED_QUEUE = 200
 private const val SOUNDS_ALIKE_COUNT = 50
