@@ -16,7 +16,6 @@ import javax.net.ssl.X509TrustManager
 private const val ANDROID_KEYSTORE = "AndroidKeyStore"
 private const val ROOM_KEY_ALIAS = "listening_room"
 
-/** Encrypts one room and its audio, with a new key that never leaves Android's keystore. */
 internal fun newRoomServerSocketFactory(): ServerSocketFactory {
     KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, ANDROID_KEYSTORE).apply {
         initialize(

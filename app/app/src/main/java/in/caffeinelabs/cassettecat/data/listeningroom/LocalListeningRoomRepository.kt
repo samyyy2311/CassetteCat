@@ -461,7 +461,6 @@ class LocalListeningRoomRepository(context: Context) {
             serviceName = name
             serviceType = SERVICE_TYPE
             this.port = port
-            // Encrypted from version 2.
             setAttribute("version", "2")
         }
         val listener = object : NsdManager.RegistrationListener {
