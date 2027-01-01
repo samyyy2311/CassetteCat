@@ -41,7 +41,7 @@ tailrec fun Throwable.findUntrustedCertificateCause(): UntrustedCertificateExcep
     else -> null
 }
 
-/** Trusted only at the computer's address. */
+/** Trusted only at the address of the computer or Listening Room host it came from. */
 data class DesktopCertificate(val host: String, val fingerprint: String)
 
 private object CertificatePinStore {
@@ -51,6 +51,7 @@ private object CertificatePinStore {
     @Volatile var pairingDesktop: DesktopCertificate? = null
     // Stays trusted after the party, as a resumed TLS session skips the trust check.
     @Volatile var partyDesktop: DesktopCertificate? = null
+    @Volatile var roomHost: DesktopCertificate? = null
 }
 
 fun trustDesktopCertificate(certificate: DesktopCertificate?) {
@@ -71,7 +72,14 @@ fun trustPartyCertificate(certificate: DesktopCertificate?) {
     CertificatePinStore.partyDesktop = certificate
 }
 
+fun trustRoomHostCertificate(certificate: DesktopCertificate?) {
+    CertificatePinStore.roomHost = certificate
+}
+
 private fun desktopCertificates() = listOfNotNull(CertificatePinStore.desktop, CertificatePinStore.pairingDesktop, CertificatePinStore.partyDesktop)
+
+// Its audio address carries the room code, so nothing else trusted there may answer.
+private fun roomCertificateAt(host: String?) = CertificatePinStore.roomHost?.takeIf { it.host.equals(host, ignoreCase = true) }
 
 private fun pinEntry(host: String, fingerprint: String) = "${host.lowercase()} $fingerprint"
 
@@ -108,6 +116,10 @@ internal class TofuTrustManager(private val systemDefault: X509TrustManager) : X
         checkServer(chain, authType, engine?.handshakeSession?.peerHost)
 
     private fun checkServer(chain: Array<out X509Certificate>, authType: String, host: String?) {
+        roomCertificateAt(host)?.let { room ->
+            if (chain.firstOrNull()?.sha256Fingerprint() != room.fingerprint) throw CertificateException("Not the room's certificate")
+            return
+        }
         try {
             systemDefault.checkServerTrusted(chain, authType)
         } catch (systemFailure: CertificateException) {
@@ -137,12 +149,12 @@ private val systemHostnameVerifier: HostnameVerifier = HttpsURLConnection.getDef
 
 /** The computer's certificate names no host, so it's matched by address instead. */
 val pinnedHostnameVerifier = HostnameVerifier { host, session ->
-    systemHostnameVerifier.verify(host, session) || run {
-        val fingerprint = runCatching { (session.peerCertificates.first() as X509Certificate).sha256Fingerprint() }.getOrNull()
-            ?: return@run false
+    val fingerprint = runCatching { (session.peerCertificates.first() as X509Certificate).sha256Fingerprint() }.getOrNull()
+        ?: return@HostnameVerifier false
+    roomCertificateAt(host)?.let { return@HostnameVerifier it.fingerprint == fingerprint }
+    systemHostnameVerifier.verify(host, session) ||
         desktopCertificates().any { it.host.equals(host, ignoreCase = true) && it.fingerprint == fingerprint } ||
-            isPinnedAt(host, fingerprint)
-    }
+        isPinnedAt(host, fingerprint)
 }
 
 val tofuSslSocketFactory: SSLSocketFactory = SSLContext.getInstance("TLS").apply {
