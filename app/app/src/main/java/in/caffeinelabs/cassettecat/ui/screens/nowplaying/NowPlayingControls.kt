@@ -85,6 +85,8 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 private const val SEEK_HAPTIC_TICK_INTERVAL_MS = 250L
+private const val SEEK_BAR_STEPS = 1_000L
+private const val POSITION_MAX_STEP_MS = 250L
 private const val POSITION_JUMP_MS = 1_000f
 private const val POSITION_CATCH_UP_MS = 400f
 
@@ -297,7 +299,14 @@ internal fun ScrubberControl(
     val safeDuration = durationMs.coerceAtLeast(0L).toFloat()
 
     val targetSliderValue = effectivePositionMs.toFloat().coerceIn(0f, safeDuration.coerceAtLeast(1f))
-    var shownPositionMs by rememberFramePosition(targetSliderValue, isPlaying && shown, safeDuration, held = isDragging || pendingSeekMs != null)
+    var shownPositionMs by rememberFramePosition(
+        targetSliderValue,
+        isPlaying && shown,
+        safeDuration,
+        held = isDragging || pendingSeekMs != null,
+        // About a pixel per step; moving it every frame redrew the page all the time.
+        stepMs = (durationMs / SEEK_BAR_STEPS).coerceIn(0L, POSITION_MAX_STEP_MS)
+    )
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Slider(
@@ -604,12 +613,19 @@ private fun formatTime(ms: Long): String {
 
 // Updates come every quarter second with jitter, so it predicts each frame and eases toward that.
 @Composable
-internal fun rememberFramePosition(targetMs: Float, running: Boolean, durationMs: Float, held: Boolean = false): MutableFloatState {
+internal fun rememberFramePosition(
+    targetMs: Float,
+    running: Boolean,
+    durationMs: Float,
+    held: Boolean = false,
+    stepMs: Long = 0L
+): MutableFloatState {
     val shownPositionMs = remember { mutableFloatStateOf(targetMs) }
     val latestTarget by rememberUpdatedState(targetMs)
     // Songs can change without a pause.
     val latestDuration by rememberUpdatedState(durationMs)
     val latestHeld by rememberUpdatedState(held)
+    val latestStep by rememberUpdatedState(stepMs)
     LaunchedEffect(running) {
         if (!running) {
             snapshotFlow { latestTarget }.collect { shownPositionMs.floatValue = it }
@@ -619,6 +635,7 @@ internal fun rememberFramePosition(targetMs: Float, running: Boolean, durationMs
         var reportedAtMs = withFrameMillis { it }
         var lastFrameMs = reportedAtMs
         while (true) {
+            delay(latestStep)
             withFrameMillis { frameMs ->
                 if (latestHeld) {
                     reported = latestTarget

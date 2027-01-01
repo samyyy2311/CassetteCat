@@ -25,7 +25,9 @@ enum class EqFilterType { PEAK, LOW_SHELF, HIGH_SHELF }
 @Serializable
 data class EqFilter(val type: EqFilterType, val hz: Float, val gainDb: Float, val q: Float)
 
-data class EqualizerCurve(val enabled: Boolean, val filters: List<EqFilter>, val preampDb: Float)
+data class EqualizerCurve(val enabled: Boolean, val filters: List<EqFilter>, val preampDb: Float) {
+    val changesSound = enabled && (preampDb != 0f || filters.any { it.gainDb != 0f })
+}
 
 object EqualizerEngine {
     @Volatile
@@ -98,7 +100,7 @@ class EqualizerProcessor : BaseAudioProcessor() {
         if (size == 0) return
         val output = replaceOutputBuffer(size)
         val curve = EqualizerEngine.curve
-        if (!curve.enabled) {
+        if (!curve.changesSound) {
             applied = null
             output.put(inputBuffer).flip()
             return
