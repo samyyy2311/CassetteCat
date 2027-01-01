@@ -663,7 +663,6 @@ fun LibraryScreen(
                             }
 
                             is LibraryUiState.Loaded -> {
-                                // Only the user can fix these, so they show among all songs too.
                                 val needsUser = listOf(stringResource(AppR.string.library_server_different), stringResource(AppR.string.library_server_untrusted))
                                 val visibleWarnings = remember(state.sourceWarnings, sourceFilter, dismissedWarnings) {
                                     state.sourceWarnings.filter { warning ->

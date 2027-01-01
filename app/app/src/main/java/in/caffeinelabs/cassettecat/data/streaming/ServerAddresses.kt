@@ -117,7 +117,6 @@ object ServerAddresses {
             val addresses = byHomeNetworkFirst(listOfNotNull(home, away.ifBlank { null }))
             val picked = if (protocol == StreamingProtocol.SUBSONIC && config.serverId != null) pickSubsonicAddress(addresses, config.serverId, ::identity)
                 else pickAddress(addresses, config.serverId, ::identity)
-            // One not asked this time may still be untrusted.
             val warnedHost = _untrusted.value[protocol]?.host
             if (untrusted != null || addresses.none { it !in identities && hostOf(it) == warnedHost }) noteUntrusted(protocol, untrusted)
             val checked = identities.entries.firstOrNull { (base, id) -> id != null && base.startsWith("https:") }?.value
@@ -209,7 +208,6 @@ object ServerAddresses {
     private fun noteUntrusted(protocol: StreamingProtocol, untrusted: UntrustedCertificateException?) =
         _untrusted.update { if (untrusted?.host != null) it + (protocol to untrusted) else it - protocol }
 
-    /** Returns once the server can be used again. */
     suspend fun certificateTrusted(protocol: StreamingProtocol, repository: StreamingServerRepository) {
         noteUntrusted(protocol, null)
         withContext(Dispatchers.IO) { refresh(repository) }
