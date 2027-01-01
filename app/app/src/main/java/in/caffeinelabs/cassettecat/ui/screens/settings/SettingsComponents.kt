@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -89,8 +90,8 @@ fun SettingsSection(
 @Composable
 fun SettingsDivider(
     modifier: Modifier = Modifier,
-    startPadding: Dp = 24.dp,
-    endPadding: Dp = 24.dp
+    startPadding: Dp = 20.dp,
+    endPadding: Dp = 20.dp
 ) {
     HorizontalDivider(
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
@@ -103,7 +104,7 @@ internal fun RowScope.SettingLabel(
     iconRes: Int,
     iconTint: Color,
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     Icon(
@@ -113,20 +114,22 @@ internal fun RowScope.SettingLabel(
         modifier = Modifier.size(20.dp)
     )
     Spacer(Modifier.width(18.dp))
-    Column(modifier = Modifier.weight(1f)) {
+    Column(modifier = Modifier.weight(1f).padding(vertical = 4.dp)) {
         Text(title, style = MaterialTheme.typography.bodyLarge)
-        Text(
-            subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = subtitleColor
-        )
+        if (subtitle != null) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = subtitleColor
+            )
+        }
     }
 }
 
 @Composable
 fun NavigationRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     iconRes: Int,
     onClick: () -> Unit,
     iconTint: Color = MaterialTheme.colorScheme.secondary
@@ -158,7 +161,7 @@ fun OfflineBlackoutRow(enabled: Boolean, onEnabledChange: (Boolean) -> Unit) {
 @Composable
 fun ToggleRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     iconRes: Int,
@@ -201,7 +204,7 @@ fun appSwitchColors(): SwitchColors = SwitchDefaults.colors(
 @Composable
 fun ActionRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     iconRes: Int,
     onClick: () -> Unit,
     iconTint: Color = MaterialTheme.colorScheme.secondary,
@@ -256,7 +259,7 @@ fun UntrustedAwayRow(protocol: StreamingProtocol) {
 @Composable
 fun ServerRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     config: StreamingServerConfig,
     status: String? = null,
     isChecking: Boolean = false,
@@ -291,7 +294,8 @@ fun ServerRow(
                 }
             }
             var confirming by remember { mutableStateOf(false) }
-            TextButton(onClick = hapticClick { confirming = true }) {
+            // The button pads its own text by 12.
+            TextButton(onClick = hapticClick { confirming = true }, modifier = Modifier.offset(x = 12.dp)) {
                 Text(stringResource(AppR.string.action_disconnect))
             }
             if (confirming) {

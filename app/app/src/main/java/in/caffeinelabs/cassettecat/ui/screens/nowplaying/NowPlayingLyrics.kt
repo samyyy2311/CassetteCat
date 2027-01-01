@@ -180,6 +180,35 @@ internal fun LyricsView(
         if (syncedLyrics == null || syncOffsetMs == 0L) syncedLyrics else adjustLyricsSync(syncedLyrics, syncOffsetMs)
     }
 
+    val fadeStart by animateFloatAsState(
+        targetValue = if (controlsVisible) 0.48f else 0.85f,
+        animationSpec = tween(220, easing = SmoothEasing),
+        label = "lyricsFadeStart"
+    )
+    val fadeEnd by animateFloatAsState(
+        targetValue = if (controlsVisible) 0.65f else 0.98f,
+        animationSpec = tween(220, easing = SmoothEasing),
+        label = "lyricsFadeEnd"
+    )
+
+    val gradientBrush = remember(fadeStart, fadeEnd) {
+        Brush.verticalGradient(
+            0.0f to Color.Transparent,
+            0.04f to Color.Black.copy(alpha = 0.35f),
+            0.09f to Color.Black,
+            fadeStart to Color.Black,
+            ((fadeStart + fadeEnd) / 2f) to Color.Black.copy(alpha = 0.35f),
+            fadeEnd to Color.Transparent,
+            1.0f to Color.Transparent
+        )
+    }
+    val edgeFade = Modifier
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            drawRect(brush = gradientBrush, blendMode = BlendMode.DstIn)
+        }
+
     // Old lyrics fade out while new ones load; only one set is drawn at a time.
     val target = ShownLyrics(effectiveSyncedLyrics, syncedLyrics, lyrics, isLoading)
     var held by remember { mutableStateOf(target) }
@@ -349,29 +378,6 @@ internal fun LyricsView(
                     textAlign = lyricsTextAlign
                 )
 
-                val fadeStart by animateFloatAsState(
-                    targetValue = if (controlsVisible) 0.48f else 0.85f,
-                    animationSpec = tween(220, easing = SmoothEasing),
-                    label = "lyricsFadeStart"
-                )
-                val fadeEnd by animateFloatAsState(
-                    targetValue = if (controlsVisible) 0.65f else 0.98f,
-                    animationSpec = tween(220, easing = SmoothEasing),
-                    label = "lyricsFadeEnd"
-                )
-
-                val gradientBrush = remember(fadeStart, fadeEnd) {
-                    Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.04f to Color.Black.copy(alpha = 0.35f),
-                        0.09f to Color.Black,
-                        fadeStart to Color.Black,
-                        ((fadeStart + fadeEnd) / 2f) to Color.Black.copy(alpha = 0.35f),
-                        fadeEnd to Color.Transparent,
-                        1.0f to Color.Transparent
-                    )
-                }
-
                 LazyColumn(
                     state = listState,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -384,14 +390,7 @@ internal fun LyricsView(
                         .onSizeChanged { listHeightPx = it.height }
                         .nestedScroll(lyricsScrollHideConnection)
                         .clickable { onInteraction() }
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(
-                                brush = gradientBrush,
-                                blendMode = BlendMode.DstIn
-                            )
-                        }
+                        .then(edgeFade)
                 ) {
                     itemsIndexed(
                         items = displayItems,
@@ -538,9 +537,12 @@ internal fun LyricsView(
                 LaunchedEffect(scrollState.isScrollInProgress) {
                     if (scrollState.isScrollInProgress) onScrollDelta(-10f)
                 }
+                var pageHeightPx by remember { mutableIntStateOf(0) }
                 Column(
                     modifier = modifier
                         .fillMaxSize()
+                        .onSizeChanged { pageHeightPx = it.height }
+                        .then(edgeFade)
                         .verticalScroll(scrollState)
                         .padding(horizontal = 24.dp)
                         .clickable { onInteraction() }
@@ -557,7 +559,8 @@ internal fun LyricsView(
                     )
                     Spacer(Modifier.height(36.dp))
                     LyricsCredits(artist, providerCredit, onSearchLyrics)
-                    Spacer(Modifier.height(lyricBottomPadDp))
+                    // Lets the last row scroll up to where the fade starts.
+                    Spacer(Modifier.height(with(LocalDensity.current) { (pageHeightPx * (1f - fadeStart)).toDp() }))
                 }
             }
 

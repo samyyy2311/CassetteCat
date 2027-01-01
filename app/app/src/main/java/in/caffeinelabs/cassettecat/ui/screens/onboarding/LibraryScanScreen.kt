@@ -92,7 +92,6 @@ fun LibraryScanScreen(
             SettingsDivider(startPadding = 0.dp, endPadding = 0.dp)
             ServerRow(
                 title = stringResource(AppR.string.settings_jellyfin_name),
-                subtitle = stringResource(AppR.string.settings_jellyfin_description),
                 config = settings.jellyfin,
                 onConnect = { onConnectServer(StreamingProtocol.JELLYFIN) },
                 onDisconnect = { settingsViewModel.disconnect(StreamingProtocol.JELLYFIN) },
@@ -127,19 +126,16 @@ fun FolderScanConfigBody(
     Column(modifier = modifier) {
         ScanModeOption(
             title = stringResource(AppR.string.onboarding_library_all_music_title),
-            description = stringResource(AppR.string.onboarding_library_all_music_description),
             selected = config.mode == FolderFilterMode.NONE,
             onClick = { onSetMode(FolderFilterMode.NONE) }
         )
         ScanModeOption(
             title = stringResource(AppR.string.onboarding_library_selected_folders_title),
-            description = stringResource(AppR.string.onboarding_library_selected_folders_description),
             selected = config.mode == FolderFilterMode.WHITELIST,
             onClick = { onSetMode(FolderFilterMode.WHITELIST) }
         )
         ScanModeOption(
             title = stringResource(AppR.string.onboarding_library_excluded_folders_title),
-            description = stringResource(AppR.string.onboarding_library_excluded_folders_description),
             selected = config.mode == FolderFilterMode.BLACKLIST,
             onClick = { onSetMode(FolderFilterMode.BLACKLIST) }
         )
@@ -173,41 +169,43 @@ fun FolderScanConfigBody(
                 Icon(
                     painter = painterResource(R.drawable.lucide_ic_folder),
                     contentDescription = null,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.width(16.dp))
-                Text(stringResource(AppR.string.action_add_folder), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.width(18.dp))
+                Text(stringResource(AppR.string.action_add_folder), style = MaterialTheme.typography.bodyLarge)
             }
         }
     }
 }
 
 @Composable
-private fun ScanModeOption(title: String, description: String, selected: Boolean, onClick: () -> Unit) {
+private fun ScanModeOption(title: String, description: String? = null, selected: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .tapScaleChoice(selected, Role.RadioButton, onClick = onClick)
             .padding(vertical = 14.dp),
-        verticalAlignment = Alignment.Top
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             painter = painterResource(
                 if (selected) R.drawable.lucide_ic_circle_check_big else R.drawable.lucide_ic_circle
             ),
             contentDescription = null,
-            modifier = Modifier.padding(top = 2.dp).size(24.dp),
+            modifier = Modifier.size(20.dp),
             tint = if (selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(18.dp))
         Column {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (description != null) {
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -221,13 +219,13 @@ private fun FolderRow(path: String, onRemove: () -> Unit) {
         Icon(
             painter = painterResource(R.drawable.lucide_ic_folder),
             contentDescription = null,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(20.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(18.dp))
         Text(
             text = path.substringAfterLast('/').ifEmpty { path },
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.weight(1f)
         )
         Icon(

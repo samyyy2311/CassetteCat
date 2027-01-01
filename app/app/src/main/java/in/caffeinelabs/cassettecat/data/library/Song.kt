@@ -60,3 +60,16 @@ fun List<Song>.inAlbumOrder(): List<Song> = sortedWith(albumOrder)
 fun List<Song>.byAlbumInOrder(): List<Song> = groupBy { it.albumId }.values.flatMap { it.inAlbumOrder() }
 
 fun songMatchKey(title: String, artist: String): String = title.trim().lowercase() + "\u001f" + artist.trim().lowercase()
+
+/**
+ * Plays a song that is both on the phone and on a server once, keeping the copy from the chosen song's source.
+ * Songs on different albums, and copies within one source, all stay. Returns the chosen song's new place too.
+ */
+fun List<Song>.withoutCopies(chosen: Int): Pair<List<Song>, Int> {
+    val preferred = getOrNull(chosen)?.source ?: MusicSource.Local
+    fun key(song: Song) = songMatchKey(song.title, song.artist) + "\u001f" + song.album.trim().lowercase()
+    val playsFrom = HashMap<String, MusicSource>()
+    forEach { if (it.source == preferred) playsFrom[key(it)] = preferred else playsFrom.putIfAbsent(key(it), it.source) }
+    val kept = map { playsFrom[key(it)] == it.source }
+    return filterIndexed { index, _ -> kept[index] } to kept.take(chosen).count { it }
+}

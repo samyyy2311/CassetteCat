@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -547,9 +548,9 @@ private fun ArtistPhotoSheet(onChoose: () -> Unit, onFindAgain: () -> Unit, onSh
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                AlbumActionRow(R.drawable.lucide_ic_image_plus, stringResource(AppR.string.artist_photo_choose), stringResource(AppR.string.artist_photo_choose_desc), onChoose)
-                AlbumActionRow(R.drawable.lucide_ic_rotate_ccw, stringResource(AppR.string.artist_photo_find_again), stringResource(AppR.string.artist_photo_find_again_desc), onFindAgain)
-                AlbumActionRow(R.drawable.lucide_ic_image_off, stringResource(AppR.string.artist_photo_none), stringResource(AppR.string.artist_photo_none_desc), onShowNone)
+                AlbumActionRow(R.drawable.lucide_ic_image_plus, stringResource(AppR.string.artist_photo_choose), onClick = onChoose)
+                AlbumActionRow(R.drawable.lucide_ic_rotate_ccw, stringResource(AppR.string.artist_photo_find_again), onClick = onFindAgain)
+                AlbumActionRow(R.drawable.lucide_ic_image_off, stringResource(AppR.string.artist_photo_none), onClick = onShowNone)
             }
         }
     }
@@ -1000,7 +1001,7 @@ private fun LibraryGroupDetailScreen(
                 item(contentType = "songs_header") {
                     SongSectionHeader(
                         title = stringResource(if (albumHeroSong == null && artistForHero != null) AppR.string.artist_section_popular else AppR.string.album_section_tracks),
-                        songs = songs,
+                        songs = if (albumHeroSong == null) songs else emptyList(),
                         onPlayAll = if (albumHeroSong == null && artistForHero == null && folderHeroPath == null) playAll else null,
                         onShuffleAll = if (albumHeroSong == null && artistForHero == null && folderHeroPath == null) shuffleAll else null,
                         onRefine = if (folderHeroPath != null) { { showRefineSheet = true } } else null,
@@ -1548,15 +1549,15 @@ private fun AlbumActionsSheet(
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                AlbumActionRow(R.drawable.lucide_ic_play, stringResource(AppR.string.library_play_next), stringResource(AppR.string.library_album_play_next_desc), onPlayNext)
-                AlbumActionRow(R.drawable.lucide_ic_list_music, stringResource(AppR.string.library_add_to_playlist), stringResource(AppR.string.library_album_add_to_playlist_desc), onAddToPlaylist)
-                AlbumActionRow(R.drawable.lucide_ic_download, stringResource(AppR.string.library_action_download_album), stringResource(AppR.string.library_action_download_album_desc), onDownload)
-                AlbumActionRow(R.drawable.lucide_ic_share_2, stringResource(AppR.string.library_share_album), stringResource(AppR.string.library_share_album_desc), onShare)
+                AlbumActionRow(R.drawable.lucide_ic_play, stringResource(AppR.string.library_play_next), onClick = onPlayNext)
+                AlbumActionRow(R.drawable.lucide_ic_list_music, stringResource(AppR.string.library_add_to_playlist), onClick = onAddToPlaylist)
+                AlbumActionRow(R.drawable.lucide_ic_download, stringResource(AppR.string.library_action_download_album), onClick = onDownload)
+                AlbumActionRow(R.drawable.lucide_ic_share_2, stringResource(AppR.string.library_share_album), onClick = onShare)
                 if (onSearchCoverOnline != null) {
-                    AlbumActionRow(R.drawable.lucide_ic_image, stringResource(AppR.string.library_search_cover), stringResource(AppR.string.library_search_cover_description), onSearchCoverOnline)
+                    AlbumActionRow(R.drawable.lucide_ic_image, stringResource(AppR.string.library_search_cover), onClick = onSearchCoverOnline)
                 }
                 if (onRemoveCustomCover != null) {
-                    AlbumActionRow(R.drawable.lucide_ic_rotate_ccw, stringResource(AppR.string.library_reset_cover), stringResource(AppR.string.library_reset_cover_description), onRemoveCustomCover)
+                    AlbumActionRow(R.drawable.lucide_ic_rotate_ccw, stringResource(AppR.string.library_reset_cover), onClick = onRemoveCustomCover)
                 }
             }
         }
@@ -1575,6 +1576,7 @@ private fun AlbumActionRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .tapScale(onClick)
+            .heightIn(min = 48.dp)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

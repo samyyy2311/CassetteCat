@@ -63,7 +63,6 @@ fun AboutLegalScreen(
         PageHeader(
             stringResource(AppR.string.about_title),
             onBack,
-            subtitle = stringResource(AppR.string.about_subtitle),
             subtitleStyle = MaterialTheme.typography.bodySmall
         )
 
@@ -150,6 +149,12 @@ fun AboutLegalScreen(
                         iconTint = Color(0xFF10B981),
                         title = stringResource(AppR.string.about_permission_wifi_title),
                         description = stringResource(AppR.string.about_permission_wifi_description)
+                    )
+                    PermissionRow(
+                        iconRes = R.drawable.lucide_ic_house_wifi,
+                        iconTint = Color(0xFF10B981),
+                        title = stringResource(AppR.string.about_permission_local_network_title),
+                        description = stringResource(AppR.string.about_permission_local_network_description)
                     )
                     PermissionRow(
                         iconRes = R.drawable.lucide_ic_bluetooth_connected,

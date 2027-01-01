@@ -1,7 +1,7 @@
 package `in`.caffeinelabs.cassettecat
 
 import `in`.caffeinelabs.cassettecat.data.playback.sleepFade
-import `in`.caffeinelabs.cassettecat.data.playback.fromChosenSource
+import `in`.caffeinelabs.cassettecat.data.playback.fromSameSource
 import `in`.caffeinelabs.cassettecat.data.device.checkInDelayMs
 import `in`.caffeinelabs.cassettecat.data.backup.RestorePutBackException
 import `in`.caffeinelabs.cassettecat.data.backup.applyOrPutBack
@@ -24,7 +24,12 @@ import `in`.caffeinelabs.cassettecat.ui.screens.library.showsPhoneSongs
 import `in`.caffeinelabs.cassettecat.ui.screens.library.splitArtists
 import `in`.caffeinelabs.cassettecat.data.streaming.coverId
 import `in`.caffeinelabs.cassettecat.ui.screens.library.LibrarySourceFilter
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.loadAlbums
 import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.loadEach
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.withSongs
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.retryingDropouts
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicSong
+import `in`.caffeinelabs.cassettecat.data.streaming.subsonic.SubsonicAlbum
 import androidx.datastore.core.CorruptionException
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import kotlinx.coroutines.flow.first
@@ -35,6 +40,7 @@ import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.ResetSettings
 import `in`.caffeinelabs.cassettecat.data.library.Playlist
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
+import `in`.caffeinelabs.cassettecat.data.library.withoutCopies
 import `in`.caffeinelabs.cassettecat.data.library.withImported
 import `in`.caffeinelabs.cassettecat.data.library.withRestored
 import `in`.caffeinelabs.cassettecat.data.stats.ImportedPlaylist
@@ -222,6 +228,9 @@ import java.io.BufferedReader
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.io.StringReader
 import `in`.caffeinelabs.cassettecat.data.stats.identity
 import java.time.Instant
@@ -1195,6 +1204,12 @@ class CoreLogicTest {
     @Test
     fun appKeySignInSendsOnlyTheKey() {
         val keyed = SubsonicApiClient("https://music.example.com/", SubsonicSignIn.AppKey("k3y")).urlBuilder("ping.view").build()
+        val client = SubsonicApiClient("https://music.example.com/", SubsonicSignIn.AppKey("k3y"))
+        for (id in listOf("al-12_0", "a b&c=d/é+%")) {
+            assertEquals(client.urlBuilder("stream.view").build().queryParameterNames + "id", client.streamUrl(id).toHttpUrl().queryParameterNames)
+            assertEquals(id, client.streamUrl(id).toHttpUrl().queryParameter("id"))
+            assertEquals(id, coverId(client.coverArtUrl(id)))
+        }
         assertEquals("k3y", keyed.queryParameter("apiKey"))
         assertTrue(listOf("u", "t", "s", "p").none { keyed.queryParameter(it) != null })
         val password = SubsonicApiClient("https://music.example.com", SubsonicSignIn.Password("ann", "pw")).urlBuilder("ping.view").build()
@@ -1273,6 +1288,16 @@ class CoreLogicTest {
         assertEquals(emptyList<Song>(), picker.pick(songs, listOf(songs[1]), songs.map { it.id }.toSet(), emptySet(), songs[1]))
         assertEquals(listOf("5"), picker.pick(songs, listOf(songs[1]), setOf("1"), setOf("3", "4"), songs[1]).map { it.id })
         assertEquals(listOf("3", "4", "5"), picker.pick(songs, listOf(songs[1]), setOf("1"), setOf("3", "4", "5"), songs[1]).map { it.id }.sorted())
+        val copies = songs.map { it.copy(id = "server${it.id}") }
+        assertEquals(
+            listOf("Song 3", "Song 4", "Song 5"),
+            picker.pick(songs + copies, listOf(songs[1]), setOf("1"), emptySet(), songs[1]).map { it.title }.sorted()
+        )
+        // From one source only, a copy of a queued song in another still counts.
+        assertEquals(
+            listOf("3", "4", "5"),
+            picker.pick(songs + copies, listOf(songs[1]), setOf("server1"), emptySet(), songs[1], from = songs).map { it.id }.sorted()
+        )
         val ann = (100..139).map { testSong("$it", title = "Song $it", artist = "Ann") }
         val related = (200..229).map { testSong("$it", title = "Song $it", artist = "Artist $it").copy(genres = listOf("Jazz")) }
         val far = (300..499).map { testSong("$it", title = "Song $it", artist = "Artist $it") }
@@ -1283,6 +1308,18 @@ class CoreLogicTest {
         assertTrue(mix.count { it in ann } <= 6)
         val soundsAlike = ann.associate { it.id to 0.9 }
         assertTrue(picker.pick(far + ann + related, listOf(seed), emptySet(), emptySet(), null, soundsAlike).count { it in ann } <= 6)
+    }
+
+    @Test
+    fun songOnThePhoneAndAServerPlaysOnceFromTheChosenSource() {
+        val phone = listOf("One", "Two").map { testSong("local:$it", title = it) }
+        val server = phone.map { it.copy(id = "jellyfin:${it.title}", source = MusicSource.Jellyfin) }
+        val otherAlbum = server[0].copy(id = "jellyfin:live", album = "Live")
+        val mixed = listOf(phone[0], server[0], otherAlbum, phone[1], server[1], phone[1])
+        assertEquals(listOf(phone[0], otherAlbum, phone[1], phone[1]) to 2, mixed.withoutCopies(3))
+        assertEquals(listOf(server[0], otherAlbum, server[1]) to 2, mixed.withoutCopies(4))
+        assertEquals(listOf(phone[0], otherAlbum, phone[1], phone[1]) to 4, mixed.withoutCopies(mixed.size))
+        assertEquals(server to 1, server.withoutCopies(1))
     }
 
     @Test
@@ -1971,6 +2008,7 @@ class CoreLogicTest {
         assertEquals(0.5f, peakOut(boost), 0.01f)
         assertEquals(0.25f, peakOut(boost.copy(enabled = false)), 0.001f)
         assertEquals(0.125f, peakOut(boost.copy(filters = emptyList(), preampDb = -6f)), 0.002f)
+        assertFalse(boost.copy(filters = listOf(EqFilter(EqFilterType.PEAK, 1000f, 0f, 1f))).changesSound)
     }
 
 
@@ -2431,17 +2469,57 @@ class CoreLogicTest {
     @Test
     fun oneAlbumThatFailsDoesNotCostTheRest(): Unit = runBlocking {
         val ids = (1..10).map { "album$it" }
-        val (albums, missing) = loadEach(ids) { if (it == "album4") throw IOException("gone") else it }
+        val (albums, missing) = loadEach(ids) { if (it == "album4") throw SocketTimeoutException("gone") else it }
         assertEquals(ids - "album4", albums)
         assertEquals(1, missing)
-        assertThrows(IOException::class.java) { runBlocking { loadEach(ids) { throw IOException("gone") } } }
+        assertThrows(IOException::class.java) { runBlocking { loadEach(ids) { throw SocketTimeoutException("gone") } } }
         assertThrows(CancellationException::class.java) { runBlocking { loadEach(ids) { throw CancellationException() } } }
         var asked = 0
-        val (first, rest) = loadEach((1..500).map { "$it" }) { if (++asked > 100) throw IOException("gone") else it }
+        val (first, rest) = loadEach((1..500).map { "$it" }) { if (++asked > 100) throw SocketTimeoutException("gone") else it }
         assertEquals(100, first.size)
         assertEquals(400, rest)
         assertTrue(asked < 130)
-        assertEquals(emptyList<String>() to 0, loadEach(emptyList()) { it })
+        assertEquals(emptyList<String>() to 0, loadEach(emptyList<String>()) { it })
+    }
+
+    @Test
+    fun albumsAlreadyListedStayWhenTheRestFail(): Unit = runBlocking {
+        val client = org.mockito.Mockito.mock(SubsonicApiClient::class.java)
+        org.mockito.Mockito.`when`(client.getAllAlbums()).thenReturn(listOf(SubsonicAlbum("a", "A", songCount = 1), SubsonicAlbum("b", "B", songCount = 1)))
+        org.mockito.Mockito.`when`(client.getAlbum("b")).thenAnswer { throw SocketTimeoutException("gone") }
+        org.mockito.Mockito.`when`(client.getSongs(0)).thenReturn(listOf(SubsonicSong("a1", "One", "a")))
+        val (albums, missing) = client.loadAlbums()
+        assertEquals(listOf("a"), albums.map { it.id })
+        assertEquals(1, missing)
+        org.mockito.Mockito.`when`(client.getSongs(0)).thenReturn(emptyList())
+        assertThrows(IOException::class.java) { runBlocking { client.loadAlbums() } }
+    }
+
+    @Test
+    fun aLibraryListedByTheServerIsSortedIntoAlbums() {
+        val albums = listOf(
+            SubsonicAlbum("a", "A", songCount = 3), SubsonicAlbum("b", "B", songCount = 2), SubsonicAlbum("c", "C", songCount = 1), SubsonicAlbum("d", "D")
+        )
+        val songs = listOf(
+            SubsonicSong("a3", "Three", "a", track = 1, discNumber = 2), SubsonicSong("a2", "Two", "a", track = 2),
+            SubsonicSong("a1", "One", "a", track = 1), SubsonicSong("b1", "One", "b", track = 1), SubsonicSong("b1", "One", "b", track = 1),
+            SubsonicSong("x", "Elsewhere", "gone")
+        )
+        val filled = withSongs(albums, songs)
+        // The others are missing songs, so each is asked for by itself.
+        assertEquals(setOf("a"), filled.keys)
+        assertEquals(listOf("a1", "a2", "a3"), filled.getValue("a").song.map { it.id })
+        assertEquals(emptyMap<String, SubsonicAlbum>(), withSongs(albums, emptyList()))
+    }
+
+    @Test
+    fun aShortDropoutDoesNotLoseARequest(): Unit = runBlocking {
+        var asked = 0
+        assertEquals("ok", retryingDropouts { if (++asked == 1) throw UnknownHostException("gone") else "ok" })
+        assertEquals(2, asked)
+        asked = 0
+        assertThrows(SocketTimeoutException::class.java) { runBlocking { retryingDropouts { asked++; throw SocketTimeoutException() } } }
+        assertEquals(1, asked)
     }
 
     @Test
@@ -2453,19 +2531,14 @@ class CoreLogicTest {
     }
 
     @Test
-    fun autoplayKeepsToTheSourceChosenInTheLibrary() {
+    fun autoplayKeepsToTheSourceOfTheSongPlaying() {
         val phone = localSong("p", "P", 1_000)
         val jellyfin = phone.copy(id = "j", source = MusicSource.Jellyfin)
         val subsonic = phone.copy(id = "s", source = MusicSource.Subsonic)
         val all = listOf(phone, jellyfin, subsonic)
-        val both = StreamingProtocol.entries.toSet()
-        assertEquals(listOf(phone), all.fromChosenSource("LOCAL", both))
-        assertEquals(listOf(jellyfin), all.fromChosenSource("JELLYFIN", both))
-        assertEquals(listOf(subsonic), all.fromChosenSource("SUBSONIC", both))
-        assertEquals(all, all.fromChosenSource("ALL", both))
-        assertEquals(all, all.fromChosenSource("SOMETHING_OLD", both))
-        assertEquals(listOf(phone, jellyfin), listOf(phone, jellyfin).fromChosenSource("SUBSONIC", setOf(StreamingProtocol.JELLYFIN)))
-        assertEquals(emptyList<Song>(), listOf(phone).fromChosenSource("SUBSONIC", both))
+        all.forEach { assertEquals(listOf(it), all.fromSameSource(it)) }
+        assertEquals(all, all.fromSameSource(phone.copy(source = MusicSource.Computer)))
+        assertEquals(all, all.fromSameSource(null))
     }
 
     @Test

@@ -150,7 +150,7 @@ internal fun SongsTabContent(
                     columns = GridCells.Fixed(gridColumns),
                     modifier = Modifier.fillMaxSize(),
                     state = songGridState,
-                    contentPadding = PaddingValues(start = 24.dp, end = 28.dp, top = 8.dp, bottom = listBottomPadding + 16.dp),
+                    contentPadding = PaddingValues(start = 24.dp, end = if (sortOrder.kind.numeric) 24.dp else 28.dp, top = 8.dp, bottom = listBottomPadding + 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
@@ -445,7 +445,7 @@ private fun <T> GroupCollection(
                 columns = GridCells.Fixed(gridColumns),
                 modifier = Modifier.fillMaxSize(),
                 state = gridState,
-                contentPadding = PaddingValues(start = 24.dp, end = 28.dp, top = 4.dp, bottom = listBottomPadding + 16.dp),
+                contentPadding = PaddingValues(start = 24.dp, end = if (showLetters) 28.dp else 24.dp, top = 4.dp, bottom = listBottomPadding + 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {

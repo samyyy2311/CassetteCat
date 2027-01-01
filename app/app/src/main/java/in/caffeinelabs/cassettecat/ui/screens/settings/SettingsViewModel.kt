@@ -301,6 +301,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { appPreferencesRepository.setMonoAudio(enabled) }
     }
 
+    fun setAutoplayEverySource(everySource: Boolean) {
+        viewModelScope.launch { appPreferencesRepository.setAutoplayEverySource(everySource) }
+    }
+
     fun setAutoplayEnabled(enabled: Boolean) {
         viewModelScope.launch { appPreferencesRepository.setAutoplayEnabled(enabled) }
     }

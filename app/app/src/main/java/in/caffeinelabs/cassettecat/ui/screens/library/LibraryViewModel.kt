@@ -36,6 +36,7 @@ import android.util.Log
 import android.util.LruCache
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
@@ -58,6 +59,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 sealed interface LibraryUiState {
     data object Loading : LibraryUiState
@@ -196,6 +198,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     private val songsFrom = mutableMapOf<StreamingProtocol, StreamingServerConfig>()
     private var loadedSongs: List<Song> = emptyList()
     private var loadedWarnings: List<String> = emptyList()
+    private var publishJob: Job? = null
 
     private val _sortOrder = MutableStateFlow(SongSortOrder.TITLE)
     val sortOrder: StateFlow<SongSortOrder> = _sortOrder.asStateFlow()
@@ -324,7 +327,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             favoritesRepository.favoriteIds.collect {
                 favoriteIds = it
-                if (_uiState.value is LibraryUiState.Loaded) publishLoadedSongs()
+                if (loadedSongs.isNotEmpty()) publishLoadedSongs()
             }
         }
         viewModelScope.launch {
@@ -373,9 +376,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun reloadPhoneSongs() {
         val refresh = refreshJob
         refresh?.join()
-        val phoneSongs = runCatching { sources.first { it.label == "Local" }.repository.getSongs() }
-            .onFailure { if (it is CancellationException) throw it }
-            .getOrNull() ?: return
+        val phoneSongs = phoneSongs() ?: return
         // A newer refresh wins, unless it couldn't read the phone's songs.
         if (refreshJob !== refresh) return reloadPhoneSongs()
         loadedWarnings = loadedWarnings.filterNot { it.startsWith("Local: ") }
@@ -383,6 +384,10 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         loadedSongs = metadataOverridesRepo.applyTo(rawSongs)
         publishLoadedSongs()
     }
+
+    private suspend fun phoneSongs(): List<Song>? = runCatching { sources.first { it.label == "Local" }.repository.getSongs() }
+        .onFailure { if (it is CancellationException) throw it }
+        .getOrNull()
 
     private suspend fun savedSongs(source: LabeledSource, servers: Map<StreamingProtocol, StreamingServerConfig>): List<Song> {
         val server = servers[source.server ?: return emptyList()] ?: return emptyList()
@@ -410,11 +415,14 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             savedSongs(source, servers).also { if (it.isNotEmpty()) songsFrom[protocol] = servers.getValue(protocol) }
         }
         if (saved.isNotEmpty()) {
-            val servedAgain = saved.mapTo(HashSet()) { it.source }
-            rawSongs = rawSongs.filter { it.source !in servedAgain } + saved
+            // The last queue is put back from the first list shown, so the phone's songs have to be in it.
+            val again = phoneSongs().orEmpty() + saved
+            val sourcesAgain = again.mapTo(HashSet()) { it.source }
+            rawSongs = rawSongs.filter { it.source !in sourcesAgain } + again
             loadedSongs = metadataOverridesRepo.applyTo(rawSongs)
             publishLoadedSongs()
         } else if (loadedSongs.isEmpty()) {
+            publishJob?.cancel()
             _uiState.value = LibraryUiState.Loading
         }
         // Read first, as one added on the server while its library loads is missing from that load.
@@ -455,34 +463,37 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                     null
                 }
         }
-        publishLoadedSongs()
+        publishLoadedSongs().join()
         updateAvailableSources()
         _lastRefreshAtMs.value = System.currentTimeMillis()
-        activeSources.zip(results) { source, (label, result) ->
-            val load = result.getOrNull()
-            val songs = load?.songs
-            // A stale library would put its likes on the new server's songs.
-            val server = source.server?.let(servers::get)
-            if (server != null && songs != null) serverLikes.withLock {
-                if (serverRepository.config(source.server).first() == server) runCatching {
-                    val ids = songs.mapTo(HashSet()) { it.id }
-                    val onServer = songs.filter { it.isFavorite }.mapTo(HashSet()) { it.id }
-                    // Songs missing from the list couldn't be found again after a change of server. Looked for first,
-                    // so likes found again are sent now rather than taken back as not liked on the server.
-                    val foundAgain = if (songs.isNotEmpty()) ServerSwitch.findSetAside(getApplication(), source.server, songs) else emptySet()
-                    // Likes changed in the server's own app become loves and unloves too.
-                    // Saved before they're queued, so Sync Likes never reads likes older than a queued change.
-                    val before = favoritesRepository.favoriteIds.first()
-                    val toAdd = (likesToAdd + foundAgain) intersect ids intersect before
-                    val liked = onServer + toAdd
-                    val changed = favoritesRepository.mirrorServer(ids, liked, likeChangesBefore)
-                    scrobbleManager.love(songs.filter { it.id in liked && it.id !in before && it.id !in changed }, loved = true)
-                    scrobbleManager.love(songs.filter { it.id !in liked && it.id in before && it.id !in changed }, loved = false)
-                    if (toAdd.isNotEmpty()) addLikesOnServer(source, server, toAdd, onServer)
-                    if (songs.isNotEmpty()) ServerSongs.save(getApplication(), source.server, server, songs, partial = load.missingAlbums > 0)
-                }.onFailure {
-                    if (it is CancellationException) throw it
-                    Log.w("LibraryViewModel", "Couldn't save $label likes", it)
+        // Matching a large library against its likes takes seconds.
+        withContext(Dispatchers.Default) {
+            activeSources.zip(results) { source, (label, result) ->
+                val load = result.getOrNull()
+                val songs = load?.songs
+                // A stale library would put its likes on the new server's songs.
+                val server = source.server?.let(servers::get)
+                if (server != null && songs != null) serverLikes.withLock {
+                    if (serverRepository.config(source.server).first() == server) runCatching {
+                        val ids = songs.mapTo(HashSet()) { it.id }
+                        val onServer = songs.filter { it.isFavorite }.mapTo(HashSet()) { it.id }
+                        // Songs missing from the list couldn't be found again after a change of server. Looked for first,
+                        // so likes found again are sent now rather than taken back as not liked on the server.
+                        val foundAgain = if (songs.isNotEmpty()) ServerSwitch.findSetAside(getApplication(), source.server, songs) else emptySet()
+                        // Likes changed in the server's own app become loves and unloves too.
+                        // Saved before they're queued, so Sync Likes never reads likes older than a queued change.
+                        val before = favoritesRepository.favoriteIds.first()
+                        val toAdd = (likesToAdd + foundAgain) intersect ids intersect before
+                        val liked = onServer + toAdd
+                        val changed = favoritesRepository.mirrorServer(ids, liked, likeChangesBefore)
+                        scrobbleManager.love(songs.filter { it.id in liked && it.id !in before && it.id !in changed }, loved = true)
+                        scrobbleManager.love(songs.filter { it.id !in liked && it.id in before && it.id !in changed }, loved = false)
+                        if (toAdd.isNotEmpty()) addLikesOnServer(source, server, toAdd, onServer)
+                        if (songs.isNotEmpty()) ServerSongs.save(getApplication(), source.server, server, songs, partial = load.missingAlbums > 0)
+                    }.onFailure {
+                        if (it is CancellationException) throw it
+                        Log.w("LibraryViewModel", "Couldn't save $label likes", it)
+                    }
                 }
             }
         }
@@ -517,7 +528,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             _sortOrder.value = order
             _sortDirection.value = SortDirection.ASCENDING
         }
-        if (_uiState.value is LibraryUiState.Loaded) publishLoadedSongs()
+        if (loadedSongs.isNotEmpty()) publishLoadedSongs()
         viewModelScope.launch {
             appPreferencesRepository.setDefaultSortMetric(DefaultSortMetric.valueOf(_sortOrder.value.name))
             appPreferencesRepository.setLibrarySortDirection(_sortDirection.value.name)
@@ -587,19 +598,28 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun publishLoadedSongs() {
-        _uiState.value = if (loadedSongs.isEmpty() && loadedWarnings.isEmpty()) {
-            LibraryUiState.Empty
-        } else {
-            val comparator = _sortOrder.value.comparator()
-                .let { if (_sortDirection.value == SortDirection.DESCENDING) it.reversed() else it }
-            val liked = favoriteIds
-            val songs = if (liked == null) loadedSongs else loadedSongs.map { song ->
-                if (song.isFavorite == (song.id in liked)) song else song.copy(isFavorite = song.id in liked)
+    /** Sorts away from the screen's thread, as a large library takes seconds. A newer call replaces an unfinished one. */
+    private fun publishLoadedSongs(): Job {
+        publishJob?.cancel()
+        val loaded = loadedSongs
+        val warnings = loadedWarnings
+        val liked = favoriteIds
+        val comparator = _sortOrder.value.comparator()
+            .let { if (_sortDirection.value == SortDirection.DESCENDING) it.reversed() else it }
+        return viewModelScope.launch {
+            if (loaded.isEmpty() && warnings.isEmpty()) {
+                _uiState.value = LibraryUiState.Empty
+                return@launch
+            }
+            val (songs, sorted) = withContext(Dispatchers.Default) {
+                val songs = if (liked == null) loaded else loaded.map { song ->
+                    if (song.isFavorite == (song.id in liked)) song else song.copy(isFavorite = song.id in liked)
+                }
+                songs to songs.sortedWith(comparator)
             }
             // Download rules pick from the full list.
             if (!isOfflineMode.value) SongDownloadRepository.getInstance(getApplication()).useLibrary(songs)
-            LibraryUiState.Loaded(songs.sortedWith(comparator), loadedWarnings)
-        }
+            _uiState.value = LibraryUiState.Loaded(sorted, warnings)
+        }.also { publishJob = it }
     }
 }
