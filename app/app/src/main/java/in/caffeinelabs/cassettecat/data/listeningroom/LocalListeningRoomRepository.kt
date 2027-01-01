@@ -81,7 +81,7 @@ private val HOTSPOT_NETWORKS = listOf("ap", "swlan", "wlan")
 internal const val MAX_LISTENING_ROOM_GUESTS = 8
 internal const val MAX_WRONG_ROOM_CODES = 20
 
-/** The host was reached but couldn't be spoken to encrypted, as with one from before 1.14. */
+/** The host was reached but couldn't be spoken to encrypted, as with one from before 1.13.2. */
 private class RoomNotEncryptedException(cause: IOException) : IOException(cause)
 
 internal class WrongRoomCodes {
