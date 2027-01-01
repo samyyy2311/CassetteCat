@@ -480,7 +480,7 @@ internal fun SongOptionsSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SongActionPill(
-                    iconRes = R.drawable.lucide_ic_heart,
+                    iconRes = if (isFavorite) AppR.drawable.ic_heart_filled else R.drawable.lucide_ic_heart,
                     label = stringResource(if (isFavorite) AppR.string.library_liked else AppR.string.library_favorite),
                     highlighted = isFavorite,
                     onClick = { playbackViewModel.setFavorite(song, !isFavorite); onDismiss() }

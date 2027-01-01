@@ -1,6 +1,12 @@
 package `in`.caffeinelabs.cassettecat.ui.screens.library
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.Role
+import `in`.caffeinelabs.cassettecat.data.settings.EffectsLevel
+import `in`.caffeinelabs.cassettecat.ui.util.LocalEffectsLevel
+import `in`.caffeinelabs.cassettecat.ui.util.rememberSystemAnimationsOff
 import `in`.caffeinelabs.cassettecat.ui.util.tapScaleChoice
 import `in`.caffeinelabs.cassettecat.ui.components.PillStyle
 import `in`.caffeinelabs.cassettecat.ui.components.PillButton
@@ -234,6 +240,34 @@ internal fun GridCardSkeleton(color: Color = rememberSkeletonColor()) {
     }
 }
 
+private val BarRhythms = listOf(420, 560, 480)
+private val RestingBars = listOf(0.6f, 1f, 0.75f)
+
+@Composable
+private fun PlayingBars(playing: Boolean, modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.tertiary
+    val moving = playing && LocalEffectsLevel.current == EffectsLevel.FULL && !rememberSystemAnimationsOff()
+    val levels = if (moving) {
+        val transition = rememberInfiniteTransition(label = "playingBars")
+        BarRhythms.map { duration ->
+            transition.animateFloat(0.3f, 1f, infiniteRepeatable(tween(duration), RepeatMode.Reverse), label = "bar")
+        }
+    } else null
+    Canvas(modifier) {
+        val bar = size.width / 5
+        BarRhythms.indices.forEach { index ->
+            val level = levels?.get(index)?.value ?: if (playing) RestingBars[index] else 0.3f
+            val height = size.height * 0.8f * level
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(index * 2 * bar, size.height * 0.9f - height),
+                size = Size(bar, height),
+                cornerRadius = CornerRadius(bar / 2)
+            )
+        }
+    }
+}
+
 @Composable
 internal fun RowScope.SongListRowContent(
     song: Song,
@@ -270,12 +304,7 @@ internal fun RowScope.SongListRowContent(
     if (trackNumber != null) {
         Box(modifier = Modifier.width(32.dp), contentAlignment = Alignment.CenterStart) {
             if (isCurrentSong) {
-                Icon(
-                    painter = painterResource(if (isPlaying) R.drawable.lucide_ic_audio_lines else R.drawable.lucide_ic_play),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier.size(18.dp)
-                )
+                PlayingBars(isPlaying, Modifier.size(18.dp))
             } else {
                 Text(
                     if (trackNumber > 0) "$trackNumber" else "",
@@ -298,12 +327,7 @@ internal fun RowScope.SongListRowContent(
                     .background(Color.Black.copy(alpha = 0.45f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    painter = painterResource(if (isPlaying) R.drawable.lucide_ic_audio_lines else R.drawable.lucide_ic_play),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier.size(20.dp)
-                )
+                PlayingBars(isPlaying, Modifier.size(20.dp))
             }
         }
     }

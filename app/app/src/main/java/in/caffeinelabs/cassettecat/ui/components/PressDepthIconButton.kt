@@ -3,12 +3,15 @@ package `in`.caffeinelabs.cassettecat.ui.components
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -22,6 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import `in`.caffeinelabs.cassettecat.R
 import `in`.caffeinelabs.cassettecat.ui.util.hapticClick
 
 @Composable
@@ -43,9 +47,12 @@ fun PressDepthIconButton(
         label = "iconPressDepth"
     )
 
+    // Marked by more than colour, which some palettes hardly have.
+    val ringed = tint == MaterialTheme.colorScheme.tertiary && iconRes != R.drawable.ic_heart_filled
     Box(
         modifier = modifier
             .size(boxSize)
+            .then(if (ringed) Modifier.padding(4.dp).border(1.5.dp, tint, CircleShape) else Modifier)
             .then(
                 if (enabled) {
                     Modifier.clickable(
