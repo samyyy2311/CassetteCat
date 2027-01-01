@@ -228,6 +228,9 @@ import java.security.cert.X509Certificate
 import java.util.Base64
 import `in`.caffeinelabs.cassettecat.data.listeningroom.RoomTrustManager
 import `in`.caffeinelabs.cassettecat.data.streaming.sha256Fingerprint
+import `in`.caffeinelabs.cassettecat.data.streaming.DesktopCertificate
+import `in`.caffeinelabs.cassettecat.data.streaming.TofuTrustManager
+import `in`.caffeinelabs.cassettecat.data.streaming.trustRoomHostCertificate
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -2444,6 +2447,13 @@ class CoreLogicTest {
         val joined = RoomTrustManager(room.sha256Fingerprint())
         joined.checkServerTrusted(arrayOf(room), "ECDHE_ECDSA")
         assertThrows(CertificateException::class.java) { joined.checkServerTrusted(arrayOf(another), "ECDHE_ECDSA") }
+
+        val everythingElse = TofuTrustManager(RoomTrustManager(expectedFingerprint = null))
+        trustRoomHostCertificate(DesktopCertificate("192.168.1.9", room.sha256Fingerprint()))
+        everythingElse.checkServerTrusted(arrayOf(room), "ECDHE_ECDSA", "192.168.1.9")
+        everythingElse.checkServerTrusted(arrayOf(another), "ECDHE_ECDSA", "192.168.1.10")
+        assertThrows(CertificateException::class.java) { everythingElse.checkServerTrusted(arrayOf(another), "ECDHE_ECDSA", "192.168.1.9") }
+        trustRoomHostCertificate(null)
     }
 
     @Test
