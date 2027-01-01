@@ -1,0 +1,6 @@
+• Listening Rooms are encrypted. Everyone in a room needs this version
+• Available in Simplified Chinese and German
+• Server songs keep playing through a short dropout
+• Liked songs show a filled heart, and buttons that are on have a ring
+• Smoother playing bars and queue
+• Clearer messages when your music server needs attention

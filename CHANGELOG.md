@@ -2,6 +2,35 @@
 
 All notable changes to CassetteCat are documented in this file.
 
+## [1.13.2]
+
+### Listening Rooms
+
+* Rooms are encrypted now. Everyone in a room needs 1.13.2 or later, as older versions can't join.
+
+### Languages
+
+* CassetteCat is available in Simplified Chinese and German. It follows your phone's language, and on Android 13 and later you can also choose it in the phone's settings for the app.
+
+### Music servers
+
+* Songs from your server keep playing through a short dropout and carry on once the connection is back.
+* The library tells you when a different server answers at your server's address, or when you need to trust its certificate again in Settings.
+
+### Look
+
+* A liked song shows a filled heart, and buttons that are on have a ring, so you can tell them apart in every palette.
+* The bars next to the playing song move while it plays and rest when paused, and songs in the queue slide into place.
+
+### Fixes
+
+* The app keeps going when one of its settings files can't be read for a moment.
+
+### Thanks to
+
+* @MyTkme for the Simplified Chinese translation, and Patryk Majka for the German one.
+* @Tharun-Kumar-A-01 for reporting that buttons looked the same on and off in the monochrome palette (#217).
+
 ## [1.13.1]
 
 ### Music servers
