@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import `in`.caffeinelabs.cassettecat.data.readable
 import `in`.caffeinelabs.cassettecat.data.resetWhenDamaged
 import `in`.caffeinelabs.cassettecat.data.library.songMatchKey
 import `in`.caffeinelabs.cassettecat.data.streaming.sharedJson
@@ -162,7 +163,7 @@ private object ListeningLog {
 
 class ListeningStatsRepository(private val context: Context) {
     private val logFile = File(context.filesDir, "listening_log.jsonl")
-    private val stored = context.statsDataStore.data.map { it.decode() }
+    private val stored = context.statsDataStore.readable().map { it.decode() }
 
     val listens: Flow<List<Listen>> = ListeningLog.listens.onStart { load() }.filterNotNull()
     val earlierMonthlyStats: Flow<Map<String, MonthlyStats>> = stored.map { it.monthly }
