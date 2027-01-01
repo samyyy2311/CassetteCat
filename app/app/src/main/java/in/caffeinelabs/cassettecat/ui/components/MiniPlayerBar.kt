@@ -153,7 +153,7 @@ fun MiniPlayerRow(
                     iconRes = when (action) {
                         MiniPlayerAction.NEXT -> R.drawable.lucide_ic_skip_forward
                         MiniPlayerAction.PREVIOUS -> R.drawable.lucide_ic_skip_back
-                        MiniPlayerAction.FAVORITE -> R.drawable.lucide_ic_heart
+                        MiniPlayerAction.FAVORITE -> if (isFavorite) AppR.drawable.ic_heart_filled else R.drawable.lucide_ic_heart
                         MiniPlayerAction.QUEUE -> R.drawable.lucide_ic_list_music
                         MiniPlayerAction.REPEAT ->
                             if (state.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.lucide_ic_repeat_1 else R.drawable.lucide_ic_repeat

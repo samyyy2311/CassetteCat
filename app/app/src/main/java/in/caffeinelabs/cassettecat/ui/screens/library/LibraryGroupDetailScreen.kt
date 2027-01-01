@@ -596,9 +596,10 @@ private fun CatalogPlaybackActions(
         }
         if (onToggleLike != null) {
             TransportButton(
-                iconRes = R.drawable.lucide_ic_heart,
+                iconRes = if (liked) AppR.drawable.ic_heart_filled else R.drawable.lucide_ic_heart,
                 size = 56.dp,
                 tint = if (liked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+                accented = liked,
                 contentDescription = stringResource(if (liked) AppR.string.artist_unlike else AppR.string.artist_like),
                 onClick = onToggleLike
             )
